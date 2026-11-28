@@ -65,7 +65,7 @@ describe("Easy Onboarding back-navigation hierarchy", () => {
     assert.doesNotMatch(communications, /GuidedBackToOverviewLink/);
   });
 
-  it("sends Protect your calendar availability editors back to Milestone 1", () => {
+  it("sends Protect your calendar availability editors back to their milestone parent", () => {
     const src = read("app/(app)/setup-hub/protect-calendar/page.tsx");
     assert.match(src, /SETUP_HUB_MILESTONE_RETURN\.protectCalendar/);
     assert.match(src, /withSetupHubReturn/);
@@ -81,7 +81,7 @@ describe("Easy Onboarding back-navigation hierarchy", () => {
     const bring = read("app/(app)/setup-hub/bring-business/page.tsx");
     const byb = read("app/(app)/setup-hub/bring-your-business/page.tsx");
     assert.match(brand, /Back to Make HTC yours/);
-    assert.match(brand, /phase-a-back-to-milestone-02/);
+    assert.match(brand, /phase-a-back-to-milestone-01/);
     assert.match(packages, /SetupHubReturnLink/);
     assert.match(packages, /Back to your booking process/);
     assert.match(communications, /Back to your communications/);

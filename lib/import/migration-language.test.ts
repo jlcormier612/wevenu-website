@@ -38,18 +38,18 @@ describe("migration language honesty", () => {
     assert.match(migrationCenter, /"calendar_block"/);
   });
 
-  it("help article linked from Import/Migration explains both paths in plain language", () => {
+  it("help article linked from Import/Migration leads with Setup Hub Bring Your Business", () => {
     assert.match(helpArticle, /slug: "what-should-i-set-up-before-i-start"/);
     const article = helpArticle.slice(
       helpArticle.indexOf('slug: "what-should-i-set-up-before-i-start"'),
       helpArticle.indexOf('slug: "where-do-my-venue-colors-actually-show-up"'),
     );
-    assert.match(article, /Import Data/);
-    assert.match(article, /Migration Center/);
-    assert.match(article, /Booked-event finances/);
-    assert.match(article, /Standalone payment/);
+    assert.match(article, /Setup Hub/);
+    assert.match(article, /Bring your business over/);
+    assert.match(article, /import tools in Settings/);
     assert.doesNotMatch(article, /coming soon/i);
     assert.doesNotMatch(article, /\(Active commitment\)/);
+    assert.doesNotMatch(article, /Two paths/);
   });
 
   it("legacy import and migration pages redirect without technical CSV caveats", () => {

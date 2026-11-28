@@ -1,8 +1,9 @@
 import { getCapabilityDefinition } from "@/lib/authorization/catalog";
 import { presetHas } from "@/lib/authorization/presets";
-import { isAccessTitle, resolveEffectiveAccess } from "@/lib/authorization/resolve";
+import { isAccessTitle, isBasisTitle, resolveEffectiveAccess } from "@/lib/authorization/resolve";
 import type {
   AccessTitle,
+  BasisTitle,
   CapabilityKey,
   TeamActor,
   TeamTargetDraft,
@@ -109,6 +110,35 @@ export function assertCanManageMember(actor: TeamActor, draft: TeamTargetDraft):
   });
   if (!resolved.ok) {
     return { ok: false, reason: resolved.reason, message: resolved.message };
+  }
+
+  // Owners may tailor any customizable/delegable capability beyond title defaults.
+  // Non-owners remain bound by catalog grantableTo for the target basis.
+  if (!actor.isOwner) {
+    let basis: BasisTitle;
+    if (draft.accessTitle === "custom") {
+      if (!draft.titleBasis || !isBasisTitle(draft.titleBasis)) {
+        return {
+          ok: false,
+          reason: "unknown_basis",
+          message: "Custom profiles require a valid title_basis.",
+        };
+      }
+      basis = draft.titleBasis;
+    } else {
+      basis = draft.accessTitle;
+    }
+    for (const key of resolved.capabilities) {
+      if (presetHas(basis, key)) continue;
+      const def = getCapabilityDefinition(key);
+      if (!def.grantableTo.includes(basis)) {
+        return {
+          ok: false,
+          reason: "effective_capabilities_out_of_scope",
+          message: `Resulting access includes ${key}, which cannot be granted to ${basis} by non-owners.`,
+        };
+      }
+    }
   }
 
   if (!actor.isOwner && actorTitle(actor) === "manager") {

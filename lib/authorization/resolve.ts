@@ -38,7 +38,7 @@ export function overridesAfterTitleChange(
 type EffectiveAccessFailReason = Extract<EffectiveAccess, { ok: false }>["reason"];
 
 function validateOverrides(
-  basis: BasisTitle,
+  _basis: BasisTitle,
   overrides: CapabilityOverrides | null | undefined,
 ): { ok: true; overrides: CapabilityOverrides } | { ok: false; reason: EffectiveAccessFailReason; message: string } {
   if (!overrides) return { ok: true, overrides: {} };
@@ -65,17 +65,9 @@ function validateOverrides(
         message: `Capability ${rawKey} is not customizable.`,
       };
     }
-    // Explicit true that is not already in the basis preset must be grantable to this basis.
-    const inPreset = presetCapabilities(basis).has(rawKey);
-    if (rawVal === true && !inPreset && !def.grantableTo.includes(basis)) {
-      return {
-        ok: false,
-        reason: "ungrantable_override",
-        message: `Capability ${rawKey} cannot be granted to basis ${basis}.`,
-      };
-    }
-    // Explicit false removing a default is always OK for customizable caps.
-    // Skip no-op overrides (same as preset) — still allowed but not required.
+    // Customizable overrides are accepted here so Owner-authored grants on any
+    // title basis still resolve at login. Non-owner *assignment* of above-basis
+    // grants remains blocked in assertCanManageMember via grantableTo / Manager scope.
     cleaned[rawKey] = rawVal;
   }
   return { ok: true, overrides: cleaned };

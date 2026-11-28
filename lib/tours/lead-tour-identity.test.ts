@@ -13,6 +13,8 @@ import { describe, it } from "node:test";
 import { leadDisplayName } from "@/lib/leads/constants";
 import {
   resolveTourContactDisplayName,
+  resolveTourContactEmail,
+  resolveTourContactPhone,
   tourContactNameFromLeadIdentity,
 } from "@/lib/tours/contact-display";
 
@@ -67,6 +69,31 @@ describe("tour contact display — live Lead identity", () => {
         lead: { first_name: "Joy", last_name: "Bannister" },
       }),
       "Joy Bannister",
+    );
+  });
+
+  it("uses tour contact email when present and never invents an address", () => {
+    assert.equal(
+      resolveTourContactEmail({
+        contactEmail: "tour@example.test",
+        leadEmail: "lead@example.test",
+      }),
+      "tour@example.test",
+    );
+    assert.equal(
+      resolveTourContactEmail({
+        contactEmail: "  ",
+        leadEmail: "jlcormier612@gmail.com",
+      }),
+      "jlcormier612@gmail.com",
+    );
+    assert.equal(
+      resolveTourContactEmail({ contactEmail: null, leadEmail: null }),
+      null,
+    );
+    assert.equal(
+      resolveTourContactPhone({ contactPhone: null, leadPhone: "555-0100" }),
+      "555-0100",
     );
   });
 
@@ -144,7 +171,8 @@ describe("Lead identity edit → tour_appointments.contact_name sync", () => {
     const fn = updateLeadInfoBody();
     assert.match(fn, /tourContactNameFromLeadIdentity/);
     assert.match(fn, /\.from\("tour_appointments"\)/);
-    assert.match(fn, /\.update\(\{\s*contact_name:\s*tourContactName\s*\}/);
+    assert.match(fn, /contact_name:\s*tourContactName/);
+    assert.match(fn, /contact_email:\s*input\.email/);
     assert.match(fn, /\.eq\("lead_id", leadId\)/);
     assert.match(fn, /\.eq\("venue_id", venueId\)/);
   });

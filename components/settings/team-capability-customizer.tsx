@@ -88,7 +88,9 @@ export function TeamCapabilityCustomizer({
   return (
     <div className="max-h-72 space-y-4 overflow-y-auto rounded-md border p-3">
       <p className="text-xs text-muted-foreground">
-        Turn areas on or off for this person. Ownership controls stay with Owners.
+        {actorIsOwner
+          ? "Turn areas on or off for this person. Ownership decisions stay with Owners. Billing may be granted by an Owner only."
+          : "Turn areas on or off within what your access allows. Some capabilities require a broader access level or an Owner."}
       </p>
       {[...byCategory.entries()].map(([category, caps]) => (
         <div key={category} className="space-y-2">
@@ -98,16 +100,19 @@ export function TeamCapabilityCustomizer({
           <div className="space-y-2">
             {caps.map((cap) => {
               const checked = effectiveOn(cap.key);
-              const grantBlocked =
+              const aboveBasisCeiling =
                 !checked
                 && !presetHas(basis, cap.key)
                 && !cap.grantableTo.includes(basis);
+              // Owners may grant any customizable/delegable capability beyond the role default.
+              // Non-owners remain bound by catalog grantableTo for the selected basis.
+              const grantBlocked = !actorIsOwner && aboveBasisCeiling;
               return (
                 <div key={cap.key} className="flex items-start gap-2">
                   <Checkbox
                     id={`cap-${cap.key}`}
                     checked={checked}
-                    disabled={grantBlocked && !checked}
+                    disabled={grantBlocked}
                     onCheckedChange={(v) => {
                       if (grantBlocked && v === true) return;
                       toggle(cap.key, v === true);
@@ -117,7 +122,12 @@ export function TeamCapabilityCustomizer({
                     {cap.label}
                     {cap.key === "account.billing" ? (
                       <span className="mt-0.5 block text-xs text-muted-foreground">
-                        Billing
+                        Billing — Owners only may grant this
+                      </span>
+                    ) : null}
+                    {grantBlocked ? (
+                      <span className="mt-0.5 block text-xs text-muted-foreground">
+                        Requires a broader access level or an Owner to grant
                       </span>
                     ) : null}
                   </Label>

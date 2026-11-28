@@ -43,6 +43,27 @@ function relationshipEntity(stage: string): EntityType | null {
   return null;
 }
 
+/** Migration Center entity homes — floor plans stay on Planning only. */
+function migrationEntitiesForStage(stage: string): MigrationEntityType[] | undefined {
+  if (stage === "clients" || stage === "dates") {
+    return ["event", "tour", "date_hold", "calendar_block"];
+  }
+  if (stage === "money") {
+    return ["active_commitment", "document"];
+  }
+  if (stage === "planning") {
+    return [
+      "planning_material",
+      "floor_plan",
+      "timeline_entry",
+      "event_vendor_assignment",
+      "package",
+      "document",
+    ];
+  }
+  return undefined;
+}
+
 export default async function BringYourBusinessGuidePage({
   searchParams,
 }: {
@@ -119,6 +140,19 @@ export default async function BringYourBusinessGuidePage({
               allowedEntities={[relationshipEntity(stage)!]}
               cutover={cutover}
             />
+            {stage === "clients" ? (
+              <MigrationCenter
+                sourceProfiles={sourceProfiles}
+                cutover={cutover}
+                venueId={venue.id}
+                initialSource="another_system"
+                hideSourcePicker
+                embedded
+                initialEntityType="event"
+                allowedEntityTypes={migrationEntitiesForStage("clients")}
+                showFloorPlans={false}
+              />
+            ) : null}
             <div data-testid="byb-import-secondary">
               <ImportHealthWidget />
             </div>
@@ -143,6 +177,8 @@ export default async function BringYourBusinessGuidePage({
               hideSourcePicker
               embedded
               initialEntityType={entityForStage(stage)}
+              allowedEntityTypes={migrationEntitiesForStage(stage)}
+              showFloorPlans={stage === "planning"}
             />
           </div>
         ) : null}

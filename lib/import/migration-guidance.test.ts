@@ -30,18 +30,19 @@ describe("migration guidance onboarding", () => {
     assert.match(importPage, /legacyImportRedirectHref/);
   });
 
-  it("canonical help article is a practical migration checklist", () => {
+  it("canonical help article uses the founder-approved Getting Started copy", () => {
     const article = helpArticle.slice(
       helpArticle.indexOf('slug: "what-should-i-set-up-before-i-start"'),
       helpArticle.indexOf('slug: "where-do-my-venue-colors-actually-show-up"'),
     );
     assert.match(article, /How to Bring Your Business Over/);
-    assert.match(article, /Suggested order/);
-    assert.match(article, /Booked-event finances/);
+    assert.match(article, /A fresh start doesn't mean starting from scratch/);
+    assert.match(article, /What you can bring with you/);
+    assert.match(article, /Bring your business over/);
+    assert.match(article, /Make yourself at home/);
+    assert.match(article, /A little at a time is perfectly fine/);
     assert.doesNotMatch(article, /\(Active commitment\)/);
-    assert.match(article, /no one-click undo/i);
-    assert.match(article, /Import Data/);
-    assert.match(article, /Migration Center/);
+    assert.doesNotMatch(article, /Two paths/);
   });
 
   it("Team & Data entry points send venues into Bring Your Business", () => {

@@ -416,6 +416,26 @@ describe("Phase 2 Relationship / ConflictWarning / calendar seams", () => {
     assert.match(applyFn, /decision\.action === "noop"/);
   });
 
+  it("applyLeadTourWrite copies Lead contact onto new tour rows and backfills empty snapshots", () => {
+    const applyFn = repo.slice(repo.indexOf("export async function applyLeadTourWrite"));
+    assert.match(applyFn, /leadTourContactSnapshot/);
+    assert.match(applyFn, /backfillEmptyTourContact/);
+    assert.match(applyFn, /contact_email: contact\.contact_email/);
+    assert.match(applyFn, /contact_name: contact\.contact_name/);
+    assert.match(applyFn, /origin: "walk_in"/);
+    assert.match(
+      applyFn.slice(applyFn.indexOf('origin: "walk_in"') - 200, applyFn.indexOf('origin: "walk_in"') + 200),
+      /contact_email/,
+    );
+  });
+
+  it("confirmation preview and send resolve Lead email when tour snapshot is empty", () => {
+    assert.match(calendar, /resolveTourRecipientFromAppt/);
+    assert.match(calendar, /persistEmptyTourContactFromLead/);
+    assert.match(calendar, /previewTourConfirmationRequestEmail[\s\S]*resolveTourRecipientFromAppt/);
+    assert.match(calendar, /requestTourConfirmation[\s\S]*resolveTourRecipientFromAppt/);
+  });
+
   it("follow-up Edit pins prior tour fields when appointments own the tour UI", () => {
     assert.match(card, /appointmentsOwnTour = hideManualTourSummary/);
     assert.match(card, /tourDate: prev\.current\.tourDate/);

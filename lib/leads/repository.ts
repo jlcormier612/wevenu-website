@@ -185,6 +185,76 @@ async function venueTourDurationMinutes(client: DbClient, venueId: string): Prom
   return { timezone: venueRow?.timezone ?? null, durationMinutes };
 }
 
+/** Contact snapshot copied onto tour_appointments when scheduling from a Lead. */
+async function leadTourContactSnapshot(
+  client: DbClient,
+  venueId: string,
+  leadId: string,
+): Promise<{ contact_name: string; contact_email: string | null; contact_phone: string | null }> {
+  const { data: lead } = await client
+    .from("leads")
+    .select("first_name, last_name, partner_first_name, partner_last_name, email, phone")
+    .eq("id", leadId)
+    .eq("venue_id", venueId)
+    .maybeSingle<{
+      first_name: string;
+      last_name: string;
+      partner_first_name: string | null;
+      partner_last_name: string | null;
+      email: string | null;
+      phone: string | null;
+    }>();
+  const { tourContactNameFromLeadIdentity } = await import("@/lib/tours/contact-display");
+  const contact_name = lead
+    ? tourContactNameFromLeadIdentity({
+        firstName: lead.first_name,
+        lastName: lead.last_name,
+        partnerFirstName: lead.partner_first_name,
+        partnerLastName: lead.partner_last_name,
+      })
+    : "";
+  return {
+    contact_name,
+    contact_email: lead?.email?.trim() || null,
+    contact_phone: lead?.phone?.trim() || null,
+  };
+}
+
+/** Fill only null/blank tour contact columns from the linked Lead — never overwrite. */
+async function backfillEmptyTourContact(
+  client: DbClient,
+  venueId: string,
+  appointmentId: string,
+  contact: { contact_name: string; contact_email: string | null; contact_phone: string | null },
+): Promise<void> {
+  const { data: row } = await client
+    .from("tour_appointments")
+    .select("contact_name, contact_email, contact_phone")
+    .eq("id", appointmentId)
+    .eq("venue_id", venueId)
+    .maybeSingle<{
+      contact_name: string | null;
+      contact_email: string | null;
+      contact_phone: string | null;
+    }>();
+  if (!row) return;
+  const patch: {
+    contact_name?: string;
+    contact_email?: string | null;
+    contact_phone?: string | null;
+  } = {};
+  if (!row.contact_name?.trim() && contact.contact_name) patch.contact_name = contact.contact_name;
+  if (!row.contact_email?.trim() && contact.contact_email) patch.contact_email = contact.contact_email;
+  if (!row.contact_phone?.trim() && contact.contact_phone) patch.contact_phone = contact.contact_phone;
+  if (Object.keys(patch).length === 0) return;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (client.from("tour_appointments") as any)
+    .update(patch)
+    .eq("id", appointmentId)
+    .eq("venue_id", venueId);
+  if (error) throw error;
+}
+
 export type LeadTourApplyResult =
   | { ok: true }
   | { ok: false; kind: "reject"; message: string }
@@ -239,6 +309,7 @@ export async function applyLeadTourWrite(
 
   if (decision.action === "future_schedule") {
     const scheduledAt = venueLocalToUtcIso(decision.tourDate, decision.tourTime, timezone);
+    const contact = await leadTourContactSnapshot(client, venueId, leadId);
     if (existing && (existing.status === "scheduled" || existing.status === "confirmed")) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { error } = await (client.from("tour_appointments") as any).update({
@@ -254,6 +325,7 @@ export async function applyLeadTourWrite(
         if (fail) return { ok: false, kind: "capacity", message: fail.message };
         throw error;
       }
+      await backfillEmptyTourContact(client, venueId, existing.id, contact);
       return { ok: true };
     }
     const { error } = await client.from("tour_appointments").insert({
@@ -264,6 +336,9 @@ export async function applyLeadTourWrite(
       status: "scheduled",
       notes: decision.notes || null,
       origin: "scheduled",
+      contact_name: contact.contact_name || null,
+      contact_email: contact.contact_email,
+      contact_phone: contact.contact_phone,
     });
     if (error) {
       const fail = tourCapacityFailureFromUnknown(error);
@@ -332,6 +407,7 @@ export async function applyLeadTourWrite(
     if (actualOccurrenceIsFuture(actualOccurredAt)) {
       return { ok: false, kind: "reject", message: FUTURE_ACTUAL_OCCURRENCE_MESSAGE };
     }
+    const contact = await leadTourContactSnapshot(client, venueId, leadId);
     // Walk-in MUST create a NEW row and never update an existing scheduled/confirmed appointment.
     const { error } = await client.from("tour_appointments").insert({
       venue_id: venueId,
@@ -343,6 +419,9 @@ export async function applyLeadTourWrite(
       completed_at: new Date().toISOString(),
       notes: decision.notes || null,
       origin: "walk_in",
+      contact_name: contact.contact_name || null,
+      contact_email: contact.contact_email,
+      contact_phone: contact.contact_phone,
     });
     if (error) throw error;
     return { ok: true };
