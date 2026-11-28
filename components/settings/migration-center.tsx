@@ -499,6 +499,8 @@ export function MigrationCenter({
   hideSourcePicker = false,
   embedded = false,
   initialEntityType,
+  allowedEntityTypes,
+  showFloorPlans = true,
 }: {
   sourceProfiles: SourceProfile[];
   cutover: CutoverPrerequisite;
@@ -510,7 +512,18 @@ export function MigrationCenter({
   hideSourcePicker?: boolean;
   embedded?: boolean;
   initialEntityType?: MigrationEntityType;
+  /** When set, limits the entity picker to these Migration Center types. */
+  allowedEntityTypes?: MigrationEntityType[];
+  /** Floor-plan uploader belongs on Planning — hide on Contracts & Finances. */
+  showFloorPlans?: boolean;
 }) {
+  const selectableEntities = React.useMemo(
+    () =>
+      allowedEntityTypes && allowedEntityTypes.length > 0
+        ? COMMITTABLE_ENTITIES.filter((e) => allowedEntityTypes.includes(e))
+        : COMMITTABLE_ENTITIES,
+    [allowedEntityTypes],
+  );
   const [sessions, setSessions] = React.useState<MigrationSession[]>([]);
   const [activeSessionId, setActiveSessionId] = React.useState<string | null>(null);
   const [resume, setResume] = React.useState<{ state: SessionResumeState; summary: SessionSummary } | null>(null);
@@ -602,6 +615,12 @@ export function MigrationCenter({
   React.useEffect(() => {
     if (initialEntityType) setEntityType(initialEntityType);
   }, [initialEntityType]);
+
+  React.useEffect(() => {
+    if (!selectableEntities.includes(entityType) && selectableEntities[0]) {
+      setEntityType(selectableEntities[0]);
+    }
+  }, [entityType, selectableEntities]);
 
   const selectedProfile =
     (sourceKey ? sourceProfiles.find((p) => p.key === sourceKey) : null) ??
@@ -1057,9 +1076,9 @@ export function MigrationCenter({
           <>
           <div className="space-y-1.5">
             <p className="text-xs font-medium text-heading">What are you bringing over?</p>
-            <Select value={entityType} onValueChange={(v) => setEntityType(v as MigrationEntityType)} items={COMMITTABLE_ENTITIES.map((e) => ({ value: e, label: ENTITY_LABEL[e] }))}>
+            <Select value={entityType} onValueChange={(v) => setEntityType(v as MigrationEntityType)} items={selectableEntities.map((e) => ({ value: e, label: ENTITY_LABEL[e] }))}>
               <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{COMMITTABLE_ENTITIES.map((e) => <SelectItem key={e} value={e}>{ENTITY_LABEL[e]}</SelectItem>)}</SelectContent>
+              <SelectContent>{selectableEntities.map((e) => <SelectItem key={e} value={e}>{ENTITY_LABEL[e]}</SelectItem>)}</SelectContent>
             </Select>
           </div>
 
@@ -1123,10 +1142,10 @@ export function MigrationCenter({
           {entityType === "document" ? (
             <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
               Document CSV rows link files that are <span className="font-medium">already in Hello to Cheers storage</span>.
-              Each row needs <span className="font-medium">fileName</span>, <span className="font-medium">storagePath</span>, and{" "}
-              <span className="font-medium">storageUrl</span> from an uploaded object. Missing paths are rejected — a database
+              Each row needs a file name and the storage location of a file already uploaded to Hello to Cheers. Missing files are rejected — a database
               row alone is not a migrated file. For contracts with booking financials, prefer{" "}
-              <span className="font-medium">Booked-event finances</span> (upload PDF/DOCX). Floor plans have their own uploader below.
+              <span className="font-medium">Booked-event finances</span> (upload PDF/DOCX).
+              {showFloorPlans ? " Floor plans have their own uploader below." : " Floor plans belong in Planning."}
             </div>
           ) : null}
 
@@ -1168,7 +1187,7 @@ export function MigrationCenter({
               ref={pasteRef}
               rows={4}
               className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs"
-              placeholder="recordKind,sourceId,clientEmail,..."
+              placeholder="task, timeline, questionnaire — or paste rows with client email and event date…"
               disabled={eventImportBlocked}
             />
             <Button
@@ -1521,7 +1540,7 @@ export function MigrationCenter({
         </Card>
       )}
 
-      {venueId && allowsImport ? (
+      {venueId && allowsImport && showFloorPlans ? (
         <FloorPlanMigrationImport
           venueId={venueId}
           sourceKey={importSourceKey}

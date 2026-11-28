@@ -220,7 +220,7 @@ describe("custom + overrides", () => {
     assert.equal(resolved.capabilities.has("payments.view"), true);
   });
 
-  it("explicit true override grants only allowlisted/grantable capabilities", () => {
+  it("explicit true override resolves customizable grants including Owner-tailored above-basis caps", () => {
     const okRefund = resolveEffectiveAccess(member({
       accessTitle: "manager",
       overrides: { "payments.refund": true },
@@ -234,20 +234,25 @@ describe("custom + overrides", () => {
     }));
     assert.equal(okExport.ok, true);
 
-    const denyRefundOnCoordinator = resolveEffectiveAccess(member({
+    // Owner-authored Coordinator grants must still resolve at login.
+    const ownerTailoredCoordinator = resolveEffectiveAccess(member({
       accessTitle: "coordinator",
-      overrides: { "payments.refund": true },
+      overrides: { "payments.refund": true, "team.invite": true },
     }));
-    assert.equal(denyRefundOnCoordinator.ok, false);
-    if (!denyRefundOnCoordinator.ok) {
-      assert.equal(denyRefundOnCoordinator.reason, "ungrantable_override");
+    assert.equal(ownerTailoredCoordinator.ok, true);
+    if (ownerTailoredCoordinator.ok) {
+      assert.equal(ownerTailoredCoordinator.capabilities.has("payments.refund"), true);
+      assert.equal(ownerTailoredCoordinator.capabilities.has("team.invite"), true);
     }
 
-    const denyIntegrationsOnManager = resolveEffectiveAccess(member({
+    const integrationsOnManager = resolveEffectiveAccess(member({
       accessTitle: "manager",
       overrides: { "settings.integrations": true },
     }));
-    assert.equal(denyIntegrationsOnManager.ok, false);
+    assert.equal(integrationsOnManager.ok, true);
+    if (integrationsOnManager.ok) {
+      assert.equal(integrationsOnManager.capabilities.has("settings.integrations"), true);
+    }
   });
 
   it("ownership-only capabilities can never be granted through overrides", () => {
@@ -263,7 +268,7 @@ describe("custom + overrides", () => {
     }
   });
 
-  it("account.billing can be granted to Administrator through overrides", () => {
+  it("account.billing can be granted through overrides and resolves for tailored roles", () => {
     const result = resolveEffectiveAccess(member({
       accessTitle: "administrator",
       overrides: { "account.billing": true },
@@ -271,12 +276,14 @@ describe("custom + overrides", () => {
     assert.equal(result.ok, true);
     if (result.ok) assert.equal(result.capabilities.has("account.billing"), true);
 
-    const denyOnManager = resolveEffectiveAccess(member({
+    // Persisted Owner grant on Manager still resolves; assignment by non-owners is
+    // blocked in assertCanManageMember.
+    const onManager = resolveEffectiveAccess(member({
       accessTitle: "manager",
       overrides: { "account.billing": true },
     }));
-    assert.equal(denyOnManager.ok, false);
-    if (!denyOnManager.ok) assert.equal(denyOnManager.reason, "ungrantable_override");
+    assert.equal(onManager.ok, true);
+    if (onManager.ok) assert.equal(onManager.capabilities.has("account.billing"), true);
   });
 
   it("unknown capability keys fail closed", () => {
@@ -417,6 +424,35 @@ describe("target-scope validation", () => {
       overrides: { "payments.mark_paid": false },
     });
     assert.equal(okCustom.ok, true);
+  });
+
+  it("Owner may grant customizable capabilities beyond Coordinator defaults", () => {
+    const owner: TeamActor = {
+      isOwner: true,
+      accessTitle: "administrator",
+      effectiveCapabilities: presetCapabilities("administrator"),
+    };
+    const tailored = assertCanManageMember(owner, {
+      isOwner: false,
+      accessTitle: "coordinator",
+      overrides: {
+        "payments.refund": true,
+        "team.invite": true,
+        "account.billing": true,
+      },
+    });
+    assert.equal(tailored.ok, true);
+  });
+
+  it("non-owner Administrator cannot grant above-basis capabilities to Manager", () => {
+    const actor = adminActor();
+    const billing = assertCanManageMember(actor, {
+      isOwner: false,
+      accessTitle: "manager",
+      overrides: { "account.billing": true },
+    });
+    assert.equal(billing.ok, false);
+    if (!billing.ok) assert.equal(billing.reason, "effective_capabilities_out_of_scope");
   });
 
   it("Coordinator/Staff/View Only have no team-management authority by default", () => {

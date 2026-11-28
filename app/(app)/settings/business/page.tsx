@@ -69,7 +69,7 @@ export default async function BusinessBrandSettingsPage({
           <Link
             href="/setup-hub/make-htc-yours"
             className="inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-heading"
-            data-testid="phase-a-back-to-milestone-02"
+            data-testid="phase-a-back-to-milestone-01"
           >
             <ChevronLeft className="size-4" aria-hidden />
             Back to Make HTC yours

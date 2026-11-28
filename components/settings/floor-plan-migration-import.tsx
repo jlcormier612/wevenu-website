@@ -249,7 +249,7 @@ export function FloorPlanMigrationImport({
         </CardTitle>
         <CardDescription>
           Upload floor plan PDFs or images — one file or a ZIP of many. We keep each original as your floor plan file,
-          match Space or Event when we can, and ask you to review anything ambiguous. Layout objects are not auto-drawn.
+          match Space or Event when we can, and ask you to review anything ambiguous. Bring over your existing floor plans and use them as a starting point for creating your layouts in Hello to Cheers.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

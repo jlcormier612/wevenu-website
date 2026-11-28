@@ -113,7 +113,7 @@ export function sourceSelectionGuidance(
 
   if (lane === "another_system" || !profile || profile.key === "generic_csv") {
     return {
-      headline: "Your system doesn't need to be listed",
+      headline: "Bring over what you already keep",
       body:
         "Export what you want to bring over (clients, leads, vendors, events, tours, holds, calendar blocks, packages, or documents), upload the CSV, and match the columns. For booked-event invoices and signed agreements, choose Booked-event finances after the client and event exist. We'll check for duplicates and let you review before anything is created.",
     };

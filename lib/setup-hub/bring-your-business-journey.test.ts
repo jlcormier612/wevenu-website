@@ -11,7 +11,10 @@ import {
   BYB_REVIEW_ATTENTION,
   BYB_REVIEW_BROUGHT_OVER,
   BYB_REVIEW_SKIPPED,
+  BYB_STAGE_COPY,
+  BYB_STAGE_NAV_LABELS,
   BYB_STARTING_FRESH,
+  BYB_WORKFLOW_STAGES,
   buildBringYourBusinessReview,
   continueBringYourBusinessStage,
   hasBringYourBusinessWork,
@@ -57,6 +60,45 @@ describe("Bring Your Business unified journey copy", () => {
     );
     assert.doesNotMatch(experience, /HoneyBook|Tripleseat/i);
     assert.doesNotMatch(choices, /HoneyBook|Tripleseat/i);
+  });
+
+  it("uses founder-approved seven-stage rail labels and headings", () => {
+    assert.deepEqual(BYB_WORKFLOW_STAGES, [
+      "prepare",
+      "leads",
+      "clients",
+      "vendors",
+      "money",
+      "planning",
+      "review",
+    ]);
+    assert.equal(BYB_STAGE_NAV_LABELS.prepare, "Prepare");
+    assert.equal(BYB_STAGE_NAV_LABELS.leads, "Leads");
+    assert.equal(BYB_STAGE_NAV_LABELS.clients, "Clients");
+    assert.equal(BYB_STAGE_NAV_LABELS.vendors, "Vendors");
+    assert.equal(BYB_STAGE_NAV_LABELS.money, "Contracts & Finances");
+    assert.equal(BYB_STAGE_NAV_LABELS.planning, "Planning");
+    assert.equal(BYB_STAGE_NAV_LABELS.review, "Review");
+    assert.equal(BYB_STAGE_COPY.prepare.title, "Let's bring your business together");
+    assert.equal(BYB_STAGE_COPY.leads.title, "Bring over your leads");
+    assert.equal(BYB_STAGE_COPY.clients.title, "Bring over your clients and their events");
+    assert.equal(BYB_STAGE_COPY.vendors.title, "Bring over your vendors");
+    assert.equal(BYB_STAGE_COPY.money.title, "Bring over your contracts and financial records");
+    assert.equal(BYB_STAGE_COPY.planning.title, "Bring over your planning resources");
+    assert.equal(BYB_STAGE_COPY.review.title, "See your business come together");
+    assert.match(BYB_STAGE_COPY.money.summary, /review your invoices, payments and remaining balances/i);
+    assert.doesNotMatch(BYB_STAGE_COPY.money.summary, /Totals that do not match are blocked/);
+    assert.match(BYB_STAGE_COPY.planning.summary, /existing floor plans/i);
+  });
+
+  it("keeps floor plans off Contracts & Finances in the BYB page wiring", () => {
+    const page = readFileSync(
+      join(process.cwd(), "app/(app)/setup-hub/bring-your-business/page.tsx"),
+      "utf8",
+    );
+    assert.match(page, /showFloorPlans=\{stage === "planning"\}/);
+    assert.match(page, /showFloorPlans=\{false\}/);
+    assert.match(page, /migrationEntitiesForStage\("clients"\)/);
   });
 
   it("redirects legacy Import Data and Migration Center URLs into the journey", () => {
@@ -146,7 +188,7 @@ describe("Review and finish grouping", () => {
     });
     assert.ok(groups.attention.some((line) => /1 imported row needs attention/.test(line)));
     assert.ok(groups.attention.some((line) => /Clients and their events — not brought over yet/.test(line)));
-    assert.ok(groups.attention.some((line) => /Contracts and money — held or incomplete rows/.test(line)));
+    assert.ok(groups.attention.some((line) => /Contracts and financial records — held or incomplete rows/.test(line)));
     assert.equal(groups.skipped.length, 0);
   });
 });

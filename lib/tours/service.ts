@@ -10,7 +10,11 @@ import { actualOccurrenceIsFuture, FUTURE_ACTUAL_OCCURRENCE_MESSAGE } from "@/li
 import type { BookingResult, CoordinatorTourResult, SimpleTourResult, TourAvailabilityException, TourAvailabilityExceptionInput, TourAvailabilityWindow, TourAvailabilityWindowInput, TourCustomerSendPreview, TourSettings, TourSlot, TourVenueInfo } from "@/lib/tours/types";
 import type { CalendarItem } from "@/lib/calendar/types";
 import { eventTypeLabel } from "@/lib/leads/constants";
-import { resolveTourContactDisplayName } from "@/lib/tours/contact-display";
+import {
+  resolveTourContactDisplayName,
+  resolveTourContactEmail,
+  resolveTourContactPhone,
+} from "@/lib/tours/contact-display";
 import {
   previewTourConfirmationRequest,
   previewTourScheduled,
@@ -18,6 +22,85 @@ import {
   sendTourConfirmationRequest,
   sendTourScheduled,
 } from "@/lib/tours/communication";
+
+type TourContactRow = {
+  lead_id: string | null;
+  contact_email: string | null;
+  contact_name: string | null;
+  contact_phone?: string | null;
+};
+
+type LeadContactRow = {
+  email: string | null;
+  phone: string | null;
+  first_name: string;
+  last_name: string;
+  partner_first_name: string | null;
+  partner_last_name: string | null;
+  relationship_id?: string | null;
+};
+
+/**
+ * Resolve the email/name the customer-facing tour emails should use.
+ * Tour snapshot wins when present; empty snapshots fall back to the linked Lead
+ * (same identity Contact Information shows). Never crosses tenants or partners.
+ */
+async function resolveTourRecipientFromAppt(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  appt: TourContactRow,
+): Promise<{ contactEmail: string | null; contactName: string | null; contactPhone: string | null; relationshipId: string | null; lead: LeadContactRow | null }> {
+  let lead: LeadContactRow | null = null;
+  if (appt.lead_id) {
+    const { data } = await supabase
+      .from("leads")
+      .select("email, phone, first_name, last_name, partner_first_name, partner_last_name, relationship_id")
+      .eq("id", appt.lead_id)
+      .maybeSingle();
+    lead = (data as LeadContactRow | null) ?? null;
+  }
+  return {
+    contactEmail: resolveTourContactEmail({
+      contactEmail: appt.contact_email,
+      leadEmail: lead?.email,
+    }),
+    contactName: resolveTourContactDisplayName({
+      contactName: appt.contact_name,
+      lead,
+    }),
+    contactPhone: resolveTourContactPhone({
+      contactPhone: appt.contact_phone,
+      leadPhone: lead?.phone,
+    }),
+    relationshipId: lead?.relationship_id ?? null,
+    lead,
+  };
+}
+
+/** Persist Lead contact onto empty tour snapshot columns only (never overwrite). */
+async function persistEmptyTourContactFromLead(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  venueId: string,
+  appointmentId: string,
+  appt: TourContactRow,
+  resolved: { contactEmail: string | null; contactName: string | null; contactPhone: string | null },
+): Promise<void> {
+  const patch: {
+    contact_email?: string | null;
+    contact_name?: string | null;
+    contact_phone?: string | null;
+  } = {};
+  if (!appt.contact_email?.trim() && resolved.contactEmail) patch.contact_email = resolved.contactEmail;
+  if (!appt.contact_name?.trim() && resolved.contactName) patch.contact_name = resolved.contactName;
+  if (!appt.contact_phone?.trim() && resolved.contactPhone) patch.contact_phone = resolved.contactPhone;
+  if (Object.keys(patch).length === 0) return;
+  await supabase
+    .from("tour_appointments")
+    .update(patch)
+    .eq("id", appointmentId)
+    .eq("venue_id", venueId);
+}
 import { advanceLeadSalesStageIfForward } from "@/lib/leads/service";
 import { ingestLead } from "@/lib/lead-intake/pipeline";
 import { recordNotificationStatus } from "@/lib/lead-intake/attempt-log";
@@ -1164,21 +1247,22 @@ export async function previewRescheduleTourEmail(appointmentId: string, slotStar
   if (!venue) return { ok: false, error: "Session expired." };
   const supabase = await createClient();
   const { data: appt } = await supabase.from("tour_appointments")
-    .select("lead_id, contact_name, contact_email, duration_minutes, status, confirm_token")
+    .select("lead_id, contact_name, contact_email, contact_phone, duration_minutes, status, confirm_token")
     .eq("id", appointmentId).eq("venue_id", venue.id)
-    .maybeSingle<{ lead_id: string | null; contact_name: string | null; contact_email: string | null; duration_minutes: number; status: string; confirm_token: string }>();
+    .maybeSingle<{ lead_id: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null; duration_minutes: number; status: string; confirm_token: string }>();
   if (!appt) return { ok: false, error: "This tour could not be found." };
   if (appt.status === "cancelled" || appt.status === "completed" || appt.status === "no_show") {
     return { ok: false, error: "This tour can't be rescheduled — it's already cancelled, completed, or marked no-show." };
   }
+  const recipient = await resolveTourRecipientFromAppt(supabase, appt);
   return {
     ok: true,
     preview: previewTourScheduled({
       venueId: venue.id,
       leadId: appt.lead_id ?? "",
-      relationshipId: null,
-      contactEmail: appt.contact_email,
-      contactName: appt.contact_name,
+      relationshipId: recipient.relationshipId,
+      contactEmail: recipient.contactEmail,
+      contactName: recipient.contactName,
       venueName: venue.name,
       primaryColor: venue.primaryColor,
       brand: emailBrandFromVenue(venue),
@@ -1196,18 +1280,19 @@ export async function previewTourConfirmationRequestEmail(appointmentId: string)
   if (!venue) return { ok: false, error: "Session expired." };
   const supabase = await createClient();
   const { data: appt } = await supabase.from("tour_appointments")
-    .select("status, lead_id, contact_name, contact_email, scheduled_at, duration_minutes, confirm_token")
+    .select("status, lead_id, contact_name, contact_email, contact_phone, scheduled_at, duration_minutes, confirm_token")
     .eq("id", appointmentId).eq("venue_id", venue.id)
-    .maybeSingle<{ status: string; lead_id: string | null; contact_name: string | null; contact_email: string | null; scheduled_at: string; duration_minutes: number; confirm_token: string }>();
+    .maybeSingle<{ status: string; lead_id: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null; scheduled_at: string; duration_minutes: number; confirm_token: string }>();
   if (!appt) return { ok: false, error: "This tour could not be found." };
   if (appt.status !== "scheduled") return { ok: false, error: "Only a Scheduled tour can have a confirmation request sent." };
+  const recipient = await resolveTourRecipientFromAppt(supabase, appt);
   return {
     ok: true,
     preview: previewTourConfirmationRequest({
       venueId: venue.id,
-      relationshipId: null,
-      contactEmail: appt.contact_email,
-      contactName: appt.contact_name,
+      relationshipId: recipient.relationshipId,
+      contactEmail: recipient.contactEmail,
+      contactName: recipient.contactName,
       venueName: venue.name,
       primaryColor: venue.primaryColor,
       brand: emailBrandFromVenue(venue),
@@ -1376,13 +1461,14 @@ export async function updateTourStatus(
   const staffCorrection = Boolean(options?.staffCorrection);
 
   const { data: appt } = await supabase.from("tour_appointments")
-    .select("status, lead_id, contact_name, contact_email, scheduled_at, duration_minutes, actual_occurred_at, notes, cancellation_reason")
+    .select("status, lead_id, contact_name, contact_email, contact_phone, scheduled_at, duration_minutes, actual_occurred_at, notes, cancellation_reason")
     .eq("id", appointmentId).eq("venue_id", venue.id)
     .maybeSingle<{
       status: string;
       lead_id: string | null;
       contact_name: string | null;
       contact_email: string | null;
+      contact_phone: string | null;
       scheduled_at: string | null;
       duration_minutes: number;
       actual_occurred_at: string | null;
@@ -1465,10 +1551,12 @@ export async function updateTourStatus(
   }
 
   if (becameConfirmed && !staffCorrection) {
+    const recipient = await resolveTourRecipientFromAppt(supabase, appt);
+    await persistEmptyTourContactFromLead(supabase, venue.id, appointmentId, appt, recipient);
     if (appt.lead_id) {
       void supabase.from("lead_activities").insert({
         venue_id: venue.id, lead_id: appt.lead_id, type: "tour_confirmed", title: "Tour confirmed",
-        description: `Tour for ${appt.contact_name ?? "the prospect"} marked confirmed manually.`,
+        description: `Tour for ${recipient.contactName ?? appt.contact_name ?? "the prospect"} marked confirmed manually.`,
       }).then(null, () => {});
     }
     // Confirmation email needs a booked slot. Walk-ins have null scheduled_at
@@ -1476,18 +1564,12 @@ export async function updateTourStatus(
     const scheduledAt = appt.scheduled_at;
     if (scheduledAt) {
       void (async () => {
-        let relationshipId: string | null = null;
-        if (appt.lead_id) {
-          const { data: lead } = await supabase.from("leads").select("relationship_id")
-            .eq("id", appt.lead_id).maybeSingle<{ relationship_id: string | null }>();
-          relationshipId = lead?.relationship_id ?? null;
-        }
         await sendTourConfirmation({
           venueId: venue.id,
           leadId: appt.lead_id ?? "",
-          relationshipId,
-          contactEmail: appt.contact_email,
-          contactName: appt.contact_name,
+          relationshipId: recipient.relationshipId,
+          contactEmail: recipient.contactEmail,
+          contactName: recipient.contactName,
           venueName: venue.name,
           primaryColor: venue.primaryColor,
           brand: emailBrandFromVenue(venue),
@@ -1557,20 +1639,17 @@ export async function requestTourConfirmation(appointmentId: string): Promise<Si
   const supabase = await createClient();
 
   const { data: appt } = await supabase.from("tour_appointments")
-    .select("status, lead_id, contact_name, contact_email, scheduled_at, duration_minutes, confirm_token")
+    .select("status, lead_id, contact_name, contact_email, contact_phone, scheduled_at, duration_minutes, confirm_token")
     .eq("id", appointmentId).eq("venue_id", venue.id)
-    .maybeSingle<{ status: string; lead_id: string | null; contact_name: string | null; contact_email: string | null; scheduled_at: string; duration_minutes: number; confirm_token: string }>();
+    .maybeSingle<{ status: string; lead_id: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null; scheduled_at: string; duration_minutes: number; confirm_token: string }>();
   if (!appt) return { ok: false, error: "This tour could not be found." };
   if (appt.status !== "scheduled") return { ok: false, error: "Only a Scheduled tour can have a confirmation request sent." };
 
-  let relationshipId: string | null = null;
-  if (appt.lead_id) {
-    const { data: lead } = await supabase.from("leads").select("relationship_id").eq("id", appt.lead_id).maybeSingle<{ relationship_id: string | null }>();
-    relationshipId = lead?.relationship_id ?? null;
-  }
+  const recipient = await resolveTourRecipientFromAppt(supabase, appt);
+  await persistEmptyTourContactFromLead(supabase, venue.id, appointmentId, appt, recipient);
 
   const sendResult = await sendTourConfirmationRequest({
-    venueId: venue.id, relationshipId, contactEmail: appt.contact_email, contactName: appt.contact_name,
+    venueId: venue.id, relationshipId: recipient.relationshipId, contactEmail: recipient.contactEmail, contactName: recipient.contactName,
     venueName: venue.name, primaryColor: venue.primaryColor, brand: emailBrandFromVenue(venue),
     scheduledAt: appt.scheduled_at,
     durationMinutes: appt.duration_minutes, confirmToken: appt.confirm_token, timezone: venue.timezone,
@@ -1655,18 +1734,14 @@ export async function confirmTourByToken(token: string): Promise<{ ok: boolean; 
           } | null;
         }>();
       if (!appt) return;
-      let relationshipId: string | null = null;
-      if (appt.lead_id) {
-        const { data: lead } = await admin.from("leads").select("relationship_id")
-          .eq("id", appt.lead_id).maybeSingle<{ relationship_id: string | null }>();
-        relationshipId = lead?.relationship_id ?? null;
-      }
+      const recipient = await resolveTourRecipientFromAppt(admin, appt);
+      await persistEmptyTourContactFromLead(admin, appt.venue_id, appt.id, appt, recipient);
       await sendTourConfirmation({
         venueId: appt.venue_id,
         leadId: appt.lead_id ?? "",
-        relationshipId,
-        contactEmail: appt.contact_email,
-        contactName: appt.contact_name,
+        relationshipId: recipient.relationshipId,
+        contactEmail: recipient.contactEmail,
+        contactName: recipient.contactName,
         venueName: appt.venues?.name ?? "Venue",
         primaryColor: appt.venues?.primary_color ?? null,
         brand: emailBrandFromVenue(appt.venues),

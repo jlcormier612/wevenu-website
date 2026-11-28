@@ -55,7 +55,7 @@ export const BYB_STAGE_NAV_LABELS: Record<Exclude<BringYourBusinessStage, "entry
   vendors: "Vendors",
   people: "Clients",
   dates: "Clients",
-  money: "Money",
+  money: "Contracts & Finances",
   planning: "Planning",
   review: "Review",
 };
@@ -73,27 +73,31 @@ export const BYB_PREPARE_CHECKLIST: {
 }[] = [
   {
     label: "Leads",
-    detail: "Prospective customers, including their contact information and preferred event dates.",
+    detail: "Prospective clients you're already talking with.",
   },
   {
     label: "Clients and their events",
-    detail: "Upcoming bookings and past events, along with their associated client information.",
+    detail: "Upcoming bookings and past events.",
   },
   {
     label: "Vendors",
-    detail: "Your preferred vendors and their business information.",
+    detail: "The trusted professionals you work with.",
   },
   {
-    label: "Tours, holds, and calendar blocks",
-    detail: "Existing tours, date holds, and reserved time.",
+    label: "Tours, date holds, and calendar blocks",
+    detail: "Existing commitments that help keep your availability accurate.",
+  },
+  {
+    label: "Packages and inventory templates",
+    detail: "The offerings and resources you've already established.",
   },
   {
     label: "Contracts and financial records",
-    detail: "Contracts, invoices, receipts, refunds, credits, and future payment installments.",
+    detail: "Signed agreements, invoices, payments, and upcoming payment schedules.",
   },
   {
     label: "Planning documents and reusable templates",
-    detail: "Tasks, timelines, questionnaires and answers, floor-plan files, documents, event selections, and vendor coordination.",
+    detail: "The resources you use to help bring events to life.",
   },
 ];
 
@@ -110,45 +114,45 @@ export const BYB_STAGE_COPY: Record<
   { title: string; summary: string }
 > = {
   prepare: {
-    title: "What you can bring with you",
+    title: "Let's bring your business together",
     summary: BYB_PREPARE_INTRO_IMPORT,
   },
   leads: {
-    title: "Bring over leads",
+    title: "Bring over your leads",
     summary:
       "Upload inquiries who have not booked. Preferred dates, partners, follow-up, and notes stay on the Lead. They do not create a booking or reserve the calendar.",
   },
   clients: {
-    title: "Bring over clients and their events",
+    title: "Bring over your clients and their events",
     summary:
-      "Import booked customers together with their events. Upcoming bookings follow your calendar. Past events stay Clients. A preferred date without a booking belongs on Leads.",
+      "Import booked customers together with their events, plus tours, date holds, and calendar blocks. Upcoming bookings follow your calendar. Past events stay Clients. A preferred date without a booking belongs on Leads.",
   },
   vendors: {
-    title: "Bring over vendors",
+    title: "Bring over your vendors",
     summary: "Import vendor relationships you already work with. Nothing is sent automatically.",
   },
   people: {
-    title: "Bring over clients and their events",
+    title: "Bring over your clients and their events",
     summary:
       "Import booked customers together with their events. Upcoming bookings follow your calendar. Past events stay Clients.",
   },
   dates: {
-    title: "Bring over clients and their events",
+    title: "Bring over your clients and their events",
     summary:
-      "Import booked customers together with their events. Upcoming bookings follow your calendar. Past events stay Clients.",
+      "Import booked customers together with their events, plus tours, date holds, and calendar blocks. Upcoming bookings follow your calendar. Past events stay Clients.",
   },
   money: {
-    title: "Bring your contracts and money",
+    title: "Bring over your contracts and financial records",
     summary:
-      "Reconcile invoices, collected amounts, remaining payments, and a signed agreement on a booked event that already exists. Totals that do not match are blocked.",
+      "We'll help you review your invoices, payments and remaining balances so everything adds up before you bring it over. Attach signed agreements to booked events that already exist.",
   },
   planning: {
-    title: "Bring your planning materials",
+    title: "Bring over your planning resources",
     summary:
-      "Tasks, timelines, questionnaires, floor-plan files, documents, selections, and vendor coordination already done for an event. Import does not replace that work with a starter playbook, and nothing is released to the client.",
+      "Bring over your existing floor plans and use them as a starting point for creating your layouts in Hello to Cheers. Also bring tasks, timelines, questionnaires, documents, package and inventory templates, selections, and vendor coordination. Nothing is released to the client automatically.",
   },
   review: {
-    title: "Review and finish",
+    title: "See your business come together",
     summary:
       "See what was brought over, what you skipped for now, and what still needs setup. Client success means the customer and their event exist.",
   },
@@ -170,8 +174,8 @@ const REVIEW_STAGE_LINES: { key: "leads" | "clients" | "vendors" | "money" | "pl
   { key: "leads", label: "Leads" },
   { key: "clients", label: "Clients and their events" },
   { key: "vendors", label: "Vendors" },
-  { key: "money", label: "Contracts and money" },
-  { key: "planning", label: "Planning materials" },
+  { key: "money", label: "Contracts and financial records" },
+  { key: "planning", label: "Planning resources" },
 ];
 
 export function buildBringYourBusinessReview(input: {

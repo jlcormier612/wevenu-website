@@ -240,33 +240,33 @@ export function buildPhaseAMilestones(input: PhaseAProgressInput): PhaseAMilesto
 
   return [
     {
-      key: "protectCalendar",
-      number: "01",
-      title: "Protect your calendar",
-      description:
-        "Set up your spaces, booking rules, and existing events so your availability stays accurate.",
-      actionLabel: "Set up your spaces",
-      href: PHASE_A_MILESTONE_ROUTES.protectCalendar,
-      status: m1,
-      statusLabel: statusLabel(m1),
-    },
-    {
       key: "makeHtcYours",
-      number: "02",
+      number: "01",
       title: "Make HTC yours",
       description:
-        "Personalize your brand, booking process, and ready-to-use planning resources.",
+        "Make Hello to Cheers feel like home. Add your venue details, personalize your brand, and tailor your booking and planning experience to the way you work.",
       actionLabel: "Personalize your venue",
       href: PHASE_A_MILESTONE_ROUTES.makeHtcYours,
       status: m2,
       statusLabel: statusLabel(m2),
     },
     {
+      key: "protectCalendar",
+      number: "02",
+      title: "Protect your calendar",
+      description:
+        "Tell us about your spaces, availability, and how you host events so Hello to Cheers can help you manage bookings with confidence.",
+      actionLabel: "Set up your calendar",
+      href: PHASE_A_MILESTONE_ROUTES.protectCalendar,
+      status: m1,
+      statusLabel: statusLabel(m1),
+    },
+    {
       key: "bringBusiness",
       number: "03",
       title: "Bring your business over",
       description:
-        "Move your leads, booked clients and events, vendors, and existing commitments into HTC.",
+        "Already have leads, booked events, vendors, or planning resources? Bring them with you so you can pick up right where you left off.",
       actionLabel: bringBusinessActionLabel(m3Input),
       href: PHASE_A_MILESTONE_ROUTES.bringBusiness,
       status: m3,
@@ -277,7 +277,7 @@ export function buildPhaseAMilestones(input: PhaseAProgressInput): PhaseAMilesto
       number: "04",
       title: "Take a look, then go live",
       description:
-        "Walk through a sample wedding, preview your client experience, and activate when you're ready.",
+        "Experience Hello to Cheers from your team's and your clients' perspectives, and start welcoming clients when you're ready.",
       actionLabel: "Preview what's ahead",
       href: PHASE_A_MILESTONE_ROUTES.takeALook,
       status: m4,
@@ -289,7 +289,7 @@ export function buildPhaseAMilestones(input: PhaseAProgressInput): PhaseAMilesto
 /** Next incomplete milestone for Continue setup. */
 export function nextIncompleteMilestoneHref(milestones: PhaseAMilestoneView[]): string {
   const next = milestones.find((m) => m.status !== "ready");
-  return next?.href ?? PHASE_A_MILESTONE_ROUTES.protectCalendar;
+  return next?.href ?? PHASE_A_MILESTONE_ROUTES.makeHtcYours;
 }
 
 /** Descriptive progress — never invent a percentage from page visits. */

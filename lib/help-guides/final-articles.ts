@@ -106,48 +106,77 @@ It's to get your venue ready to work. You can refine the rest as you go.`,
     slug: "what-should-i-set-up-before-i-start",
     title: "How to Bring Your Business Over",
     category: "Getting Started",
-    body: `You don't need a perfect setup before you start working in Hello to Cheers. If you already keep clients, a calendar, or booked-event paperwork somewhere else, use this checklist so you bring the right records into the right place — and know what still needs a human look.
+    body: `A fresh start doesn't mean starting from scratch.
+
+Your business is already in motion. You have relationships you've built, events you're looking forward to hosting, and details you've carefully put together. We want to help you bring that work with you.
+
+Whether you're moving from another platform, working from spreadsheets, or keeping information in several different places, Hello to Cheers helps you bring everything together.
+
+You can bring over as much or as little as you need, and we'll guide you through the process.
 
 ---
 
-**Two paths (pick the one that matches what you have)**
+**What you can bring with you**
 
-**Import Data** (Settings → Import Data) — for a **small, clean list** of clients, leads, vendors, inventory templates, or package templates. Upload CSV, Excel, Word, PDF, or paste a list, then map your columns. Past client event dates can create historical calendar events; future dates stay on the client until you book.
-
-**Migration Center** (Settings → Migration Center) — for a **real cutover**: events, tours, date holds, calendar blocks, packages, documents, and **booked-event invoices, payment schedules, and signed agreements**, with review before anything is created. Upload CSV for those types. Excel/Word/PDF contact lists still use Import Data.
-
-You can also start from **Setup → Bring Your Business**, which opens the same Migration Center and Import Data destinations.
-
----
-
-**Suggested order**
-
-1. **Venue basics** — Settings → Business & Brand for your venue information.
-2. **Calendar & Availability** (recommended before dated events) — Settings → Availability. Add named event spaces and capacity if you host in more than one space. Single-space venues with no dated calendar import can skip ahead.
-3. **Clients and leads** — Import Data or Migration Center.
-4. **Vendors, inventory templates, and package templates** — Import Data (or packages in Migration Center). Package imports keep included-item descriptions; they do **not** automatically link to inventory stock.
-5. **Events, tours, date holds, and calendar blocks** — Migration Center only, one type at a time. Review duplicates and calendar conflicts before you commit.
-6. **Booked-event finances** — After the client and event exist, open Migration Center and choose **Booked-event finances (invoice, payments, signed agreement)**. Upload the signed PDF/DOCX or paste booking text, review the proposal, then confirm. Use **Documents** for contract files on a client or event.
-7. **Review what was skipped** — Resolve unclear rows in the import session. Session history lets you leave and resume later.
-8. **Verify in the product** — Check Clients, Leads, Calendar, Packages, and the event's invoice and documents. Counts on Import Data show live venue records, not only import history.
+- **Leads** — prospective clients you're already talking with.
+- **Clients and their events** — upcoming bookings and past events.
+- **Vendors** — the trusted professionals you work with.
+- **Tours, date holds, and calendar blocks** — existing commitments that help keep your availability accurate.
+- **Packages and inventory templates** — the offerings and resources you've already established.
+- **Contracts and financial records** — signed agreements, invoices, payments, and upcoming payment schedules.
+- **Planning documents and reusable templates** — the resources you use to help bring events to life.
 
 ---
 
-**What will not transfer automatically**
+**Let's get started**
 
-- Standalone payment-only CSV files and retired key-date imports are not available.
-- Package templates do not create inventory stock links.
-- There is **no one-click undo** of a finished Migration Center session. Keep your source files; remove individual records where the product allows, or use session cleanup for attributed rows when offered.
+From your Setup Hub, choose **Bring your business over**.
+
+We'll walk you through your options, help you match your information to the right places in Hello to Cheers, and give you an opportunity to review everything before it's added.
+
+1. **Make yourself at home**
+
+Add your venue information and personalize your account so your business feels like yours from the beginning.
+
+2. **Get your calendar ready**
+
+Set up your event spaces and availability so your existing bookings and commitments can find their proper place on your calendar.
+
+3. **Bring over your relationships**
+
+Start with your leads, clients, and vendors. We'll help you organize your information and identify potential matches so you can avoid creating unnecessary duplicate records.
+
+4. **Bring over your events and their details**
+
+Add your existing bookings, calendar commitments, contracts, financial records, and planning resources.
+
+We'll help you connect these details to the appropriate clients and events.
+
+5. **Review everything together**
+
+Take a look at the information you're bringing over before confirming it. If something needs clarification, we'll help you identify it so you can decide how it should be handled.
+
+Once your information is added, you can explore your Leads, Clients, Calendar, Vendors, and other workspaces to see your business coming together.
 
 ---
 
-**Day-one setup if you are not migrating yet**
+**A little at a time is perfectly fine**
 
-1. Confirm venue information under Settings.
-2. Add at least one Package when you are ready to create bookings and invoices.
-3. Review Leads → Pipeline so new inquiries match how you work.
+You don't need to bring everything over in one sitting. Start with what matters most to your business and return to the rest when you're ready.
 
-You can refine templates, questionnaires, and automation as you go.`,
+You can also add individual lists and resources later using the import tools in Settings.
+
+We recommend keeping a copy of your original files while you're bringing your business over.
+
+---
+
+**Starting fresh?**
+
+If you don't have existing information to bring over, simply continue through your Setup Hub.
+
+Hello to Cheers includes ready-to-use resources to help you get started, and you can personalize them as you go.
+
+However you choose to begin, we're here to help you make Hello to Cheers your own.`,
   },
   {
     slug: "where-do-my-venue-colors-actually-show-up",

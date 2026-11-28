@@ -90,12 +90,20 @@ describe("buildPhaseAMilestones", () => {
     assert.deepEqual(
       cards.map((c) => c.title),
       [
-        "Protect your calendar",
         "Make HTC yours",
+        "Protect your calendar",
         "Bring your business over",
         "Take a look, then go live",
       ],
     );
+    assert.deepEqual(
+      cards.map((c) => c.number),
+      ["01", "02", "03", "04"],
+    );
+    assert.equal(cards[0]?.key, "makeHtcYours");
+    assert.equal(cards[1]?.key, "protectCalendar");
+    assert.equal(cards[0]?.description, "Make Hello to Cheers feel like home. Add your venue details, personalize your brand, and tailor your booking and planning experience to the way you work.");
+    assert.equal(cards[1]?.actionLabel, "Set up your calendar");
     assert.equal(cards[3]?.status, "not_started");
   });
 
@@ -109,7 +117,7 @@ describe("buildPhaseAMilestones", () => {
     });
     assert.doesNotMatch(phaseAProgressSummary(cards), /%/);
     assert.equal(phaseAProgressSummary(cards), "0 of 4 milestones ready · 0 in progress");
-    assert.equal(nextIncompleteMilestoneHref(cards), "/setup-hub/protect-calendar");
+    assert.equal(nextIncompleteMilestoneHref(cards), "/setup-hub/make-htc-yours");
   });
 
   it("starters alone leave a fresh venue at 0 ready / 0 in progress", () => {
@@ -147,10 +155,11 @@ describe("buildPhaseAMilestones", () => {
       pausedAutomationCount: 4,
       operationalStarterAvailable: true,
     });
-    assert.equal(cards[0]?.status, "in_progress");
-    assert.equal(cards[1]?.status, "not_started");
-    assert.equal(cards[2]?.status, "not_started");
-    assert.equal(cards[3]?.status, "not_started");
+    const byKey = Object.fromEntries(cards.map((c) => [c.key, c]));
+    assert.equal(byKey.makeHtcYours?.status, "not_started");
+    assert.equal(byKey.protectCalendar?.status, "in_progress");
+    assert.equal(byKey.bringBusiness?.status, "not_started");
+    assert.equal(byKey.takeALook?.status, "not_started");
     assert.equal(phaseAProgressSummary(cards), "0 of 4 milestones ready · 1 in progress");
   });
 
@@ -186,11 +195,12 @@ describe("buildPhaseAMilestones", () => {
       pausedAutomationCount: 4,
       operationalStarterAvailable: true,
     });
-    assert.equal(cards[0]?.status, "ready");
-    assert.equal(cards[1]?.status, "ready");
-    assert.equal(cards[2]?.status, "ready");
-    assert.equal(cards[2]?.statusLabel, "Nothing to bring over");
-    assert.equal(cards[3]?.status, "not_started");
+    const byKey = Object.fromEntries(cards.map((c) => [c.key, c]));
+    assert.equal(byKey.makeHtcYours?.status, "ready");
+    assert.equal(byKey.protectCalendar?.status, "ready");
+    assert.equal(byKey.bringBusiness?.status, "ready");
+    assert.equal(byKey.bringBusiness?.statusLabel, "Nothing to bring over");
+    assert.equal(byKey.takeALook?.status, "not_started");
   });
 });
 
