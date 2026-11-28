@@ -90,6 +90,10 @@ describe("analyzeUnmappedColumns", () => {
     assert.deepEqual(report.withData, ["Secret Notes"]);
     assert.deepEqual(report.empty, ["Empty Col"]);
     assert.deepEqual(report.headers, ["Secret Notes", "Empty Col"]);
+    const secret = report.details.find((d) => d.header === "Secret Notes");
+    assert.ok(secret);
+    assert.equal(secret!.position, 3);
+    assert.deepEqual(secret!.samples, ["VIP"]);
   });
 });
 

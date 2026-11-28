@@ -6,10 +6,12 @@ import { Check, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { addFaqStarterAgainAction } from "@/app/(app)/guide/faq-starter-actions";
-import { saveGuideAction } from "@/app/(app)/guide/actions";
+import { markFaqsReviewedAction, saveGuideAction } from "@/app/(app)/guide/actions";
 import { updateStoryAction } from "@/app/(app)/settings/actions";
 import {
   emptyVenueGuideData,
+  faqsSectionComplete,
+  faqsSectionStatus,
   type DualCopySectionKey,
   type FaqEntry,
   type GuideAudience,
@@ -111,7 +113,7 @@ const SECTIONS: SectionDef[] = [
     description: "The questions you get asked most often — answered once. Hello to Cheers starters stay unpublished until you review and turn them on.",
     luvTip: "FAQs are the most-used section of the Venue Guide. Each answer here means one fewer coordinator message. Publish starters only after they match your venue.",
     weight: 3,
-    isFilled: (d) => d.faqs.length > 0,
+    isFilled: (d) => faqsSectionComplete(d),
   },
   {
     key: "contacts",
@@ -262,10 +264,16 @@ function LuvTip({ text }: { text: string }) {
 }
 
 function SectionHeader({
-  section, isFilled, isOpen, onToggle,
+  section, isFilled, isOpen, onToggle, statusLabel,
 }: {
   section: SectionDef; isFilled: boolean; isOpen: boolean; onToggle: () => void;
+  statusLabel?: "empty" | "review_needed" | "complete";
 }) {
+  const badge = statusLabel === "review_needed"
+    ? <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-medium text-amber-900 dark:text-amber-100 border-amber-300/80">Review needed</Badge>
+    : statusLabel === "complete" || isFilled
+      ? <Badge variant="outline" className="htc-badge-active text-[10px] py-0 px-1.5 font-medium">✓ Complete</Badge>
+      : <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-medium text-muted-foreground">Empty</Badge>;
   return (
     <button
       type="button"
@@ -276,10 +284,7 @@ function SectionHeader({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-sm font-semibold text-heading">{section.title}</p>
-          {isFilled
-            ? <Badge variant="outline" className="htc-badge-active text-[10px] py-0 px-1.5 font-medium">✓ Complete</Badge>
-            : <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-medium text-muted-foreground">Empty</Badge>
-          }
+          {badge}
         </div>
         {!isOpen && <p className="text-xs text-muted-foreground mt-0.5 truncate">{section.description}</p>}
       </div>
@@ -605,6 +610,9 @@ function FaqsSectionEditor({
   savingClient,
   savingVendor,
   missingStarterKeys,
+  faqsReviewedAt,
+  onMarkReviewed,
+  markingReviewed,
 }: {
   sectionAudience: GuideAudience;
   clientFaqs: FaqEntry[];
@@ -614,10 +622,15 @@ function FaqsSectionEditor({
   savingClient: boolean;
   savingVendor: boolean;
   missingStarterKeys: FaqStarterMasterKey[];
+  faqsReviewedAt: string | null;
+  onMarkReviewed: () => Promise<void>;
+  markingReviewed: boolean;
 }) {
   const showClient = sectionAudience === "both" || sectionAudience === "clients";
   // When vendors-only, edit the main faqs column (section is hidden from clients).
   const vendorUsesMainColumn = sectionAudience === "vendors";
+  const hasFaqs = clientFaqs.length > 0 || vendorFaqs.length > 0;
+  const reviewed = Boolean(faqsReviewedAt);
 
   return (
     <div className="space-y-6">
@@ -666,6 +679,26 @@ function FaqsSectionEditor({
           onSave={onSaveClient}
         />
       )}
+
+      {hasFaqs ? (
+        <div className="rounded-xl border border-border bg-muted/20 px-3.5 py-3 space-y-2" data-testid="faqs-review-footer">
+          <p className="text-xs text-muted-foreground">
+            {reviewed
+              ? "You’ve marked these FAQs as reviewed. You can still edit, publish, delete, or leave any FAQ unpublished."
+              : "Starter FAQs stay unpublished until you turn them on. When you’re finished reviewing, mark the section complete — you do not need to publish every FAQ."}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant={reviewed ? "outline" : "default"}
+            disabled={markingReviewed || reviewed}
+            data-testid="mark-faqs-reviewed"
+            onClick={() => void onMarkReviewed()}
+          >
+            {markingReviewed ? "Saving…" : reviewed ? "FAQs marked as reviewed" : "Mark FAQs as reviewed"}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -794,7 +827,7 @@ function ContactsEditor({ contacts, onSave, saving }: {
 // ── Section card wrapper ──────────────────────────────────────────────────────
 
 function SectionCard({
-  section, isFilled, audience, onAudienceChange, audienceSaving, children,
+  section, isFilled, audience, onAudienceChange, audienceSaving, children, statusLabel,
 }: {
   section: SectionDef;
   isFilled: boolean;
@@ -802,6 +835,7 @@ function SectionCard({
   onAudienceChange: (v: GuideAudience) => void;
   audienceSaving?: boolean;
   children: React.ReactNode;
+  statusLabel?: "empty" | "review_needed" | "complete";
 }) {
   const [open, setOpen] = React.useState(false);
 
@@ -812,6 +846,7 @@ function SectionCard({
         isFilled={isFilled}
         isOpen={open}
         onToggle={() => setOpen(v => !v)}
+        statusLabel={statusLabel}
       />
       {open && (
         <CardContent className="pt-0 pb-5 space-y-4 border-t border-border">
@@ -1051,6 +1086,7 @@ export function VenueGuideEditor({
       audience: data.sectionAudiences[key],
       onAudienceChange: (v: GuideAudience) => void setSectionAudience(key, v),
       audienceSaving: saving === "section_audiences",
+      statusLabel: key === "faqs" ? faqsSectionStatus(data) : undefined,
     };
   }
 
@@ -1267,6 +1303,19 @@ export function VenueGuideEditor({
           savingClient={saving === "faqs"}
           savingVendor={saving === "section_overrides"}
           missingStarterKeys={missingStarterKeys}
+          faqsReviewedAt={data.faqsReviewedAt}
+          markingReviewed={saving === "faqs_reviewed_at"}
+          onMarkReviewed={async () => {
+            setSaving("faqs_reviewed_at");
+            const result = await markFaqsReviewedAction();
+            setSaving(null);
+            if (!result.ok) {
+              toast.error(result.error ?? "Could not mark FAQs as reviewed.");
+              return;
+            }
+            setData((d) => ({ ...d, faqsReviewedAt: result.reviewedAt ?? new Date().toISOString() }));
+            toast.success("FAQs marked as reviewed.");
+          }}
           onSaveClient={async items => {
             // Commit parent state only after persistence succeeds so a failed /
             // thrown Server Action cannot clear dirty and leave a phantom FAQ.

@@ -10,6 +10,16 @@ import { parsePackagePriceInput } from "@/lib/packages/constants";
 
 type CsvRow = Record<string, string>;
 
+export type UnmappedColumnDetail = {
+  /** Original spreadsheet heading, or synthetic "Column N" when headerless. */
+  header: string;
+  /** 1-based column position in the uploaded sheet. */
+  position: number;
+  /** Up to three non-empty sample values from the column. */
+  samples: string[];
+  hasData: boolean;
+};
+
 export type UnmappedColumnReport = {
   /** Headers not mapped to any import field. */
   headers: string[];
@@ -17,6 +27,8 @@ export type UnmappedColumnReport = {
   withData: string[];
   /** Unmapped headers that are empty in every row. */
   empty: string[];
+  /** Richer detail for review UI (heading, position, samples). */
+  details: UnmappedColumnDetail[];
 };
 
 export type ImportRowDisposition =
@@ -60,12 +72,22 @@ export function analyzeUnmappedColumns(
   const unmapped = headers.filter((h) => h.trim() && !mapped.has(h));
   const withData: string[] = [];
   const empty: string[] = [];
+  const details: UnmappedColumnDetail[] = [];
   for (const header of unmapped) {
-    const hasData = rows.some((row) => (row[header] ?? "").trim().length > 0);
+    const position = headers.indexOf(header) + 1;
+    const samples: string[] = [];
+    for (const row of rows) {
+      const cell = (row[header] ?? "").trim();
+      if (!cell) continue;
+      if (!samples.includes(cell)) samples.push(cell);
+      if (samples.length >= 3) break;
+    }
+    const hasData = samples.length > 0;
     if (hasData) withData.push(header);
     else empty.push(header);
+    details.push({ header, position: position > 0 ? position : unmapped.indexOf(header) + 1, samples, hasData });
   }
-  return { headers: unmapped, withData, empty };
+  return { headers: unmapped, withData, empty, details };
 }
 
 /**

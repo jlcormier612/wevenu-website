@@ -128,6 +128,10 @@ describe("summarizePersonImportPlan", () => {
     assert.equal(personImportConfirmLabel({ ...counts, createCount: 2, skipCount: 1 }, "Clients"), "Create 2 new clients · use 1 existing · skip 1");
     assert.equal(personImportConfirmLabel({ createCount: 1, useExistingCount: 0, skipCount: 0, attentionCount: 0, heldCount: 0, alreadyImportedCount: 0 }, "Leads"), "Create 1 new lead");
     assert.equal(personImportConfirmLabel({ createCount: 2, useExistingCount: 0, skipCount: 0, attentionCount: 0, heldCount: 0, alreadyImportedCount: 0 }, "Vendors"), "Create 2 new vendors");
+    assert.equal(
+      personImportConfirmLabel({ createCount: 1, useExistingCount: 1, skipCount: 0, attentionCount: 0, heldCount: 0, alreadyImportedCount: 0 }, "Vendors"),
+      "Create 1 new vendor · connect 1 existing",
+    );
     assert.doesNotMatch(personImportConfirmLabel(counts, "Clients"), /Import 4/);
   });
 
