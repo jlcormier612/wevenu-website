@@ -61,48 +61,43 @@ export const BYB_STAGE_NAV_LABELS: Record<Exclude<BringYourBusinessStage, "entry
 };
 
 export const BYB_PREPARE_INTRO_IMPORT =
-  "Export what you want to bring over from your current software, then upload it here. We'll organize and match it before anything is added.";
+  "Bring over as much or as little as you need. Export your information from your current software, upload it here, and we'll help you organize and match everything before it's added.";
 
 export const BYB_PREPARE_INTRO_FILES =
   "Use the lists, bookings, agreements, and planning files you already keep. CSV, Excel, Word, and PDF are supported where noted.";
 
+/** Overview cards — presentation only. Step-level importers keep validation and limits. */
 export const BYB_PREPARE_CHECKLIST: {
   label: string;
-  support: "supported" | "optional" | "manual";
   detail: string;
 }[] = [
   {
     label: "Leads",
-    support: "supported",
-    detail: "Prospective customers who have not booked, including a preferred date. A preferred date never reserves the calendar.",
+    detail: "Prospective customers, including their contact information and preferred event dates.",
   },
   {
     label: "Clients and their events",
-    support: "supported",
-    detail: "Booked customers and past customers, each with their event. Upcoming bookings follow availability. Past events stay Clients.",
+    detail: "Upcoming bookings and past events, along with their associated client information.",
   },
   {
     label: "Vendors",
-    support: "supported",
-    detail: "Preferred vendors. Connecting them to events is a later step.",
+    detail: "Your preferred vendors and their business information.",
   },
   {
     label: "Tours, holds, and calendar blocks",
-    support: "supported",
-    detail: "Tours, date holds, and calendar blocks can be added after clients and events. Named spaces are required before booked events when you host in more than one space.",
+    detail: "Existing tours, date holds, and reserved time.",
   },
   {
     label: "Contracts and financial records",
-    support: "optional",
-    detail: "Contracts, invoices, receipts, refunds, credits, and future installments. A spreadsheet row is one agreement, invoice, payment, or installment. Ambiguous events wait for your choice.",
+    detail: "Contracts, invoices, receipts, refunds, credits, and future payment installments.",
   },
   {
     label: "Planning documents and reusable templates",
-    support: "optional",
-    detail: "Tasks, timelines, questionnaires and answers, floor-plan files, documents, event selections, and vendor coordination. Automations, consent, guest lists, and staff are not imported — set those up in Hello to Cheers.",
+    detail: "Tasks, timelines, questionnaires and answers, floor-plan files, documents, event selections, and vendor coordination.",
   },
 ];
 
+/** Kept for step-level guidance references; not shown on the prepare overview. */
 export const BYB_CANNOT_IMPORT = [
   "Automations from another system",
   "Communication consent",
@@ -115,8 +110,8 @@ export const BYB_STAGE_COPY: Record<
   { title: string; summary: string }
 > = {
   prepare: {
-    title: "Prepare your business",
-    summary: "Gather what you want to bring over. Required, optional, and not imported are listed honestly.",
+    title: "What you can bring with you",
+    summary: BYB_PREPARE_INTRO_IMPORT,
   },
   leads: {
     title: "Bring over leads",

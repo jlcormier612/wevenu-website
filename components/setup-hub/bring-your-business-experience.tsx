@@ -15,7 +15,6 @@ import {
 } from "@/lib/setup-hub/bring-your-business";
 import type { GuideStepStatus } from "@/lib/setup-hub/bring-your-business-guide";
 import {
-  BYB_CANNOT_IMPORT,
   BYB_CONTINUE_LABEL,
   BYB_ENTRY_CHOICES,
   BYB_ENTRY_HEADLINE,
@@ -362,25 +361,10 @@ export function BringYourBusinessExperience({
                 {BYB_PREPARE_CHECKLIST.map((row) => (
                   <li key={row.label} className="htc-surface-guidance space-y-1 p-3">
                     <p className="text-sm font-medium text-heading">{row.label}</p>
-                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                      {row.support === "supported"
-                        ? "Supported"
-                        : row.support === "optional"
-                          ? "Optional"
-                          : "Needs manual setup"}
-                    </p>
                     <p className="text-xs text-muted-foreground">{row.detail}</p>
                   </li>
                 ))}
               </ul>
-              <div className="htc-surface-guidance space-y-2 p-3">
-                <p className="text-sm font-medium text-heading">Hello to Cheers will not import</p>
-                <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                  {BYB_CANNOT_IMPORT.map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              </div>
             </div>
           ) : null}
 

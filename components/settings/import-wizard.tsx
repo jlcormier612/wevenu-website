@@ -561,6 +561,32 @@ function StepPreview({
     || !matchReviewReady
     || (plan ? plan.createCount + plan.useExistingCount + plan.skipCount === 0 : readyCount === 0);
 
+  const entityNoun = clientReview
+    ? "client"
+    : vendorReview
+      ? "vendor"
+      : leadReview
+        ? "lead"
+        : "record";
+  const readyMatchIndexes: number[] = [];
+  const decisionMatchIndexes: number[] = [];
+  if (peopleReview) {
+    matchRows.forEach((row, index) => {
+      const previewRow = summary.rows[index];
+      const previewSkipped = Boolean(
+        previewRow
+        && (previewRow.disposition === "skip_required"
+          || previewRow.disposition === "skip_invalid"
+          || previewRow.disposition === "skip_within_file_duplicate"),
+      );
+      const needsDecision = !previewSkipped
+        && !row.alreadyImported
+        && (Boolean(row.needsReview) || row.kind === "exact" || row.kind === "likely" || Boolean(row.fileMatchRow));
+      if (needsDecision) decisionMatchIndexes.push(index);
+      else readyMatchIndexes.push(index);
+    });
+  }
+
   return (
     <div className="space-y-4">
       <div>
@@ -594,21 +620,33 @@ function StepPreview({
       </div>
 
       {unmapped.headers.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30 px-3 py-2.5 space-y-1.5">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30 px-3 py-2.5 space-y-2">
           <p className="text-sm font-medium text-amber-950 dark:text-amber-100">
             {unmapped.withData.length > 0
               ? `${unmapped.withData.length} column${unmapped.withData.length === 1 ? "" : "s"} will not be imported`
               : "Some columns are not mapped"}
           </p>
           <p className="text-xs text-amber-900/90 dark:text-amber-200/90">
-            Unmapped columns stay in your file but Hello to Cheers will not store them. Go back to mapping if any of these should fill a Hello to Cheers field. Columns with no matching field in Hello to Cheers cannot be imported.
+            Information in unmapped columns will not be imported into Hello to Cheers. Your original file is unchanged. Go back to mapping if any of these should fill a Hello to Cheers field.
           </p>
-          {unmapped.withData.length > 0 && (
-            <p className="text-xs text-amber-950 dark:text-amber-100">
-              <span className="font-medium">Has data (will be lost):</span>{" "}
-              {unmapped.withData.join(", ")}
-            </p>
-          )}
+          <ul className="space-y-2">
+            {(unmapped.details ?? []).filter((d) => d.hasData).map((detail) => {
+              const synthetic = /^Column \d+$/i.test(detail.header.trim());
+              const title = synthetic
+                ? `${detail.header} (${detail.position}${detail.position === 1 ? "st" : detail.position === 2 ? "nd" : detail.position === 3 ? "rd" : "th"} column — no heading in file)`
+                : detail.header;
+              return (
+                <li key={`${detail.position}-${detail.header}`} className="text-xs text-amber-950 dark:text-amber-100">
+                  <span className="font-medium">{title}</span>
+                  {detail.samples.length > 0 ? (
+                    <span className="text-amber-900/90 dark:text-amber-200/90">
+                      {" "}· examples: {detail.samples.map((s) => (s.length > 40 ? `${s.slice(0, 37)}…` : s)).join("; ")}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
           {unmapped.empty.length > 0 && (
             <p className="text-xs text-muted-foreground">
               Empty in every row: {unmapped.empty.join(", ")}
@@ -641,91 +679,168 @@ function StepPreview({
       ) : null}
 
       {matchReviewReady && matchRows.length > 0 ? (
-        <div className="space-y-2" data-testid="byb-match-review">
-          <div>
-            <p className="text-sm font-medium text-foreground">{venueReview ? "Needs a decision" : "Review each person"}</p>
-            <p className="text-xs text-muted-foreground">
-              {clientReview
-                ? "We found possible matches. Matching names, emails, phones, or dates are clues — not proof. Choose whether this is the same Client and same Event, the same Client with an additional Event, a different Client, or something to leave out. Hello to Cheers will not guess."
-                : vendorReview
-                  ? "We found possible matches. Matching business names, emails, phones, or websites are clues — not proof. Choose whether this is the same Vendor, a different Vendor, or something to leave out. Hello to Cheers will not guess."
-                : leadReview
-                  ? "We found possible matches. Matching names, emails, phones, or dates are clues — not proof. Choose whether this is the same record, a separate inquiry for this person, a separate inquiry for a different person, or something to leave out. Hello to Cheers will not guess."
-                  : "Use existing keeps the person already in Hello to Cheers. Create new adds a separate person. Skip leaves the row out. Email alone is not enough to treat two people as the same."}
-            </p>
-          </div>
-          {venueReview && plan && plan.heldCount > 0 ? (
-            <p className="text-xs text-amber-800 dark:text-amber-200" data-testid="byb-held-count">
-              {plan.heldCount} {plan.heldCount === 1 ? "row still needs" : "rows still need"} your decision. Ready rows can still be imported; unresolved rows stay held.
-            </p>
-          ) : null}
-          <ul className="space-y-2">
-            {matchRows.map((row, index) => {
-              const previewRow = summary.rows[index];
-              const previewSkipped = Boolean(
-                previewRow
-                && (previewRow.disposition === "skip_required"
-                  || previewRow.disposition === "skip_invalid"
-                  || previewRow.disposition === "skip_within_file_duplicate"),
-              );
-              const unresolved = Boolean(row.needsReview) && !row.alreadyImported && !previewSkipped;
-              const action = matchActions[index] ?? (unresolved ? null : row.defaultAction);
-              const leadChoices: Array<{ option: PersonMatchAction; label: string; testId: string }> = [
-                { option: "use_existing", label: "Same record", testId: "byb-match-choice-same" },
-                { option: "create_same_person", label: "Separate inquiry for this person", testId: "byb-match-choice-same-person" },
-                { option: "create_new", label: "Separate inquiry for a different person", testId: "byb-match-choice-different" },
-                { option: "skip", label: "Don't import", testId: "byb-match-choice-skip" },
-              ];
-              const clientChoices: Array<{ option: PersonMatchAction; label: string; testId: string }> = [
-                { option: "use_existing", label: "Same Client, same Event", testId: "byb-match-choice-same" },
-                { option: "create_same_person", label: "Same Client, additional Event", testId: "byb-match-choice-same-person" },
-                { option: "create_new", label: "Different Client", testId: "byb-match-choice-different" },
-                { option: "skip", label: "Don't import", testId: "byb-match-choice-skip" },
-              ];
-              const vendorChoices: Array<{ option: PersonMatchAction; label: string; testId: string }> = [
-                { option: "use_existing", label: "Same Vendor", testId: "byb-match-choice-same" },
-                { option: "create_new", label: "Different Vendor", testId: "byb-match-choice-different" },
-                { option: "skip", label: "Don't import", testId: "byb-match-choice-skip" },
-              ];
-              const peopleChoices: Array<{ option: PersonMatchAction; label: string; testId: string }> = [
-                { option: "use_existing", label: "Use existing", testId: "byb-match-choice-same" },
-                { option: "create_new", label: "Create new", testId: "byb-match-choice-separate" },
-                { option: "skip", label: "Skip", testId: "byb-match-choice-skip" },
-              ];
-              const choices = clientReview
-                ? clientChoices
-                : vendorReview
-                  ? vendorChoices
-                  : leadReview
-                    ? leadChoices
-                    : peopleChoices;
-              return (
-                <li key={row.row} className="space-y-2 rounded-md border border-border bg-card px-3 py-2.5" data-testid={`byb-match-row-${row.row}`}>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Incoming</p>
-                      <p className="text-xs font-medium text-heading">{row.name || `Row ${row.row}`}</p>
-                      <p className="text-xs text-muted-foreground">{row.email || "No email on this row"}</p>
-                      {row.incomingEventDate ? (
-                        <p className="text-xs text-muted-foreground">
-                          Incoming event: {row.incomingEventDate}{row.incomingEventType ? ` · ${row.incomingEventType}` : ""}
-                        </p>
-                      ) : null}
-                      {row.matchedEventDate || row.fileMatchRow ? (
-                        <p className="text-xs text-muted-foreground">
-                          {row.fileMatchRow ? `Matches row ${row.fileMatchRow} in this file` : null}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                        {row.fileMatchRow ? "Also in this file" : "Already in Hello to Cheers"}
+        <div className="space-y-4" data-testid="byb-match-review">
+          {readyMatchIndexes.length > 0 ? (
+            <div className="space-y-2" data-testid="byb-ready-import">
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  {venueReview ? `Ready to import · New ${entityNoun}s` : "Ready to import"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  No matching record found. These will create new {entityNoun}s. You can still exclude any row.
+                </p>
+              </div>
+              <ul className="space-y-2">
+                {readyMatchIndexes.map((index) => {
+                  const row = matchRows[index]!;
+                  const previewRow = summary.rows[index];
+                  const previewSkipped = Boolean(
+                    previewRow
+                    && (previewRow.disposition === "skip_required"
+                      || previewRow.disposition === "skip_invalid"
+                      || previewRow.disposition === "skip_within_file_duplicate"),
+                  );
+                  const action = matchActions[index] ?? (previewSkipped || row.alreadyImported ? "skip" : row.defaultAction ?? "create_new");
+                  return (
+                    <li key={row.row} className="space-y-2 rounded-md border border-border bg-card px-3 py-2.5" data-testid={`byb-match-row-${row.row}`}>
+                      <div>
+                        <p className="text-xs font-medium text-heading">{row.name || `Row ${row.row}`}</p>
+                        <p className="text-xs text-muted-foreground">{row.email || "No email on this row"}</p>
+                        {row.incomingEventDate ? (
+                          <p className="text-xs text-muted-foreground">
+                            Incoming event: {row.incomingEventDate}{row.incomingEventType ? ` · ${row.incomingEventType}` : ""}
+                          </p>
+                        ) : null}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {row.alreadyImported
+                          ? "Already imported"
+                          : `New ${entityNoun}`}
+                        {" — "}
+                        {row.reason || "No match — this will create a new record."}
                       </p>
-                      {row.kind === "new" && !row.fileMatchRow ? (
-                        <p className="text-xs text-muted-foreground">No match — this will create a new record.</p>
+                      {previewSkipped ? (
+                        <p className="text-xs text-destructive">{previewRow?.message ?? "This row cannot be imported as entered."}</p>
+                      ) : row.alreadyImported ? (
+                        <p className="text-xs text-muted-foreground" data-testid="byb-already-imported">
+                          Exact repeat of a record already imported. It will be left out automatically.
+                        </p>
                       ) : (
-                        <>
-                          <p className="text-xs font-medium text-heading">{row.matchedName ?? "Existing person"}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            data-testid="byb-match-choice-import"
+                            className={`rounded-md border px-2 py-1 text-xs ${
+                              action === "create_new"
+                                ? "border-primary bg-primary/10 font-medium text-heading"
+                                : "border-border text-muted-foreground hover:text-foreground"
+                            }`}
+                            onClick={() => onMatchAction(index, "create_new")}
+                          >
+                            Import as new
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="byb-match-choice-skip"
+                            className={`rounded-md border px-2 py-1 text-xs ${
+                              action === "skip"
+                                ? "border-primary bg-primary/10 font-medium text-heading"
+                                : "border-border text-muted-foreground hover:text-foreground"
+                            }`}
+                            onClick={() => onMatchAction(index, "skip")}
+                          >
+                            {venueReview ? "Don't import" : "Skip"}
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
+          {decisionMatchIndexes.length > 0 ? (
+            <div className="space-y-2" data-testid="byb-needs-decision">
+              <div>
+                <p className="text-sm font-medium text-foreground">{venueReview ? "Needs a decision" : "Review each person"}</p>
+                <p className="text-xs text-muted-foreground">
+                  {clientReview
+                    ? "We found possible matches. Matching names, emails, phones, or dates are clues — not proof. Choose whether this is the same Client and same Event, the same Client with an additional Event, a different Client, or something to leave out. Hello to Cheers will not guess."
+                    : vendorReview
+                      ? "We found possible matches. Matching business names, emails, phones, or websites are clues — not proof. Choose whether this is the same Vendor, a different Vendor, or something to leave out. Hello to Cheers will not guess."
+                    : leadReview
+                      ? "We found possible matches. Matching names, emails, phones, or dates are clues — not proof. Choose whether this is the same record, a separate inquiry for this person, a separate inquiry for a different person, or something to leave out. Hello to Cheers will not guess."
+                      : "Use existing keeps the person already in Hello to Cheers. Create new adds a separate person. Skip leaves the row out. Email alone is not enough to treat two people as the same."}
+                </p>
+              </div>
+              {venueReview && plan && plan.heldCount > 0 ? (
+                <p className="text-xs text-amber-800 dark:text-amber-200" data-testid="byb-held-count">
+                  {plan.heldCount} {plan.heldCount === 1 ? "row still needs" : "rows still need"} your decision. Ready rows can still be imported; unresolved rows stay held.
+                </p>
+              ) : null}
+              <ul className="space-y-2">
+                {decisionMatchIndexes.map((index) => {
+                  const row = matchRows[index]!;
+                  const previewRow = summary.rows[index];
+                  const previewSkipped = Boolean(
+                    previewRow
+                    && (previewRow.disposition === "skip_required"
+                      || previewRow.disposition === "skip_invalid"
+                      || previewRow.disposition === "skip_within_file_duplicate"),
+                  );
+                  const unresolved = Boolean(row.needsReview) && !row.alreadyImported && !previewSkipped;
+                  const action = matchActions[index] ?? (unresolved ? null : row.defaultAction);
+                  const leadChoices: Array<{ option: PersonMatchAction; label: string; testId: string }> = [
+                    { option: "use_existing", label: "Same record", testId: "byb-match-choice-same" },
+                    { option: "create_same_person", label: "Separate inquiry for this person", testId: "byb-match-choice-same-person" },
+                    { option: "create_new", label: "Separate inquiry for a different person", testId: "byb-match-choice-different" },
+                    { option: "skip", label: "Don't import", testId: "byb-match-choice-skip" },
+                  ];
+                  const clientChoices: Array<{ option: PersonMatchAction; label: string; testId: string }> = [
+                    { option: "use_existing", label: "Same Client, same Event", testId: "byb-match-choice-same" },
+                    { option: "create_same_person", label: "Same Client, additional Event", testId: "byb-match-choice-same-person" },
+                    { option: "create_new", label: "Different Client", testId: "byb-match-choice-different" },
+                    { option: "skip", label: "Don't import", testId: "byb-match-choice-skip" },
+                  ];
+                  const vendorChoices: Array<{ option: PersonMatchAction; label: string; testId: string }> = [
+                    { option: "use_existing", label: "Same Vendor", testId: "byb-match-choice-same" },
+                    { option: "create_new", label: "Different Vendor", testId: "byb-match-choice-different" },
+                    { option: "skip", label: "Don't import", testId: "byb-match-choice-skip" },
+                  ];
+                  const peopleChoices: Array<{ option: PersonMatchAction; label: string; testId: string }> = [
+                    { option: "use_existing", label: "Use existing", testId: "byb-match-choice-same" },
+                    { option: "create_new", label: "Create new", testId: "byb-match-choice-separate" },
+                    { option: "skip", label: "Skip", testId: "byb-match-choice-skip" },
+                  ];
+                  const choices = clientReview
+                    ? clientChoices
+                    : vendorReview
+                      ? vendorChoices
+                      : leadReview
+                        ? leadChoices
+                        : peopleChoices;
+                  return (
+                    <li key={row.row} className="space-y-2 rounded-md border border-border bg-card px-3 py-2.5" data-testid={`byb-match-row-${row.row}`}>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <div>
+                          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Incoming</p>
+                          <p className="text-xs font-medium text-heading">{row.name || `Row ${row.row}`}</p>
+                          <p className="text-xs text-muted-foreground">{row.email || "No email on this row"}</p>
+                          {row.incomingEventDate ? (
+                            <p className="text-xs text-muted-foreground">
+                              Incoming event: {row.incomingEventDate}{row.incomingEventType ? ` · ${row.incomingEventType}` : ""}
+                            </p>
+                          ) : null}
+                          {row.fileMatchRow ? (
+                            <p className="text-xs text-muted-foreground">Matches row {row.fileMatchRow} in this file</p>
+                          ) : null}
+                        </div>
+                        <div>
+                          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                            {row.fileMatchRow ? "Also in this file" : "Already in Hello to Cheers"}
+                          </p>
+                          <p className="text-xs font-medium text-heading">{row.matchedName ?? `Existing ${entityNoun}`}</p>
                           <p className="text-xs text-muted-foreground">{row.matchedEmail || "No email on file"}</p>
                           {row.matchedPhone ? <p className="text-xs text-muted-foreground">{row.matchedPhone}</p> : null}
                           {row.matchedEventDate ? (
@@ -750,84 +865,65 @@ function StepPreview({
                           {vendorReview && row.isClaimed ? (
                             <p className="text-xs text-muted-foreground">Claimed profile — import will not change their business details</p>
                           ) : null}
-                        </>
-                      )}
-                    </div>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {row.alreadyImported
-                      ? "Already imported"
-                      : row.kind === "exact"
-                        ? "Possible exact match"
-                        : row.kind === "likely"
-                          ? "Possible match"
-                          : "New person"}
-                    {" — "}
-                    {row.reason}
-                  </p>
-                  {row.signals && row.signals.length > 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      Why it was flagged: {row.signals.map((signal) => signalLabel(signal as DuplicateSignal)).join(", ")}
-                    </p>
-                  ) : null}
-                  {row.inquiryNotes && row.inquiryNotes.length > 0 ? (
-                    <ul className="text-xs text-muted-foreground list-disc pl-4 space-y-0.5">
-                      {row.inquiryNotes.map((note) => (
-                        <li key={note}>{note}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {row.differences && row.differences.length > 0 ? (
-                    <div className="rounded-md border border-border bg-muted/30 px-2 py-1.5 space-y-1">
-                      <p className="text-[11px] font-medium text-heading">
-                        {row.changedSinceImport
-                          ? "This looks like a record you already brought in, with updated details. Choosing Same record keeps what is already in Hello to Cheers."
-                          : "Differences"}
+                        </div>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {row.kind === "exact"
+                          ? "Possible exact match"
+                          : row.kind === "likely"
+                            ? "Possible match"
+                            : `New ${entityNoun}`}
+                        {" — "}
+                        {row.reason}
                       </p>
-                      <ul className="text-xs text-muted-foreground space-y-0.5">
-                        {row.differences.map((diff) => (
-                          <li key={diff.label}>
-                            <span className="font-medium text-heading">{diff.label}:</span> incoming {diff.incoming} · existing {diff.existing}
-                          </li>
+                      {row.signals && row.signals.length > 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Why it was flagged: {row.signals.map((signal) => signalLabel(signal as DuplicateSignal)).join(", ")}
+                        </p>
+                      ) : null}
+                      {row.inquiryNotes && row.inquiryNotes.length > 0 ? (
+                        <ul className="text-xs text-muted-foreground list-disc pl-4 space-y-0.5">
+                          {row.inquiryNotes.map((note) => (
+                            <li key={note}>{note}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      {row.differences && row.differences.length > 0 ? (
+                        <div className="rounded-md border border-border bg-muted/30 px-2 py-1.5 space-y-1">
+                          <p className="text-[11px] font-medium text-heading">
+                            {row.changedSinceImport
+                              ? "This looks like a record you already brought in, with updated details. Choosing Same record keeps what is already in Hello to Cheers."
+                              : "Differences"}
+                          </p>
+                          <ul className="text-xs text-muted-foreground space-y-0.5">
+                            {row.differences.map((diff) => (
+                              <li key={diff.label}>
+                                <span className="font-medium text-heading">{diff.label}:</span> incoming {diff.incoming} · existing {diff.existing}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                      <div className="flex flex-wrap gap-2">
+                        {choices.map((choice) => (
+                          <button
+                            key={choice.option}
+                            type="button"
+                            data-testid={choice.testId}
+                            disabled={choice.option === "use_existing" && !row.matchedId}
+                            className={`rounded-md border px-2 py-1 text-xs ${
+                              action === choice.option
+                                ? "border-primary bg-primary/10 font-medium text-heading"
+                                : "border-border text-muted-foreground hover:text-foreground"
+                            }`}
+                            onClick={() => onMatchAction(index, choice.option)}
+                          >
+                            {choice.label}
+                          </button>
                         ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  {previewSkipped ? (
-                    <p className="text-xs text-destructive">{previewRow?.message ?? "This row cannot be imported as entered."}</p>
-                  ) : row.alreadyImported ? (
-                    <p className="text-xs text-muted-foreground" data-testid="byb-already-imported">
-                      Exact repeat of a record already imported. It will be left out automatically.
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-2">
-                      {choices.map((choice) => (
-                        <button
-                          key={choice.option}
-                          type="button"
-                          data-testid={choice.testId}
-                          disabled={
-                            (row.kind === "new" && !row.fileMatchRow && (choice.option === "use_existing" || choice.option === "create_same_person"))
-                            || (choice.option === "use_existing" && !row.matchedId)
-                          }
-                          className={`rounded-md border px-2 py-1 text-xs ${
-                            action === choice.option
-                              ? "border-primary bg-primary/10 font-medium text-heading"
-                              : "border-border text-muted-foreground hover:text-foreground"
-                          }`}
-                          onClick={() => onMatchAction(index, choice.option)}
-                        >
-                          {choice.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <p className="text-[11px] text-muted-foreground">
-                    {previewSkipped
-                      ? "This row is not ready"
-                      : row.alreadyImported
-                        ? "Already imported — left out"
-                        : action === "use_existing"
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        {action === "use_existing"
                           ? (clientReview
                             ? "Same Client, same Event — keep existing, nothing overwritten"
                             : vendorReview
@@ -850,11 +946,13 @@ function StepPreview({
                                       ? "Separate inquiry for a different person"
                                       : "Create new")
                                 : "Needs your decision"}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

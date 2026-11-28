@@ -32,6 +32,8 @@ export type VenueGuideData = {
   importantContacts: VenueContact[];
   sectionAudiences: Record<GuideSectionKey, GuideAudience>;
   sectionOverrides: SectionOverrides;
+  /** Section-level FAQ review stamp; null → Review needed when faqs exist. */
+  faqsReviewedAt: string | null;
 };
 
 export function emptyVenueGuideData(): VenueGuideData {
@@ -48,5 +50,19 @@ export function emptyVenueGuideData(): VenueGuideData {
     importantContacts: [],
     sectionAudiences: { ...DEFAULT_SECTION_AUDIENCES },
     sectionOverrides: {},
+    faqsReviewedAt: null,
   };
+}
+
+/** FAQs are Complete only after an explicit section review, not from row presence. */
+export function faqsSectionComplete(data: Pick<VenueGuideData, "faqs" | "faqsReviewedAt">): boolean {
+  return Boolean(data.faqsReviewedAt) && data.faqs.length > 0;
+}
+
+export function faqsSectionStatus(
+  data: Pick<VenueGuideData, "faqs" | "faqsReviewedAt">,
+): "empty" | "review_needed" | "complete" {
+  if (data.faqs.length === 0) return "empty";
+  if (faqsSectionComplete(data)) return "complete";
+  return "review_needed";
 }

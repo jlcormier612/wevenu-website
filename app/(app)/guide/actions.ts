@@ -29,6 +29,7 @@ type DbRow = {
   important_contacts: VenueContact[];
   section_audiences: unknown;
   section_overrides: unknown;
+  faqs_reviewed_at: string | null;
 };
 
 function mapRow(row: DbRow): VenueGuideData {
@@ -45,6 +46,7 @@ function mapRow(row: DbRow): VenueGuideData {
     importantContacts: row.important_contacts ?? [],
     sectionAudiences: normalizeSectionAudiences(row.section_audiences),
     sectionOverrides: normalizeSectionOverrides(row.section_overrides),
+    faqsReviewedAt: row.faqs_reviewed_at ?? null,
   };
 }
 
@@ -90,6 +92,31 @@ export async function saveGuideAction(partial: GuidePartial): Promise<{ ok: bool
     return { ok: true };
   } catch (err) {
     const message = err instanceof Error && err.message ? err.message : "Could not save guide.";
+    return { ok: false, error: message };
+  }
+}
+
+/** Section-level FAQ review — does not publish FAQs or change FAQ content. */
+export async function markFaqsReviewedAction(): Promise<{ ok: boolean; reviewedAt?: string; error?: string }> {
+  try {
+    const venue = await getCurrentVenue();
+    if (!venue) return { ok: false, error: "No venue found." };
+    const reviewedAt = new Date().toISOString();
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("venue_operational_info")
+      .upsert(
+        {
+          venue_id: venue.id,
+          updated_at: reviewedAt,
+          faqs_reviewed_at: reviewedAt,
+        },
+        { onConflict: "venue_id" },
+      );
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, reviewedAt };
+  } catch (err) {
+    const message = err instanceof Error && err.message ? err.message : "Could not mark FAQs as reviewed.";
     return { ok: false, error: message };
   }
 }

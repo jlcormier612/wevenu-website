@@ -240,7 +240,10 @@ export function personImportConfirmLabel(
     parts.push(`Create ${counts.createCount} new ${entity}`);
   }
   if (counts.useExistingCount > 0) {
-    parts.push(`use ${counts.useExistingCount} existing`);
+    const useVerb = entityLabel.trim().toLowerCase() === "vendors"
+      ? "connect"
+      : "use";
+    parts.push(`${useVerb} ${counts.useExistingCount} existing`);
   }
   if (counts.skipCount > 0) {
     parts.push(`skip ${counts.skipCount}`);
