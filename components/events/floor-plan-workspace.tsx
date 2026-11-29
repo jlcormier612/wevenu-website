@@ -1343,9 +1343,9 @@ export function FloorPlanWorkspace({
 
       {sharedPlans.length > 1 && (
         <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground">
-          {sharedPlans.length} floor plans are shared for Seating. Each plan is independent — Ceremony,
-          Reception, and backup seating stay separate. The couple chooses which plan they are working
-          on; sharing one does not replace another.
+          {usesSetupPackage
+            ? `${sharedPlans.length} floor plans are shared for Seating. Each setup’s layout stays independent — seating on one does not replace another.`
+            : `${sharedPlans.length} floor plans are shared for Seating. Each plan is independent — sharing one does not replace another.`}
         </div>
       )}
 
