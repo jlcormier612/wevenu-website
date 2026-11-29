@@ -84,6 +84,29 @@ function catalogShapeLabel(item: PortalFloorPlanCatalogItem): string {
   return "Table";
 }
 
+/** Customer-facing catalog title — strip object_type jargon from API names. */
+function catalogItemTitle(item: PortalFloorPlanCatalogItem): string {
+  const raw = (item.name ?? "").trim();
+  if (!raw) return catalogShapeLabel(item);
+  const normalized = raw.toLowerCase().replace(/[_-]+/g, " ");
+  if (/table\s*rect/.test(normalized) || normalized === "rect" || normalized === "rectangular") {
+    return "Rectangular table";
+  }
+  if (/table\s*round/.test(normalized) || normalized === "round") return "Round table";
+  if (/table\s*oval/.test(normalized) || normalized === "oval") return "Oval table";
+  if (/cake/.test(normalized)) return "Cake table";
+  if (/gift/.test(normalized)) return "Gift table";
+  if (normalized === "bar") return "Bar";
+  // "Add another …" plan-type prefixes — keep human prefix when present.
+  const addAnother = raw.match(/^add another\s+(.+)$/i);
+  if (addAnother) {
+    const rest = catalogItemTitle({ ...item, name: addAnother[1]! });
+    return `Add another ${rest.replace(/^add another\s+/i, "")}`;
+  }
+  if (/table_(rect|round|oval)|object_type/i.test(raw)) return catalogShapeLabel(item);
+  return raw;
+}
+
 function catalogCapacityLabel(item: PortalFloorPlanCatalogItem): string {
   if (item.capacity == null || !Number.isFinite(Number(item.capacity)) || Number(item.capacity) <= 0) {
     return "";
@@ -1637,7 +1660,7 @@ export default function FloorPlanSection({
                                       data-addable="true"
                                     >
                                       <div className="min-w-0">
-                                        <p className="text-sm font-medium text-heading truncate">{item.name}</p>
+                                        <p className="text-sm font-medium text-heading truncate">{catalogItemTitle(item)}</p>
                                         <p className="text-[11px] text-muted-foreground">
                                           {catalogShapeLabel(item)}
                                           {" · "}
@@ -1677,7 +1700,7 @@ export default function FloorPlanSection({
                                       data-addable="false"
                                     >
                                       <div className="min-w-0">
-                                        <p className="text-sm font-medium text-heading truncate">{item.name}</p>
+                                        <p className="text-sm font-medium text-heading truncate">{catalogItemTitle(item)}</p>
                                         <p className="text-[11px] text-muted-foreground">
                                           {catalogShapeLabel(item)}
                                           {" · "}
@@ -1725,9 +1748,7 @@ export default function FloorPlanSection({
                               >
                                 <div className="min-w-0">
                                   <p className="text-sm font-medium text-heading truncate">
-                                    {item.name && !/table_(rect|round|oval)/i.test(item.name)
-                                      ? item.name
-                                      : catalogShapeLabel(item)}
+                                    {catalogItemTitle(item)}
                                   </p>
                                   <p className="text-[11px] text-muted-foreground">
                                     {catalogDimsLabel(item)}
