@@ -269,6 +269,7 @@ async function renderBookedWorkspaceDetail({
     eventRequests, photo, leadExtras, conversationBundle,
     invoiceLineMarkers, activityLists, requestsById, taskContacts, teamMembers, eventOwnerPersistedName, clientChoicesRaw, contextualObservations,
     luvLeadBundle, luvEnabled,
+    eventSetup, importedClientTimeline, practiceRun,
   ] = await Promise.all([
     getVendors(), eventInvoicesPromise, getDocuments("event", eventId), getEventDocumentsFromVendors(eventId),
     getVenueWorkspaceDocuments({ eventId, clientId: id }), getPinnedDocumentKeys().then((s) => [...s]),
@@ -327,6 +328,15 @@ async function renderBookedWorkspaceDetail({
     contextualObservationsPromise,
     luvLeadBundlePromise,
     luvEnabledPromise,
+    // Keep these in the same batch — sequential awaits after Promise.all
+    // extended deferred HTML under Fancy contention (event_workspace).
+    bookingFbDeferredTime("load_event_setup", () => loadEventSetup(event.id)),
+    getImportedClientTimelineEntries(eventId),
+    findPracticeRunForSample({
+      clientId: client.id,
+      leadId: client.leadId,
+      eventId: event.id,
+    }),
   ]);
   bookingFbDeferredBoundary("booked_detail_promise_all", performance.now() - deferredStarted);
   const floorPlanCanEdit = canEditFloorPlans(staffRole);
@@ -515,13 +525,7 @@ async function renderBookedWorkspaceDetail({
   });
 
   const workspaceName = clientDisplayName(client.firstName, client.lastName, client.partnerFirstName, client.partnerLastName);
-  const eventSetup = await bookingFbDeferredTime("load_event_setup", () => loadEventSetup(event.id));
   const setupSteps = applicableSetupSteps(capabilitiesFromVenue(venue));
-  const practiceRun = await findPracticeRunForSample({
-    clientId: client.id,
-    leadId: client.leadId,
-    eventId: event.id,
-  });
   return (
     <div className="space-y-3" data-testid="booking-workspace-detail-ready">
       {practiceRun ? <PracticeContextBanner run={practiceRun} /> : null}
@@ -531,7 +535,7 @@ async function renderBookedWorkspaceDetail({
         currentEventId={eventId}
       />
     <EventDetail
-      event={event} importedClientTimeline={await getImportedClientTimelineEntries(eventId)} availableVendors={availableVendors} invoices={eventInvoices} documents={documents}
+      event={event} importedClientTimeline={importedClientTimeline} availableVendors={availableVendors} invoices={eventInvoices} documents={documents}
       vendorDocuments={vendorDocuments}
       workspaceDocuments={workspaceDocuments}
       pinnedDocumentKeys={pinnedDocumentKeys}

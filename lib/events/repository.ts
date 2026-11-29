@@ -208,6 +208,26 @@ export async function getEventIdForClient(client: DbClient, venueId: string, cli
   return data?.id ?? null;
 }
 
+/**
+ * Booking redirect only needs client_id. Do not call full getEvent (notes,
+ * timeline, vendors, floor plans, …) on the /events/[id] hop — that payload
+ * is loaded again on the Booking workspace and contended Fancy navigations.
+ */
+export async function getEventClientId(
+  client: DbClient,
+  venueId: string,
+  eventId: string,
+): Promise<string | null> {
+  const { data, error } = await client
+    .from("events")
+    .select("client_id")
+    .eq("id", eventId)
+    .eq("venue_id", venueId)
+    .maybeSingle<{ client_id: string | null }>();
+  if (error) throw error;
+  return data?.client_id ?? null;
+}
+
 // ---- mutations --------------------------------------------------------------
 
 function toEventRow(venueId: string, input: EventInput): Record<string, unknown> {
