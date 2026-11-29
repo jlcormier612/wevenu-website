@@ -312,6 +312,7 @@ async function notifyInventoryShared(
         [`Hi ${client.firstName},`, "", body, "", venue.name ?? ""].join("\n"),
       ),
       replyTo: venue.email ?? undefined,
+      venueName: venue.name ?? undefined,
     });
     const { recordExternalClientOutbound } = await import("@/lib/conversations/record-external-outbound");
     await recordExternalClientOutbound(supabase, {

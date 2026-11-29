@@ -4,7 +4,7 @@ import Link from "next/link";
 import { RequestDetail } from "@/components/requests/request-detail";
 import { getClients } from "@/lib/clients/service";
 import { getRequest, getRequestHistory } from "@/lib/requests/service";
-import { getTeamMembers } from "@/lib/team/service";
+import { getAssignableTeamMembers } from "@/lib/team/service";
 import { getCurrentVenue } from "@/lib/venue/service";
 
 export const metadata: Metadata = { title: "Request — Hello to Cheers" };
@@ -22,7 +22,7 @@ export default async function RequestDetailPage({ params }: Props) {
   const [request, clients, teamMembers, history] = await Promise.all([
     getRequest(id),
     getClients(),
-    venue ? getTeamMembers(venue.id) : Promise.resolve([]),
+    venue ? getAssignableTeamMembers(venue.id) : Promise.resolve([]),
     getRequestHistory(id),
   ]);
 

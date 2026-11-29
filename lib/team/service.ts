@@ -41,6 +41,7 @@ import type {
   StaffRole,
   TeamActionResult,
 } from "./types";
+import { staffEligibleForAssignment } from "./staff-eligibility";
 
 async function withVenue<T>(
   fn: (supabase: Awaited<ReturnType<typeof createClient>>, venueId: string) => Promise<T>,
@@ -130,6 +131,62 @@ export async function getTeamMembers(venueId: string): Promise<StaffMember[]> {
     .order("is_owner", { ascending: false })
     .order("full_name");
   return (data ?? []).map((row) => rowToStaffMember(row as Record<string, unknown>));
+}
+
+/** Active + accepted staff only — Sales owner / assignment pickers. */
+export async function getAssignableTeamMembers(venueId: string): Promise<StaffMember[]> {
+  const members = await getTeamMembers(venueId);
+  return members.filter((m) =>
+    staffEligibleForAssignment({
+      isActive: m.isActive,
+      acceptedAt: m.acceptedAt,
+      userId: m.userId,
+    }),
+  );
+}
+
+async function findSameVenueCustomerEmailMatch(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  email: string,
+): Promise<"lead" | "partner" | "client" | null> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized.includes("@")) return null;
+  const { data: leadPrimary } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("venue_id", venueId)
+    .ilike("email", normalized)
+    .is("merged_into_lead_id", null)
+    .limit(1)
+    .maybeSingle();
+  if (leadPrimary?.id) return "lead";
+  const { data: leadPartner } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("venue_id", venueId)
+    .ilike("partner_email", normalized)
+    .is("merged_into_lead_id", null)
+    .limit(1)
+    .maybeSingle();
+  if (leadPartner?.id) return "partner";
+  const { data: client } = await supabase
+    .from("clients")
+    .select("id")
+    .eq("venue_id", venueId)
+    .ilike("email", normalized)
+    .limit(1)
+    .maybeSingle();
+  if (client?.id) return "client";
+  const { data: clientPartner } = await supabase
+    .from("clients")
+    .select("id")
+    .eq("venue_id", venueId)
+    .ilike("partner_email", normalized)
+    .limit(1)
+    .maybeSingle();
+  if (clientPartner?.id) return "partner";
+  return null;
 }
 
 async function findActiveStaffByEmail(
@@ -232,11 +289,19 @@ export async function inviteStaffMember(input: StaffInviteInput): Promise<TeamAc
 
     const email = input.email.trim().toLowerCase();
     const existing = await findActiveStaffByEmail(supabase, venueId, email);
+    const customerMatch = await findSameVenueCustomerEmailMatch(supabase, venueId, email);
+    const customerWarning = customerMatch
+      ? customerMatch === "partner"
+        ? "This email already appears as a partner on a lead or client at this venue. Inviting them as staff grants workspace access to that same address."
+        : customerMatch === "client"
+          ? "This email already appears on a client at this venue. Inviting them as staff grants workspace access to that same address."
+          : "This email already appears on a lead at this venue. Inviting them as staff grants workspace access to that same address."
+      : undefined;
 
     // Already has HTC access — ownership without a duplicate invitation.
     if (designateOwner && existing?.acceptedAt) {
       if (existing.isOwner) {
-        return { ok: true, staffId: existing.id };
+        return { ok: true, staffId: existing.id, warning: customerWarning };
       }
       return promoteAcceptedMemberToOwner(supabase, existing.id);
     }
@@ -340,7 +405,7 @@ export async function inviteStaffMember(input: StaffInviteInput): Promise<TeamAc
       entityId: staff.id,
     });
 
-    return { ok: true, staffId: staff.id };
+    return { ok: true, staffId: staff.id, warning: customerWarning };
   }) as Promise<TeamActionResult>;
 }
 
@@ -646,7 +711,7 @@ export async function removeStaffMember(staffId: string): Promise<TeamActionResu
 
     const { data, error } = await supabase
       .from("venue_staff")
-      .update({ is_active: false, owner_invite_pending: false })
+      .update({ is_active: false, owner_invite_pending: false, invite_token: null })
       .eq("id", staffId)
       .select("id");
     if (error) {

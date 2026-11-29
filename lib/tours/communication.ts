@@ -295,6 +295,7 @@ export type TourEmailSendResult = { ok: true } | { ok: false; message: string };
 
 async function deliverTourSystemEmail(opts: {
   venueId: string;
+  venueName: string;
   relationshipId: string | null;
   contactEmail: string;
   subject: string;
@@ -316,6 +317,7 @@ async function deliverTourSystemEmail(opts: {
     text: opts.text,
     html: opts.html,
     threadId: conversationId ?? undefined,
+    venueName: opts.venueName,
     category: "tour_notice",
     priority: "critical",
   });
@@ -362,6 +364,7 @@ export async function sendTourScheduled(params: TourScheduledParams): Promise<To
   const { subject, text, html } = buildScheduledContent(params);
   return deliverTourSystemEmail({
     venueId: params.venueId,
+    venueName: params.venueName,
     relationshipId: params.relationshipId,
     contactEmail: params.contactEmail,
     subject,
@@ -383,6 +386,7 @@ export async function sendTourConfirmation(params: TourConfirmationParams): Prom
   const { subject, text, html } = buildConfirmationContent(params);
   return deliverTourSystemEmail({
     venueId: params.venueId,
+    venueName: params.venueName,
     relationshipId: params.relationshipId,
     contactEmail: params.contactEmail,
     subject,
@@ -403,6 +407,7 @@ export async function sendTourConfirmationRequest(params: TourConfirmationReques
   const { subject, text, html } = buildConfirmationRequestContent(params);
   return deliverTourSystemEmail({
     venueId: params.venueId,
+    venueName: params.venueName,
     relationshipId: params.relationshipId,
     contactEmail: params.contactEmail,
     subject,

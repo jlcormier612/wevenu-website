@@ -332,6 +332,7 @@ export async function sendQuestionnaireToCoupleForVenue(
       text,
       html: wrapConversationMessageHtml(brand, text),
       replyTo: venueEmail ?? undefined,
+      venueName,
       category: "questionnaire",
       priority: "critical",
     });

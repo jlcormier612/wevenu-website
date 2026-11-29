@@ -106,6 +106,7 @@ async function processOne(supabase: ReturnType<typeof createAdminClient>, msg: S
         html,
         threadId: conversationId ?? undefined,
         replyTo: venue?.email ?? undefined,
+        venueName: venue?.name ?? undefined,
         category: "scheduled_sequence",
         priority: "bulk",
         idempotencyKey: `scheduled-msg/${msg.id}/${dest.role}`,

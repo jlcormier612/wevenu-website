@@ -22,7 +22,7 @@ import { getLead } from "@/lib/leads/service";
 import { getActiveTemplate } from "@/lib/pipeline-templates/service";
 import { getPackagesWithItems } from "@/lib/packages/service";
 import { findPracticeRunForSample } from "@/lib/practice-run/service";
-import { getCurrentStaffMember, getTeamMembers } from "@/lib/team/service";
+import { getAssignableTeamMembers, getCurrentStaffMember } from "@/lib/team/service";
 import { getTourAppointmentsForLead } from "@/lib/tours/service";
 import { getConversationIdForRelationship } from "@/lib/conversations/service";
 import { leadMessageAttentionHref, type LeadMessageAttention } from "@/lib/leads/message-attention";
@@ -148,7 +148,7 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
           relationshipId: lead.relationshipId ?? null,
         }),
         getDuplicateReviewForLead(id),
-        venue ? getTeamMembers(venue.id) : Promise.resolve([]),
+        venue ? getAssignableTeamMembers(venue.id) : Promise.resolve([]),
         venue ? getCurrentStaffMember(venue.id) : Promise.resolve(null),
         venue ? isSmsConfigured(venue.id) : Promise.resolve(false),
         loadBookingJourneyForLead({

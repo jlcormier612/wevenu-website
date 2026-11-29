@@ -141,6 +141,7 @@ export function TeamRoster({
       });
       if (result.ok) {
         toast.success(`Invitation sent to ${email}`);
+        if (result.warning) toast.warning(result.warning);
         setName("");
         setEmail("");
         setAccessTitle("coordinator");

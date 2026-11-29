@@ -431,6 +431,7 @@ export async function sendConversationMessage(
       html,
       threadId: conversationId,
       replyTo: venue?.email ?? undefined,
+      venueName: venue.name,
       category: "conversation_message",
       priority: "critical",
       attachments: pending.map((a) => ({ path: a.url, filename: a.name })),
@@ -533,6 +534,23 @@ export async function getConversationIdForRelationship(relationshipId: string): 
 export async function setConversationAssignedStaff(conversationId: string, staffId: string | null): Promise<void> {
   if (!isSupabaseConfigured) return;
   const supabase = await createClient();
+  if (staffId) {
+    const venue = await getCurrentVenue();
+    if (!venue) return;
+    const { staffEligibleForAssignment } = await import("@/lib/team/staff-eligibility");
+    const { data: staff } = await supabase
+      .from("venue_staff")
+      .select("is_active, accepted_at")
+      .eq("id", staffId)
+      .eq("venue_id", venue.id)
+      .maybeSingle<{ is_active: boolean | null; accepted_at: string | null }>();
+    if (
+      !staff
+      || !staffEligibleForAssignment({ isActive: staff.is_active, acceptedAt: staff.accepted_at })
+    ) {
+      throw new Error("That team member is not available for assignment yet.");
+    }
+  }
   await repo.setConversationAssignedStaff(supabase, conversationId, staffId);
 }
 

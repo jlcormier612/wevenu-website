@@ -320,6 +320,7 @@ export async function sendBrochureToLead(brochureId: string, leadId: string, cus
       to: lead.email,
       category: "brochure",
       priority: "critical",
+      venueName,
       subject: `${brochure.name} — ${venueName}`,
       text: `Hi ${lead.firstName || recipientName},\n\n${intro}\n\nView it here: ${url}\n\n— ${venueName}`,
       html: renderBrandedEmailHtml(emailBrandFromVenue(venue), [

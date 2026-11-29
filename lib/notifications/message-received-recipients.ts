@@ -7,8 +7,13 @@
  * notification (needs_email). Deduped by email. Never selects a customer
  * address merely because it appears on the lead/venue contact fields.
  *
+ * Delivery-time eligibility: assignee must be active + accepted. Pending
+ * invitees remain manageable in Team settings but never receive this mail.
+ *
  * Does not invent recipients when ownership/assignment/email is missing.
  */
+
+import { staffEligibleForNotificationDelivery } from "@/lib/team/staff-eligibility";
 
 export type MessageReceivedRecipientRole = "owner" | "lead_assignee";
 
@@ -25,6 +30,11 @@ export type MessageReceivedRecipientInputs = {
   ownerAuthEmail: string | null;
   assigneeStaffEmail: string | null;
   assigneeStaffId?: string | null;
+  /**
+   * Assignee must be accepted active staff for confidential New Message mail.
+   * Pending / unaccepted / revoked memberships are excluded (invitation mail is separate).
+   */
+  assigneeEligible?: boolean;
   ownerUserId?: string | null;
   /** Contact addresses on the customer record — never selected as internal recipients alone. */
   customerEmails?: Array<string | null | undefined>;
@@ -60,8 +70,9 @@ export function selectMessageReceivedRecipients(
     });
   }
 
+  const assigneeEligible = input.assigneeEligible !== false;
   const assignee = normalizeEmail(input.assigneeStaffEmail);
-  if (assignee && !seen.has(assignee)) {
+  if (assigneeEligible && assignee && !seen.has(assignee)) {
     seen.add(assignee);
     out.push({
       email: assignee,
@@ -130,6 +141,7 @@ export async function resolveMessageReceivedRecipients(
   const leadId = leadIdFromNotificationLink(row.link);
   let assigneeStaffEmail: string | null = null;
   let assigneeStaffId: string | null = null;
+  let assigneeEligible = false;
   let customerEmails: Array<string | null> = [];
 
   if (leadId) {
@@ -145,11 +157,16 @@ export async function resolveMessageReceivedRecipients(
     if (assigneeStaffId) {
       const { data: staff } = await supabase
         .from("venue_staff")
-        .select("email, user_id, is_active")
+        .select("email, user_id, is_active, accepted_at")
         .eq("id", assigneeStaffId)
         .eq("venue_id", row.venue_id)
         .maybeSingle();
-      if (staff?.is_active !== false) {
+      assigneeEligible = staffEligibleForNotificationDelivery({
+        isActive: staff?.is_active,
+        acceptedAt: staff?.accepted_at,
+        userId: staff?.user_id,
+      });
+      if (assigneeEligible) {
         assigneeStaffEmail = normalizeEmail(staff?.email ?? null);
         // Prefer linked auth email when staff has a user_id.
         if (staff?.user_id) {
@@ -181,6 +198,7 @@ export async function resolveMessageReceivedRecipients(
     ownerUserId,
     assigneeStaffEmail,
     assigneeStaffId,
+    assigneeEligible,
     customerEmails,
     venueContactEmail: (venue?.email as string | null) ?? null,
   });

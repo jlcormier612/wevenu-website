@@ -62,4 +62,6 @@ export interface TeamActionResult {
   ok: boolean;
   error?: string;
   staffId?: string;
+  /** Soft warning — invite still succeeded (e.g. email matches an existing client/partner). */
+  warning?: string;
 }

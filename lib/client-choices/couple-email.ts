@@ -183,6 +183,7 @@ export async function submitClientChoicesCoupleEmail(input: {
     html: content.html,
     replyTo: (venue?.email as string | null) ?? undefined,
     threadId: conversationId ?? undefined,
+    venueName: (venue?.name as string | null) ?? undefined,
     category: "client_choice",
     priority: "critical",
   });

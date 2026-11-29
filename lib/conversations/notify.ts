@@ -168,10 +168,16 @@ async function loadVendorConversationNotifyContext(
     convo.assigned_staff_id
       ? client
           .from("venue_staff")
-          .select("email")
+          .select("email, is_active, accepted_at")
           .eq("id", convo.assigned_staff_id)
-          .maybeSingle<{ email: string | null }>()
-      : Promise.resolve({ data: null as { email: string | null } | null }),
+          .maybeSingle<{ email: string | null; is_active: boolean | null; accepted_at: string | null }>()
+      : Promise.resolve({
+          data: null as {
+            email: string | null;
+            is_active: boolean | null;
+            accepted_at: string | null;
+          } | null,
+        }),
     event?.client_id
       ? client
           .from("clients")
@@ -195,7 +201,12 @@ async function loadVendorConversationNotifyContext(
     venueId: convo.venue_id,
     venueName: venue?.name ?? "Your venue",
     venueEmail: venue?.email ?? null,
-    assignedStaffEmail: staff?.email ?? null,
+    assignedStaffEmail:
+      staff
+      && staff.is_active !== false
+      && staff.accepted_at
+        ? staff.email ?? null
+        : null,
     vendorId: vendor?.id ?? assignment.vendor_id,
     vendorName: vendor?.business_name || "Vendor",
     vendorEmail: vendor?.email ?? null,

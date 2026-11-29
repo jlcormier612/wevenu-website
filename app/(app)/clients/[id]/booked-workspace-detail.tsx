@@ -48,7 +48,7 @@ import { buildEventReadiness } from "@/lib/readiness/compute";
 import { getRequests, getRequestsByIds } from "@/lib/requests/service";
 import type { Request } from "@/lib/requests/types";
 import { getSeatingReadinessSummary } from "@/lib/seating/service";
-import { getTeamMembers } from "@/lib/team/service";
+import { getAssignableTeamMembers } from "@/lib/team/service";
 import {
   getEntryAttachmentsForEvent, getEntryLinksForEvent, getImportedClientTimelineEntries, getRelatedLinksForEvent, getSections, getTimelineEntries,
 } from "@/lib/timeline/service";
@@ -167,7 +167,7 @@ async function renderBookedWorkspaceDetail({
   const venuePromise = getCurrentVenue();
   // teamMembers only needs venue id — start via cached getCurrentVenue, not after
   // the full independent batch (was Wave B only because venue lived in Wave A).
-  const teamMembersPromise = venuePromise.then((v) => (v ? getTeamMembers(v.id) : []));
+  const teamMembersPromise = venuePromise.then((v) => (v ? getAssignableTeamMembers(v.id) : []));
   const luvEnabledPromise = venuePromise.then((v) =>
     v ? isLuvMasterEnabledForVenueId(v.id) : Promise.resolve(false),
   );

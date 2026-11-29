@@ -192,6 +192,7 @@ export async function shareEventOrderCore(
         text,
         html: wrapConversationMessageHtml(emailBrandFromVenue(venue), text),
         replyTo: venue.email ?? undefined,
+        venueName: venue.name ?? undefined,
       });
       try {
         const { recordExternalClientOutbound } = await import("@/lib/conversations/record-external-outbound");

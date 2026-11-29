@@ -90,6 +90,7 @@ export async function notifyClientChoicesFinalized(input: {
       text,
       html,
       replyTo: input.venueEmail ?? undefined,
+      venueName: venueLabel,
       category: "client_choice",
       priority: "critical",
     });

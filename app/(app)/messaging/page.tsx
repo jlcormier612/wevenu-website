@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { ConversationInbox } from "@/app/(app)/messaging/conversation-inbox";
 import { NavListBodyFallback } from "@/components/shell/nav-list-body-fallback";
 import { getInquiryFormSettings } from "@/lib/inquiry-form/service";
-import { getTeamMembers, getCurrentStaffMember } from "@/lib/team/service";
+import { getAssignableTeamMembers, getCurrentStaffMember } from "@/lib/team/service";
 import { getCurrentVenue } from "@/lib/venue/service";
 
 export const metadata: Metadata = { title: "Inbox" };
@@ -16,7 +16,7 @@ async function InboxBodyIsland() {
   const venue = await getCurrentVenue();
   const [teamMembers, currentStaff, inquirySettings] = venue
     ? await Promise.all([
-        getTeamMembers(venue.id),
+        getAssignableTeamMembers(venue.id),
         getCurrentStaffMember(venue.id),
         getInquiryFormSettings(),
       ])

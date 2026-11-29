@@ -185,6 +185,7 @@ export async function sendContactPortalInvite(
     to: contact.email,
     category: "participant_invite",
     priority: "critical",
+    venueName,
     subject: `You're invited to the ${coupleName} wedding portal`,
     text: [
       `Hi ${contact.firstName},`,
