@@ -5,8 +5,10 @@
  * already been authorized and rendered in the page fallback. ensure* calls stay
  * in this same loader batch with unchanged semantics (timed only).
  */
+import { notFound } from "next/navigation";
+
 import { EventDetail } from "@/components/events/event-detail";
-import { BookingIdentityFallback } from "@/components/clients/booking-identity-fallback";
+import { BookingClientNameFallback } from "@/components/clients/booking-client-name-fallback";
 import { ClientEventSwitcher } from "@/components/clients/client-event-switcher";
 import { PracticeContextBanner } from "@/components/setup-hub/practice-context-banner";
 import { findPracticeRunForSample } from "@/lib/practice-run/service";
@@ -93,8 +95,9 @@ import {
 
 type Props = {
   client: ClientWithDetails;
-  event: EventWithDetails;
   eventId: string;
+  /** Started in BookedIdentityGate so getEvent overlaps celebration + deferred batch. */
+  eventPromise: Promise<EventWithDetails | null>;
   clientEvents: Awaited<ReturnType<typeof listEventsForClient>>;
   setupPayments?: string;
 };
@@ -105,22 +108,24 @@ export async function BookedWorkspaceDetail(props: Props) {
   } catch (error) {
     console.error("[booking-workspace-detail] deferred load failed", error);
     return (
-      <BookingIdentityFallback
-        client={props.client}
-        event={props.event}
-        eventId={props.eventId}
-        clientEvents={props.clientEvents}
-        deferredMessage="Couldn’t load the planning workspace. Refresh to try again."
-        deferredTestId="booking-workspace-detail-error"
-      />
+      <div data-testid="booking-workspace-detail-error" className="space-y-3">
+        <BookingClientNameFallback
+          client={props.client}
+          eventId={props.eventId}
+          clientEvents={props.clientEvents}
+        />
+        <p className="text-sm text-muted-foreground">
+          Couldn’t load the planning workspace. Refresh to try again.
+        </p>
+      </div>
     );
   }
 }
 
 async function renderBookedWorkspaceDetail({
   client,
-  event,
   eventId,
+  eventPromise,
   clientEvents,
   setupPayments,
 }: Props) {
@@ -168,13 +173,26 @@ async function renderBookedWorkspaceDetail({
   // teamMembers only needs venue id — start via cached getCurrentVenue, not after
   // the full independent batch (was Wave B only because venue lived in Wave A).
   const teamMembersPromise = venuePromise.then((v) => (v ? getAssignableTeamMembers(v.id) : []));
-  const eventOwnerPersistedNamePromise = venuePromise.then((v) =>
-    v && event.assignedStaffId
-      ? getStaffMemberNameById(v.id, event.assignedStaffId)
-      : Promise.resolve(null),
+  // getEvent started in the identity gate — chain owner name from that promise so
+  // it overlaps the rest of the deferred batch instead of serializing behind it.
+  const eventOwnerPersistedNamePromise = Promise.all([venuePromise, eventPromise]).then(
+    ([v, event]) =>
+      v && event?.assignedStaffId
+        ? getStaffMemberNameById(v.id, event.assignedStaffId)
+        : Promise.resolve(null),
   );
   const luvEnabledPromise = venuePromise.then((v) =>
     v ? isLuvMasterEnabledForVenueId(v.id) : Promise.resolve(false),
+  );
+  const eventSetupPromise = eventPromise.then((event) =>
+    event ? loadEventSetup(event.id) : Promise.resolve(null),
+  );
+  const practiceRunPromise = eventPromise.then((event) =>
+    findPracticeRunForSample({
+      clientId: client.id,
+      leadId: client.leadId,
+      eventId: event?.id ?? eventId,
+    }),
   );
 
   // Slice 3A — scope contracts to this client OR event; omit full content.
@@ -255,10 +273,10 @@ async function renderBookedWorkspaceDetail({
     : Promise.resolve({ leadRow: null, noteRows: null, tourRows: null });
 
   const deferredStarted = performance.now();
-  // `event` comes from the authenticated page shell (already venue-scoped). Reuse it
-  // here so we do not re-fetch or shadow the prop during destructuring.
+  // eventPromise was started in BookedIdentityGate (overlaps celebration). Await it
+  // inside this batch so getEvent overlaps catalogs/ensure* like Nov 19.
   const [
-    availableVendors, eventInvoices, documents, vendorDocuments, workspaceDocuments, pinnedDocumentKeys, questionnaires, eventTasks, allPlaybookTemplates,
+    event, availableVendors, eventInvoices, documents, vendorDocuments, workspaceDocuments, pinnedDocumentKeys, questionnaires, eventTasks, allPlaybookTemplates,
     playbookApplications, readinessByKind, contextLinksByTask, timelineEntries, venue, vendorRecommendations,
     spaces, contractTemplates, contracts, allTimelineTemplates,
     timelineSections, timelineLinksByEntry, timelineAttachmentsByEntry, timelineRelatedLinksByEntry,
@@ -271,6 +289,7 @@ async function renderBookedWorkspaceDetail({
     luvLeadBundle, luvEnabled,
     eventSetup, importedClientTimeline, practiceRun,
   ] = await Promise.all([
+    bookingFbDeferredTime("get_event", () => eventPromise),
     getVendors(), eventInvoicesPromise, getDocuments("event", eventId), getEventDocumentsFromVendors(eventId),
     getVenueWorkspaceDocuments({ eventId, clientId: id }), getPinnedDocumentKeys().then((s) => [...s]),
     questionnairesPromise,
@@ -330,15 +349,14 @@ async function renderBookedWorkspaceDetail({
     luvEnabledPromise,
     // Keep these in the same batch — sequential awaits after Promise.all
     // extended deferred HTML under Fancy contention (event_workspace).
-    bookingFbDeferredTime("load_event_setup", () => loadEventSetup(event.id)),
+    bookingFbDeferredTime("load_event_setup", () => eventSetupPromise),
     getImportedClientTimelineEntries(eventId),
-    findPracticeRunForSample({
-      clientId: client.id,
-      leadId: client.leadId,
-      eventId: event.id,
-    }),
+    practiceRunPromise,
   ]);
   bookingFbDeferredBoundary("booked_detail_promise_all", performance.now() - deferredStarted);
+  if (!event) notFound();
+  // eventSetupPromise only returns null when getEvent returned null (already handled).
+  if (!eventSetup) notFound();
   const floorPlanCanEdit = canEditFloorPlans(staffRole);
   const floorPlanCanDelete = canDeleteFloorPlanRows(staffRole);
   // D5D — additive templates + activity logs for each working form.

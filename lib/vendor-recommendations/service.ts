@@ -30,6 +30,13 @@ export async function ensureEventRecommendationsFromNetwork(
 ): Promise<RecommendationActionResult & { seeded?: number; recommendations?: EventVendorRecommendation[] }> {
   const result = await withVenue(async (c, venueId) => {
     const existing = await repo.getEventRecommendations(c, venueId, eventId);
+    // Seed-once: any existing rows mean exclusions stick — skip the venue-wide
+    // Network read (networkVendorIdsToSeed would return [] anyway). Warm booking
+    // opens were paying that extra round-trip on every document under the
+    // deferred Promise.all fan-out.
+    if (existing.length > 0) {
+      return { ok: true as const, seeded: 0, recommendations: existing };
+    }
     const network = await repo.listNetworkVendorsForRecommendationSeed(c, venueId);
     const toSeed = networkVendorIdsToSeed(
       network,

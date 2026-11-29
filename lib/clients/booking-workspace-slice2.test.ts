@@ -65,9 +65,9 @@ describe("Slice 2 — booked path pipelines dependents off parents", () => {
     assert.match(booked, /getRequestsByIds\(requestIds\)/);
   });
 
-  it("moves getTeamMembers onto venuePromise (not after full independent batch)", () => {
+  it("moves getAssignableTeamMembers onto venuePromise (not after full independent batch)", () => {
     assert.match(booked, /teamMembersPromise = venuePromise\.then/);
-    assert.match(booked, /getTeamMembers\(v\.id\)/);
+    assert.match(booked, /getAssignableTeamMembers\(v\.id\)/);
   });
 
   it("pipelines Luv observations off venue + filtered contracts without changing call shape", () => {
@@ -107,7 +107,8 @@ describe("Slice 2 — booked path pipelines dependents off parents", () => {
     const deferred = gate.indexOf("<BookedWorkspaceDetail");
     assert.ok(resolveAt > 0 && gateAt > resolveAt);
     assert.ok(celeb > 0 && deferred > celeb);
-    assert.match(gate, /identity_celebration_and_event/);
+    assert.match(gate, /identity_celebration/);
+    assert.match(gate, /const eventPromise = getEvent\(eventId\)/);
     assert.match(gate, /redirect\(`\/clients\/\$\{client\.id\}\/booked/);
   });
 

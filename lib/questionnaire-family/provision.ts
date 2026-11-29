@@ -35,11 +35,27 @@ export async function provisionQuestionnaireFamily(
 ): Promise<{ created: string[]; skipped: string[] }> {
   const created: string[] = [];
   const skipped: string[] = [];
+  const masterKeys = QUESTIONNAIRE_FAMILY_MASTERS.map((m) => m.key);
+
+  // Warm path: one venue-scoped read. When every Family master is already
+  // present, skip the per-master serial selects that were dominating the
+  // booked deferred batch under Fancy navigation.
+  const { data: existingByKey } = await client
+    .from("questionnaire_templates")
+    .select("source_master_key")
+    .eq("venue_id", venueId)
+    .in("source_master_key", [...masterKeys]);
+  const presentKeys = new Set(
+    (existingByKey ?? [])
+      .map((r) => r.source_master_key as string | null)
+      .filter((k): k is string => Boolean(k)),
+  );
+  if (masterKeys.every((k) => presentKeys.has(k))) {
+    return { created: [], skipped: [...masterKeys] };
+  }
 
   for (const master of QUESTIONNAIRE_FAMILY_MASTERS) {
-    const { data: byKey } = await client.from("questionnaire_templates")
-      .select("id").eq("venue_id", venueId).eq("source_master_key", master.key).limit(1).maybeSingle();
-    if (byKey) {
+    if (presentKeys.has(master.key)) {
       skipped.push(master.key);
       continue;
     }
