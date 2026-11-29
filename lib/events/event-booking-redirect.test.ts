@@ -87,6 +87,18 @@ describe("event → booking redirect wiring", () => {
     assert.doesNotMatch(page, /\bredirect\(/);
   });
 
+  it("events/[id] loads only client_id (not full getEvent) for the redirect hop", () => {
+    const page = readFileSync(resolve("app/(app)/events/[id]/page.tsx"), "utf8");
+    assert.match(page, /getEventClientId/);
+    assert.doesNotMatch(page, /import \{[^}]*\bgetEvent\b[^}]*\} from "@\/lib\/events\/service"/);
+    assert.doesNotMatch(page, /await getEvent\(/);
+    const service = readFileSync(resolve("lib/events/service.ts"), "utf8");
+    assert.match(service, /getEventClientId/);
+    const repo = readFileSync(resolve("lib/events/repository.ts"), "utf8");
+    assert.match(repo, /export async function getEventClientId/);
+    assert.match(repo, /select\("client_id"\)/);
+  });
+
   it("EventToBookingRedirect forwards window.location.hash", () => {
     const src = readFileSync(
       resolve("components/events/event-to-booking-redirect.tsx"),

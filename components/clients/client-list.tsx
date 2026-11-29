@@ -386,6 +386,7 @@ export function ClientList({
                     <TableCell className="font-medium text-foreground">
                       <Link
                         href={openHref}
+                        prefetch={false}
                         className="htc-record-link"
                         onClick={onOpenBooking}
                       >
@@ -435,7 +436,7 @@ export function ClientList({
                           variant="ghost"
                           size="sm"
                           render={
-                            <Link href={openHref} onClick={onOpenBooking} />
+                            <Link href={openHref} prefetch={false} onClick={onOpenBooking} />
                           }
                         >
                           View →

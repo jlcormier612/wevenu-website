@@ -63,6 +63,14 @@ export async function getEvent(eventId: string): Promise<EventWithDetails | null
   return repo.getEvent(await createClient(), venue.id, eventId);
 }
 
+/** Slim client_id lookup for /events/[id] → Booking redirect (not full getEvent). */
+export async function getEventClientId(eventId: string): Promise<string | null> {
+  if (!isSupabaseConfigured) return null;
+  const venue = await getCurrentVenue();
+  if (!venue) return null;
+  return repo.getEventClientId(await createClient(), venue.id, eventId);
+}
+
 export async function getEventIdForClient(clientId: string): Promise<string | null> {
   if (!isSupabaseConfigured) return null;
   const venue = await getCurrentVenue();

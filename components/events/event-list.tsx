@@ -136,7 +136,7 @@ export function EventList({ events }: { events: VenueEvent[] }) {
                 return (
                   <TableRow key={ev.id} className="group">
                     <TableCell className="font-medium text-foreground">
-                      <Link href={`/events/${ev.id}`} className="htc-record-link">{ev.name}</Link>
+                      <Link href={`/events/${ev.id}`} prefetch={false} className="htc-record-link">{ev.name}</Link>
                       {ev.eventType && <p className="text-xs text-muted-foreground">{eventTypeLabel(ev.eventType)}</p>}
                     </TableCell>
                     <TableCell className="text-sm">{ev.eventDate ? formatEventDateRange(ev.eventDate, ev.eventEndDate) : <span className="text-muted-foreground">TBD</span>}</TableCell>
@@ -155,7 +155,7 @@ export function EventList({ events }: { events: VenueEvent[] }) {
                       ) : null}
                     </TableCell>
                     <TableCell>
-                      <Button variant="ghost" size="sm" render={<Link href={`/events/${ev.id}`} />}>View →</Button>
+                      <Button variant="ghost" size="sm" render={<Link href={`/events/${ev.id}`} prefetch={false} />}>View →</Button>
                     </TableCell>
                   </TableRow>
                 );
