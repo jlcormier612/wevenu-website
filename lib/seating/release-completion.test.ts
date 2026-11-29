@@ -143,9 +143,10 @@ describe("seating release-completion D1–D4", () => {
   it("D1: floor-plan workspace never claims only the most recently updated shared plan is visible", () => {
     assert.doesNotMatch(workspace, /most recently\s+updated/i);
     assert.doesNotMatch(workspace, /only ever sees the most recently/i);
-    assert.match(workspace, /Each plan is independent/);
     assert.match(workspace, /does not replace another/);
-    assert.match(workspace, /couple chooses which plan/i);
+    assert.match(workspace, /shared for Seating/);
+    // Complementary setups must not imply the couple is choosing between peer setups.
+    assert.doesNotMatch(workspace, /couple chooses which plan/i);
   });
 
   it("D2: Floor Plans workspace links to existing Event Day Seating route when a plan is shared", () => {
