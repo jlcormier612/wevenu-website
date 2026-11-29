@@ -486,6 +486,12 @@ function EditOutcomeDialog({
   const scheduled = appt.scheduledAt
     ? formatVenueLocalTourDisplay(appt.scheduledAt, venueTimezone)
     : null;
+  const actual = appt.actualOccurredAt
+    ? formatVenueLocalTourDisplay(appt.actualOccurredAt, venueTimezone)
+    : null;
+  const showScheduledAside = Boolean(
+    actual && scheduled && tourActualDiffersFromScheduled(appt),
+  );
   const options: TourAppointment["status"][] = ["scheduled", "completed", "no_show", "cancelled"];
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => { if (!pending) onClose(); }}>
@@ -496,13 +502,24 @@ function EditOutcomeDialog({
         onClick={(e) => e.stopPropagation()}
         data-testid="tour-edit-outcome-dialog"
       >
-        <p className="text-sm font-semibold text-heading">Update tour outcome</p>
-        {scheduled ? (
-          <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-heading">
-            {scheduled.dateLabel} · {scheduled.timeLabel}
-            <span className="text-muted-foreground"> · Current: {STATUS_LABEL[appt.status]}</span>
-          </p>
-        ) : null}
+        <p className="text-sm font-semibold text-heading">Edit tour outcome</p>
+        <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs space-y-1">
+          {actual ? (
+            <p className="text-heading" data-testid="tour-edit-outcome-actual">
+              Actually occurred {actual.dateLabel} · {actual.timeLabel}
+            </p>
+          ) : scheduled ? (
+            <p className="text-heading" data-testid="tour-edit-outcome-scheduled">
+              Scheduled {scheduled.dateLabel} · {scheduled.timeLabel}
+            </p>
+          ) : null}
+          {showScheduledAside && scheduled ? (
+            <p className="text-muted-foreground" data-testid="tour-edit-outcome-originally-scheduled">
+              Originally scheduled {scheduled.dateLabel} · {scheduled.timeLabel}
+            </p>
+          ) : null}
+          <p className="text-muted-foreground">Current status: {STATUS_LABEL[appt.status]}</p>
+        </div>
         <div className="space-y-1.5">
           <Label className="text-xs text-muted-foreground">Tour status</Label>
           <select
@@ -530,7 +547,7 @@ function EditOutcomeDialog({
         </div>
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
           <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" disabled={pending} onClick={onClose}>
-            Keep current status
+            Cancel
           </Button>
           <Button
             type="button"
@@ -787,23 +804,13 @@ function AppointmentRow({
                 Schedule another tour
               </button>
             ) : null}
-            {appt.status === "completed" ? (
-              <button
-                type="button"
-                className="htc-lead-tour-outcome-link"
-                onClick={() => setEditOpen(true)}
-                data-testid={`tour-appointment-add-note-${appt.id}`}
-              >
-                Add or edit note
-              </button>
-            ) : null}
             <button
               type="button"
               className="htc-lead-tour-outcome-link"
               onClick={() => setEditOpen(true)}
               data-testid={`tour-appointment-correct-outcome-${appt.id}`}
             >
-              Edit outcome
+              Edit tour outcome
             </button>
           </div>
         </div>

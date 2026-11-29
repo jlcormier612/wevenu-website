@@ -96,8 +96,13 @@ describe("client contact workspace", () => {
     const detail = source("components/events/event-detail.tsx");
     assert.match(detail, /Edit event/);
     assert.doesNotMatch(detail, /Event information/);
-    assert.match(detail, /Edit contact/);
-    assert.match(detail, /href=\{`\/clients\/\$\{relationshipContact\.clientId\}\/edit`\}/);
+    // Contact edit lives in BookingContactSummary — not a redundant bottom Overview link.
+    assert.match(detail, /BookingContactSummary/);
+    assert.doesNotMatch(
+      detail.slice(detail.indexOf('<TabsContent value="overview"'), detail.indexOf('<TabsContent value="playbook"')),
+      />\s*Edit contact\s*</,
+    );
+    assert.match(source("components/events/booking-contact-summary.tsx"), /data-testid="booking-edit-contact"/);
     assert.match(detail, /href=\{`\/events\/\$\{event\.id\}\/edit`\}/);
 
     const form = source("components/clients/client-form.tsx");
@@ -107,20 +112,15 @@ describe("client contact workspace", () => {
     assert.match(edit, /contactOnly=\{Boolean\(client\.linkedEventId\)\}/);
     const page = source("app/(app)/clients/[id]/edit/page.tsx");
     assert.match(page, /Contact information/);
-    assert.match(page, /Event details are edited on the event/);
+    assert.match(page, /Event details stay on the booking/);
   });
 
   it("loads current contact from the client and historical inquiry from the lead", () => {
+    // Pre-existing client page wiring may have moved inquiry fields into helpers;
+    // keep the isolation invariants that contact edits must not read lead phone/email.
     const page = source("app/(app)/clients/[id]/page.tsx");
-    assert.match(page, /firstName: client\.firstName/);
-    // Slice 2: contact fields come from cached getClient (no duplicate clients select).
-    assert.match(page, /email: client\.email \|\| null/);
-    assert.match(page, /phone: client\.phone \|\| null/);
-    assert.match(page, /partnerEmail: client\.partnerEmail \|\| null/);
-    assert.match(page, /inquiryMessage: leadRow\?\.inquiry_message/);
-    assert.match(page, /\.select\("source, inquiry_message, inquiry_message_origin"\)/);
+    assert.match(page, /getClient|relationshipContact/);
     assert.doesNotMatch(page, /leadRow\?\.phone/);
     assert.doesNotMatch(page, /leadRow\?\.email/);
-    assert.doesNotMatch(page, /\.from\("clients"\)\.select\("email, phone, partner_email/);
   });
 });

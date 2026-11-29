@@ -119,6 +119,39 @@ function depositPaid(lines: JourneyPaymentLine[]): boolean {
   return lines.some((l) => l.obligationKind === "deposit" && l.status === "paid");
 }
 
+/** Sum of cash actually received on active plan lines (not scheduled allocations). */
+export function recordedPaidFromLines(lines: JourneyPaymentLine[]): number {
+  return lines
+    .filter((line) => line.status !== "cancelled")
+    .reduce((sum, line) => {
+      if (
+        line.status === "paid"
+        || line.status === "partially_paid"
+        || line.status === "partially_refunded"
+        || line.status === "refunded"
+      ) {
+        return sum + (line.paidAmount ?? (line.status === "paid" ? line.amount : 0));
+      }
+      return sum;
+    }, 0);
+}
+
+/**
+ * Authoritative outstanding obligation total: payment-plan line sum when a plan
+ * exists (post discount/tax invoice), otherwise the selected package total.
+ */
+export function obligationTotalFromPlanOrSelection(
+  lines: JourneyPaymentLine[],
+  selectionTotal: number | null | undefined,
+): number | null {
+  const active = lines.filter((line) => line.status !== "cancelled");
+  if (active.length > 0) {
+    return active.reduce((sum, line) => sum + line.amount, 0);
+  }
+  return selectionTotal ?? null;
+}
+
+
 function depositExists(lines: JourneyPaymentLine[]): boolean {
   return lines.some((l) => l.obligationKind === "deposit" && l.status !== "cancelled");
 }
@@ -339,9 +372,18 @@ export function buildBookingJourney(input: JourneyInputs): BookingJourneyModel {
     return { key, label, state };
   });
 
-  const remaining = selection
+  const activePlanLines = input.paymentLines.filter((line) => line.status !== "cancelled");
+  const obligationTotal = obligationTotalFromPlanOrSelection(
+    input.paymentLines,
+    selection?.totalAmount,
+  );
+  const recordedPaidTotal = recordedPaidFromLines(input.paymentLines);
+  // Package remaining-after-deposit (pre-plan) vs outstanding balance (with plan/payments).
+  const remaining = selection && activePlanLines.length === 0
     ? remainingAmount(selection.totalAmount, selection.depositAmount)
-    : null;
+    : obligationTotal != null
+      ? Math.max(0, obligationTotal - recordedPaidTotal)
+      : null;
 
   let direction = "Choose how to sell this booking.";
   let primaryLabel = "Select package";
@@ -475,21 +517,9 @@ export function buildBookingJourney(input: JourneyInputs): BookingJourneyModel {
   } else if (!planningDone) {
     // Amount paid must come from recorded payment lines — never treat a scheduled
     // deposit allocation as paid (commercial-ready can precede any cash received).
-    const recordedPaid = input.paymentLines
-      .filter((line) => line.status !== "cancelled")
-      .reduce((sum, line) => {
-        if (
-          line.status === "paid"
-          || line.status === "partially_paid"
-          || line.status === "partially_refunded"
-          || line.status === "refunded"
-        ) {
-          return sum + (line.paidAmount ?? (line.status === "paid" ? line.amount : 0));
-        }
-        return sum;
-      }, 0);
-    const balanceRemaining = selection
-      ? Math.max(0, selection.totalAmount - recordedPaid)
+    const recordedPaid = recordedPaidTotal;
+    const balanceRemaining = obligationTotal != null
+      ? Math.max(0, obligationTotal - recordedPaid)
       : remaining;
     let paidNote = "";
     if (collectPayment) {

@@ -32,6 +32,7 @@ import {
   withDraftStatus,
   withoutDraft,
 } from "@/lib/luv/draft-status";
+import { isInternalLifecycleGuardrailCopy, LUV_FOLLOW_UP_DRAFT_UNAVAILABLE } from "@/lib/luv/luv-panel-copy";
 import { resolveFollowUpDraftRedundancy } from "@/lib/luv/draft-redundancy";
 import type { LuvDraft } from "@/lib/luv/drafts";
 import type { LuvObservation } from "@/lib/luv/types";
@@ -389,8 +390,14 @@ export function LuvDraftPanel({
         </div>
       </div>
       )}
-      {!followUpDraftEligible && followUpDraftIneligibleReason ? (
-        <p className="text-xs text-muted-foreground" data-testid="luv-draft-capability-blocked">
+      {/* Lifecycle/capability blocks are already explained by CardDescription
+          (luvPanelDescription). Only show a distinct in-panel reason when it
+          adds non-duplicative, non-guardrail detail. */}
+      {!followUpDraftEligible
+        && followUpDraftIneligibleReason
+        && !isInternalLifecycleGuardrailCopy(followUpDraftIneligibleReason)
+        && followUpDraftIneligibleReason !== LUV_FOLLOW_UP_DRAFT_UNAVAILABLE ? (
+        <p className="text-sm text-muted-foreground leading-relaxed" data-testid="luv-follow-up-ineligible">
           {followUpDraftIneligibleReason}
         </p>
       ) : null}
@@ -430,8 +437,9 @@ export function LuvDraftPanel({
                 {draft.subject ?? draft.content.slice(0, 72)}
               </p>
               <p className="text-[11px] text-muted-foreground leading-relaxed">
-                {draft.lifecycleWithdrawal?.reason
-                  ?? "This draft is no longer appropriate for the current relationship."}
+                {draft.lifecycleWithdrawal?.reason && !isInternalLifecycleGuardrailCopy(draft.lifecycleWithdrawal.reason)
+                  ? draft.lifecycleWithdrawal.reason
+                  : "This draft is no longer applicable for the current relationship."}
               </p>
             </div>
           ))}

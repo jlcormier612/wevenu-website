@@ -48,11 +48,22 @@ describe("tour outcome confirmations", () => {
     assert.ok(noteIdx > 0 && actualIdx > noteIdx && primaryIdx > 0);
   });
 
-  it("exposes Edit outcome and Schedule another tour for terminal states", () => {
-    assert.match(panel, /Update tour outcome/);
+  it("exposes a single Edit tour outcome link and Schedule another tour for terminal states", () => {
+    assert.match(panel, /Edit tour outcome/);
     assert.match(panel, /Schedule another tour/);
-    assert.match(panel, /Edit outcome/);
+    assert.match(panel, /data-testid="tour-edit-outcome-dialog"/);
     assert.match(panel, /staffCorrection: true/);
+    // Consolidated: note + outcome share one link/modal (no duplicate entry points).
+    assert.doesNotMatch(panel, /Add or edit note/);
+    assert.doesNotMatch(panel, /tour-appointment-add-note-/);
+    assert.equal(
+      (panel.match(/data-testid=\{`tour-appointment-correct-outcome-\$\{appt\.id\}`\}/g) ?? []).length,
+      1,
+    );
+    assert.match(panel, />\s*Cancel\s*</);
+    assert.doesNotMatch(panel, /Keep current status/);
+    assert.match(panel, /Actually occurred/);
+    assert.match(panel, /Originally scheduled/);
   });
 
   it("offers Undo for no-show via staffCorrection restore", () => {
