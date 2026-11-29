@@ -7,6 +7,10 @@ import { MarketingGa4Provider } from "@/components/marketing/ga4-provider";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
 import { MarketingStructuredData } from "@/components/marketing/structured-data";
+import {
+  isMarketingSearchNonPublic,
+  marketingPublicCanonicalBase,
+} from "@/lib/marketing/search-visibility";
 
 import "./globals.css";
 
@@ -45,6 +49,8 @@ const ogImage = {
   type: "image/jpeg" as const,
 };
 
+const searchNonPublic = isMarketingSearchNonPublic();
+
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
@@ -53,8 +59,18 @@ export const metadata: Metadata = {
   },
   description: defaultDescription,
   alternates: {
-    canonical: "/",
+    // Sandbox consolidates to Production apex; Production keeps relative "/"
+    canonical: searchNonPublic ? marketingPublicCanonicalBase() : "/",
   },
+  ...(searchNonPublic
+    ? {
+        robots: {
+          index: false,
+          follow: false,
+          googleBot: { index: false, follow: false },
+        },
+      }
+    : {}),
   openGraph: {
     type: "website",
     locale: "en_US",

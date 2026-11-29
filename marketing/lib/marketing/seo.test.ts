@@ -19,7 +19,7 @@ describe("marketing SEO helpers", () => {
     assert.equal(meta.title, "Support");
     assert.equal(
       (meta.alternates as { canonical?: string })?.canonical,
-      "/support",
+      "https://hellotocheers.com/support",
     );
     assert.match(String(meta.description), /venue software support/i);
   });

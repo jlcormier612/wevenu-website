@@ -16,4 +16,10 @@ describe("marketing proxy www canonicalization", () => {
   it("still passes through non-www hosts", () => {
     assert.match(src, /NextResponse\.next\(\)/);
   });
+
+  it("emits X-Robots-Tag noindex for Sandbox demonstration hosts", () => {
+    assert.match(src, /X-Robots-Tag/);
+    assert.match(src, /noindex, nofollow/);
+    assert.match(src, /isMarketingSearchNonPublic|sandbox\.hellotocheers\.com/);
+  });
 });
