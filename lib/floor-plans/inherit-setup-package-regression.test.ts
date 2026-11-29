@@ -30,6 +30,9 @@ describe("inherit → setup package regression (no harness setups)", () => {
     // Package seed is idempotent: existing setups short-circuit without rewrite.
     assert.match(bridge, /already_has_setups/);
     assert.match(bridge, /reason: "package_seeded"/);
+    // Venue ensure-working must not fall through to sole-offer seeding once setups exist.
+    assert.match(actions, /already_has_setups/);
+    assert.match(actions, /setup_package_present/);
   });
 
   it("does not treat Ceremony + Reception as a single exclusive chooser group", () => {

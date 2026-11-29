@@ -258,14 +258,14 @@ export async function ensureWorkingFloorPlanAction(
     "@/lib/floor-plans/ensure-setup-package-from-existing-offers"
   );
   const packaged = await ensureSetupPackageFromExistingOffers(supabase, venue.id, eventId);
-  if (packaged.reason === "package_seeded") {
+  if (packaged.reason === "package_seeded" || packaged.reason === "already_has_setups") {
     revalidateEvent(eventId);
     revalidateWorkspace(eventId);
     return {
       ok: true,
       floorPlanId: null,
-      created: packaged.attachedLayouts > 0,
-      reason: "setup_package_seeded",
+      created: packaged.reason === "package_seeded" && packaged.attachedLayouts > 0,
+      reason: packaged.reason === "already_has_setups" ? "setup_package_present" : "setup_package_seeded",
     };
   }
   const { ensureWorkingLayoutForEvent } = await import("@/lib/floor-plans/ensure-working-layout");
