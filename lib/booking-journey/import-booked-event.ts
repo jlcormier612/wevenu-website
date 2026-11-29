@@ -38,6 +38,7 @@ export async function insertImportedBookedEvent(
       eventType: opts.input.eventType,
       eventDate: opts.eventDate,
       eventEndDate: opts.input.endDate,
+      primaryEventDate: "",
       startTime: opts.input.ceremonyTime,
       endTime: opts.input.receptionTime,
       setupTime: opts.input.setupTime,
