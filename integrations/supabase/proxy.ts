@@ -59,6 +59,7 @@ export const PUBLIC_PATHS = [
   "/v",              // vendor portal workspace - /v/{access_token}
   "/vendor/accept",  // vendor invitation claim - accessible before auth
   "/join",           // staff team-invite acceptance - accessible before auth, same shape as /vendor/accept
+  "/confirm",        // public tour confirmation link - /confirm/{confirm_token} (email CTA; no staff session)
   "/book",           // public tour scheduling - /book/{tour_embed_key}
   "/offer",          // Booking Journey couple offer accept - /offer/{accept_token}
   "/order",          // couple Event Order document + Approve - /order/{review_token}

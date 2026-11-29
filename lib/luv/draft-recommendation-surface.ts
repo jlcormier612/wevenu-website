@@ -5,6 +5,10 @@
  */
 import { cohereLeadObservations } from "@/lib/luv/observation-coherence";
 import type { FollowUpTourState, FollowUpWorkflowIntent } from "@/lib/luv/follow-up-workflow-context";
+import {
+  isInternalLifecycleGuardrailCopy,
+  LUV_FOLLOW_UP_DRAFT_UNAVAILABLE,
+} from "@/lib/luv/luv-panel-copy";
 import type { LuvObservation } from "@/lib/luv/types";
 
 /** Copy that tells the owner to outreach while proactive recommendation is off. */
@@ -68,6 +72,7 @@ export function observationsForDraftSurface(
 /**
  * Capability block copy — only when the owner truly cannot draft.
  * Completed-tour proactive silence is NOT a capability block.
+ * Internal lifecycle guardrail strings are never returned for venue UI.
  */
 export function followUpDraftBlockReason(input: {
   draftCapable?: boolean;
@@ -79,8 +84,9 @@ export function followUpDraftBlockReason(input: {
 }): string | null {
   const capable = input.draftCapable ?? input.eligible ?? true;
   if (capable) return null;
-  if (input.capabilityBlockReason) return input.capabilityBlockReason;
-  return "Luv can’t draft a follow-up for this inquiry right now.";
+  const reason = input.capabilityBlockReason?.trim() || null;
+  if (reason && !isInternalLifecycleGuardrailCopy(reason)) return reason;
+  return LUV_FOLLOW_UP_DRAFT_UNAVAILABLE;
 }
 
 /** True when Luv should not urge proactive outreach (completed-tour silence etc.). */

@@ -28,6 +28,7 @@ import {
 import { ConversationCompose } from "@/components/conversations/conversation-compose";
 import { MessageTimelinePopover } from "@/components/messaging/message-timeline-popover";
 import { documentsWorkspaceHref } from "@/lib/conversations/attachment-document";
+import { splitEmailQuoteForDisplay } from "@/lib/conversations/email-quote";
 import { deliveryRecoveryActions } from "@/lib/conversations/delivery-recovery";
 import { resolveDeliveryDisplay } from "@/lib/conversations/delivery-display";
 import {
@@ -213,13 +214,22 @@ function AttachmentList({
             href={a.fileUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={`block ${isImageAttachment(a.mimeType) ? "" : "flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs underline-offset-2 hover:underline"} ${
-              isImageAttachment(a.mimeType) ? "" : isVenue ? "bg-primary-foreground/10" : "bg-background/60"
+            className={`block text-xs underline-offset-2 hover:underline ${
+              isImageAttachment(a.mimeType)
+                ? "group"
+                : `flex items-center gap-1.5 rounded-lg px-2 py-1.5 ${isVenue ? "bg-primary-foreground/10" : "bg-background/60"}`
             }`}
           >
             {isImageAttachment(a.mimeType) ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={a.fileUrl} alt={a.fileName} className="max-h-48 max-w-full rounded-lg object-contain" />
+              <span className="flex items-start gap-2 rounded-lg bg-background/60 px-2 py-1.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={a.fileUrl}
+                  alt=""
+                  className="h-14 w-14 shrink-0 rounded-md object-cover"
+                />
+                <span className="min-w-0 truncate text-xs underline-offset-2 group-hover:underline">{a.fileName}</span>
+              </span>
             ) : (
               <><FileText className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{a.fileName}</span></>
             )}
@@ -352,16 +362,32 @@ function Bubble({
             </button>
           )}
         </div>
-        {msg.body && (
-          <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-            {linkifyMessageBody(
-              msg.body,
-              isVenue
-                ? "underline underline-offset-2 break-all text-primary-foreground"
-                : "underline underline-offset-2 break-all text-primary",
-            )}
-          </p>
-        )}
+        {msg.body && (() => {
+          const quoteSplit =
+            !isVenue && msg.channel === "email"
+              ? splitEmailQuoteForDisplay(msg.body)
+              : { visible: msg.body, quoted: null as string | null };
+          const linkClass = isVenue
+            ? "underline underline-offset-2 break-all text-primary-foreground"
+            : "underline underline-offset-2 break-all text-primary";
+          return (
+            <div className="space-y-2">
+              <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                {linkifyMessageBody(quoteSplit.visible, linkClass)}
+              </p>
+              {quoteSplit.quoted ? (
+                <details className="rounded-md border border-border/60 bg-background/40 px-2 py-1.5">
+                  <summary className="cursor-pointer text-[11px] text-muted-foreground">
+                    Show quoted email
+                  </summary>
+                  <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    {quoteSplit.quoted}
+                  </p>
+                </details>
+              ) : null}
+            </div>
+          );
+        })()}
         {!msg.body && msg.attachments.length > 0 && (
           <p className="italic opacity-80">{msg.channel === "sms" ? "Photo or file" : "Attachment"}</p>
         )}

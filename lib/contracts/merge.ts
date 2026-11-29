@@ -102,11 +102,13 @@ export function buildMergeData(ctx: MergeContext): MergeData {
   setIfPresent(data, "first_name", ctx.clientFirstName);
   setIfPresent(data, "last_name", ctx.clientLastName);
 
-  setIfPresent(data, "venue_address", ctx.venueAddress);
-  setIfPresent(data, "venue_phone", ctx.venuePhone);
-  setIfPresent(data, "venue_email", ctx.venueEmail);
-  setIfPresent(data, "client_email", ctx.clientEmail);
-  setIfPresent(data, "client_phone", ctx.clientPhone);
+  // Optional contact fields: empty string (not instructional fallbacks) so
+  // tokens resolve cleanly and blank lines can be collapsed after merge.
+  data.venue_address = ctx.venueAddress?.trim() || "";
+  data.venue_phone = ctx.venuePhone?.trim() || "";
+  data.venue_email = ctx.venueEmail?.trim() || "";
+  data.client_email = ctx.clientEmail?.trim() || "";
+  data.client_phone = ctx.clientPhone?.trim() || "";
   setIfPresent(data, "event_name", ctx.eventName);
   data.event_date = ctx.eventDate ? formatContractDate(ctx.eventDate) : "Date to be confirmed";
   data.event_type = eventTypePretty || "Celebration";

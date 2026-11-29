@@ -1262,13 +1262,8 @@ export function EventDetail({
               }
             }}
           />
-          {relationshipContact ? (
-            <p className="text-sm text-muted-foreground">
-              <Link href={`/clients/${relationshipContact.clientId}/edit`} className="htc-record-link font-medium">
-                Edit contact
-              </Link>
-            </p>
-          ) : null}
+          {/* Contact editing stays in Contact information (BookingContactSummary).
+              Do not reintroduce a redundant bottom Edit contact link here. */}
         </TabsContent>
 
         {/* ── Playbook ─────────────────────────────────────────────── */}

@@ -137,6 +137,21 @@ export function omitEmptyOptionalEventScheduleSections(content: string): string 
 }
 
 /**
+ * After merge: collapse blank lines left by empty optional contact fields
+ * (address / phone / email) and strip any leftover instructional fallbacks.
+ * Does not rewrite signed snapshots — callers apply only at materialize time.
+ */
+export function omitEmptyOptionalContactLines(content: string): string {
+  return content
+    .replace(/Phone on the client record/g, "")
+    .replace(/Email on the client record/g, "")
+    .replace(/Phone on file with the venue/g, "")
+    .replace(/Email on file with the venue/g, "")
+    .replace(/Address on file with the venue/g, "")
+    .replace(/\n{3,}/g, "\n\n");
+}
+
+/**
  * Preview can bake the empty-state copy into the form body before create
  * resolves the client's Event. When we later know the real space label,
  * replace that empty copy so the contract document matches the booking.

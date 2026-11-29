@@ -39,6 +39,7 @@ describe("public routes never reach Supabase Auth", () => {
       "/api/webhooks/stripe-connect",
       "/api/messaging/inbound",
       "/sign/token",
+      "/confirm/token",
       "/form/embed-key",
       "/book/embed-key",
       "/rsvp/guest-token",

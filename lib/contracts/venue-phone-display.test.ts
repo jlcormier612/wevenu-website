@@ -26,7 +26,9 @@ describe("contract venue phone display", () => {
     assert.match(service, /import \{ formatPhoneDisplay \} from "@\/lib\/sms\/phone"/);
     assert.match(service, /formatPhoneDisplay\(venuePhoneRaw\)/);
     assert.match(service, /formatPhoneDisplay\(clientPhoneRaw\)/);
-    assert.match(service, /Phone on file with the venue/);
+    // Optional missing contact fields must omit — never instructional fallbacks.
+    assert.doesNotMatch(service, /Phone on file with the venue/);
+    assert.doesNotMatch(service, /Phone on the client record/);
   });
 
   it("brand presentation formats phone without rewriting the captured snapshot", () => {

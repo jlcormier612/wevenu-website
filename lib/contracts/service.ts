@@ -20,6 +20,7 @@ import {
 } from "@/lib/contracts/merge-extras";
 import {
   EMPTY_EVENT_SPACES_LABEL,
+  omitEmptyOptionalContactLines,
   omitEmptyOptionalEventScheduleSections,
   replaceEmptyEventSpacesLabel,
   resolveAdditionalEventSpacesLabel,
@@ -450,10 +451,12 @@ export async function materializeAuthoredContractContent(opts: {
       requiredClientSignerNames,
     });
     const content = applyRequiredSignerSignatureBlocks(
-      omitEmptyOptionalEventScheduleSections(
-        replaceEmptyEventSpacesLabel(
-          mergeContent(opts.authoredContent, mergeData),
-          mergeData.event_spaces ?? EMPTY_EVENT_SPACES_LABEL,
+      omitEmptyOptionalContactLines(
+        omitEmptyOptionalEventScheduleSections(
+          replaceEmptyEventSpacesLabel(
+            mergeContent(opts.authoredContent, mergeData),
+            mergeData.event_spaces ?? EMPTY_EVENT_SPACES_LABEL,
+          ),
         ),
       ),
       requiredClientSignerNames,
@@ -931,19 +934,19 @@ export async function buildContractMergeData(opts: {
 
   const venuePhoneRaw = venue?.phone?.trim() || "";
   const clientPhoneRaw = client?.phone?.trim() || "";
+  const venueEmailRaw = venue?.email?.trim() || "";
+  const clientEmailRaw = client?.email?.trim() || "";
+  // Optional contact fields: omit when empty (setIfPresent). Never inject
+  // instructional fallback copy into customer-facing generated documents.
   return buildMergeData({
     venueName: venue?.name ?? "",
-    venueAddress: venueAddress ?? "Address on file with the venue",
-    venuePhone: venuePhoneRaw
-      ? formatPhoneDisplay(venuePhoneRaw)
-      : "Phone on file with the venue",
-    venueEmail: venue?.email?.trim() || "Email on file with the venue",
+    venueAddress: venueAddress?.trim() || null,
+    venuePhone: venuePhoneRaw ? formatPhoneDisplay(venuePhoneRaw) : null,
+    venueEmail: venueEmailRaw || null,
     clientFirstName: client?.firstName ?? "",
     clientLastName: client?.lastName ?? "",
-    clientEmail: client?.email?.trim() || "Email on the client record",
-    clientPhone: clientPhoneRaw
-      ? formatPhoneDisplay(clientPhoneRaw)
-      : "Phone on the client record",
+    clientEmail: clientEmailRaw || null,
+    clientPhone: clientPhoneRaw ? formatPhoneDisplay(clientPhoneRaw) : null,
     requiredClientSignerNames: opts.requiredClientSignerNames ?? null,
     eventName: event?.name || "Your celebration",
     eventDate: event?.eventDate ?? client?.eventDate ?? null,

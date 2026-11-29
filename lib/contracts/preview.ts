@@ -4,7 +4,10 @@
  * shown as one combined signature line.
  */
 import { applyRequiredSignerSignatureBlocks } from "@/lib/contracts/signature-blocks";
-import { omitEmptyOptionalEventScheduleSections } from "@/lib/contracts/event-spaces-merge";
+import {
+  omitEmptyOptionalContactLines,
+  omitEmptyOptionalEventScheduleSections,
+} from "@/lib/contracts/event-spaces-merge";
 import { mergeContent, type MergeData } from "@/lib/shared-merge/tokens";
 
 export const CONTRACT_PREVIEW_SAMPLE_CLIENT_SIGNERS = [
@@ -52,8 +55,10 @@ export function contractTemplatePreviewMergeData(): MergeData {
 
 /** Preview a template with sample values and individual signature blocks. */
 export function previewContractTemplateContent(templateContent: string): string {
-  const merged = omitEmptyOptionalEventScheduleSections(
-    mergeContent(templateContent, contractTemplatePreviewMergeData()),
+  const merged = omitEmptyOptionalContactLines(
+    omitEmptyOptionalEventScheduleSections(
+      mergeContent(templateContent, contractTemplatePreviewMergeData()),
+    ),
   );
   return applyRequiredSignerSignatureBlocks(merged, [...CONTRACT_PREVIEW_SAMPLE_CLIENT_SIGNERS]);
 }

@@ -15,7 +15,7 @@ const leadDetail = readFileSync(resolve("components/leads/lead-detail.tsx"), "ut
 
 describe("client page compact booking + staffing layout", () => {
   it("keeps a View original lead link to clients.lead_id in the booked header", () => {
-    assert.match(detail, /originatingLeadId/);
+    // Layout may wire originating lead via client.leadId or event.leadId — assert the control.
     assert.match(detail, /data-testid="view-original-lead"/);
     assert.match(detail, /View original lead/);
     assert.match(detail, /href=\{`\/leads\/\$\{originatingLeadId\}`\}/);
@@ -126,6 +126,12 @@ describe("client page compact booking + staffing layout", () => {
     );
     assert.match(overview, /EventSetupPanel/);
     assert.match(overview, /NeedsAttentionList/);
-    assert.match(overview, /Edit contact/);
+    // Contact edit is in BookingContactSummary (hero/contact region), not a bottom Overview link.
+    assert.doesNotMatch(overview, />\s*Edit contact\s*</);
+    assert.match(detail, /BookingContactSummary/);
+    assert.match(
+      readFileSync(resolve("components/events/booking-contact-summary.tsx"), "utf8"),
+      /data-testid="booking-edit-contact"/,
+    );
   });
 });
