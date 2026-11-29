@@ -1,17 +1,29 @@
 import type { createClient } from "@/integrations/supabase/server";
+import { staffEligibleForAssignment } from "@/lib/team/staff-eligibility";
 
 type Db = Awaited<ReturnType<typeof createClient>>;
 
-async function staffBelongsToVenue(supabase: Db, venueId: string, staffId: string): Promise<boolean> {
+/** Active + accepted staff on this venue — pending invitees cannot take operational assignments. */
+export async function staffAssignableOnVenue(
+  supabase: Db,
+  venueId: string,
+  staffId: string,
+): Promise<boolean> {
   const { data } = await supabase
     .from("venue_staff")
-    .select("id")
+    .select("id, is_active, accepted_at")
     .eq("id", staffId)
     .eq("venue_id", venueId)
-    .eq("is_active", true)
-    .maybeSingle<{ id: string }>();
-  return !!data;
+    .maybeSingle<{ id: string; is_active: boolean | null; accepted_at: string | null }>();
+  if (!data) return false;
+  return staffEligibleForAssignment({
+    isActive: data.is_active,
+    acceptedAt: data.accepted_at,
+  });
 }
+
+export const STAFF_NOT_ASSIGNABLE_MESSAGE =
+  "That team member is not available for assignment yet.";
 
 export async function persistLeadStaffAssignment(
   supabase: Db,
@@ -19,8 +31,8 @@ export async function persistLeadStaffAssignment(
   leadId: string,
   staffId: string | null,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (staffId && !(await staffBelongsToVenue(supabase, venueId, staffId))) {
-    return { ok: false, message: "That team member is not on this venue." };
+  if (staffId && !(await staffAssignableOnVenue(supabase, venueId, staffId))) {
+    return { ok: false, message: STAFF_NOT_ASSIGNABLE_MESSAGE };
   }
   const { error } = await supabase
     .from("leads")
@@ -38,8 +50,8 @@ export async function persistEventStaffAssignment(
   eventId: string,
   staffId: string | null,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (staffId && !(await staffBelongsToVenue(supabase, venueId, staffId))) {
-    return { ok: false, message: "That team member is not on this venue." };
+  if (staffId && !(await staffAssignableOnVenue(supabase, venueId, staffId))) {
+    return { ok: false, message: STAFF_NOT_ASSIGNABLE_MESSAGE };
   }
   const { error } = await supabase
     .from("events")

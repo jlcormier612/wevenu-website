@@ -159,6 +159,7 @@ async function sendClientInviteEmail(
     subject: content.subject,
     text: content.text,
     html: content.html,
+    venueName: venue?.name ?? undefined,
     category: "client_portal_invite",
     priority: "critical",
   });

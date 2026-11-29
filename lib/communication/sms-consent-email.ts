@@ -211,6 +211,7 @@ export async function requestSmsConsentEmailForLead(
     text: bodies.text,
     html: bodies.html,
     replyTo: venue.email ?? undefined,
+    venueName: venue.name,
     category: "sms_consent",
     priority: "critical",
   });

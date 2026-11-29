@@ -676,6 +676,15 @@ export async function updateEventTaskNotes(taskId: string, notes: string): Promi
 
 export async function updateEventTaskAssignment(taskId: string, staffId: string | null): Promise<PlaybookActionResult> {
   const result = await withVenue(async (c, venueId) => {
+    if (staffId) {
+      const {
+        staffAssignableOnVenue,
+        STAFF_NOT_ASSIGNABLE_MESSAGE,
+      } = await import("@/lib/team/staff-assignment");
+      if (!(await staffAssignableOnVenue(c, venueId, staffId))) {
+        return { ok: false, error: STAFF_NOT_ASSIGNABLE_MESSAGE } as PlaybookActionResult;
+      }
+    }
     await repo.updateEventTaskAssignment(c, venueId, taskId, staffId);
     return { ok: true } as PlaybookActionResult;
   });

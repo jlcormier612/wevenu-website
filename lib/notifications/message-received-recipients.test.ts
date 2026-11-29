@@ -25,9 +25,21 @@ describe("selectMessageReceivedRecipients (Decision A)", () => {
       ownerAuthEmail: null,
       assigneeStaffEmail: "assignee@venue.test",
       assigneeStaffId: "staff-1",
+      assigneeEligible: true,
     });
     assert.deepEqual(recipients.map((r) => r.email), ["assignee@venue.test"]);
     assert.equal(recipients[0]?.role, "lead_assignee");
+  });
+
+  it("excludes pending / unaccepted assignee from confidential New Message mail", () => {
+    const recipients = selectMessageReceivedRecipients({
+      prefMessageReceived: true,
+      ownerAuthEmail: "owner@venue.test",
+      assigneeStaffEmail: "pending@venue.test",
+      assigneeStaffId: "staff-pending",
+      assigneeEligible: false,
+    });
+    assert.deepEqual(recipients.map((r) => r.email), ["owner@venue.test"]);
   });
 
   it("includes both owner and assignee when both eligible", () => {

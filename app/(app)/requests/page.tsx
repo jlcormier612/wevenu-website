@@ -5,7 +5,7 @@ import { RequestManager } from "@/components/requests/request-manager";
 import { NavListBodyFallback } from "@/components/shell/nav-list-body-fallback";
 import { getClients } from "@/lib/clients/service";
 import { getRequests } from "@/lib/requests/service";
-import { getTeamMembers } from "@/lib/team/service";
+import { getAssignableTeamMembers } from "@/lib/team/service";
 import { getCurrentVenue } from "@/lib/venue/service";
 
 export const metadata: Metadata = { title: "Requests — Hello to Cheers" };
@@ -15,7 +15,7 @@ async function RequestsBodyIsland() {
   const [requests, clients, teamMembers] = await Promise.all([
     getRequests(),
     getClients(),
-    venue ? getTeamMembers(venue.id) : Promise.resolve([]),
+    venue ? getAssignableTeamMembers(venue.id) : Promise.resolve([]),
   ]);
 
   return (

@@ -32,6 +32,7 @@ import { parseRetryAfterSeconds } from "@/lib/email/retry-after";
 import type { EmailSendCategory, EmailSendPriority } from "@shared/email/pacing/priority";
 import { DEFAULT_SEND_CATEGORY, priorityForCategory } from "@shared/email/pacing/priority";
 import { postResendEmail } from "@shared/email/resend-http";
+import { resolveOutboundFrom } from "@/lib/email/venue-correspondence-from";
 
 export type EmailAttachment = {
   /** Public URL Resend can fetch (preferred for conversation uploads). */
@@ -52,6 +53,13 @@ export type EmailPayload = {
   /** Inventory category — drives default priority when priority omitted. */
   category?: EmailSendCategory;
   priority?: EmailSendPriority;
+  /** Explicit From override (rare). Prefer venueName for venue correspondence. */
+  from?: string;
+  /**
+   * When set with a venue-correspondence category, From becomes
+   * `{venueName} <messages@hellotocheers.com>` (see venue-correspondence-from).
+   */
+  venueName?: string;
   /** Resend Idempotency-Key (1–256 chars). Same key + payload within 24h → original response. */
   idempotencyKey?: string;
   tags?: Array<{ name: string; value: string }>;
@@ -114,7 +122,12 @@ export async function sendEmail(payload: EmailPayload): Promise<SendResult> {
   }
 
   const apiKey = process.env.RESEND_API_KEY;
-  const fromEmail = process.env.FROM_EMAIL ?? "Hello to Cheers <onboarding@resend.dev>";
+  const fromEmail = resolveOutboundFrom({
+    from: payload.from,
+    venueName: payload.venueName,
+    category,
+    platformFrom: process.env.FROM_EMAIL,
+  });
 
   let recipient = payload.to;
   let sandboxRedirectedFrom: string | undefined;

@@ -182,6 +182,15 @@ export async function createRequest(
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   if (!input.title.trim()) return { ok: false, error: "Title is required." };
   const result = await withVenue(async (supabase, venueId, userId) => {
+    if (input.assignedToStaffId) {
+      const {
+        staffAssignableOnVenue,
+        STAFF_NOT_ASSIGNABLE_MESSAGE,
+      } = await import("@/lib/team/staff-assignment");
+      if (!(await staffAssignableOnVenue(supabase, venueId, input.assignedToStaffId))) {
+        return { ok: false, error: STAFF_NOT_ASSIGNABLE_MESSAGE } as const;
+      }
+    }
     const { data, error } = await supabase.from("requests").insert({
       venue_id: venueId,
       client_id: input.clientId,
@@ -244,6 +253,14 @@ export async function assignRequest(
       .eq("id", requestId).eq("venue_id", venueId).maybeSingle();
     if (!existing) return { ok: false, error: "Request not found." };
     const previousStaffId = existing.assigned_to_staff_id as string | null;
+
+    const {
+      staffAssignableOnVenue,
+      STAFF_NOT_ASSIGNABLE_MESSAGE,
+    } = await import("@/lib/team/staff-assignment");
+    if (!(await staffAssignableOnVenue(supabase, venueId, staffId))) {
+      return { ok: false, error: STAFF_NOT_ASSIGNABLE_MESSAGE };
+    }
 
     const { error } = await supabase.from("requests")
       .update({ assigned_to_staff_id: staffId, updated_at: new Date().toISOString() })

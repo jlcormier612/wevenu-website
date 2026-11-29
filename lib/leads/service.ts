@@ -1457,6 +1457,15 @@ export async function addTask(
   if (Object.keys(errors).length > 0)
     return { ok: false, errors, message: errors.title };
   const result = await withVenue(async (supabase, venueId) => {
+    if (input.assignedToStaffId) {
+      const {
+        staffAssignableOnVenue,
+        STAFF_NOT_ASSIGNABLE_MESSAGE,
+      } = await import("@/lib/team/staff-assignment");
+      if (!(await staffAssignableOnVenue(supabase, venueId, input.assignedToStaffId))) {
+        return { ok: false, message: STAFF_NOT_ASSIGNABLE_MESSAGE } as LeadActionResult;
+      }
+    }
     await repo.insertTask(supabase, venueId, leadId, input);
     await repo.insertActivity(supabase, venueId, leadId, "task_created", `Task added: ${input.title.trim()}`);
     return { ok: true } as LeadActionResult;
@@ -1470,6 +1479,15 @@ export async function updateTask(
 ): Promise<LeadActionResult> {
   if (!input.title.trim()) return { ok: false, message: "Task title is required." };
   const result = await withVenue(async (supabase, venueId) => {
+    if (input.assignedToStaffId) {
+      const {
+        staffAssignableOnVenue,
+        STAFF_NOT_ASSIGNABLE_MESSAGE,
+      } = await import("@/lib/team/staff-assignment");
+      if (!(await staffAssignableOnVenue(supabase, venueId, input.assignedToStaffId))) {
+        return { ok: false, message: STAFF_NOT_ASSIGNABLE_MESSAGE } as LeadActionResult;
+      }
+    }
     await repo.updateTask(supabase, venueId, taskId, input);
     return { ok: true } as LeadActionResult;
   });
