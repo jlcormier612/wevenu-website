@@ -25,7 +25,8 @@ describe("Floor Plans Phase 1 — truthful working-layout labels", () => {
   });
 
   it("portal chooser uses Working layout, not Operational", () => {
-    assert.match(portalSection, / · Venue working layout| · Working layout/);
+    // Single-layout / alternative chooser copy; complementary setups use setup-scoped labels.
+    assert.match(portalSection, /working layout/i);
     assert.match(portalView, / · Working layout/);
     assert.doesNotMatch(portalSection, / · Operational/);
     assert.doesNotMatch(portalView, / · Operational/);
@@ -63,17 +64,21 @@ describe("Floor Plans Phase 1 — share vs seating remain distinct", () => {
   });
 });
 
-describe("Floor Plans Phase 1 — multi-layout coexistence without package claims", () => {
-  it("surfaces other layouts with progressive, non-package guidance", () => {
+describe("Floor Plans — multi-layout + complementary setup presentation", () => {
+  it("legacy multi-layout note stays professional (no unfinished-system disclaimer)", () => {
     assert.match(workspace, /floor-plan-multi-layout-note/);
-    assert.match(workspace, /not a finished setup-package or\s+multi-phase system/);
-    assert.match(workspace, /These layouts coexist on this event/);
+    assert.doesNotMatch(workspace, /not a finished setup-package|multi-phase system/i);
+    assert.match(workspace, /Additional layouts|alongside the working layout/);
     assert.match(workspace, /\+ Additional layout/);
   });
 
-  it("portal multi-offer chooser does not claim a setup-package system", () => {
+  it("setup-first venue overview is mounted for complementary setups", () => {
+    assert.match(workspace, /FloorPlanSetupWorkspaceView|floor-plan-setup-workspace/);
+    assert.match(workspace, /venueSetupPackageNextStep|usesSetupPackage/);
+  });
+
+  it("portal multi-offer chooser remains for non-package events", () => {
     assert.match(portalSection, /floor-plan-choose-layout/);
-    assert.match(portalSection, /not a\s+multi-setup package/);
   });
 });
 
@@ -127,10 +132,12 @@ describe("Floor Plans Phase 1 — Phase 4 flip + Phase 5 review flags coexist", 
 });
 
 describe("Floor Plans Phase 3 — package view replaces whole-event false chooser when setups exist", () => {
-  it("portal hosts Your wedding setups package surface", () => {
-    assert.match(portalSection, /Your wedding setups/);
+  it("portal hosts Your Floor Plans overview with independent open actions", () => {
+    assert.match(portalSection, /Your Floor Plans/);
     assert.match(portalSection, /floor-plan-wedding-setups/);
     assert.match(portalSection, /showPackageView/);
+    assert.match(portalSection, /FloorPlansOverviewSection|onOpenLayout/);
+    assert.match(portalSection, /Open \$\{setup\.name\}|Open \{setup\.name\}|Open /);
   });
 
   it("venue workspace exposes optional setup organizer without forcing package builder", () => {

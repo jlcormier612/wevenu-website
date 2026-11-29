@@ -53,7 +53,7 @@ describe("Floor Plans tab — offered layouts and status", () => {
     for (const label of ["Couple can see it", "Couple can seat guests", "Couple can add tables", "Vendors can see it"]) {
       assert.match(workspace, new RegExp(`label="${label}"`));
     }
-    assert.match(workspace, /Organize wedding setups…/);
+    assert.match(workspace, /Organize setups…/);
     assert.match(workspace, /Link before\/after layouts…/);
     assert.match(workspace, /hideWhenEmpty\n/);
     assert.match(flags, /if \(hideWhenEmpty && !loadError && \(loading \|\| flags\.length === 0\)\) return null;/);

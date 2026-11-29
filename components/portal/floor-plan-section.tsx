@@ -65,6 +65,33 @@ function catalogDimsLabel(item: PortalFloorPlanCatalogItem): string {
   return "Dimensions not set";
 }
 
+/** Customer-facing furniture shape — never expose raw object_type keys. */
+function catalogShapeLabel(item: PortalFloorPlanCatalogItem): string {
+  const shape = (item.shape ?? "").trim().toLowerCase();
+  if (shape === "round") return "Round";
+  if (shape === "rectangular" || shape === "rect") return "Rectangular";
+  if (shape === "square") return "Square";
+  if (shape === "oval") return "Oval";
+  if (shape === "cocktail") return "Cocktail";
+  if (shape) return shape.charAt(0).toUpperCase() + shape.slice(1);
+  const t = (item.objectType ?? "").toLowerCase();
+  if (t === "table_round") return "Round table";
+  if (t === "table_rect") return "Rectangular table";
+  if (t === "table_oval") return "Oval table";
+  if (t === "cake_table") return "Cake table";
+  if (t === "gift_table") return "Gift table";
+  if (t === "bar") return "Bar";
+  return "Table";
+}
+
+function catalogCapacityLabel(item: PortalFloorPlanCatalogItem): string {
+  if (item.capacity == null || !Number.isFinite(Number(item.capacity)) || Number(item.capacity) <= 0) {
+    return "";
+  }
+  const n = Math.round(Number(item.capacity));
+  return ` · ${n} seat${n === 1 ? "" : "s"}`;
+}
+
 function renderObjectStatic(obj: PortalFloorPlanObject): React.ReactNode {
   const legacyStyle = OBJECT_STYLE[obj.objectType as ObjectType] ?? OBJECT_STYLE.other;
   const shape = resolveDisplayShape({
@@ -482,20 +509,27 @@ type PortalSetupPackage = {
   }>;
 };
 
-/** Phase 3 — “Your wedding setups” package view (FP-S6). */
-function WeddingSetupsSection({
+/**
+ * Client overview for required setups — co-equal layouts with independent open.
+ * Single prepared layout: no forced “selection.” Alternatives choose within setup only.
+ */
+function FloorPlansOverviewSection({
   token,
   setups,
-  onSelected,
+  activeFloorPlanId,
+  onOpenLayout,
+  onPreferenceChanged,
 }: {
   token: string;
   setups: PortalSetupPackage[];
-  onSelected: () => void;
+  activeFloorPlanId: string | null;
+  onOpenLayout: (floorPlanId: string, setupName: string) => void;
+  onPreferenceChanged: () => void;
 }) {
   const [pendingKey, setPendingKey] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  async function choose(setupId: string, floorPlanId: string) {
+  async function chooseAlternative(setupId: string, floorPlanId: string, setupName: string) {
     setPendingKey(`${setupId}:${floorPlanId}`);
     setError(null);
     try {
@@ -506,60 +540,90 @@ function WeddingSetupsSection({
       });
       const d = await r.json() as { ok?: boolean; error?: string };
       if (!r.ok || !d.ok) {
-        setError(d.error ?? "Could not select this layout for the setup.");
+        setError(d.error ?? "Could not update this setup’s layout.");
         return;
       }
-      onSelected();
+      onPreferenceChanged();
+      onOpenLayout(floorPlanId, setupName);
     } catch {
-      setError("Could not select this layout. Nothing was changed — you can try again.");
+      setError("Could not update this setup’s layout. Nothing was changed — you can try again.");
     } finally {
       setPendingKey(null);
     }
   }
 
+  function openPrimary(setup: PortalSetupPackage) {
+    const primary =
+      setup.layouts.find((l) => l.isWorking)
+      ?? setup.layouts.find((l) => l.isPreference)
+      ?? setup.layouts[0];
+    if (!primary) return;
+    onOpenLayout(primary.floorPlanId, setup.name);
+  }
+
   return (
     <section className="space-y-4" data-testid="floor-plan-wedding-setups">
       <div>
-        <h2 className="text-lg font-semibold text-heading">Your wedding setups</h2>
+        <h2 className="text-lg font-semibold text-heading">Your Floor Plans</h2>
         <p className="text-xs text-muted-foreground mt-0.5" data-testid="floor-plan-wedding-setups-copy">
-          Choose one starting layout for each part of your day (for example ceremony, cocktail, and
-          reception). Alternatives appear only under the setup they belong to. Your selection becomes the
-          working layout for that setup — no extra venue approval step for the choice itself.
+          Each part of your event has its own layout. Open one to view or edit it. If a setup offers more
+          than one option, choose within that setup only.
         </p>
       </div>
       {setups.map((setup) => {
         const status = setup.couplePreferenceStatus ?? null;
         const proposed = status === "proposed_replacement";
-        const applied = status === "applied" || status === "approved";
+        const multi = setup.layouts.length > 1;
+        const primary =
+          setup.layouts.find((l) => l.isWorking)
+          ?? setup.layouts.find((l) => l.isPreference)
+          ?? setup.layouts[0]
+          ?? null;
         return (
           <div
             key={setup.setupId}
             className="rounded-xl border border-border bg-background p-4 space-y-3"
             data-testid={`floor-plan-wedding-setup-${setup.setupId}`}
           >
-            <div>
-              <p className="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                Required setup
-              </p>
-              <p className="text-sm font-semibold text-heading">{setup.name}</p>
-              {proposed ? (
-                <p className="text-xs text-amber-800 mt-1">
-                  Layout change requested for this setup — waiting on your venue. Current working layout stays until they accept.
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-[0.65rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  Setup
                 </p>
-              ) : null}
-              {applied && setup.coupleSelectedFloorPlanId && !proposed ? (
-                <p className="text-xs text-muted-foreground mt-1">Your selection is the working layout for this setup.</p>
+                <p className="text-sm font-semibold text-heading">{setup.name}</p>
+                {proposed ? (
+                  <p className="text-xs text-amber-800 mt-1">
+                    Layout change requested — waiting on your venue. The current layout stays until they accept.
+                  </p>
+                ) : primary ? (
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {multi
+                      ? "Choose an option below, then open the layout."
+                      : `Prepared layout: ${primary.name}`}
+                  </p>
+                ) : null}
+              </div>
+              {primary ? (
+                <button
+                  type="button"
+                  data-testid={`floor-plan-setup-open-${setup.setupId}`}
+                  className="shrink-0 rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-heading hover:border-heading/40"
+                  onClick={() => openPrimary(setup)}
+                >
+                  Open {setup.name}
+                </button>
               ) : null}
             </div>
             {setup.layouts.length === 0 ? (
               <p className="text-xs text-muted-foreground" data-testid={`floor-plan-setup-empty-${setup.setupId}`}>
                 Your venue has not shared a layout for this setup yet.
               </p>
-            ) : (
+            ) : multi ? (
               <ul className="grid gap-2 sm:grid-cols-2">
                 {setup.layouts.map((layout) => {
-                  const selected = layout.isPreference;
+                  const selected = layout.isPreference || layout.isWorking;
                   const busy = pendingKey === `${setup.setupId}:${layout.floorPlanId}`;
+                  const activeEditor = activeFloorPlanId === layout.floorPlanId;
                   return (
                     <li key={layout.floorPlanId}>
                       <button
@@ -567,29 +631,39 @@ function WeddingSetupsSection({
                         disabled={busy}
                         data-testid={`floor-plan-setup-option-${setup.setupId}-${layout.floorPlanId}`}
                         className={`w-full rounded-lg border px-3 py-3 text-left text-sm transition ${
-                          selected
+                          activeEditor || selected
                             ? "border-heading bg-muted/40"
                             : "border-border hover:border-heading/40"
                         }`}
-                        onClick={() => void choose(setup.setupId, layout.floorPlanId)}
+                        onClick={() => {
+                          if (layout.isWorking || layout.isPreference) {
+                            onOpenLayout(layout.floorPlanId, setup.name);
+                            return;
+                          }
+                          void chooseAlternative(setup.setupId, layout.floorPlanId, setup.name);
+                        }}
                       >
                         <span className="font-medium text-heading">{layout.name}</span>
                         <span className="mt-1 block text-[0.7rem] text-muted-foreground">
-                          {selected ? "Your selection · " : ""}
                           {layout.isWorking
-                            ? "Working layout for this setup"
-                            : proposed && selected
+                            ? "Current layout for this setup"
+                            : proposed && layout.isPreference
                               ? "Proposed replacement"
-                              : setup.layouts.length > 1
-                                ? "Alternative for this setup"
-                                : "Layout for this setup"}
+                              : "Alternative for this setup"}
+                          {activeEditor ? " · Open below" : ""}
                         </span>
                       </button>
                     </li>
                   );
                 })}
               </ul>
-            )}
+            ) : primary ? (
+              <p className="text-[11px] text-muted-foreground" data-testid={`floor-plan-setup-single-${setup.setupId}`}>
+                {activeFloorPlanId === primary.floorPlanId
+                  ? "This layout is open below."
+                  : "Tap Open to view or edit this layout."}
+              </p>
+            ) : null}
           </div>
         );
       })}
@@ -781,6 +855,7 @@ export default function FloorPlanSection({
   const [offers, setOffers] = React.useState<PortalFloorPlanOfferSummary[]>([]);
   const [setups, setSetups] = React.useState<PortalSetupPackage[]>([]);
   const [hasSetups, setHasSetups] = React.useState(false);
+  const [activeSetupName, setActiveSetupName] = React.useState<string | null>(null);
   const [operationalId, setOperationalId] = React.useState<string | null>(null);
   const [coupleSelectedIdFromApi, setCoupleSelectedIdFromApi] = React.useState<string | null>(null);
   const [preferenceStatus, setPreferenceStatus] = React.useState<string | null>(null);
@@ -1277,10 +1352,15 @@ export default function FloorPlanSection({
       </Dialog>
 
       {showPackageView ? (
-        <WeddingSetupsSection
+        <FloorPlansOverviewSection
           token={token}
           setups={setups}
-          onSelected={() => setReloadTick((n) => n + 1)}
+          activeFloorPlanId={selectedId}
+          onOpenLayout={(floorPlanId, setupName) => {
+            setSelectedId(floorPlanId);
+            setActiveSetupName(setupName);
+          }}
+          onPreferenceChanged={() => setReloadTick((n) => n + 1)}
         />
       ) : null}
 
@@ -1297,9 +1377,31 @@ export default function FloorPlanSection({
         <section className="space-y-3" data-testid="floor-plan-working-view">
           {/* A2 — Header */}
           <header className="space-y-1.5 pb-0" data-testid="floor-plan-header">
-            <h2 className="text-[24px] font-semibold leading-[30px] text-heading">
-              Your Floor Plan
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-[24px] font-semibold leading-[30px] text-heading">
+                {showPackageView && activeSetupName
+                  ? `${activeSetupName} floor plan`
+                  : showPackageView
+                    ? "Floor plan"
+                    : "Your Floor Plan"}
+              </h2>
+              {showPackageView && selectedId ? (
+                <button
+                  type="button"
+                  className="text-xs font-semibold text-heading underline-offset-2 hover:underline"
+                  data-testid="floor-plan-back-to-overview"
+                  onClick={() => {
+                    setActiveSetupName(null);
+                    // Keep selectedId so overview can highlight; scroll to overview.
+                    document
+                      .querySelector('[data-testid="floor-plan-wedding-setups"]')
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                >
+                  All floor plans
+                </button>
+              ) : null}
+            </div>
             <span
               className="inline-flex text-[11px] font-medium px-2 py-0.5 rounded-full border border-border text-muted-foreground"
               data-testid="floor-plan-status-label"
@@ -1511,63 +1613,107 @@ export default function FloorPlanSection({
                           plans and set inventory quantities.
                         </p>
                       )}
-                      {(catalog.inventoryItems ?? []).length > 0 && (
-                        <div className="space-y-2">
-                          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                            Inventory
-                          </p>
-                          <ul className="space-y-2">
-                            {catalog.inventoryItems.map((item) => (
-                              <li
-                                key={item.inventoryItemId}
-                                className="rounded-xl border border-border bg-card px-3 py-2 flex items-start justify-between gap-3"
-                                data-testid="floor-plan-catalog-item"
-                                data-addable={item.addable ? "true" : "false"}
-                              >
-                                <div className="min-w-0">
-                                  <p className="text-sm font-medium text-heading truncate">{item.name}</p>
-                                  <p className="text-[11px] text-muted-foreground">
-                                    {item.shape ?? item.objectType}
-                                    {" · "}
-                                    {catalogDimsLabel(item)}
-                                    {item.capacity != null ? ` · ${item.capacity} seats` : ""}
-                                  </p>
-                                  <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-catalog-item-limit">
-                                    {catalogLimitLabel(item)}
-                                  </p>
-                                </div>
-                                {!item.addable && isLimitReason(item.unavailableReason) ? (
-                                  <p
-                                    className="shrink-0 max-w-[9rem] text-right text-[11px] text-muted-foreground"
-                                    data-testid="floor-plan-catalog-ask-venue"
-                                  >
-                                    Ask your venue about adding more
-                                  </p>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    disabled={!item.addable || adding}
-                                    onClick={() => void addFromCatalog(item)}
-                                    className="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg border border-border disabled:opacity-40"
-                                    style={item.addable ? { background: SAGE, color: "#fff", borderColor: SAGE } : undefined}
-                                    data-testid="floor-plan-catalog-add"
-                                  >
-                                    {item.addable ? (adding ? "Adding…" : "Add") : "Unavailable"}
-                                  </button>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
+                      {(catalog.inventoryItems ?? []).length > 0 && (() => {
+                        const items = catalog.inventoryItems ?? [];
+                        const available = items.filter((i) => i.addable);
+                        const unavailable = items.filter((i) => !i.addable);
+                        return (
+                          <div className="space-y-3">
+                            <div className="space-y-2">
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                                Available to add
+                              </p>
+                              {available.length === 0 ? (
+                                <p className="text-[11px] text-muted-foreground">
+                                  Nothing from your order is available to add right now.
+                                </p>
+                              ) : (
+                                <ul className="space-y-2">
+                                  {available.map((item) => (
+                                    <li
+                                      key={item.inventoryItemId}
+                                      className="rounded-xl border border-border bg-card px-3 py-2 flex items-start justify-between gap-3"
+                                      data-testid="floor-plan-catalog-item"
+                                      data-addable="true"
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="text-sm font-medium text-heading truncate">{item.name}</p>
+                                        <p className="text-[11px] text-muted-foreground">
+                                          {catalogShapeLabel(item)}
+                                          {" · "}
+                                          {catalogDimsLabel(item)}
+                                          {catalogCapacityLabel(item)}
+                                        </p>
+                                        <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-catalog-item-limit">
+                                          {catalogLimitLabel(item)}
+                                        </p>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        disabled={adding}
+                                        onClick={() => void addFromCatalog(item)}
+                                        className="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg border border-border"
+                                        style={{ background: SAGE, color: "#fff", borderColor: SAGE }}
+                                        data-testid="floor-plan-catalog-add"
+                                      >
+                                        {adding ? "Adding…" : "Add"}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                            {unavailable.length > 0 ? (
+                              <details className="rounded-xl border border-border bg-muted/20 px-3 py-2" data-testid="floor-plan-catalog-unavailable">
+                                <summary className="cursor-pointer text-[11px] font-semibold text-muted-foreground">
+                                  Not available to add ({unavailable.length})
+                                </summary>
+                                <ul className="mt-2 space-y-2">
+                                  {unavailable.map((item) => (
+                                    <li
+                                      key={item.inventoryItemId}
+                                      className="rounded-xl border border-border bg-card px-3 py-2 flex items-start justify-between gap-3"
+                                      data-testid="floor-plan-catalog-item"
+                                      data-addable="false"
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="text-sm font-medium text-heading truncate">{item.name}</p>
+                                        <p className="text-[11px] text-muted-foreground">
+                                          {catalogShapeLabel(item)}
+                                          {" · "}
+                                          {catalogDimsLabel(item)}
+                                          {catalogCapacityLabel(item)}
+                                        </p>
+                                        <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-catalog-item-limit">
+                                          {catalogLimitLabel(item)}
+                                        </p>
+                                      </div>
+                                      {isLimitReason(item.unavailableReason) ? (
+                                        <p
+                                          className="shrink-0 max-w-[9rem] text-right text-[11px] text-muted-foreground"
+                                          data-testid="floor-plan-catalog-ask-venue"
+                                        >
+                                          Ask your venue about adding more
+                                        </p>
+                                      ) : (
+                                        <span className="shrink-0 text-[11px] text-muted-foreground">Unavailable</span>
+                                      )}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </details>
+                            ) : null}
+                          </div>
+                        );
+                      })()}
                       {(catalog.planTableTypes ?? []).length > 0 && (
                         <div className="space-y-2">
                           <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                            Match layout tables
+                            Tables already on this layout
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            Add another table like those already on this layout (system safety limit applies when
-                            inventory quantity is not configured).
+                            Add another table like one already placed here. Your venue’s inventory and order limits
+                            still apply when those items are configured.
                           </p>
                           <ul className="space-y-2">
                             {catalog.planTableTypes.map((item) => (
@@ -1578,12 +1724,17 @@ export default function FloorPlanSection({
                                 data-addable={item.addable ? "true" : "false"}
                               >
                                 <div className="min-w-0">
-                                  <p className="text-sm font-medium text-heading truncate">{item.name}</p>
+                                  <p className="text-sm font-medium text-heading truncate">
+                                    {item.name && !/table_(rect|round|oval)/i.test(item.name)
+                                      ? item.name
+                                      : catalogShapeLabel(item)}
+                                  </p>
                                   <p className="text-[11px] text-muted-foreground">
                                     {catalogDimsLabel(item)}
-                                    {item.capacity != null ? ` · ${item.capacity} seats` : ""}
-                                    {" · "}
-                                    {item.remaining} more can be added
+                                    {catalogCapacityLabel(item)}
+                                    {item.addable
+                                      ? ` · ${item.remaining} more can be added`
+                                      : " · Limit reached"}
                                   </p>
                                 </div>
                                 <button

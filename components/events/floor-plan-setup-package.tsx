@@ -102,7 +102,7 @@ export function FloorPlanSetupPackagePanel({
           data-testid="floor-plan-setup-package-toggle"
           onClick={() => setOpen((v) => !v)}
         >
-          {open ? "Hide setup organizer" : "Organize wedding setups"}
+          {open ? "Hide setup organizer" : "Organize setups"}
         </Button>
       </div>
 
