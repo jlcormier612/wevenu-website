@@ -145,6 +145,28 @@ export async function getAssignableTeamMembers(venueId: string): Promise<StaffMe
   );
 }
 
+/**
+ * Resolve a persisted assignee name for display even when the row is inactive
+ * or unaccepted (so pickers never fall back to a raw UUID label).
+ */
+export async function getStaffMemberNameById(
+  venueId: string,
+  staffId: string | null | undefined,
+): Promise<string | null> {
+  const id = staffId?.trim();
+  if (!id) return null;
+  if (!isSupabaseConfigured) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("venue_staff")
+    .select("full_name")
+    .eq("venue_id", venueId)
+    .eq("id", id)
+    .maybeSingle<{ full_name: string | null }>();
+  const name = data?.full_name?.trim();
+  return name || null;
+}
+
 async function findSameVenueCustomerEmailMatch(
   supabase: Awaited<ReturnType<typeof createClient>>,
   venueId: string,

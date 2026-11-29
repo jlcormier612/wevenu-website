@@ -66,6 +66,15 @@ describe("Floor Plans tab — offered layouts and status", () => {
 });
 
 describe("venueFloorPlanNextStep", () => {
+  it("does not claim ready-to-edit when no working layout exists", () => {
+    const next = venueFloorPlanNextStep({
+      couplePreferenceStatus: null,
+      workingPlan: null,
+    });
+    assert.equal(next.badge, "Not started");
+    assert.doesNotMatch(next.nextStep, /ready to edit/i);
+  });
+
   it("covers working, review, ready, and replacement", () => {
     assert.equal(
       venueFloorPlanNextStep({

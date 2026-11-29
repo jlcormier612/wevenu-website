@@ -17,6 +17,7 @@ import type {
 } from "@/lib/events/types";
 import { validateEventInput, validateEventStatus, validateTeamMemberInput } from "@/lib/events/validation";
 import { normalizeEventEndDate } from "@/lib/events/constants";
+import { resolvePrimaryEventDate } from "@/lib/events/primary-event-date";
 import { clientEventDateSyncPatch } from "@/lib/events/sync-client-event-date";
 import { syncEventVendorAvailability } from "@/lib/vendor-availability/sync";
 import { getCurrentUserRole, getCurrentVenue } from "@/lib/venue/service";
@@ -252,11 +253,24 @@ export async function updateEvent_(eventId: string, input: EventInput): Promise<
       }
     }
 
-    // Product Decisions (2026-07-08): relative due dates stay synchronized
-    // with the event date automatically, until a task is explicitly
-    // overridden. lib/playbooks handles which tasks that applies to.
-    if (before && before.eventDate !== input.eventDate) {
-      await recalculateEventTaskDueDates(eventId, input.eventDate);
+    // Product Decisions (2026-07-08) + primary-date model: relative planning
+    // due dates track the general planning anchor (primary when set; else
+    // start). Locked / activity-specific dates are not rewritten here.
+    if (before) {
+      const nextEndForPrimary = normalizeEventEndDate(input.eventDate, input.eventEndDate || null);
+      const prevPrimary = resolvePrimaryEventDate({
+        eventDate: before.eventDate,
+        eventEndDate: before.eventEndDate,
+        primaryEventDate: before.primaryEventDate,
+      }).anchorDate;
+      const nextPrimary = resolvePrimaryEventDate({
+        eventDate: input.eventDate,
+        eventEndDate: nextEndForPrimary,
+        primaryEventDate: (input.primaryEventDate ?? "").trim() || null,
+      }).anchorDate;
+      if (prevPrimary && nextPrimary && prevPrimary !== nextPrimary) {
+        await recalculateEventTaskDueDates(eventId, nextPrimary);
+      }
     }
 
     // Move Booked availability when the secured event date range (or name) changes.

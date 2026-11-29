@@ -2,8 +2,9 @@
 
 **Owner:** Founder, ChatGPT, Cursor  
 **Created:** 2026-11-17  
-**Last updated:** 2026-11-17  
-**Environment:** Sandbox application exists. **No Production customers. The product is not launched.**
+**Last updated:** 2026-11-29  
+**Environment:** Sandbox application exists. **No Production customers. The product is not launched.**  
+**Commercial readiness tip (2026-11-29):** Floor plan D1–D3 + multi-day primary + event-owner on branch `fix/founder-booking-event-owner-and-lifecycle` (base `4d90123f`). Sandbox DB: primary_event_date, portal context primary, seating multi-layout gate applied. Prod app/DB for this tip **not** authorized. Vendor library Prod gap repair prepared only. Commercial launch **NOT GREEN**. Details: `~/Desktop/CLIENT-PORTAL-BATCH2D/`.
 
 This is the shared source of truth for outstanding migration work, deferred issues, launch blockers, and milestone approvals. Consult it before starting a new milestone. Update it when a milestone is accepted or a genuine issue is discovered. Never silently remove unresolved issues. Never treat an uncommitted local change as deployed or production-ready.
 

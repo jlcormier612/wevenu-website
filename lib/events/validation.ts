@@ -11,6 +11,16 @@ export function validateEventInput(input: EventInput): EventErrors {
   if (input.eventEndDate.trim() && input.eventEndDate < input.eventDate) {
     errors.eventEndDate = "End date must be on or after the start date.";
   }
+  const end = input.eventEndDate.trim() || input.eventDate;
+  const primary = (input.primaryEventDate ?? "").trim();
+  const multi = Boolean(input.eventEndDate.trim() && input.eventEndDate !== input.eventDate);
+  if (primary) {
+    if (primary < input.eventDate || primary > end) {
+      errors.primaryEventDate = "Primary event date must fall within the reservation dates.";
+    }
+  } else if (multi) {
+    // Soft: allow save unset so venues are not silently assigned; UI prompts.
+  }
   if (input.guestCount.trim()) {
     const n = Number(input.guestCount);
     if (!Number.isInteger(n) || n < 0) errors.guestCount = "Estimated guest count must be a whole number.";

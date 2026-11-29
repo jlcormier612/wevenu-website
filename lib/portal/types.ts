@@ -32,6 +32,8 @@ export type PortalContext = {
     eventDate: string;
     /** Inclusive end; null/undefined = single-day. */
     eventEndDate?: string | null;
+    /** Venue-designated primary celebration date when multi-day. */
+    primaryEventDate?: string | null;
     eventType: string | null;
     name: string | null;
     guestCount: number | null;

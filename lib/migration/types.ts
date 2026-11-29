@@ -239,6 +239,7 @@ export type NormalizedEventLike = {
   name: string;
   eventDate: string;
   eventEndDate?: string | null;
+  primaryEventDate?: string | null;
   eventType?: string | null;
   startTime?: string | null;
   endTime?: string | null;

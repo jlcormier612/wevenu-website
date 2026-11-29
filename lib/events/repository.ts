@@ -54,6 +54,7 @@ type EventRow = {
   id: string; venue_id: string; client_id: string | null; space_id: string | null;
   status: EventStatus; name: string; event_type: string | null;
   event_date: string; event_end_date: string | null;
+  primary_event_date?: string | null;
   start_time: string | null; end_time: string | null;
   setup_time: string | null; teardown_time: string | null;
   guest_count: number | null;
@@ -80,6 +81,7 @@ function mapEvent(r: EventRow): VenueEvent {
     status: r.status, name: r.name, eventType: r.event_type,
     eventDate: r.event_date,
     eventEndDate: r.event_end_date && r.event_end_date !== r.event_date ? r.event_end_date : null,
+    primaryEventDate: r.primary_event_date ?? null,
     startTime: r.start_time, endTime: r.end_time,
     setupTime: r.setup_time, teardownTime: r.teardown_time,
     guestCount: r.guest_count,
@@ -210,6 +212,8 @@ export async function getEventIdForClient(client: DbClient, venueId: string, cli
 
 function toEventRow(venueId: string, input: EventInput): Record<string, unknown> {
   const end = input.eventEndDate.trim();
+  const multi = Boolean(end && end !== input.eventDate);
+  const primary = (input.primaryEventDate ?? "").trim();
   return {
     venue_id: venueId,
     client_id: input.clientId || null,
@@ -217,7 +221,11 @@ function toEventRow(venueId: string, input: EventInput): Record<string, unknown>
     name: input.name.trim(),
     event_type: input.eventType || null,
     event_date: input.eventDate,
-    event_end_date: end && end !== input.eventDate ? end : null,
+    event_end_date: multi ? end : null,
+    // Single-day: store primary = start. Multi-day: only persist when explicitly set.
+    primary_event_date: multi
+      ? (primary || null)
+      : (input.eventDate || null),
     start_time: input.startTime || null,
     end_time: input.endTime || null,
     setup_time: input.setupTime || null,

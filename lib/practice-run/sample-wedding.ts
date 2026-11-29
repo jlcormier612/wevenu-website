@@ -119,6 +119,7 @@ export async function createSampleWedding(
       eventType: "wedding",
       eventDate,
       eventEndDate: "",
+      primaryEventDate: "",
       startTime: "",
       endTime: "",
       setupTime: "",

@@ -1,11 +1,14 @@
 /**
  * Event-relative task due dates.
  *
- * Source of truth for unlockedish planning tasks is `days_offset` relative to
- * `events.event_date` (event start). `due_date` is the resolved calendar day
- * used for overdue, reminders, and display — recomputed when the event date
- * changes. Multi-day events always anchor to start (`event_date`), not end.
+ * General relative planning defaults anchor to the venue-designated
+ * `primary_event_date` when set; otherwise reservation start (`event_date`)
+ * for compatibility. Activity-specific tasks use their own dates elsewhere.
+ * Never silently infer multi-day primary from end_date.
+ *
+ * Import `resolvePrimaryEventDate` when loading event fields for resolution.
  */
+import { resolvePrimaryEventDate } from "@/lib/events/primary-event-date";
 
 /** Max |days_offset| accepted in UI / servers (~3 years). */
 export const MAX_ABS_DAYS_OFFSET = 1095;
@@ -69,20 +72,41 @@ export function formatUrgencyDue(dueDate: string, today?: string): string {
  * When `dueDate` is missing but `eventDate` + `daysOffset` are known, resolve the
  * calendar day for display (covers legacy rows that only stored the offset).
  */
+/** Anchor for general relative planning (primary when set; else start). */
+export function resolveRelativePlanningAnchor(opts: {
+  eventDate?: string | null;
+  eventEndDate?: string | null;
+  primaryEventDate?: string | null;
+}): string | null {
+  return resolvePrimaryEventDate({
+    eventDate: opts.eventDate,
+    eventEndDate: opts.eventEndDate,
+    primaryEventDate: opts.primaryEventDate,
+  }).anchorDate;
+}
+
 export function formatEventRelativeDue(opts: {
   daysOffset?: number | null;
   dueDate?: string | null;
   dueDateLocked?: boolean;
-  /** Event start (YYYY-MM-DD) — used to resolve absolute date when dueDate is null. */
+  /** Reservation start — used with primaryEventDate when dueDate is null. */
   eventDate?: string | null;
+  eventEndDate?: string | null;
+  primaryEventDate?: string | null;
   style?: "planning" | "urgency";
   today?: string;
 }): string {
-  const { daysOffset, dueDateLocked = false, style = "planning", today, eventDate } = opts;
+  const { daysOffset, dueDateLocked = false, style = "planning", today } = opts;
+  const anchor =
+    resolveRelativePlanningAnchor({
+      eventDate: opts.eventDate,
+      eventEndDate: opts.eventEndDate,
+      primaryEventDate: opts.primaryEventDate,
+    }) ?? opts.eventDate ?? null;
   const dueDate =
     opts.dueDate
-    ?? (!dueDateLocked && daysOffset != null && eventDate
-      ? offsetDate(eventDate, daysOffset)
+    ?? (!dueDateLocked && daysOffset != null && anchor
+      ? offsetDate(anchor, daysOffset)
       : null);
 
   if (dueDateLocked || daysOffset == null) {

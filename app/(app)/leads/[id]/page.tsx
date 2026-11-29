@@ -22,7 +22,7 @@ import { getLead } from "@/lib/leads/service";
 import { getActiveTemplate } from "@/lib/pipeline-templates/service";
 import { getPackagesWithItems } from "@/lib/packages/service";
 import { findPracticeRunForSample } from "@/lib/practice-run/service";
-import { getAssignableTeamMembers, getCurrentStaffMember } from "@/lib/team/service";
+import { getAssignableTeamMembers, getCurrentStaffMember, getStaffMemberNameById } from "@/lib/team/service";
 import { getTourAppointmentsForLead } from "@/lib/tours/service";
 import { getConversationIdForRelationship } from "@/lib/conversations/service";
 import { leadMessageAttentionHref, type LeadMessageAttention } from "@/lib/leads/message-attention";
@@ -232,6 +232,10 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
         followUpProactiveRecommended: followUpPresentation.proactiveRecommended,
         venueStages: activeTemplate?.stages?.length ? activeTemplate.stages : null,
         staffOptions: teamMembers.map((m) => ({ id: m.id, name: m.name })),
+        salesOwnerPersistedName:
+          lead.assignedStaffId && !teamMembers.some((m) => m.id === lead.assignedStaffId)
+            ? await getStaffMemberNameById(lead.venueId, lead.assignedStaffId)
+            : null,
         currentStaffId: currentStaff?.id ?? null,
         venueTimezone: venue?.timezone ?? null,
         spaceOperatingMode: venue?.spaceOperatingMode ?? "single",
@@ -286,6 +290,7 @@ export default async function LeadDetailPage({ params, searchParams }: Props) {
         duplicateReview={page.duplicateReview}
         venueStages={page.venueStages}
         staffOptions={page.staffOptions}
+        salesOwnerPersistedName={page.salesOwnerPersistedName}
         currentStaffId={page.currentStaffId}
         photoUrl={page.photo?.displayedPhotoUrl ?? null}
         venueTimezone={page.venueTimezone}

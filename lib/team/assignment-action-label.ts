@@ -1,19 +1,19 @@
 /**
  * Explicit-save owner assignment button label.
  *
- * Prefer "Edit/Save Assignment" when it fits one line; otherwise "Edit/Save".
- * Label does not depend on dirty vs clean selection — persistence still
- * requires an explicit click. Auto-save / one-shot flows must not use this.
+ * The Select is always directly editable; persistence still requires an
+ * explicit click. Prefer "Save Assignment" / compact "Save" — not an
+ * ambiguous combined Edit/Save label.
  */
-export type AssignmentActionLabel = "Edit/Save Assignment" | "Edit/Save";
+export type AssignmentActionLabel = "Save Assignment" | "Save";
 
 /** Full label when width allows; short fallback for narrow controls. */
 export function assignmentActionLabel(
   _persistedStaffId?: string | null | undefined,
   opts?: { compact?: boolean },
 ): AssignmentActionLabel {
-  if (opts?.compact) return "Edit/Save";
-  return "Edit/Save Assignment";
+  if (opts?.compact) return "Save";
+  return "Save Assignment";
 }
 
 /** Minimum control width (px) that can hold the full label on one line. */

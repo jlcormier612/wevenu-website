@@ -44,6 +44,12 @@ export function venueFloorPlanNextStep(input: {
       nextStep: "Waiting for your couple to update their layout and send it back.",
     };
   }
+  if (!working) {
+    return {
+      badge: "Not started",
+      nextStep: "No working layout yet. Open Floor Plans to create or inherit one.",
+    };
+  }
   return {
     badge: "Working",
     nextStep: "Your layout is ready to edit and share.",

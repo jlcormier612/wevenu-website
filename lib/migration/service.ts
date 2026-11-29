@@ -1330,6 +1330,7 @@ async function commitOneRecord(
         eventType: n.eventType ?? "",
         eventDate: n.eventDate,
         eventEndDate: n.eventEndDate ?? "",
+        primaryEventDate: n.primaryEventDate ?? "",
         startTime: n.startTime ?? "",
         endTime: n.endTime ?? "",
         setupTime: n.setupTime ?? "",
