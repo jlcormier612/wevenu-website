@@ -38,3 +38,45 @@ Continue GitHub deploy workflows with explicit confirmation strings, exact SHA, 
 ## Do not confuse
 
 Database migration mechanism ≠ application deployment mechanism.
+
+## Customer-experience acceptance (standing — all customer-facing workstreams)
+
+Functional acceptance and customer-experience acceptance are **separate mandatory gates**. Both are required before claiming GREEN for Production promotion of material customer-facing changes.
+
+These requirements apply to **all** future customer-facing workstreams (venue, client, and vendor surfaces) — not only floor plans.
+
+### Functional acceptance
+
+Must prove correct behavior, persistence, permissions, tenant isolation, lifecycle transitions, and relevant failure/recovery behavior.
+
+### Customer-experience acceptance
+
+Must prove:
+
+- Actual supported customer journeys (not only SQL fixtures that insert the desired end state).
+- Realistic populated configurations.
+- Complete rendered screens, not isolated components.
+- Clear and coherent navigation.
+- Accurate labels, instructions, and statuses.
+- Professional customer-facing language.
+- Discoverable actions.
+- Appropriate empty, loading, success, and error states.
+- Consistency between related venue, client, and vendor experiences.
+- Representative desktop and mobile usability.
+- No exposed internal implementation terminology.
+- No obsolete development disclaimers.
+- No contradictory or misleading customer-facing behavior.
+
+Inspect **actual screenshots and rendered screens** as part of acceptance.
+
+A screenshot comparison passing is **not** equivalent to reviewing whether the experience is correct.  
+A browser harness completing an action is **not** equivalent to proving the action is intuitive or discoverable.  
+A database assertion passing is **not** equivalent to proving the customer-facing workflow is finished.
+
+Do **not** report GREEN when either acceptance gate remains incomplete.
+
+Review regression expectations against the latest approved product decisions whenever later functionality supersedes earlier behavior.
+
+**Founder Sandbox review is required** before Production promotion of material customer-facing changes.
+
+Production verification should establish deployment parity, application health, and data preservation — **not** serve as the first meaningful customer-experience review.

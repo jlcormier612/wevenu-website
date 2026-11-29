@@ -96,15 +96,16 @@ describe("Phase 3 migration — explicit setups, no name inference, detach-safe"
 });
 
 describe("Phase 3 UI seams", () => {
-  it("portal package view uses Your wedding setups and nests options under setups", () => {
-    assert.match(portal, /Your wedding setups/);
+  it("portal package view uses Your Floor Plans overview with independent open", () => {
+    assert.match(portal, /Your Floor Plans/);
     assert.match(portal, /floor-plan-wedding-setups/);
     assert.match(portal, /showPackageView/);
     assert.match(portal, /ChooseLayoutSection/);
+    assert.match(portal, /onOpenLayout/);
   });
 
   it("venue organizer is progressive and detach preserves layouts", () => {
-    assert.match(packagePanel, /Organize wedding setups/);
+    assert.match(packagePanel, /Organize setups/);
     assert.match(packagePanel, /Start with Ceremony \+ Reception/);
     assert.match(packagePanel, /Detach/);
     assert.match(packagePanel, /Layouts stay on the event/);
@@ -116,8 +117,9 @@ describe("Phase 3 UI seams", () => {
 });
 
 describe("Phase 3 does not reopen Phase 1/2 invariants", () => {
-  it("Phase 1 coexistence and Phase 2 preference suites remain present", () => {
-    assert.match(phase1, /multi-layout coexistence without package claims/);
+  it("Phase 1 complementary-setup presentation and Phase 2 preference suites remain present", () => {
+    assert.match(phase1, /multi-layout \+ complementary setup presentation/);
+    assert.match(phase1, /setup-first venue overview is mounted/);
     assert.match(phase2, /select_portal_floor_plan_offer/);
     assert.match(phase2, /does not set operational\/share\/seating/i);
   });

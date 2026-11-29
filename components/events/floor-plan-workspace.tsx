@@ -22,6 +22,7 @@ import {
   deleteFloorPlanAction,
   duplicateFloorPlanAction,
   ensureWorkingFloorPlanAction,
+  listSetupsWithMembersAction,
   renameFloorPlanAction,
   requestClientFloorPlanChangesAction,
   setClientAccessAction,
@@ -52,6 +53,11 @@ import {
   preferenceReviewIsActionable,
   venueFloorPlanNextStep,
 } from "@/lib/floor-plans/workspace-status";
+import {
+  shouldOfferSetAsWorkingLayout,
+  venueSetupPackageNextStep,
+} from "@/lib/floor-plans/setup-presentation";
+import type { SetupWithMembers } from "@/lib/floor-plans/setups";
 import { FloorPlanFlipPanel } from "@/components/events/floor-plan-flip-panel";
 import { FloorPlanRequiredStatus } from "@/components/events/floor-plan-required-status";
 import {
@@ -59,6 +65,7 @@ import {
   LayoutRoomEditorInline,
 } from "@/components/events/floor-plan-review-flags-panel";
 import { FloorPlanSetupPackagePanel } from "@/components/events/floor-plan-setup-package";
+import { FloorPlanSetupWorkspaceView } from "@/components/events/floor-plan-setup-workspace-view";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -259,12 +266,15 @@ type LayoutTool = "setups" | "flip";
 function FloorPlanCard({
   eventId, planningClientId = null, plan, spaces, busy, isOperational, isCoupleSelected, canEdit, canDelete, onRename, onDelete,
   onOpenTool,
+  offerSetWorking = true,
 }: {
   eventId: string; planningClientId?: string | null; plan: FloorPlan; spaces: VenueSpace[]; busy: boolean;
   isOperational: boolean; isCoupleSelected: boolean;
   canEdit: boolean; canDelete: boolean;
   onRename: () => void; onDelete: () => void;
   onOpenTool?: (tool: LayoutTool) => void;
+  /** When false, hide event-level “Set as working layout” (setup package mode). */
+  offerSetWorking?: boolean;
 }) {
   const router = useRouter();
   const preBooking = Boolean(planningClientId) && !eventId;
@@ -297,7 +307,7 @@ function FloorPlanCard({
                 {canEdit && onOpenTool && (
                   <>
                     <DropdownMenuItem onClick={() => onOpenTool("setups")} data-testid="floor-plan-open-setups">
-                      Organize wedding setups…
+                      Organize setups…
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => onOpenTool("flip")} data-testid="floor-plan-open-flip">
                       Link before/after layouts…
@@ -392,7 +402,7 @@ function FloorPlanCard({
           <ShareForSeatingToggle eventId={eventId} plan={plan} />
           <CoupleMayAddTablesToggle eventId={eventId} plan={plan} />
           <ShareWithVendorsToggle eventId={eventId} plan={plan} />
-          {!isOperational ? (
+          {offerSetWorking && !isOperational ? (
             <div className="pt-2">
               <SetOperationalToggle eventId={eventId} plan={plan} isOperational={isOperational} />
             </div>
@@ -909,6 +919,27 @@ export function FloorPlanWorkspace({
   const [busyPlanId, setBusyPlanId] = React.useState<string | null>(null);
   const [ensuring, setEnsuring] = React.useState(false);
   const ensureAttempted = React.useRef(false);
+  const [setups, setSetups] = React.useState<SetupWithMembers[]>([]);
+  const [setupsLoaded, setSetupsLoaded] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!eventId) {
+      setSetups([]);
+      setSetupsLoaded(true);
+      return;
+    }
+    let cancelled = false;
+    void listSetupsWithMembersAction(eventId).then((rows) => {
+      if (cancelled) return;
+      setSetups(rows ?? []);
+      setSetupsLoaded(true);
+    }).catch(() => {
+      if (cancelled) return;
+      setSetups([]);
+      setSetupsLoaded(true);
+    });
+    return () => { cancelled = true; };
+  }, [eventId, floorPlans.length]);
 
   function reset() {
     setMethod("blank"); setName(""); setSpaceId(eventSpaceId ?? NO_SPACE); setTemplateIds([]); setSourcePlanId("");
@@ -1047,12 +1078,15 @@ export function FloorPlanWorkspace({
     (operationalFloorPlanId && floorPlans.find((p) => p.id === operationalFloorPlanId))
     || null;
   const otherPlans = floorPlans.filter((p) => p.id !== workingPlan?.id);
+  const usesSetupPackage = setupsLoaded && setups.length > 0;
 
   // Stay on this workspace — do not auto-redirect into the designer.
-  // When offers exist but no operational plan yet, ensure once and refresh
-  // so the working card appears; staff open the editor via the card link.
+  // Sole-offer path only: when offers exist but no operational plan yet, ensure once.
+  // Skip when complementary setups already exist (no singular working-layout seed).
   React.useEffect(() => {
     if (preBooking || !eventId || !canEdit) return;
+    if (!setupsLoaded) return;
+    if (usesSetupPackage) return;
     if (operationalFloorPlanId) return;
     if (ensureAttempted.current) return;
     if (activeOffers.length === 0) return;
@@ -1067,7 +1101,16 @@ export function FloorPlanWorkspace({
       }
       router.refresh();
     })();
-  }, [preBooking, eventId, canEdit, operationalFloorPlanId, activeOffers.length, router]);
+  }, [
+    preBooking,
+    eventId,
+    canEdit,
+    setupsLoaded,
+    usesSetupPackage,
+    operationalFloorPlanId,
+    activeOffers.length,
+    router,
+  ]);
 
   return (
     <div className="space-y-4" data-testid="floor-plan-operational-workspace">
@@ -1085,10 +1128,12 @@ export function FloorPlanWorkspace({
           data-testid="floor-plan-selection-status"
         >
           {(() => {
-            const next = venueFloorPlanNextStep({
-              couplePreferenceStatus,
-              workingPlan,
-            });
+            const next = usesSetupPackage
+              ? venueSetupPackageNextStep({ setups, floorPlans })
+              : venueFloorPlanNextStep({
+                  couplePreferenceStatus,
+                  workingPlan,
+                });
             const selected = coupleSelectedFloorPlanId
               ? floorPlans.find((p) => p.id === coupleSelectedFloorPlanId)
               : null;
@@ -1101,7 +1146,11 @@ export function FloorPlanWorkspace({
                   >
                     {next.badge}
                   </span>
-                  {selected ? (
+                  {usesSetupPackage ? (
+                    <span className="text-[11px] text-muted-foreground" data-testid="floor-plan-setup-package-status">
+                      {setups.length} required setup{setups.length === 1 ? "" : "s"}
+                    </span>
+                  ) : selected ? (
                     <span className="text-[11px] text-muted-foreground" data-testid="floor-plan-client-selected">
                       Selected layout: <span className="font-medium text-foreground">{selected.name}</span>
                     </span>
@@ -1203,7 +1252,7 @@ export function FloorPlanWorkspace({
         <Sheet open={tool !== null} onOpenChange={(next) => { if (!next) setTool(null); }}>
           <SheetContent className="w-full overflow-y-auto sm:max-w-xl" data-testid="floor-plan-tool-sheet">
             <SheetHeader>
-              <SheetTitle>{tool === "flip" ? "Link before/after layouts" : "Organize wedding setups"}</SheetTitle>
+              <SheetTitle>{tool === "flip" ? "Link before/after layouts" : "Organize setups"}</SheetTitle>
             </SheetHeader>
             <div className="px-4 pb-6">
               {tool === "setups" ? (
@@ -1352,6 +1401,16 @@ export function FloorPlanWorkspace({
             </Button>
           ) : null}
         </div>
+      ) : !ensuring && usesSetupPackage ? (
+        <FloorPlanSetupWorkspaceView
+          eventId={eventId}
+          setups={setups}
+          floorPlans={floorPlans}
+          spaces={spaces}
+          canEdit={canEdit}
+          onOrganizeSetups={openTool ? () => openTool("setups") : undefined}
+          onAddLayout={canEdit ? () => { reset(); setOpen(true); } : undefined}
+        />
       ) : !ensuring && workingPlan ? (
         <div className="space-y-3" data-testid="floor-plan-working-card">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Working layout</p>
@@ -1368,13 +1427,17 @@ export function FloorPlanWorkspace({
             onRename={() => handleRenamePlan(workingPlan)}
             onDelete={() => handleDeletePlan(workingPlan)}
             onOpenTool={openTool}
+            offerSetWorking={shouldOfferSetAsWorkingLayout({
+              setups,
+              planId: workingPlan.id,
+              isOperationalForEvent: true,
+            })}
           />
           {otherPlans.length > 0 ? (
             <div className="space-y-2" data-testid="floor-plan-other-layouts">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Other layouts on this event</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Additional layouts</p>
               <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-multi-layout-note">
-                These layouts coexist on this event. They are independent copies — not a finished setup-package or
-                multi-phase system.
+                These layouts are available on this event alongside the working layout. Open any layout to edit it.
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {otherPlans.map((plan) => (
@@ -1392,6 +1455,11 @@ export function FloorPlanWorkspace({
                     onRename={() => handleRenamePlan(plan)}
                     onDelete={() => handleDeletePlan(plan)}
                     onOpenTool={openTool}
+                    offerSetWorking={shouldOfferSetAsWorkingLayout({
+                      setups,
+                      planId: plan.id,
+                      isOperationalForEvent: operationalFloorPlanId === plan.id,
+                    })}
                   />
                 ))}
               </div>
@@ -1411,6 +1479,11 @@ export function FloorPlanWorkspace({
               onRename={() => handleRenamePlan(plan)}
               onDelete={() => handleDeletePlan(plan)}
               onOpenTool={openTool}
+              offerSetWorking={shouldOfferSetAsWorkingLayout({
+                setups,
+                planId: plan.id,
+                isOperationalForEvent: operationalFloorPlanId === plan.id,
+              })}
             />
           ))}
         </div>

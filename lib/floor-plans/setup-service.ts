@@ -102,7 +102,7 @@ export async function ensureDefaultWeddingSetups(
       return {
         ok: true as const,
         created: [] as string[],
-        message: "This event already has wedding setups.",
+        message: "This event already has required setups.",
       };
     }
     const created: string[] = [];
