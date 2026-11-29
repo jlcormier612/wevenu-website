@@ -1,8 +1,8 @@
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { BookedWorkspaceDetail } from "@/app/(app)/clients/[id]/booked-workspace-detail";
-import { BookingIdentityFallback } from "@/components/clients/booking-identity-fallback";
+import { BookingClientNameFallback } from "@/components/clients/booking-client-name-fallback";
 import { DeleteClientRecordButton } from "@/components/clients/delete-client-record-button";
 import { bookingCelebrationPending } from "@/lib/booking-journey/booking-celebration";
 import { clientDisplayName } from "@/lib/clients/constants";
@@ -21,13 +21,12 @@ type Props = {
 };
 
 /**
- * After client + events are known: celebration redirect and event identity,
- * then Wave 7A deferred workspace. Runs inside Suspense so the parent can
- * first-paint the couple name without waiting on getEvent.
+ * After client + events are known: celebration redirect, then Wave 7A deferred
+ * workspace. getEvent starts here so it overlaps celebration and continues
+ * overlapping the deferred detail Promise.all (Nov 19 parallelism), instead of
+ * finishing before catalogs/ensure* begin.
  *
  * Celebration still runs before workspace reads (redirect unchanged).
- * getEvent runs in parallel with the celebration check; result is discarded
- * on redirect.
  */
 export async function BookedIdentityGate({
   client,
@@ -35,16 +34,16 @@ export async function BookedIdentityGate({
   clientEvents,
   setupPayments,
 }: Props) {
-  const [celebrationPending, event] = await bookingFbTime(
-    "identity_celebration_and_event",
-    () =>
-      Promise.all([bookingCelebrationPending(eventId), getEvent(eventId)]),
+  // Start getEvent before awaiting celebration so the two overlap; the same
+  // promise is awaited inside BookedWorkspaceDetail's batch.
+  const eventPromise = getEvent(eventId);
+  const celebrationPending = await bookingFbTime("identity_celebration", () =>
+    bookingCelebrationPending(eventId),
   );
 
   if (celebrationPending) {
     redirect(`/clients/${client.id}/booked?eventId=${eventId}`);
   }
-  if (!event) notFound();
 
   bookingFbExtra("path", "booked");
   bookingFbExtra("deferred_boundary", "booked_workspace_detail");
@@ -63,9 +62,8 @@ export async function BookedIdentityGate({
       </div>
       <Suspense
         fallback={
-          <BookingIdentityFallback
+          <BookingClientNameFallback
             client={client}
-            event={event}
             eventId={eventId}
             clientEvents={clientEvents}
           />
@@ -73,8 +71,8 @@ export async function BookedIdentityGate({
       >
         <BookedWorkspaceDetail
           client={client}
-          event={event}
           eventId={eventId}
+          eventPromise={eventPromise}
           clientEvents={clientEvents}
           setupPayments={setupPayments}
         />

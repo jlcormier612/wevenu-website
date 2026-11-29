@@ -22,7 +22,7 @@ const timing = readFileSync(resolve("lib/shell/booking-first-byte-timing.ts"), "
 const eventDetail = readFileSync(resolve("components/events/event-detail.tsx"), "utf8");
 
 describe("NAV-PERF Wave 7A — booking streaming foundation", () => {
-  it("page streams name shell first; gate owns celebration + event + detail Suspense", () => {
+  it("page streams name shell first; gate owns celebration; getEvent overlaps deferred batch", () => {
     assert.match(page, /BookedIdentityGate/);
     assert.match(page, /BookingClientNameFallback/);
     assert.match(page, /clients-detail-streaming-root/);
@@ -31,8 +31,16 @@ describe("NAV-PERF Wave 7A — booking streaming foundation", () => {
     assert.equal((page.match(/<Suspense/g) ?? []).length, 1);
     assert.equal((gate.match(/<Suspense/g) ?? []).length, 1);
     assert.match(gate, /BookedWorkspaceDetail/);
-    assert.match(gate, /BookingIdentityFallback/);
-    assert.match(gate, /identity_celebration_and_event/);
+    assert.match(gate, /BookingClientNameFallback/);
+    assert.match(gate, /identity_celebration/);
+    assert.match(gate, /const eventPromise = getEvent\(eventId\)/);
+    assert.match(gate, /eventPromise=\{eventPromise\}/);
+    // Must not await getEvent before rendering the deferred Suspense child
+    // (that reintroduced the Nov 19 → Wave 7A serial barrier).
+    assert.doesNotMatch(gate, /\bawait\s+getEvent\(eventId\)/);
+    assert.doesNotMatch(gate, /\bawait\s+bookingFbTime\([\s\S]*getEvent\(eventId\)/);
+    assert.match(detail, /bookingFbDeferredTime\("get_event"/);
+    assert.match(detail, /eventPromise/);
   });
 
   it("fallback exposes real identity actions without financial placeholders", () => {
