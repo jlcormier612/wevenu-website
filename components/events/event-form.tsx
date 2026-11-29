@@ -101,6 +101,26 @@ export function EventFormFields({
         />
       </Field>
 
+      {Boolean(input.eventEndDate && input.eventEndDate !== input.eventDate) ? (
+        <Field
+          label="Primary event date"
+          htmlFor="ped"
+          error={errors.primaryEventDate}
+          hint="The main celebration day for countdowns and planning deadlines. Must fall within the reservation dates. Activity-specific dates stay on their own schedules."
+        >
+          <Input
+            id="ped"
+            type="date"
+            data-testid="event-primary-date"
+            value={input.primaryEventDate}
+            min={input.eventDate || undefined}
+            max={input.eventEndDate || undefined}
+            onChange={(e) => set("primaryEventDate", e.target.value)}
+            aria-invalid={errors.primaryEventDate ? true : undefined}
+          />
+        </Field>
+      ) : null}
+
       {/* Space assignment + availability check */}
       {showAssignments ? (
         <EventSpaceAssignmentsEditor

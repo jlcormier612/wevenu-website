@@ -31,8 +31,19 @@ export async function persistLeadStaffAssignment(
   leadId: string,
   staffId: string | null,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (staffId && !(await staffAssignableOnVenue(supabase, venueId, staffId))) {
-    return { ok: false, message: STAFF_NOT_ASSIGNABLE_MESSAGE };
+  if (staffId) {
+    const { data: current } = await supabase
+      .from("leads")
+      .select("assigned_staff_id")
+      .eq("id", leadId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{ assigned_staff_id: string | null }>();
+    if (current?.assigned_staff_id === staffId) {
+      return { ok: true };
+    }
+    if (!(await staffAssignableOnVenue(supabase, venueId, staffId))) {
+      return { ok: false, message: STAFF_NOT_ASSIGNABLE_MESSAGE };
+    }
   }
   const { error } = await supabase
     .from("leads")
@@ -50,8 +61,21 @@ export async function persistEventStaffAssignment(
   eventId: string,
   staffId: string | null,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (staffId && !(await staffAssignableOnVenue(supabase, venueId, staffId))) {
-    return { ok: false, message: STAFF_NOT_ASSIGNABLE_MESSAGE };
+  // Preserve an already-persisted historical assignee without re-validating
+  // eligibility (inactive / unaccepted rows must not be newly selectable).
+  if (staffId) {
+    const { data: current } = await supabase
+      .from("events")
+      .select("assigned_staff_id")
+      .eq("id", eventId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{ assigned_staff_id: string | null }>();
+    if (current?.assigned_staff_id === staffId) {
+      return { ok: true };
+    }
+    if (!(await staffAssignableOnVenue(supabase, venueId, staffId))) {
+      return { ok: false, message: STAFF_NOT_ASSIGNABLE_MESSAGE };
+    }
   }
   const { error } = await supabase
     .from("events")

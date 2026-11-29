@@ -48,7 +48,7 @@ import { buildEventReadiness } from "@/lib/readiness/compute";
 import { getRequests, getRequestsByIds } from "@/lib/requests/service";
 import type { Request } from "@/lib/requests/types";
 import { getSeatingReadinessSummary } from "@/lib/seating/service";
-import { getAssignableTeamMembers } from "@/lib/team/service";
+import { getAssignableTeamMembers, getStaffMemberNameById } from "@/lib/team/service";
 import {
   getEntryAttachmentsForEvent, getEntryLinksForEvent, getImportedClientTimelineEntries, getRelatedLinksForEvent, getSections, getTimelineEntries,
 } from "@/lib/timeline/service";
@@ -168,6 +168,11 @@ async function renderBookedWorkspaceDetail({
   // teamMembers only needs venue id — start via cached getCurrentVenue, not after
   // the full independent batch (was Wave B only because venue lived in Wave A).
   const teamMembersPromise = venuePromise.then((v) => (v ? getAssignableTeamMembers(v.id) : []));
+  const eventOwnerPersistedNamePromise = venuePromise.then((v) =>
+    v && event.assignedStaffId
+      ? getStaffMemberNameById(v.id, event.assignedStaffId)
+      : Promise.resolve(null),
+  );
   const luvEnabledPromise = venuePromise.then((v) =>
     v ? isLuvMasterEnabledForVenueId(v.id) : Promise.resolve(false),
   );
@@ -262,7 +267,7 @@ async function renderBookedWorkspaceDetail({
     guestSummary, seatingSummary,
     eventOrder, packages, eventOrderTemplates, packagesWithItems, selectedPackage, bookingJourney, offerings, paymentSchedules,
     eventRequests, photo, leadExtras, conversationBundle,
-    invoiceLineMarkers, activityLists, requestsById, taskContacts, teamMembers, clientChoicesRaw, contextualObservations,
+    invoiceLineMarkers, activityLists, requestsById, taskContacts, teamMembers, eventOwnerPersistedName, clientChoicesRaw, contextualObservations,
     luvLeadBundle, luvEnabled,
   ] = await Promise.all([
     getVendors(), eventInvoicesPromise, getDocuments("event", eventId), getEventDocumentsFromVendors(eventId),
@@ -316,6 +321,7 @@ async function renderBookedWorkspaceDetail({
     requestsByIdsPromise,
     taskContactsPromise,
     teamMembersPromise,
+    eventOwnerPersistedNamePromise,
     // clientChoicesListPromise is started above; only the dependent raw payload is awaited here.
     clientChoicesRawPromise,
     contextualObservationsPromise,
@@ -557,6 +563,7 @@ async function renderBookedWorkspaceDetail({
       inventoryUsage={inventoryUsage}
       floorPlanSeatCounts={floorPlanSeatCounts}
       teamMembers={teamMembers}
+      eventOwnerPersistedName={eventOwnerPersistedName}
       requestsByTaskId={requestsByTaskId}
       requests={eventRequests}
       readinessSummary={readinessSummary}

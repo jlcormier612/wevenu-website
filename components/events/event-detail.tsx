@@ -108,6 +108,7 @@ import {
   daysUntil,
   formatEventDateRange,
 } from "@/lib/events/constants";
+import { resolvePrimaryEventDate } from "@/lib/events/primary-event-date";
 import {
   formatDayOfBookingWindow,
   type BookingSummaryComponent,
@@ -189,8 +190,13 @@ function EventHeroCard({
     partnerEmail: string | null;
   } | null;
 }) {
+  const countdownAnchor = resolvePrimaryEventDate({
+    eventDate: event.eventDate,
+    eventEndDate: event.eventEndDate,
+    primaryEventDate: event.primaryEventDate,
+  }).anchorDate ?? event.eventDate;
   const [countdown, setCountdown] = React.useState<string>(() => {
-    const days = daysUntil(event.eventDate);
+    const days = daysUntil(countdownAnchor);
     if (days === 0) return "Today";
     if (days === 1) return "Tomorrow";
     if (days > 0) return `In ${days} days`;
@@ -198,12 +204,12 @@ function EventHeroCard({
   });
   const [editOpen, setEditOpen] = React.useState(false);
   React.useEffect(() => {
-    const days = daysUntil(event.eventDate);
+    const days = daysUntil(countdownAnchor);
     if (days === 0) setCountdown("Today");
     else if (days === 1) setCountdown("Tomorrow");
     else if (days > 0) setCountdown(`In ${days} days`);
     else setCountdown(`${Math.abs(days)} days ago`);
-  }, [event.eventDate]);
+  }, [countdownAnchor]);
 
   const dayName = new Date(event.eventDate + "T12:00:00").toLocaleDateString("en-US", {
     weekday: "long",
@@ -213,7 +219,7 @@ function EventHeroCard({
     ? new Date(event.eventEndDate! + "T12:00:00").toLocaleDateString("en-US", { weekday: "long" })
     : null;
 
-  const days = daysUntil(event.eventDate);
+  const days = daysUntil(countdownAnchor);
   const urgent = days >= 0 && days <= 14;
 
   const canEditSchedule = Boolean(
@@ -420,6 +426,7 @@ export function EventDetail({
   floorPlanCanEdit = true,
   floorPlanCanDelete = true,
   teamMembers = [],
+  eventOwnerPersistedName = null,
   eventOrder = null,
   packages = [],
   offerings = [],
@@ -505,6 +512,8 @@ export function EventDetail({
   floorPlanCanEdit?: boolean;
   floorPlanCanDelete?: boolean;
   teamMembers?: import("@/lib/team/types").StaffMember[];
+  /** Name for a persisted Event owner who is no longer assignment-eligible. */
+  eventOwnerPersistedName?: string | null;
   eventOrder?: EventOrderWithDetails | null;
   packages?: Package[];
   offerings?: import("@/lib/offerings/types").Offering[];
@@ -1007,6 +1016,7 @@ export function EventDetail({
                 label="Event owner"
                 staff={(teamMembers ?? []).map((member) => ({ id: member.id, name: member.name }))}
                 value={event.assignedStaffId ?? null}
+                persistedName={eventOwnerPersistedName ?? null}
                 testId="event-owner-assignment"
                 onSave={(staffId) => setEventAssignedStaffAction(event.id, staffId)}
               />

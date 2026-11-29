@@ -10,6 +10,7 @@ import {
   ASSIGNMENT_FULL_LABEL_MIN_WIDTH_PX,
   assignmentActionLabel,
 } from "@/lib/team/assignment-action-label";
+import { resolveStaffAssignmentSelection } from "@/lib/team/staff-assignment-display";
 
 export function StaffAssignmentField({
   label,
@@ -19,6 +20,7 @@ export function StaffAssignmentField({
   testId,
   onSave,
   compact = false,
+  persistedName = null,
 }: {
   label: string;
   hint?: string;
@@ -28,10 +30,24 @@ export function StaffAssignmentField({
   onSave: (staffId: string | null) => Promise<{ ok: boolean; message?: string }>;
   /** One inline control. The select shows the current owner, including Unassigned. */
   compact?: boolean;
+  /**
+   * Display name for a persisted assignee who is no longer eligible for the
+   * picker (inactive / unaccepted). Prevents raw UUID labels.
+   */
+  persistedName?: string | null;
 }) {
   const router = useRouter();
-  const [selected, setSelected] = React.useState(value ?? "");
-  const selectedRef = React.useRef(value ?? "");
+  const resolved = React.useMemo(
+    () =>
+      resolveStaffAssignmentSelection({
+        value,
+        eligible: staff,
+        persistedName,
+      }),
+    [value, staff, persistedName],
+  );
+  const [selected, setSelected] = React.useState(resolved.selectedId);
+  const selectedRef = React.useRef(resolved.selectedId);
   const dirtyRef = React.useRef(false);
   /**
    * After a successful save, ignore stale prop refreshes until the server
@@ -40,7 +56,7 @@ export function StaffAssignmentField({
    */
   const pendingSavedRef = React.useRef<string | null>(null);
   /** Last successfully persisted id (prop sync + successful save). */
-  const [persistedId, setPersistedId] = React.useState(value ?? "");
+  const [persistedId, setPersistedId] = React.useState(resolved.selectedId);
   const [pending, start] = React.useTransition();
   const rowRef = React.useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = React.useState(compact);
@@ -49,7 +65,7 @@ export function StaffAssignmentField({
     // A late router.refresh() must not overwrite a choice the user has
     // already made and not yet saved.
     if (dirtyRef.current) return;
-    const incoming = value ?? "";
+    const incoming = resolved.selectedId;
     if (pendingSavedRef.current !== null) {
       if (incoming === pendingSavedRef.current) {
         pendingSavedRef.current = null;
@@ -61,7 +77,7 @@ export function StaffAssignmentField({
     selectedRef.current = incoming;
     setSelected(incoming);
     setPersistedId(incoming);
-  }, [value]);
+  }, [resolved.selectedId]);
 
   React.useEffect(() => {
     const el = rowRef.current;
@@ -97,15 +113,19 @@ export function StaffAssignmentField({
     });
   }
 
-  const currentName = staff.find((member) => member.id === (value ?? ""))?.name ?? null;
   const actionLabel = pending
     ? "Saving…"
     : assignmentActionLabel(persistedId, { compact: narrow });
+
+  const displayLabel =
+    resolved.options.find((member) => member.id === selected)?.name ??
+    (selected ? resolved.currentLabel : "Unassigned");
 
   return (
     <div
       className={compact ? "flex min-w-0 flex-nowrap items-center gap-2" : "space-y-2"}
       data-testid={testId}
+      data-assignment-historical={resolved.historicalUnavailable ? "true" : "false"}
     >
       {compact ? (
         <span className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
@@ -116,9 +136,7 @@ export function StaffAssignmentField({
         </div>
       )}
       {compact ? null : (
-        <p className="text-sm text-foreground">
-          {currentName ? currentName : "Unassigned"}
-        </p>
+        <p className="text-sm text-foreground">{displayLabel}</p>
       )}
       <div
         ref={rowRef}
@@ -127,14 +145,14 @@ export function StaffAssignmentField({
         <Select
           value={selected || "__unassigned__"}
           onValueChange={(next) => {
-            const resolved = next === "__unassigned__" ? "" : next;
+            const resolvedNext = next === "__unassigned__" ? "" : next;
             dirtyRef.current = true;
-            selectedRef.current = resolved;
-            setSelected(resolved);
+            selectedRef.current = resolvedNext;
+            setSelected(resolvedNext);
           }}
           items={[
             { value: "__unassigned__", label: "Unassigned" },
-            ...staff.map((member) => ({ value: member.id, label: member.name })),
+            ...resolved.options.map((member) => ({ value: member.id, label: member.name })),
           ]}
         >
           <SelectTrigger
@@ -145,7 +163,7 @@ export function StaffAssignmentField({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="__unassigned__">Unassigned</SelectItem>
-            {staff.map((member) => (
+            {resolved.options.map((member) => (
               <SelectItem key={member.id} value={member.id}>{member.name}</SelectItem>
             ))}
           </SelectContent>
@@ -157,7 +175,7 @@ export function StaffAssignmentField({
           disabled={pending}
           onClick={save}
           data-testid={`${testId}-save`}
-          data-assignment-action={persistedId.trim() ? "edit" : "save"}
+          data-assignment-action="save"
           data-assignment-label={narrow ? "short" : "full"}
         >
           {actionLabel}

@@ -175,6 +175,18 @@ function daysUntil(iso: string) {
   return Math.ceil((new Date(iso + "T12:00:00").getTime() - Date.now()) / 86_400_000);
 }
 
+/** Countdown / journey “days until” use primary celebration date when set. */
+function portalCountdownDate(event: {
+  eventDate: string;
+  eventEndDate?: string | null;
+  primaryEventDate?: string | null;
+} | null | undefined): string | null {
+  if (!event?.eventDate) return null;
+  const primary = (event.primaryEventDate ?? "").trim();
+  if (primary) return primary;
+  return event.eventDate;
+}
+
 // ── Floral line art — hero corner decoration ──────────────────────────────────
 
 function FloralLineart() {
@@ -1752,7 +1764,8 @@ function OverviewSection({
   showLuvIntro: boolean;
   onDismissLuvIntro: () => void;
 }) {
-  const du = context.event ? daysUntil(context.event.eventDate) : null;
+  const countdownDate = portalCountdownDate(context.event);
+  const du = countdownDate ? daysUntil(countdownDate) : null;
   const required = tasks.filter(t => t.isRequired);
   const readinessScore = required.length > 0
     ? Math.round(required.filter(t => t.status === "complete").length / required.length * 100)
@@ -3670,7 +3683,8 @@ function JourneySection({
       .then((d: { entries?: JournalEntry[] }) => setEntries(d.entries ?? []));
   }, [token]);
 
-  const du = context.event?.eventDate ? daysUntil(context.event.eventDate) : null;
+  const countdownDate = portalCountdownDate(context.event);
+  const du = countdownDate ? daysUntil(countdownDate) : null;
   const isMarried = du !== null && du <= 0;
 
   const milestoneMap = Object.fromEntries(JOURNAL_MILESTONES.map(m => [m.key, m]));

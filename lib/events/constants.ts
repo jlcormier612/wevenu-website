@@ -81,6 +81,7 @@ export function createInitialEventInput(
     eventType: string;
     eventDate: string;
     eventEndDate: string | null;
+    primaryEventDate?: string | null;
     guestCount: number | null;
     guaranteedGuestCount?: number | null;
     clientId: string;
@@ -92,6 +93,7 @@ export function createInitialEventInput(
     eventType: source?.eventType ?? "",
     eventDate: source?.eventDate ?? "",
     eventEndDate: source?.eventEndDate ?? "",
+    primaryEventDate: source?.primaryEventDate ?? "",
     startTime: "",
     endTime: "",
     setupTime: "",
@@ -112,6 +114,7 @@ export function eventInputFromVenueEvent(ev: VenueEvent): EventInput {
     eventType: ev.eventType ?? "",
     eventDate: ev.eventDate,
     eventEndDate: ev.eventEndDate ?? "",
+    primaryEventDate: ev.primaryEventDate ?? "",
     startTime: ev.startTime ?? "",
     endTime: ev.endTime ?? "",
     setupTime: ev.setupTime ?? "",

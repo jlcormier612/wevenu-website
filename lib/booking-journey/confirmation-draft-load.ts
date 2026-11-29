@@ -276,12 +276,24 @@ async function finishDraft(
       .maybeSingle<{ assigned_staff_id: string | null }>();
     leadAssignedStaffId = leadStaff?.assigned_staff_id ?? null;
   }
+  // Assignment pickers require active + accepted staff (same gate as getAssignableTeamMembers).
   const { data: staffRows } = await supabase
     .from("venue_staff")
-    .select("id, full_name")
+    .select("id, full_name, is_active, accepted_at, user_id")
     .eq("venue_id", venueId)
     .eq("is_active", true)
+    .not("accepted_at", "is", null)
     .order("full_name");
+
+  const staffOptions = (staffRows ?? []).map((member) => ({
+    id: member.id as string,
+    name: (member.full_name as string) || "Team member",
+  }));
+  // Never preselect an ineligible Sales owner into Event team member (avoids UUID labels + rejected writes).
+  const eligibleIds = new Set(staffOptions.map((m) => m.id));
+  if (leadAssignedStaffId && !eligibleIds.has(leadAssignedStaffId)) {
+    leadAssignedStaffId = null;
+  }
 
   return {
     ok: true,
@@ -308,10 +320,7 @@ async function finishDraft(
         }),
         ctx.spaces.map((space) => ({ spaceId: space.id, spaceName: space.name })),
       ),
-      staffOptions: (staffRows ?? []).map((member) => ({
-        id: member.id as string,
-        name: (member.full_name as string) || "Team member",
-      })),
+      staffOptions,
       leadAssignedStaffId,
     },
   };

@@ -321,7 +321,7 @@ async function applyDefaultVenuePlaybook(
   }
 }
 
-/** Offer selected floor-plan templates to the client; preferred sorts first. */
+/** Offer selected floor-plan templates; complementary purposes become Phase 3 setups. */
 async function applyInheritedFloorPlanOffers(
   supabase: DbClient,
   venueId: string,
@@ -340,12 +340,12 @@ async function applyInheritedFloorPlanOffers(
       .eq("event_id", eventId)
       .eq("venue_id", venueId)
       .limit(1);
+    const ordered = [
+      ...(preferred ? [preferred] : []),
+      ...[...selected].filter((id) => id !== preferred),
+    ];
     if (!existing || existing.length === 0) {
       const { upsertOffer } = await import("@/lib/floor-plan-offers/repository");
-      const ordered = [
-        ...(preferred ? [preferred] : []),
-        ...[...selected].filter((id) => id !== preferred),
-      ];
       for (let i = 0; i < ordered.length; i += 1) {
         await upsertOffer(supabase, venueId, eventId, {
           templateId: ordered[i]!,
@@ -354,10 +354,39 @@ async function applyInheritedFloorPlanOffers(
         });
       }
     }
-    const { ensureWorkingLayoutForEvent } = await import("@/lib/floor-plans/ensure-working-layout");
-    await ensureWorkingLayoutForEvent(supabase, venueId, eventId, {
-      preferredTemplateId: preferred,
-    });
+
+    const { getTemplate } = await import("@/lib/floor-plan-templates/repository");
+    const offeredRefs = [];
+    for (let i = 0; i < ordered.length; i += 1) {
+      const templateId = ordered[i]!;
+      const template = await getTemplate(supabase, venueId, templateId);
+      if (!template || template.isArchived) continue;
+      offeredRefs.push({
+        templateId,
+        name: template.name,
+        sourceMasterKey: template.sourceMasterKey ?? null,
+        spaceId: template.spaceId ?? null,
+        sortOrder: i,
+      });
+    }
+
+    const { ensureSetupPackageFromOfferedTemplates } = await import(
+      "@/lib/floor-plans/ensure-setup-package-from-offers"
+    );
+    const packaged = await ensureSetupPackageFromOfferedTemplates(
+      supabase,
+      venueId,
+      eventId,
+      offeredRefs,
+    );
+
+    // Simple sole-offer path when complementary package was not seeded.
+    if (packaged.reason === "single_or_empty" || packaged.reason === "skipped") {
+      const { ensureWorkingLayoutForEvent } = await import("@/lib/floor-plans/ensure-working-layout");
+      await ensureWorkingLayoutForEvent(supabase, venueId, eventId, {
+        preferredTemplateId: preferred,
+      });
+    }
   } catch (err) {
     console.error("Setup profile floor-plan offers apply failed:", err);
   }

@@ -161,13 +161,17 @@ export async function prepareAndReleasePortal(
     }
   }
 
-  // Floor-plan offers: ensure configured options exist when Included.
+  // Floor-plan offers + complementary Phase 3 setups when Included.
   const floorDecision = setup ? effectiveSetupDecision(setup, "floor_plans") : null;
   if (caps.floorPlan && floorDecision === "set_up") {
     const preferred = refs.defaultFloorPlanTemplateId ?? null;
     const selected = new Set(refs.floorPlanTemplateIds ?? []);
     if (preferred) selected.add(preferred);
     if (selected.size > 0) {
+      const ordered = [
+        ...(preferred ? [preferred] : []),
+        ...[...selected].filter((id) => id !== preferred),
+      ];
       const { data: existingOffers } = await supabase
         .from("event_floor_plan_offers")
         .select("id")
@@ -177,10 +181,6 @@ export async function prepareAndReleasePortal(
       if (!existingOffers || existingOffers.length === 0) {
         try {
           const { upsertOffer } = await import("@/lib/floor-plan-offers/repository");
-          const ordered = [
-            ...(preferred ? [preferred] : []),
-            ...[...selected].filter((id) => id !== preferred),
-          ];
           for (let i = 0; i < ordered.length; i += 1) {
             await upsertOffer(supabase, venue.id, eventId, {
               templateId: ordered[i]!,
@@ -193,12 +193,37 @@ export async function prepareAndReleasePortal(
         }
       }
       try {
-        const { ensureWorkingLayoutForEvent } = await import("@/lib/floor-plans/ensure-working-layout");
-        await ensureWorkingLayoutForEvent(supabase, venue.id, eventId, {
-          preferredTemplateId: preferred,
-        });
+        const { getTemplate } = await import("@/lib/floor-plan-templates/repository");
+        const offeredRefs = [];
+        for (let i = 0; i < ordered.length; i += 1) {
+          const templateId = ordered[i]!;
+          const template = await getTemplate(supabase, venue.id, templateId);
+          if (!template || template.isArchived) continue;
+          offeredRefs.push({
+            templateId,
+            name: template.name,
+            sourceMasterKey: template.sourceMasterKey ?? null,
+            spaceId: template.spaceId ?? null,
+            sortOrder: i,
+          });
+        }
+        const { ensureSetupPackageFromOfferedTemplates } = await import(
+          "@/lib/floor-plans/ensure-setup-package-from-offers"
+        );
+        const packaged = await ensureSetupPackageFromOfferedTemplates(
+          supabase,
+          venue.id,
+          eventId,
+          offeredRefs,
+        );
+        if (packaged.reason === "single_or_empty" || packaged.reason === "skipped") {
+          const { ensureWorkingLayoutForEvent } = await import("@/lib/floor-plans/ensure-working-layout");
+          await ensureWorkingLayoutForEvent(supabase, venue.id, eventId, {
+            preferredTemplateId: preferred,
+          });
+        }
       } catch (err) {
-        console.error("prepareAndReleasePortal working floor plan failed:", err);
+        console.error("prepareAndReleasePortal working floor plan / setups failed:", err);
       }
     }
   }

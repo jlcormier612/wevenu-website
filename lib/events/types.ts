@@ -26,9 +26,14 @@ export type VenueEvent = {
   status: EventStatus;
   name: string;
   eventType: string | null;
-  eventDate: string; // ISO "YYYY-MM-DD" (start day)
+  eventDate: string; // ISO "YYYY-MM-DD" (reservation start)
   /** Inclusive end day; null = single-day (same as eventDate). */
   eventEndDate: string | null;
+  /**
+   * Venue-designated primary celebration date (countdowns / relative defaults).
+   * Null until set on multi-day events — never infer from start/end.
+   */
+  primaryEventDate: string | null;
   startTime: string | null;   // "HH:MM"
   endTime: string | null;
   setupTime: string | null;
@@ -117,6 +122,8 @@ export type EventInput = {
   eventDate: string;
   /** Inclusive end day; empty = single-day. */
   eventEndDate: string;
+  /** Primary celebration date; empty = unset (single-day uses start). */
+  primaryEventDate: string;
   startTime: string;
   endTime: string;
   setupTime: string;

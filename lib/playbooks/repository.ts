@@ -833,13 +833,14 @@ export async function cancelRemindersForTask(client: DbClient, venueId: string, 
 
 /**
  * Event-date-change sync (Product Decisions, 2026-07-08): relative due dates
- * stay synchronized with the event date automatically, until an individual
- * task is explicitly overridden — recalculation skips locked tasks rather
- * than silently discarding a deliberate manual change. Also re-derives
+ * stay synchronized with the general planning anchor automatically, until an
+ * individual task is explicitly overridden — recalculation skips locked tasks
+ * rather than silently discarding a deliberate manual change. Also re-derives
  * reminders, since one scheduled against the old due date would otherwise
  * fire at the wrong offset from the new one.
  *
- * Anchor: events.event_date (start). event_end_date is ignored.
+ * Anchor: venue-designated primary_event_date when set; otherwise reservation
+ * start (event_date). Activity-specific scheduled dates are not touched here.
  */
 export async function recalculateEventTaskDueDates(
   client: DbClient,

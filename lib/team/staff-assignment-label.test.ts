@@ -1,5 +1,5 @@
 /**
- * Explicit-save assignment button uses Edit/Save Assignment (or Edit/Save).
+ * Explicit-save assignment button uses Save Assignment (or Save).
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,10 +15,10 @@ const conversation = readFileSync(resolve("components/conversations/conversation
 const pipeline = readFileSync(resolve("components/leads/pipeline-booked-confirm-dialog.tsx"), "utf8");
 
 describe("staff assignment action label", () => {
-  it("uses Edit/Save Assignment with compact Edit/Save fallback", () => {
-    assert.equal(assignmentActionLabel("staff-1"), "Edit/Save Assignment");
-    assert.equal(assignmentActionLabel(""), "Edit/Save Assignment");
-    assert.equal(assignmentActionLabel(null, { compact: true }), "Edit/Save");
+  it("uses Save Assignment with compact Save fallback", () => {
+    assert.equal(assignmentActionLabel("staff-1"), "Save Assignment");
+    assert.equal(assignmentActionLabel(""), "Save Assignment");
+    assert.equal(assignmentActionLabel(null, { compact: true }), "Save");
   });
 
   it("tracks persistedId separately from dirty selected value", () => {
@@ -49,10 +49,17 @@ describe("staff assignment action label", () => {
     assert.match(eventDetail, /testId="event-owner-assignment"/);
   });
 
-  it("documents exceptions that are not Edit/Save assignment controls", () => {
-    assert.doesNotMatch(conversation, /Edit\/Save Assignment|Edit\/Save"/);
+  it("resolves historical assignees via persistedName instead of raw ids", () => {
+    assert.match(field, /persistedName/);
+    assert.match(field, /resolveStaffAssignmentSelection/);
+    assert.match(eventDetail, /eventOwnerPersistedName/);
+    assert.match(leadDetail, /salesOwnerPersistedName/);
+  });
+
+  it("documents exceptions that are not Save assignment controls", () => {
+    assert.doesNotMatch(conversation, /Save Assignment|"Save"/);
     assert.match(conversation, /Assigned coordinator/);
     assert.doesNotMatch(pipeline, /StaffAssignmentField/);
-    assert.doesNotMatch(pipeline, /Edit\/Save Assignment/);
+    assert.doesNotMatch(pipeline, /Save Assignment/);
   });
 });

@@ -253,6 +253,21 @@ export async function ensureWorkingFloorPlanAction(
   const role = await getCurrentUserRole();
   if (!canEditFloorPlans(role)) return { ok: false, message: FLOOR_PLAN_EDIT_DENIED };
   const supabase = await createClient();
+  // Complementary offers without setups → Phase 3 package (Ceremony + Reception).
+  const { ensureSetupPackageFromExistingOffers } = await import(
+    "@/lib/floor-plans/ensure-setup-package-from-existing-offers"
+  );
+  const packaged = await ensureSetupPackageFromExistingOffers(supabase, venue.id, eventId);
+  if (packaged.reason === "package_seeded") {
+    revalidateEvent(eventId);
+    revalidateWorkspace(eventId);
+    return {
+      ok: true,
+      floorPlanId: null,
+      created: packaged.attachedLayouts > 0,
+      reason: "setup_package_seeded",
+    };
+  }
   const { ensureWorkingLayoutForEvent } = await import("@/lib/floor-plans/ensure-working-layout");
   const result = await ensureWorkingLayoutForEvent(supabase, venue.id, eventId, {
     preferredTemplateId,
