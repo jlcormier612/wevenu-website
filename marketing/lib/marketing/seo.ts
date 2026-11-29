@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 
+import {
+  isMarketingSearchNonPublic,
+  marketingPublicCanonicalBase,
+} from "@/lib/marketing/search-visibility";
+
 /**
  * Marketing page SEO helpers.
- * Canonicals always use the public apex (hellotocheers.com).
+ * Canonicals always use the public apex (hellotocheers.com), including on Sandbox
+ * so accidental Sandbox URLs consolidate to Production while noindex applies.
  * Do not invent ratings, reviews, or unsupported claims in structured data.
  */
 
@@ -29,11 +35,17 @@ export function marketingPageMetadata(input: {
   robots?: Metadata["robots"];
 }): Metadata {
   const path = marketingCanonicalPath(input.path);
+  const absoluteCanonical = `${marketingPublicCanonicalBase()}${path === "/" ? "" : path}`;
+  const robots =
+    input.robots ??
+    (isMarketingSearchNonPublic()
+      ? { index: false, follow: false, googleBot: { index: false, follow: false } }
+      : undefined);
   return {
     title: input.title,
     description: input.description,
-    alternates: { canonical: path },
-    ...(input.robots ? { robots: input.robots } : {}),
+    alternates: { canonical: absoluteCanonical },
+    ...(robots ? { robots } : {}),
   };
 }
 

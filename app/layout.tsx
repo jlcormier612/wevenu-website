@@ -43,6 +43,8 @@ export const metadata: Metadata = {
     template: "%s · Hello to Cheers",
   },
   description: "The operating system for independent wedding and event venues.",
+  // App host is not a public marketing index target (Sandbox or Production).
+  robots: { index: false, follow: false, googleBot: { index: false, follow: false } },
 };
 
 export default function RootLayout({

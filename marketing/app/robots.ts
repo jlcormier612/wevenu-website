@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+import { isMarketingSearchNonPublic } from "@/lib/marketing/search-visibility";
+
 const SITE = (
   process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
   process.env.NEXT_PUBLIC_MARKETING_URL?.trim() ||
@@ -8,10 +10,24 @@ const SITE = (
 
 /**
  * Marketing-host robots only.
- * Disallow preview labs, concepts, tokenized offers, and API.
- * App / workspace / portal hosts are separate origins and are not listed here.
+ *
+ * Production: allow public pages; disallow preview labs, concepts, tokenized offers, API.
+ * Sandbox: Allow crawl so Google can observe meta/X-Robots noindex on HTML (do not
+ * Disallow:/ alone for already-indexed URLs). Omit sitemap. Do not advertise Host.
  */
 export default function robots(): MetadataRoute.Robots {
+  if (isMarketingSearchNonPublic()) {
+    return {
+      rules: {
+        userAgent: "*",
+        // Allow fetch of HTML so noindex meta / X-Robots-Tag are observable.
+        allow: "/",
+        disallow: ["/api/"],
+      },
+      // No sitemap / host — Sandbox is not a public search origin.
+    };
+  }
+
   return {
     rules: {
       userAgent: "*",
