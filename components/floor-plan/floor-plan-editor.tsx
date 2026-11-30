@@ -89,13 +89,16 @@ import type {
   ObjectType,
 } from "@/lib/floor-plans/types";
 import { FloorPlanCapacityBanner } from "@/components/floor-plan/floor-plan-capacity-banner";
-import { isSeatingTableType } from "@/lib/floor-plans/capacity";
 import {
   inventoryLinkStatus,
   nextPlacementLabel,
   resolveItemTypeLabel,
   suggestedCapacityForPlacement,
 } from "@/lib/floor-plans/object-identity";
+import {
+  effectiveGuestSeatingCapacity,
+  guestSeatingCapacityForWrite,
+} from "@/lib/floor-plans/specialty-furniture";
 import {
   floorPlanKeyboardTargetIsTextEntry,
   floorPlanNudgeStep,
@@ -222,20 +225,32 @@ function SvgObject({
           fill={fill} stroke={style.stroke} strokeWidth={selected ? 2.5 : 1.5} />
       )}
 
-      {/* Label (+ seat count on tables so capacity is visible without opening properties) */}
+      {/* Label (+ seat count on guest tables — specialty inventory never shows invented seats) */}
       {(obj.label || meta.defaultLabel) && obj.objectType !== "text_label" && (
-        <text x={obj.x} y={obj.y - (isSeatingTableType(obj.objectType) && obj.capacity != null ? fontSize * 0.35 : 0)}
+        <text x={obj.x} y={obj.y - (effectiveGuestSeatingCapacity({
+          objectType: obj.objectType,
+          label: obj.label,
+          capacity: obj.capacity,
+        }) != null ? fontSize * 0.35 : 0)}
           textAnchor="middle" dominantBaseline="middle"
           fontSize={fontSize} fill={style.textFill} fontFamily="sans-serif"
           style={{ userSelect: "none", pointerEvents: "none" }}>
           {obj.label ?? ""}
         </text>
       )}
-      {isSeatingTableType(obj.objectType) && obj.capacity != null && (
+      {effectiveGuestSeatingCapacity({
+        objectType: obj.objectType,
+        label: obj.label,
+        capacity: obj.capacity,
+      }) != null && (
         <text x={obj.x} y={obj.y + fontSize * 0.75} textAnchor="middle" dominantBaseline="middle"
           fontSize={Math.max(8, fontSize * 0.75)} fill={style.textFill} fontFamily="sans-serif" opacity={0.85}
           style={{ userSelect: "none", pointerEvents: "none" }}>
-          {obj.capacity} seats
+          {effectiveGuestSeatingCapacity({
+            objectType: obj.objectType,
+            label: obj.label,
+            capacity: obj.capacity,
+          })} seats
         </text>
       )}
 
@@ -924,11 +939,18 @@ export function FloorPlanEditor({
           source.displayShape ?? null,
           source.objectType,
         );
-      const capacity = suggestedCapacityForPlacement(
+      const suggested = suggestedCapacityForPlacement(
         source.displayShape ?? null,
         source.objectType,
         source.width ?? OBJECT_TYPES[source.objectType].defaultWidth,
       );
+      // Inventory specialty (Cake Table → table_rect) must not persist shape-meta seats.
+      const capacity = guestSeatingCapacityForWrite({
+        objectType: source.objectType,
+        label: source.toolbarLabel ?? label,
+        inventoryName: source.toolbarLabel ?? null,
+        capacity: suggested,
+      });
       void (async () => {
         const result = await boundActions.addObject(plan.id, {
           objectType: source.objectType,

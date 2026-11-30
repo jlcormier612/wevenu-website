@@ -69,9 +69,13 @@ describe("Floor plan portal furniture catalog + quantity limits", () => {
     assert.match(portalSection, /Ask your venue about adding more/);
     assert.match(portalSection, /Available to add/);
     assert.match(portalSection, /floor-plan-catalog-unavailable/);
+    assert.match(portalSection, /floor-plan-catalog-matching|Matching tables on this layout/);
+    assert.match(portalSection, /planTypeAvailabilityLabel/);
     assert.doesNotMatch(portalSection, /system safety limit/i);
+    assert.doesNotMatch(portalSection, /\$\{item\.remaining\} more can be added/);
     assert.doesNotMatch(portalSection, /\{item\.shape \?\? item\.objectType\}/);
     assert.match(portalSection, /catalogItemTitle\(item\)/);
+    assert.match(portalSection, /catalogItemShowsSeatingCapacity/);
     assert.match(portalSection, /Rectangular table/);
     assert.match(portalView, /seats/);
     assert.doesNotMatch(portalSection, /objectType: "table_round"/);

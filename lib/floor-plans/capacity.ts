@@ -7,6 +7,7 @@
  * Space capacity already owned by Events / Availability.
  */
 import type { ObjectType } from "@/lib/floor-plans/types";
+import { objectProvidesGuestSeating } from "@/lib/floor-plans/specialty-furniture";
 
 export const SEATING_TABLE_TYPES = new Set<ObjectType>([
   "table_round",
@@ -17,6 +18,8 @@ export const SEATING_TABLE_TYPES = new Set<ObjectType>([
 export type FloorPlanCapacityObject = {
   objectType: ObjectType | string;
   capacity: number | null;
+  /** Object label — used to exclude specialty surfaces that inherited table capacities. */
+  label?: string | null;
 };
 
 export type FloorPlanCapacityInput = {
@@ -58,7 +61,15 @@ export function isSeatingTableType(objectType: string): boolean {
 }
 
 export function summarizeFloorPlanCapacity(input: FloorPlanCapacityInput): FloorPlanCapacitySummary {
-  const tables = input.objects.filter((o) => isSeatingTableType(String(o.objectType)));
+  const tables = input.objects.filter(
+    (o) =>
+      isSeatingTableType(String(o.objectType))
+      && objectProvidesGuestSeating({
+        objectType: String(o.objectType),
+        label: o.label,
+        capacity: o.capacity,
+      }),
+  );
   const tablesWithCapacity = tables.filter((t) => t.capacity != null && t.capacity > 0);
   const tablesMissingCapacity = tables.length - tablesWithCapacity.length;
   const seatingCapacity = tablesWithCapacity.reduce((sum, t) => sum + (t.capacity ?? 0), 0);

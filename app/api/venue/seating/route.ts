@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/integrations/supabase/server";
 import { seatingRpcHttpResult } from "@/lib/seating/http-result";
+import { normalizeSeatingCapacityPayload } from "@/lib/seating/normalize-capacity";
 
 // Venue-authenticated read for one floor plan (current_user_venue_id(),
 // no borrowed portal token) — returns the couple's live draft when this
@@ -19,5 +20,5 @@ export async function GET(request: Request) {
   });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const result = seatingRpcHttpResult(data);
-  return NextResponse.json(result.body, { status: result.status });
+  return NextResponse.json(normalizeSeatingCapacityPayload(result.body), { status: result.status });
 }

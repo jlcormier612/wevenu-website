@@ -7,6 +7,7 @@ import { FloorPlanShapeSvg, DISPLAY_SHAPE_STYLE } from "@/components/floor-plan/
 import { getVendorUser } from "@/lib/vendor-auth/service";
 import { getVendorFloorPlan } from "@/lib/floor-plans/service";
 import { OBJECT_STYLE } from "@/lib/floor-plans/constants";
+import { effectiveGuestSeatingCapacity } from "@/lib/floor-plans/specialty-furniture";
 import type { FloorPlanObject } from "@/lib/floor-plans/types";
 
 type Props = {
@@ -168,11 +169,18 @@ export default async function VendorFloorPlanPage({ params, searchParams }: Prop
                 {plan.objects
                   .filter((o) => o.objectType.startsWith("table") && o.label)
                   .sort((a, b) => (a.label ?? "").localeCompare(b.label ?? ""))
-                  .map((o) => (
-                    <span key={o.id} style={{ fontSize: 11, color: "#4F5F4F" }}>
-                      {o.label}{o.capacity ? ` (${o.capacity} seats)` : ""}
-                    </span>
-                  ))}
+                  .map((o) => {
+                    const seats = effectiveGuestSeatingCapacity({
+                      objectType: o.objectType,
+                      label: o.label,
+                      capacity: o.capacity,
+                    });
+                    return (
+                      <span key={o.id} style={{ fontSize: 11, color: "#4F5F4F" }}>
+                        {o.label}{seats != null ? ` (${seats} seats)` : ""}
+                      </span>
+                    );
+                  })}
               </div>
             </div>
           )}

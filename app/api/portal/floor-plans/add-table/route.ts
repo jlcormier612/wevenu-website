@@ -1,11 +1,21 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/integrations/supabase/server";
+import { createAdminClient } from "@/integrations/supabase/admin";
+import {
+  guestSeatingCapacityForWrite,
+  isNonGuestSeatingFurnitureName,
+} from "@/lib/floor-plans/specialty-furniture";
 
 /**
  * Portal: add a permitted table on the shared working plan when
  * couple_may_add_tables is true and the plan is not Ready.
  * Prefer inventoryItemId (catalog); objectType is the plan-type fallback.
  * Quantity limits are enforced server-side.
+ *
+ * Specialty inventory (cake/gift/dessert/…) is mapped by the RPC to table_* with
+ * shape-meta default_capacity. After a successful insert, clear that invented
+ * guest seating capacity so persisted layout data matches seating calculations —
+ * without a schema migration or rewriting historical rows.
  */
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null) as {
@@ -37,7 +47,14 @@ export async function POST(request: Request) {
     p_inventory_item_id: inventoryItemId,
   });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  const result = data as { ok?: boolean; error?: string } | null;
+  const result = data as {
+    ok?: boolean;
+    error?: string;
+    objectId?: string;
+    objectType?: string;
+    label?: string;
+    capacity?: number | null;
+  } | null;
   if (!result?.ok) {
     const code = result?.error ?? "add_failed";
     const status =
@@ -49,5 +66,35 @@ export async function POST(request: Request) {
               : 400;
     return NextResponse.json({ error: code }, { status });
   }
-  return NextResponse.json(result);
+
+  const label = result.label ?? null;
+  const clearedCapacity = guestSeatingCapacityForWrite({
+    objectType: result.objectType,
+    label,
+    capacity: result.capacity,
+  });
+  if (
+    result.objectId
+    && clearedCapacity == null
+    && result.capacity != null
+    && isNonGuestSeatingFurnitureName(label)
+  ) {
+    try {
+      const admin = createAdminClient();
+      const { error: clearError } = await admin
+        .from("floor_plan_objects")
+        .update({ capacity: null })
+        .eq("id", result.objectId);
+      if (!clearError) {
+        return NextResponse.json({ ...result, capacity: null });
+      }
+    } catch {
+      // Fall through — response still reports null capacity for clients; next
+      // placement of the same specialty item may re-inherit shape default until
+      // clear succeeds (read-path heuristics still exclude invented seats).
+    }
+    return NextResponse.json({ ...result, capacity: null });
+  }
+
+  return NextResponse.json({ ...result, capacity: clearedCapacity ?? result.capacity ?? null });
 }

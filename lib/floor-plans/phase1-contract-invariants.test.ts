@@ -138,6 +138,9 @@ describe("Floor Plans Phase 3 — package view replaces whole-event false choose
     assert.match(portalSection, /showPackageView/);
     assert.match(portalSection, /FloorPlansOverviewSection|onOpenLayout/);
     assert.match(portalSection, /Open \$\{setup\.name\}|Open \{setup\.name\}|Open /);
+    // Overview hides while editing a setup — clean overview-to-editor.
+    assert.match(portalSection, /selectedId && activeSetupName/);
+    assert.match(portalSection, /setSelectedId\(null\)/);
   });
 
   it("venue workspace exposes optional setup organizer without forcing package builder", () => {

@@ -40,6 +40,7 @@ import {
   type SeatingCanvasObject,
 } from "@/lib/seating/canvas-presentation";
 import { compactFloorPlanLabel, resolveDisplayShape } from "@/lib/floor-plans/resolve-display-shape";
+import { effectiveGuestSeatingCapacity } from "@/lib/floor-plans/specialty-furniture";
 
 const INCHES_PER_FOOT = 12;
 
@@ -1042,7 +1043,11 @@ export default function SeatingSection({ token }: { token: string }) {
         id: o.id,
         objectType: o.objectType,
         label: o.label,
-        capacity: o.capacity,
+        capacity: effectiveGuestSeatingCapacity({
+          objectType: o.objectType,
+          label: o.label,
+          capacity: o.capacity,
+        }),
         x: o.x,
         y: o.y,
         width: o.width,

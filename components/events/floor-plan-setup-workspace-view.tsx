@@ -10,10 +10,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { setSetupWorkingLayoutAction } from "@/app/(app)/events/[id]/floor-plan-actions";
+import {
+  approveClientFloorPlanLayoutAction,
+  reopenClientFloorPlanLayoutAction,
+  requestClientFloorPlanChangesAction,
+  setSetupWorkingLayoutAction,
+} from "@/app/(app)/events/[id]/floor-plan-actions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import type { VenueSpace } from "@/lib/availability/types";
-import { normalizeClientLayoutStatus } from "@/lib/floor-plans/client-layout-review";
+import {
+  normalizeClientLayoutStatus,
+  venueMayReviewSubmission,
+} from "@/lib/floor-plans/client-layout-review";
 import type { SetupWithMembers } from "@/lib/floor-plans/setups";
 import type { FloorPlan } from "@/lib/floor-plans/types";
 import { plansUnassignedToSetups } from "@/lib/floor-plans/setup-presentation";
@@ -33,6 +43,15 @@ function layoutStatusLabel(plan: FloorPlan): string {
   return "In progress";
 }
 
+function visibilityBits(plan: FloorPlan): string {
+  const parts: string[] = [];
+  if (plan.sharedWithCouple) parts.push("Visible to couple");
+  else parts.push("Not shared");
+  if (plan.clientAccess === "view") parts.push("Seating open");
+  else if (plan.clientAccess === "hidden") parts.push("Seating hidden");
+  return parts.join(" · ");
+}
+
 export function FloorPlanSetupWorkspaceView({
   eventId,
   setups,
@@ -40,7 +59,6 @@ export function FloorPlanSetupWorkspaceView({
   spaces,
   canEdit,
   onOrganizeSetups,
-  onAddLayout,
 }: {
   eventId: string;
   setups: SetupWithMembers[];
@@ -48,10 +66,10 @@ export function FloorPlanSetupWorkspaceView({
   spaces: VenueSpace[];
   canEdit: boolean;
   onOrganizeSetups?: () => void;
-  onAddLayout?: () => void;
 }) {
   const router = useRouter();
   const [pendingId, setPendingId] = React.useState<string | null>(null);
+  const [changeNotes, setChangeNotes] = React.useState<Record<string, string>>({});
   const unassigned = plansUnassignedToSetups(floorPlans, setups);
 
   async function setWorking(setupId: string, floorPlanId: string) {
@@ -66,43 +84,63 @@ export function FloorPlanSetupWorkspaceView({
     router.refresh();
   }
 
+  async function approveLayout(planId: string) {
+    setPendingId(planId);
+    const result = await approveClientFloorPlanLayoutAction(planId, eventId);
+    setPendingId(null);
+    if (!result.ok) {
+      toast.error(result.message ?? "Could not approve.");
+      return;
+    }
+    toast.success("Furniture placement approved and saved as a revision.");
+    router.refresh();
+  }
+
+  async function reopenLayout(planId: string) {
+    setPendingId(planId);
+    const result = await reopenClientFloorPlanLayoutAction(planId, eventId);
+    setPendingId(null);
+    if (!result.ok) {
+      toast.error(result.message ?? "Could not reopen.");
+      return;
+    }
+    toast.success("Physical editing reopened. Approved revision preserved.");
+    router.refresh();
+  }
+
+  async function requestChanges(planId: string) {
+    const note = (changeNotes[planId] ?? "").trim();
+    if (!note) return;
+    setPendingId(planId);
+    const result = await requestClientFloorPlanChangesAction(planId, eventId, note);
+    setPendingId(null);
+    if (!result.ok) {
+      toast.error(result.message ?? "Could not request changes.");
+      return;
+    }
+    toast.success("Changes requested — couple can edit again.");
+    setChangeNotes((prev) => ({ ...prev, [planId]: "" }));
+    router.refresh();
+  }
+
   return (
     <div className="space-y-4" data-testid="floor-plan-setup-workspace">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Required setups
         </p>
-        <div className="flex flex-wrap gap-2">
-          {canEdit && onOrganizeSetups ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={onOrganizeSetups}
-              data-testid="floor-plan-organize-setups"
-            >
-              Organize setups
-            </Button>
-          ) : null}
-          {canEdit && onAddLayout ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={onAddLayout}
-              data-testid="floor-plan-add-layout-from-setups"
-            >
-              + Additional layout
-            </Button>
-          ) : null}
-        </div>
+        {canEdit && onOrganizeSetups ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onOrganizeSetups}
+            data-testid="floor-plan-organize-setups"
+          >
+            Organize setups
+          </Button>
+        ) : null}
       </div>
-
-      <p className="text-sm text-muted-foreground" data-testid="floor-plan-setup-workspace-copy">
-        Each setup is an independent part of this event — for example ceremony and reception when you
-        configure both. Open a layout to edit, share, seat guests, or review. Alternatives stay within
-        their setup.
-      </p>
 
       <div className="space-y-3">
         {setups.map((setup) => {
@@ -132,7 +170,7 @@ export function FloorPlanSetupWorkspaceView({
 
               {members.length === 0 ? (
                 <p className="text-xs text-muted-foreground" data-testid={`floor-plan-setup-empty-${setup.id}`}>
-                  No layout attached yet. Use Organize setups to attach one, or add a layout below.
+                  No layout attached yet. Use Organize setups to attach one, or add a layout.
                 </p>
               ) : (
                 <ul className="grid gap-2 sm:grid-cols-2">
@@ -141,6 +179,11 @@ export function FloorPlanSetupWorkspaceView({
                     if (!plan) return null;
                     const isWorking = workingId === m.floorPlanId;
                     const isAlt = !isWorking && members.length > 1;
+                    const status = normalizeClientLayoutStatus(plan.clientLayoutStatus);
+                    const needsReview = venueMayReviewSubmission({
+                      clientLayoutStatus: plan.clientLayoutStatus,
+                    });
+                    const approvedLocked = status === "approved" && !plan.finalizedAt;
                     return (
                       <li
                         key={m.floorPlanId}
@@ -157,8 +200,11 @@ export function FloorPlanSetupWorkspaceView({
                               : isAlt
                                 ? "Alternative for this setup"
                                 : "Layout for this setup"}
-                            {" · "}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground" data-testid={`floor-plan-setup-layout-status-${plan.id}`}>
                             {layoutStatusLabel(plan)}
+                            {" · "}
+                            {visibilityBits(plan)}
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
@@ -182,6 +228,74 @@ export function FloorPlanSetupWorkspaceView({
                             </Button>
                           ) : null}
                         </div>
+
+                        {canEdit && needsReview ? (
+                          <div
+                            className="rounded-md border border-amber-300 bg-amber-50/60 px-2.5 py-2 space-y-2"
+                            data-testid={`floor-plan-setup-review-${plan.id}`}
+                          >
+                            <p className="text-[11px] text-muted-foreground">
+                              Couple submitted this arrangement for review.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                disabled={pendingId === plan.id}
+                                data-testid={`floor-plan-setup-approve-${plan.id}`}
+                                onClick={() => void approveLayout(plan.id)}
+                              >
+                                Approve layout
+                              </Button>
+                            </div>
+                            <div className="space-y-1">
+                              <Label htmlFor={`fp-chg-${plan.id}`} className="text-[11px]">
+                                Request changes
+                              </Label>
+                              <Input
+                                id={`fp-chg-${plan.id}`}
+                                value={changeNotes[plan.id] ?? ""}
+                                onChange={(e) =>
+                                  setChangeNotes((prev) => ({ ...prev, [plan.id]: e.target.value }))
+                                }
+                                placeholder="What should the couple update?"
+                                data-testid={`floor-plan-setup-changes-note-${plan.id}`}
+                              />
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={pendingId === plan.id || !(changeNotes[plan.id] ?? "").trim()}
+                                data-testid={`floor-plan-setup-request-changes-${plan.id}`}
+                                onClick={() => void requestChanges(plan.id)}
+                              >
+                                Request changes
+                              </Button>
+                            </div>
+                          </div>
+                        ) : null}
+
+                        {canEdit && approvedLocked ? (
+                          <div
+                            className="rounded-md border border-border bg-muted/20 px-2.5 py-2 space-y-2"
+                            data-testid={`floor-plan-setup-approved-${plan.id}`}
+                          >
+                            <p className="text-[11px] text-muted-foreground">
+                              Placement approved for this setup. Physical editing is locked; the approved
+                              revision is kept if you reopen.
+                            </p>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={pendingId === plan.id}
+                              data-testid={`floor-plan-setup-reopen-${plan.id}`}
+                              onClick={() => void reopenLayout(plan.id)}
+                            >
+                              Reopen physical editing
+                            </Button>
+                          </div>
+                        ) : null}
                       </li>
                     );
                   })}
@@ -196,10 +310,6 @@ export function FloorPlanSetupWorkspaceView({
         <div className="space-y-2" data-testid="floor-plan-unassigned-layouts">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Layouts not in a setup
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            Attach these in Organize setups when they belong to a required part of the day, or open them
-            directly.
           </p>
           <ul className="grid gap-2 sm:grid-cols-2">
             {unassigned.map((plan) => (
