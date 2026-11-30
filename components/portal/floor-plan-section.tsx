@@ -48,6 +48,7 @@ import type {
   PortalFloorPlanSummary,
 } from "@/lib/portal/types";
 import { catalogLimitLabel, isLimitReason } from "@/lib/portal/floor-plan-catalog-limit";
+import { catalogItemShowsSeatingCapacity } from "@/lib/floor-plans/specialty-furniture";
 
 const SAGE = "#5F8A5B";
 const SEATABLE = new Set(["table_round", "table_rect", "table_oval"]);
@@ -108,11 +109,15 @@ function catalogItemTitle(item: PortalFloorPlanCatalogItem): string {
 }
 
 function catalogCapacityLabel(item: PortalFloorPlanCatalogItem): string {
-  if (item.capacity == null || !Number.isFinite(Number(item.capacity)) || Number(item.capacity) <= 0) {
-    return "";
-  }
+  if (!catalogItemShowsSeatingCapacity(item)) return "";
   const n = Math.round(Number(item.capacity));
   return ` · ${n} seat${n === 1 ? "" : "s"}`;
+}
+
+/** Matching-layout adds use a server safety cap — never present as venue stock. */
+function planTypeAvailabilityLabel(item: PortalFloorPlanCatalogItem): string {
+  if (!item.addable) return " · Cannot add more right now";
+  return " · You can add another like this";
 }
 
 function renderObjectStatic(obj: PortalFloorPlanObject): React.ReactNode {
@@ -589,8 +594,7 @@ function FloorPlansOverviewSection({
       <div>
         <h2 className="text-lg font-semibold text-heading">Your Floor Plans</h2>
         <p className="text-xs text-muted-foreground mt-0.5" data-testid="floor-plan-wedding-setups-copy">
-          Each part of your event has its own layout. Open one to view or edit it. If a setup offers more
-          than one option, choose within that setup only.
+          Open a setup to arrange that part of your event.
         </p>
       </div>
       {setups.map((setup) => {
@@ -1280,6 +1284,7 @@ export default function FloorPlanSection({
     objects: (detail?.objects ?? []).map((o) => ({
       objectType: o.objectType,
       capacity: o.capacity,
+      label: o.label,
     })),
     guestCount: detail?.eventGuestCount ?? guestCountProp,
     spaceCapacity: detail?.spaceCapacity ?? null,
@@ -1374,11 +1379,11 @@ export default function FloorPlanSection({
         </DialogContent>
       </Dialog>
 
-      {showPackageView ? (
+      {showPackageView && !(selectedId && activeSetupName) ? (
         <FloorPlansOverviewSection
           token={token}
           setups={setups}
-          activeFloorPlanId={selectedId}
+          activeFloorPlanId={null}
           onOpenLayout={(floorPlanId, setupName) => {
             setSelectedId(floorPlanId);
             setActiveSetupName(setupName);
@@ -1396,7 +1401,8 @@ export default function FloorPlanSection({
         />
       )}
 
-      {(hasShared || (awaitingInitialSelection && hasShared)) && (
+      {((hasShared || (awaitingInitialSelection && hasShared))
+        && (!showPackageView || Boolean(selectedId && activeSetupName))) && (
         <section className="space-y-3" data-testid="floor-plan-working-view">
           {/* A2 — Header */}
           <header className="space-y-1.5 pb-0" data-testid="floor-plan-header">
@@ -1415,10 +1421,7 @@ export default function FloorPlanSection({
                   data-testid="floor-plan-back-to-overview"
                   onClick={() => {
                     setActiveSetupName(null);
-                    // Keep selectedId so overview can highlight; scroll to overview.
-                    document
-                      .querySelector('[data-testid="floor-plan-wedding-setups"]')
-                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    setSelectedId(null);
                   }}
                 >
                   All floor plans
@@ -1636,21 +1639,23 @@ export default function FloorPlanSection({
                           plans and set inventory quantities.
                         </p>
                       )}
-                      {(catalog.inventoryItems ?? []).length > 0 && (() => {
+                      {(() => {
                         const items = catalog.inventoryItems ?? [];
                         const available = items.filter((i) => i.addable);
                         const unavailable = items.filter((i) => !i.addable);
+                        const planTypes = (catalog.planTableTypes ?? []).filter((i) => i.addable);
                         return (
                           <div className="space-y-3">
                             <div className="space-y-2">
                               <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
                                 Available to add
                               </p>
-                              {available.length === 0 ? (
+                              {available.length === 0 && planTypes.length === 0 ? (
                                 <p className="text-[11px] text-muted-foreground">
-                                  Nothing from your order is available to add right now.
+                                  Nothing is available to add right now.
                                 </p>
-                              ) : (
+                              ) : null}
+                              {available.length > 0 ? (
                                 <ul className="space-y-2">
                                   {available.map((item) => (
                                     <li
@@ -1684,8 +1689,50 @@ export default function FloorPlanSection({
                                     </li>
                                   ))}
                                 </ul>
-                              )}
+                              ) : null}
                             </div>
+                            {planTypes.length > 0 ? (
+                              <div className="space-y-2" data-testid="floor-plan-catalog-matching">
+                                <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                                  Matching tables on this layout
+                                </p>
+                                <p className="text-[11px] text-muted-foreground">
+                                  Add another table like one already placed here. This does not mean your venue
+                                  has unlimited stock of that item.
+                                </p>
+                                <ul className="space-y-2">
+                                  {planTypes.map((item) => (
+                                    <li
+                                      key={item.objectType}
+                                      className="rounded-xl border border-border bg-card px-3 py-2 flex items-start justify-between gap-3"
+                                      data-testid="floor-plan-catalog-plan-type"
+                                      data-addable="true"
+                                    >
+                                      <div className="min-w-0">
+                                        <p className="text-sm font-medium text-heading truncate">
+                                          {catalogItemTitle(item)}
+                                        </p>
+                                        <p className="text-[11px] text-muted-foreground">
+                                          {catalogDimsLabel(item)}
+                                          {catalogCapacityLabel(item)}
+                                          {planTypeAvailabilityLabel(item)}
+                                        </p>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        disabled={adding}
+                                        onClick={() => void addFromCatalog(item)}
+                                        className="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg border border-border"
+                                        style={{ background: SAGE, color: "#fff", borderColor: SAGE }}
+                                        data-testid="floor-plan-catalog-add-plan-type"
+                                      >
+                                        {adding ? "Adding…" : "Add"}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ) : null}
                             {unavailable.length > 0 ? (
                               <details className="rounded-xl border border-border bg-muted/20 px-3 py-2" data-testid="floor-plan-catalog-unavailable">
                                 <summary className="cursor-pointer text-[11px] font-semibold text-muted-foreground">
@@ -1729,50 +1776,6 @@ export default function FloorPlanSection({
                           </div>
                         );
                       })()}
-                      {(catalog.planTableTypes ?? []).length > 0 && (
-                        <div className="space-y-2">
-                          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                            Tables already on this layout
-                          </p>
-                          <p className="text-[11px] text-muted-foreground">
-                            Add another table like one already placed here. Your venue’s inventory and order limits
-                            still apply when those items are configured.
-                          </p>
-                          <ul className="space-y-2">
-                            {catalog.planTableTypes.map((item) => (
-                              <li
-                                key={item.objectType}
-                                className="rounded-xl border border-border bg-card px-3 py-2 flex items-start justify-between gap-3"
-                                data-testid="floor-plan-catalog-plan-type"
-                                data-addable={item.addable ? "true" : "false"}
-                              >
-                                <div className="min-w-0">
-                                  <p className="text-sm font-medium text-heading truncate">
-                                    {catalogItemTitle(item)}
-                                  </p>
-                                  <p className="text-[11px] text-muted-foreground">
-                                    {catalogDimsLabel(item)}
-                                    {catalogCapacityLabel(item)}
-                                    {item.addable
-                                      ? ` · ${item.remaining} more can be added`
-                                      : " · Limit reached"}
-                                  </p>
-                                </div>
-                                <button
-                                  type="button"
-                                  disabled={!item.addable || adding}
-                                  onClick={() => void addFromCatalog(item)}
-                                  className="shrink-0 text-xs font-semibold px-3 py-1.5 rounded-lg border border-border disabled:opacity-40"
-                                  style={item.addable ? { background: SAGE, color: "#fff", borderColor: SAGE } : undefined}
-                                  data-testid="floor-plan-catalog-add-plan-type"
-                                >
-                                  {item.addable ? (adding ? "Adding…" : "Add") : "Unavailable"}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>

@@ -144,7 +144,8 @@ describe("seating release-completion D1–D4", () => {
     assert.doesNotMatch(workspace, /most recently\s+updated/i);
     assert.doesNotMatch(workspace, /only ever sees the most recently/i);
     assert.match(workspace, /does not replace another/);
-    assert.match(workspace, /shared for Seating/);
+    assert.match(workspace, /shared for seating/i);
+    assert.match(workspace, /Unselected alternatives are not additional seating requirements/);
     // Complementary setups must not imply the couple is choosing between peer setups.
     assert.doesNotMatch(workspace, /couple chooses which plan/i);
   });
@@ -152,7 +153,7 @@ describe("seating release-completion D1–D4", () => {
   it("D2: Floor Plans workspace links to existing Event Day Seating route when a plan is shared", () => {
     assert.match(workspace, /Open Event Day Seating/);
     assert.match(workspace, /href=\{`\/events\/\$\{eventId\}\/seating`\}/);
-    assert.match(workspace, /sharedPlans\.length > 0/);
+    assert.match(workspace, /seatingRelevantSharedCount > 0/);
     // Must reuse the existing seating surface — no parallel route inventing a second UI.
     assert.doesNotMatch(workspace, /\/events\/\$\{eventId\}\/seating\/day/);
     assert.doesNotMatch(workspace, /\/wedding-day-seating/);

@@ -26,6 +26,19 @@ describe("summarizeFloorPlanCapacity", () => {
     assert.equal(floorPlanCapacityNeedsAttention(s), false);
   });
 
+  it("does not count specialty table_rect labels (cake/gift) as guest seating", () => {
+    const s = summarizeFloorPlanCapacity({
+      objects: [
+        { objectType: "table_rect", capacity: 8, label: "Cake Table" },
+        { objectType: "table_round", capacity: 8, label: "T1" },
+      ],
+      guestCount: 8,
+    });
+    assert.equal(s.tableCount, 1);
+    assert.equal(s.seatingCapacity, 8);
+    assert.equal(s.level, "ok");
+  });
+
   it("flags seating shortfall against the event guest count without blocking", () => {
     const s = summarizeFloorPlanCapacity({
       objects: [

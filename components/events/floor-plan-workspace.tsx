@@ -1079,6 +1079,16 @@ export function FloorPlanWorkspace({
     || null;
   const otherPlans = floorPlans.filter((p) => p.id !== workingPlan?.id);
   const usesSetupPackage = setupsLoaded && setups.length > 0;
+  /** Working layout per setup (not unselected alternatives) that is shared for seating. */
+  const seatingRelevantSharedCount = usesSetupPackage
+    ? setups.reduce((n, setup) => {
+        const workingId = setup.operationalFloorPlanId ?? setup.members[0]?.floorPlanId ?? null;
+        if (!workingId) return n;
+        const plan = floorPlans.find((p) => p.id === workingId);
+        if (!plan || plan.clientAccess === "hidden") return n;
+        return n + 1;
+      }, 0)
+    : sharedPlans.length;
 
   // Stay on this workspace — do not auto-redirect into the designer.
   // Sole-offer path only: when offers exist but no operational plan yet, ensure once.
@@ -1270,7 +1280,8 @@ export function FloorPlanWorkspace({
         </Sheet>
       ) : null}
 
-      {!preBooking && eventId
+      {/* Singular-layout path only — setup package keeps review/reopen on each setup card. */}
+      {!preBooking && eventId && !usesSetupPackage
         ? floorPlans
             .filter((p) => venueMayReviewSubmission({ clientLayoutStatus: p.clientLayoutStatus }))
             .map((submitted) => (
@@ -1278,7 +1289,7 @@ export function FloorPlanWorkspace({
             ))
         : null}
 
-      {!preBooking && eventId && canEdit
+      {!preBooking && eventId && canEdit && !usesSetupPackage
         ? floorPlans
             .filter((p) => normalizeClientLayoutStatus(p.clientLayoutStatus) === "approved" && !p.finalizedAt)
             .map((approved) => (
@@ -1318,13 +1329,18 @@ export function FloorPlanWorkspace({
         : null}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {!preBooking && sharedPlans.length > 0 && (
+        {!preBooking && seatingRelevantSharedCount > 0 && (
           <Button type="button" variant="outline" render={<Link href={`/events/${eventId}/seating`} />}>
             Open Event Day Seating
           </Button>
         )}
         {canEdit ? (
-          <Button type="button" variant="outline" onClick={() => { reset(); setOpen(true); }}>
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="floor-plan-add-layout"
+            onClick={() => { reset(); setOpen(true); }}
+          >
             + Additional layout
           </Button>
         ) : null}
@@ -1341,11 +1357,14 @@ export function FloorPlanWorkspace({
         </p>
       ) : null}
 
-      {sharedPlans.length > 1 && (
-        <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground">
+      {seatingRelevantSharedCount > 1 && (
+        <div
+          className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground"
+          data-testid="floor-plan-seating-share-note"
+        >
           {usesSetupPackage
-            ? `${sharedPlans.length} floor plans are shared for Seating. Each setup’s layout stays independent — seating on one does not replace another.`
-            : `${sharedPlans.length} floor plans are shared for Seating. Each plan is independent — sharing one does not replace another.`}
+            ? `${seatingRelevantSharedCount} setup working layouts are shared for seating. Unselected alternatives are not additional seating requirements. Seating on one setup does not replace another.`
+            : `${seatingRelevantSharedCount} floor plans are shared for seating. Each plan is independent — sharing one does not replace another.`}
         </div>
       )}
 
@@ -1409,7 +1428,6 @@ export function FloorPlanWorkspace({
           spaces={spaces}
           canEdit={canEdit}
           onOrganizeSetups={openTool ? () => openTool("setups") : undefined}
-          onAddLayout={canEdit ? () => { reset(); setOpen(true); } : undefined}
         />
       ) : !ensuring && workingPlan ? (
         <div className="space-y-3" data-testid="floor-plan-working-card">
