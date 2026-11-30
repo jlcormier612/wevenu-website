@@ -190,6 +190,15 @@ function UploadChip({ item, onRemove, onRetry }: { item: UploadItem; onRemove: (
 
 // ── Main component ────────────────────────────────────────────────────────────
 
+type PortalConversationListRow = {
+  conversationId: string;
+  audienceMode: string;
+  title: string | null;
+  contactUnread: number;
+  latestBody: string | null;
+  lastMessageAt: string | null;
+};
+
 export function PortalMessageSection({
   token,
   venueName,
@@ -202,6 +211,7 @@ export function PortalMessageSection({
 }) {
   const [threadId, setThreadId]     = React.useState<string | null>(null);
   const [messages, setMessages]     = React.useState<CoupleMessage[]>([]);
+  const [conversations, setConversations] = React.useState<PortalConversationListRow[]>([]);
   const [loading, setLoading]       = React.useState(true);
   const [body, setBody]             = React.useState("");
   const [sending, setSending]       = React.useState(false);
@@ -212,21 +222,38 @@ export function PortalMessageSection({
   const listRef      = React.useRef<HTMLDivElement>(null);
   const initialScrollDone = React.useRef(false);
 
-  const load = React.useCallback(async () => {
-    // Default markRead clears venue/system unread for this conversation view.
-    const res = await fetch(`/api/portal/messages?token=${encodeURIComponent(token)}`);
+  const loadThread = React.useCallback(async (conversationId?: string | null) => {
+    const qs = new URLSearchParams({ token });
+    if (conversationId) qs.set("conversationId", conversationId);
+    const res = await fetch(`/api/portal/messages?${qs.toString()}`);
     if (res.ok) {
       const d = await res.json() as PortalThread;
       setThreadId(d.thread_id);
-      // Chronological: oldest → newest (API already returns sent_at asc).
       const next = [...(d.messages ?? [])].sort(
         (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
       );
       setMessages(next);
       onConversationViewed?.();
     }
-    setLoading(false);
   }, [token, onConversationViewed]);
+
+  const load = React.useCallback(async () => {
+    const listRes = await fetch(
+      `/api/portal/messages?token=${encodeURIComponent(token)}&list=1`,
+    );
+    let rows: PortalConversationListRow[] = [];
+    if (listRes.ok) {
+      const listed = await listRes.json() as { conversations?: PortalConversationListRow[] };
+      rows = listed.conversations ?? [];
+      setConversations(rows);
+    }
+    const preferred =
+      rows.find((c) => c.audienceMode === "relationship_shared")?.conversationId
+      ?? rows[0]?.conversationId
+      ?? null;
+    await loadThread(preferred);
+    setLoading(false);
+  }, [token, loadThread]);
 
   React.useEffect(() => { void load(); }, [load]);
 
@@ -318,7 +345,7 @@ export function PortalMessageSection({
     const res = await fetch("/api/portal/messages", {
       method:  "POST",
       headers: { "Content-Type": "application/json" },
-      body:    JSON.stringify({ token, body: text || " " }),
+      body:    JSON.stringify({ token, body: text || " ", conversationId: threadId }),
     });
     const result = await res.json() as { ok: boolean; message_id?: string };
 
@@ -396,9 +423,50 @@ export function PortalMessageSection({
         <div className="h-8 w-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0" style={{ background: SAGE }}>
           {venueName[0]?.toUpperCase() ?? "V"}
         </div>
-        <div>
+        <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground">{venueName}</p>
           <p className="text-[10px] text-muted-foreground">Your venue team</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {conversations.map((c) => (
+              <button
+                key={c.conversationId}
+                type="button"
+                onClick={() => {
+                  initialScrollDone.current = false;
+                  void loadThread(c.conversationId);
+                }}
+                className={`rounded-full px-2.5 py-0.5 text-[11px] ${
+                  c.conversationId === threadId
+                    ? "bg-foreground text-background"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {c.title
+                  || (c.audienceMode === "relationship_shared" ? "Shared" : "Private")}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="rounded-full border border-border px-2.5 py-0.5 text-[11px] text-muted-foreground"
+              onClick={() => {
+                void (async () => {
+                  const res = await fetch("/api/portal/messages", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ token, action: "create_private" }),
+                  });
+                  const json = await res.json() as { ok?: boolean; conversation_id?: string };
+                  if (json.ok && json.conversation_id) {
+                    await load();
+                    initialScrollDone.current = false;
+                    await loadThread(json.conversation_id);
+                  }
+                })();
+              }}
+            >
+              Message privately
+            </button>
+          </div>
         </div>
       </div>
 

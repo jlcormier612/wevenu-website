@@ -1099,12 +1099,14 @@ export async function getConversationUnreadCount(client: DbClient): Promise<numb
 export async function getPortalConversation(
   client: DbClient,
   token: string,
-  options?: { markRead?: boolean },
+  options?: { markRead?: boolean; conversationId?: string | null },
 ): Promise<PortalConversationDetail | { error: string }> {
-  const { data, error } = await client.rpc("get_portal_conversation", {
+  const args: Record<string, unknown> = {
     p_token: token,
     p_mark_read: options?.markRead !== false,
-  });
+  };
+  if (options?.conversationId) args.p_conversation_id = options.conversationId;
+  const { data, error } = await client.rpc("get_portal_conversation", args);
   if (error) throw error;
   if (!data || data.error) return { error: data?.error ?? "unknown_error" };
   type Row = {
@@ -1123,7 +1125,39 @@ export async function getPortalConversation(
     venueReadAt: m.venue_read_at,
     attachments: m.attachments ?? [],
   }));
-  return { conversationId: data.conversation_id, messages };
+  return {
+    conversationId: data.conversation_id,
+    messages,
+    audienceMode: data.audience_mode ?? null,
+    title: data.title ?? null,
+  };
+}
+
+export async function listPortalConversations(
+  client: DbClient,
+  token: string,
+): Promise<{ conversations: import("@/lib/conversations/types").PortalConversationListItem[] } | { error: string }> {
+  const { data, error } = await client.rpc("list_portal_conversations", { p_token: token });
+  if (error) throw error;
+  if (!data || data.error) return { error: data?.error ?? "unknown_error" };
+  const rows = (data.conversations ?? []) as Array<{
+    conversation_id: string;
+    audience_mode: string;
+    title: string | null;
+    contact_unread: number;
+    latest_body: string | null;
+    sort_at: string | null;
+  }>;
+  return {
+    conversations: rows.map((r) => ({
+      conversationId: r.conversation_id,
+      audienceMode: r.audience_mode ?? "relationship_shared",
+      title: r.title,
+      contactUnread: r.contact_unread ?? 0,
+      latestBody: r.latest_body,
+      lastMessageAt: r.sort_at,
+    })),
+  };
 }
 
 export async function sendPortalConversationMessage(
@@ -1131,10 +1165,15 @@ export async function sendPortalConversationMessage(
   token: string,
   body: string,
   hasAttachment = false,
+  conversationId?: string | null,
 ): Promise<{ ok: boolean; messageId?: string; error?: string }> {
-  const { data, error } = await client.rpc("send_portal_conversation_message", {
-    p_token: token, p_body: body, p_has_attachment: hasAttachment,
-  });
+  const args: Record<string, unknown> = {
+    p_token: token,
+    p_body: body,
+    p_has_attachment: hasAttachment,
+  };
+  if (conversationId) args.p_conversation_id = conversationId;
+  const { data, error } = await client.rpc("send_portal_conversation_message", args);
   if (error) throw error;
   return { ok: data?.ok ?? false, messageId: data?.message_id, error: data?.error };
 }

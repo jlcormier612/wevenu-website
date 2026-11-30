@@ -107,12 +107,13 @@ describe("portal visibility product matrix", () => {
 
   it("portal conversation RPC excludes only staff-only channels", () => {
     const sql = readFileSync(
-      resolve("supabase/migrations/20261391000000_portal_venue_couple_channel.sql"),
+      resolve("supabase/migrations/20270409120000_conversation_audience_participants.sql"),
       "utf8",
     );
     assert.match(sql, /get_portal_conversation/);
     assert.match(sql, /channel not in \('internal_note', 'phone_log', 'voicemail', 'push'\)/);
     assert.match(sql, /conversation_kind = 'venue_couple'/);
+    assert.match(sql, /portal_session_may_access_conversation/);
   });
 
   it("portal messages API reads conversation_messages via getPortalConversation", () => {

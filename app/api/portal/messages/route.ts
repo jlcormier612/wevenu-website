@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/integrations/supabase/server";
 import { sendMessageEmail } from "@/lib/messages/notify";
-import { getPortalConversation, sendPortalConversationMessage } from "@/lib/conversations/service";
+import {
+  getPortalConversation,
+  listPortalConversations,
+  sendPortalConversationMessage,
+} from "@/lib/conversations/service";
 import type { PortalConversationMessage } from "@/lib/conversations/types";
 import type { CoupleMessage, PortalThread } from "@/lib/messages/types";
 import { publicAppOrigin } from "@/lib/env";
@@ -41,23 +45,62 @@ export async function GET(request: Request) {
   const token = url.searchParams.get("token") ?? "";
   if (!token) return NextResponse.json({ error: "Missing token" }, { status: 400 });
 
+  // list=1 → authorized conversation summaries only (portal ACL).
+  if (url.searchParams.get("list") === "1") {
+    const listed = await listPortalConversations(token);
+    if (!listed.ok) return NextResponse.json({ conversations: [] });
+    return NextResponse.json({ conversations: listed.conversations });
+  }
+
   // Badge/nav fetches pass markRead=0 so merely rendering the shell does not
   // clear unread. Opening Messages (default) marks venue/system messages read.
   const markReadParam = url.searchParams.get("markRead");
   const markRead = markReadParam !== "0" && markReadParam !== "false";
+  const conversationId = url.searchParams.get("conversationId");
 
-  const result = await getPortalConversation(token, { markRead });
+  const result = await getPortalConversation(token, {
+    markRead,
+    conversationId: conversationId || null,
+  });
   if (!result.ok) return NextResponse.json({ thread_id: null, messages: [] });
 
   const thread: PortalThread = {
     thread_id: result.conversation.conversationId,
     messages: result.conversation.messages.map(toLegacyMessage),
   };
-  return NextResponse.json(thread);
+  return NextResponse.json({
+    ...thread,
+    audience_mode: result.conversation.audienceMode ?? null,
+    title: result.conversation.title ?? null,
+  });
 }
 
 export async function POST(request: Request) {
-  const { token, body } = await request.json() as { token?: string; body?: string };
+  const payload = await request.json() as {
+    token?: string;
+    body?: string;
+    conversationId?: string | null;
+    action?: string;
+    title?: string | null;
+  };
+
+  // Client-initiated private correspondence with the venue.
+  if (payload.action === "create_private" && payload.token) {
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("create_portal_private_conversation", {
+      p_token: payload.token,
+      p_title: payload.title ?? null,
+    });
+    if (error || !data?.ok) {
+      return NextResponse.json(
+        { ok: false, error: data?.error ?? error?.message ?? "create_failed" },
+        { status: 403 },
+      );
+    }
+    return NextResponse.json({ ok: true, conversation_id: data.conversation_id });
+  }
+
+  const { token, body, conversationId } = payload;
   // Not `!body?.trim()` — the couple UI sends a literal " " for an
   // attachment-only message (see message-section.tsx's `text || " "`),
   // which trims to empty and would be rejected here before ever reaching
@@ -68,7 +111,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Missing fields" }, { status: 400 });
   }
 
-  const result = await sendPortalConversationMessage(token, body, true);
+  const result = await sendPortalConversationMessage(token, body, true, conversationId ?? null);
 
   if (result.ok) {
     void notifyVenue(token, body.trim());

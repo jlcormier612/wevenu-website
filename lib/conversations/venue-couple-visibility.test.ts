@@ -21,7 +21,7 @@ const VENDOR_THREAD = resolve("components/vendor-app/vendor-conversation-thread.
 const VENDOR_EVENT = resolve("components/vendor-app/vendor-event-workspace.tsx");
 const VENUE_COUPLE = resolve("lib/conversations/venue-couple-conversation.ts");
 const PORTAL_MIG = resolve(
-  "supabase/migrations/20261391000000_portal_venue_couple_channel.sql",
+  "supabase/migrations/20270409120000_conversation_audience_participants.sql",
 );
 const INBOUND = resolve("app/api/messaging/inbound/route.ts");
 const SMS_INBOUND = resolve("app/api/messaging/sms-inbound/route.ts");
@@ -43,12 +43,18 @@ describe("venue CRM Conversation resolves venue_couple (same as portal)", () => 
     assert.match(page, /EventDetail/);
   });
 
-  it("event Messages tab renders RelationshipConversationTab with that conversationId", () => {
+  it("event Messages tab renders RelationshipConversationTab with conversationId + relationshipId", () => {
     const detail = readFileSync(EVENT_DETAIL, "utf8");
     const messagesTab = detail.slice(detail.indexOf('TabsContent value="messages"'));
-    assert.match(messagesTab.slice(0, 400), /RelationshipConversationTab/);
-    assert.match(messagesTab.slice(0, 400), /conversationId=\{conversationId\}/);
+    assert.match(messagesTab.slice(0, 500), /RelationshipConversationTab/);
+    assert.match(messagesTab.slice(0, 500), /conversationId=\{conversationId\}/);
+    assert.match(messagesTab.slice(0, 500), /relationshipId=\{relationshipId\}/);
     assert.doesNotMatch(messagesTab.slice(0, 800), /VendorConversationThread|Talking to/);
+  });
+
+  it("booking workspace passes client.relationshipId into EventDetail for Messages parity", () => {
+    const page = readFileSync(BOOKED_DETAIL, "utf8");
+    assert.match(page, /relationshipId=\{client\.relationshipId\}/);
   });
 
   it("RelationshipConversationTab embeds ConversationThread (venue Inbox component), not vendor pairwise UI", () => {

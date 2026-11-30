@@ -442,6 +442,7 @@ export function EventDetail({
   requests: _requests = [],
   readinessSummary,
   originatingLeadId = null,
+  relationshipId = null,
   relationshipContact = null,
   leadNotes: _leadNotes = [],
   internalNoteItems = [],
@@ -534,6 +535,8 @@ export function EventDetail({
   // Canonical clients.lead_id → /leads/{id}. "View original lead" keeps the
   // inquiry record reachable after Booked; the lead row is never deleted.
   originatingLeadId?: string | null;
+  /** Relationship id for multi-conversation Messages panel (shared + selected). */
+  relationshipId?: string | null;
   relationshipContact?: {
     clientId: string;
     firstName: string | null;
@@ -1689,8 +1692,10 @@ export function EventDetail({
         <TabsContent value="messages">
           <RelationshipConversationTab
             conversationId={conversationId}
+            relationshipId={relationshipId}
             leadId={originatingLeadId}
             clientId={event.clientId}
+            eventId={event.id}
             initialBody={messagePrefill?.body}
             initialSubject={messagePrefill?.subject}
             onAuthoritativeSendSuccess={handleAuthoritativeConversationSendSuccess}
