@@ -59,8 +59,9 @@ export function VendorDataExportSection() {
           Your data
         </h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Download a copy of your vendor profile, venue relationships, event assignments,
-          documents, conversations, and other records you own in Hello to Cheers.
+          Download a JSON copy of your vendor profile, venue relationships, event assignments,
+          conversation history, and document library details (names and categories — not the
+          files themselves). You can still open and download individual documents from Documents.
         </p>
       </div>
       <Button
