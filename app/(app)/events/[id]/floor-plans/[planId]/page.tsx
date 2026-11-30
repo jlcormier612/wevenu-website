@@ -10,7 +10,7 @@ import { getEvent } from "@/lib/events/service";
 import { canEditFloorPlans } from "@/lib/floor-plans/authorize";
 import { getRequiredVsPlacedForPlan } from "@/lib/floor-plans/required-vs-placed-service";
 import { getFloorPlan } from "@/lib/floor-plans/service";
-import { getCategories, getFloorPlanEligibleItems, getUsageForEvent } from "@/lib/inventory/service";
+import { getCategories, getFloorPlanEligibleItems, getOperationalUsagePlanIds, getUsageForEvent } from "@/lib/inventory/service";
 import { getCurrentUserRole } from "@/lib/venue/service";
 
 type Props = { params: Promise<{ id: string; planId: string }> };
@@ -29,12 +29,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
  */
 export default async function FloorPlanEditorPage({ params }: Props) {
   const { id, planId } = await params;
-  const [event, plan, inventoryItems, inventoryCategories, inventoryUsage, requiredVsPlaced, role, spaces] = await Promise.all([
+  const [event, plan, inventoryItems, inventoryCategories, inventoryUsage, operationalUsagePlanIds, requiredVsPlaced, role, spaces] = await Promise.all([
     getEvent(id),
     getFloorPlan(planId),
     getFloorPlanEligibleItems(),
     getCategories(),
     getUsageForEvent(id),
+    getOperationalUsagePlanIds(id),
     getRequiredVsPlacedForPlan(id, planId),
     getCurrentUserRole(),
     getSpaces(),
@@ -70,6 +71,7 @@ export default async function FloorPlanEditorPage({ params }: Props) {
         inventoryItems={inventoryItems}
         inventoryCategories={inventoryCategories}
         inventoryUsage={inventoryUsage}
+        eventUsageIncludesPlan={operationalUsagePlanIds.includes(planId)}
         readOnly={!canEdit}
       />
     </div>

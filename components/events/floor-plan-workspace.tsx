@@ -1510,9 +1510,11 @@ export function FloorPlanWorkspace({
       {inventoryUsage.length > 0 && (
         <div className="space-y-2 rounded-sm border border-border bg-muted/20 p-4" data-testid="floor-plan-workspace-inventory-usage">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Inventory Usage</p>
-          <p className="text-[11px] text-muted-foreground">
-            Available is venue inventory on hand. Used is linked objects across this event&apos;s
-            floor plans. Remaining = Available − Used.
+          <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-workspace-inventory-usage-legend">
+            Available is venue inventory on hand. Used counts inventory-linked placements on this
+            event&apos;s working layouts (one per setup). Unselected alternatives are not counted.
+            Complementary setups may happen at different times — reporting only, not a stock reservation.
+            Remaining = Available − Used.
           </p>
           <ul className="space-y-1">
             {inventoryUsage.map((u) => {

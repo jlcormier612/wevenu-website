@@ -187,3 +187,11 @@ export async function getUsageForEvent(eventId: string): Promise<InventoryUsage[
   if (!venue) return [];
   return repo.getUsageForEvent(await createClient(), venue.id, eventId);
 }
+
+/** Working-layout plan ids counted by getUsageForEvent for this event. */
+export async function getOperationalUsagePlanIds(eventId: string): Promise<string[]> {
+  if (!isSupabaseConfigured) return [];
+  const venue = await getCurrentVenue();
+  if (!venue) return [];
+  return repo.getOperationalUsagePlanIds(await createClient(), venue.id, eventId);
+}

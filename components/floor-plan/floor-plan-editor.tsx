@@ -710,6 +710,7 @@ export function FloorPlanEditor({
   inventoryItems = [],
   inventoryCategories = [],
   inventoryUsage = [],
+  eventUsageIncludesPlan = true,
   guestCount = null,
   spaceCapacity = null,
   spaceName = null,
@@ -733,16 +734,19 @@ export function FloorPlanEditor({
   inventoryItems?: InventoryItem[];
   inventoryCategories?: InventoryCategory[];
   /**
-   * Cross-plan usage totals for this booking at load time (Floor Plan
-   * Completion — Phase 2, Requirement 2). Informational only — never
-   * gates placement. The panel below recomputes "Used" live from the
-   * currently-open plan's objects so it doesn't go stale as you edit;
-   * this prop only supplies the *other* floor plans' committed usage
-   * (usage the editor can't see from its own `objects` state) and each
-   * item's venue-wide availability. Omitted entirely for Templates, which
-   * aren't tied to a booking's real inventory commitments.
+   * Operational (working-layout) usage totals for this booking at load time.
+   * Informational only — never gates placement. Unselected alternatives are
+   * excluded from these totals. When this open plan is a working layout, the
+   * panel recomputes Used live from canvas edits; when it is an alternative,
+   * Used stays at the operational baseline (alt placements do not count until
+   * the layout becomes working).
    */
   inventoryUsage?: InventoryUsage[];
+  /**
+   * True when `initialPlan` is included in event operational usage (working
+   * layout or legacy singular plan). False for unselected alternatives.
+   */
+  eventUsageIncludesPlan?: boolean;
   /** Event guest count — drives seating-capacity intelligence (informational). */
   guestCount?: number | null;
   /** Space capacity for the plan's Space — informational room limit. */
@@ -861,13 +865,17 @@ export function FloorPlanEditor({
 
   const selectedObj = objects.find((o) => o.id === selectedId) ?? null;
 
-  // Live Inventory Usage (Requirement 2) — "Used" is recomputed from the
-  // currently-open plan's own objects on every render, plus a one-time
-  // baseline of whatever the booking's *other* floor plans already used at
-  // load time (inventoryUsage already includes this plan's load-time count,
-  // so it's subtracted back out here to avoid double-counting).
+  // Live Inventory Usage — operational baseline from working layouts only.
+  // When this plan counts toward event usage, replace its load-time contribution
+  // with live canvas counts. Alternatives do not adjust operational Used.
   const liveUsage = React.useMemo(() => {
     if (inventoryUsage.length === 0) return [];
+    if (!eventUsageIncludesPlan) {
+      return inventoryUsage.map((u) => ({
+        ...u,
+        remaining: u.quantityAvailable - u.quantityUsed,
+      }));
+    }
     const initialCountInThisPlan = new Map<string, number>();
     for (const o of initialPlan?.objects ?? []) {
       if (!o.inventoryItemId) continue;
@@ -883,7 +891,7 @@ export function FloorPlanEditor({
       const used = otherPlansUsed + (currentCount.get(u.itemId) ?? 0);
       return { ...u, quantityUsed: used, remaining: u.quantityAvailable - used };
     });
-  }, [inventoryUsage, objects, initialPlan]);
+  }, [inventoryUsage, objects, initialPlan, eventUsageIncludesPlan]);
 
   function snapValue(v: number): number {
     return snapToGrid ? Math.round(v / gridUnit) * gridUnit : v;
@@ -1649,10 +1657,17 @@ export function FloorPlanEditor({
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Inventory Usage</p>
           <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-inventory-usage-legend">
             Available is the venue&apos;s configured inventory quantity (starters often remain 0 until
-            you set stock). Used counts only placements linked to that inventory item — not every
-            canvas object with a similar label, and not unlinked layout shapes. Remaining = Available − Used.
-            This is reporting only; it does not reserve or allocate stock.
+            you set stock). Used counts inventory-linked placements on this event&apos;s working layouts
+            (one per setup). Unselected alternatives are not counted. Complementary setups may happen
+            at different times — this is reporting only, not a reservation of stock for simultaneous use.
+            Remaining = Available − Used.
           </p>
+          {!eventUsageIncludesPlan ? (
+            <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-inventory-usage-alt-note">
+              This layout is an alternative. Placements here are not included in event Inventory Usage
+              until you make it the working layout for its setup.
+            </p>
+          ) : null}
           {liveUsage.some((u) => u.quantityAvailable === 0) ? (
             <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-inventory-stock-unset-hint">
               Some items show Available 0 — set quantity in Inventory if that should reflect real stock.

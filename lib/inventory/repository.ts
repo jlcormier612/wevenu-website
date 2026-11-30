@@ -2,6 +2,7 @@
  * Inventory Foundation data access layer. Server-only.
  */
 import { createClient } from "@/integrations/supabase/server";
+import { operationalPlanIdsForInventoryUsage } from "@/lib/inventory/operational-usage-plans";
 import type {
   InventoryCategory,
   InventoryItem,
@@ -143,14 +144,13 @@ export async function updateItemImage(client: DbClient, venueId: string, id: str
 // ---- Usage reporting (Requirement 6 — reporting only, never enforced) --------
 
 /**
- * How much of each inventory item is placed across every floor plan on one
- * booking. Reads floor_plan_objects/floor_plans but writes nothing and
- * blocks nothing — purely informational.
+ * How much of each inventory item is placed on this event's *operational*
+ * (working) layouts. Unselected alternatives are excluded. Complementary
+ * setups each contribute their working layout. Events without setups keep
+ * legacy behavior (every plan). Informational only — never reserves stock.
  */
 export async function getUsageForEvent(client: DbClient, venueId: string, eventId: string): Promise<InventoryUsage[]> {
-  const { data: plans, error: plansError } = await client.from("floor_plans").select("id").eq("venue_id", venueId).eq("event_id", eventId);
-  if (plansError) throw plansError;
-  const planIds = (plans as { id: string }[]).map((p) => p.id);
+  const planIds = await getOperationalUsagePlanIds(client, venueId, eventId);
   if (planIds.length === 0) return [];
 
   const { data: objs, error: objsError } = await client.from("floor_plan_objects").select("inventory_item_id")
@@ -171,4 +171,54 @@ export async function getUsageForEvent(client: DbClient, venueId: string, eventI
     quantityAvailable: i.quantity_available,
     quantityUsed: counts.get(i.id) ?? 0,
   }));
+}
+
+/** Working-layout plan ids that feed getUsageForEvent for this event (empty when none). */
+export async function getOperationalUsagePlanIds(
+  client: DbClient,
+  venueId: string,
+  eventId: string,
+): Promise<string[]> {
+  const { data: plans, error: plansError } = await client
+    .from("floor_plans")
+    .select("id")
+    .eq("venue_id", venueId)
+    .eq("event_id", eventId);
+  if (plansError) throw plansError;
+  const allPlanIds = (plans as { id: string }[]).map((p) => p.id);
+  if (allPlanIds.length === 0) return [];
+
+  const { data: setups, error: setupsError } = await client
+    .from("event_floor_plan_setups")
+    .select("id, operational_floor_plan_id, couple_selected_floor_plan_id")
+    .eq("event_id", eventId);
+  if (setupsError) throw setupsError;
+  const setupRows = (setups ?? []) as {
+    id: string;
+    operational_floor_plan_id: string | null;
+    couple_selected_floor_plan_id: string | null;
+  }[];
+  if (setupRows.length === 0) return allPlanIds;
+
+  const { data: members, error: membersError } = await client
+    .from("event_floor_plan_setup_members")
+    .select("setup_id, floor_plan_id, sort_order")
+    .in("setup_id", setupRows.map((s) => s.id));
+  if (membersError) throw membersError;
+  const memberRows = (members ?? []) as {
+    setup_id: string;
+    floor_plan_id: string;
+    sort_order: number;
+  }[];
+  return operationalPlanIdsForInventoryUsage({
+    setups: setupRows.map((s) => ({
+      operationalPlanId: s.operational_floor_plan_id,
+      coupleSelectedPlanId: s.couple_selected_floor_plan_id,
+      memberPlanIds: memberRows
+        .filter((m) => m.setup_id === s.id)
+        .sort((a, b) => a.sort_order - b.sort_order || a.floor_plan_id.localeCompare(b.floor_plan_id))
+        .map((m) => m.floor_plan_id),
+    })),
+    allPlanIds,
+  });
 }

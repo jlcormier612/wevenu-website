@@ -720,35 +720,50 @@ function SelectionBar({
 
 function SeatingDashboard({ data, onContinue }: { data: SeatingData; onContinue: () => void }) {
   const { stats } = data;
+  const noGuests = stats.totalAttending <= 0;
   const pct = stats.totalAttending > 0 ? Math.round((stats.totalAssigned / stats.totalAttending) * 100) : 0;
   const tablesWithSpace = data.tables.filter((t) => t.capacity == null || t.guests.length < t.capacity).length;
   const toSeat = data.unassignedGuests.length + data.needsReassignment.length;
   const complete = pct === 100 && stats.totalAttending > 0;
 
   return (
-    <div className="flex flex-col items-center justify-center h-full px-6 py-10 text-center">
+    <div className="flex flex-col items-center justify-center h-full px-2 py-8 md:py-10 text-center">
       <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1">{data.floorPlan?.name}</p>
       <h2 className="text-lg font-semibold text-heading mb-4">
-        {complete ? "Everyone's seated! 🎉" : stats.totalAssigned > 0 ? "Continue seating your guests" : "Let's start seating your guests"}
+        {noGuests
+          ? "Add guests before seating"
+          : complete
+            ? "Everyone's seated! 🎉"
+            : stats.totalAssigned > 0
+              ? "Continue seating your guests"
+              : "Let's start seating your guests"}
       </h2>
 
-      <div className="w-full max-w-xs mb-6">
-        <div className="h-2.5 rounded-full bg-muted overflow-hidden">
-          <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: complete ? "var(--venue-accent)" : "var(--venue-primary)" }} />
-        </div>
-        <p className="text-xs text-muted-foreground mt-1.5">{stats.totalAssigned} of {stats.totalAttending} guests seated · {pct}%</p>
-      </div>
+      {noGuests ? (
+        <p className="text-sm text-muted-foreground max-w-sm mb-6">
+          There are no guests on your list yet. Add guests first, then return here to arrange seating.
+        </p>
+      ) : (
+        <>
+          <div className="w-full max-w-xs mb-6">
+            <div className="h-2.5 rounded-full bg-muted overflow-hidden">
+              <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: complete ? "var(--venue-accent)" : "var(--venue-primary)" }} />
+            </div>
+            <p className="text-xs text-muted-foreground mt-1.5">{stats.totalAssigned} of {stats.totalAttending} guests seated · {pct}%</p>
+          </div>
 
-      <div className="grid grid-cols-2 gap-3 w-full max-w-xs mb-6">
-        <div className="rounded-xl border border-border bg-card p-3">
-          <p className="text-xl font-semibold text-heading">{tablesWithSpace}</p>
-          <p className="text-[11px] text-muted-foreground">Tables with space</p>
-        </div>
-        <div className="rounded-xl border border-border bg-card p-3">
-          <p className="text-xl font-semibold text-heading">{toSeat}</p>
-          <p className="text-[11px] text-muted-foreground">Guests to seat</p>
-        </div>
-      </div>
+          <div className="grid grid-cols-2 gap-3 w-full max-w-xs mb-6">
+            <div className="rounded-xl border border-border bg-card p-3">
+              <p className="text-xl font-semibold text-heading">{tablesWithSpace}</p>
+              <p className="text-[11px] text-muted-foreground">Tables with space</p>
+            </div>
+            <div className="rounded-xl border border-border bg-card p-3">
+              <p className="text-xl font-semibold text-heading">{toSeat}</p>
+              <p className="text-[11px] text-muted-foreground">Guests to seat</p>
+            </div>
+          </div>
+        </>
+      )}
 
       {data.needsReassignment.length > 0 && (
         <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-4 max-w-xs">
@@ -756,9 +771,20 @@ function SeatingDashboard({ data, onContinue }: { data: SeatingData; onContinue:
         </p>
       )}
 
-      <Button onClick={onContinue}>
-        {complete ? "View Seating Chart" : stats.totalAssigned > 0 ? "Continue Seating" : "Start Seating"}
-      </Button>
+      {noGuests ? (
+        <div className="flex flex-col sm:flex-row gap-2 items-center">
+          <Button type="button" onClick={() => { window.location.hash = "guests"; }}>
+            Add guests
+          </Button>
+          <Button type="button" variant="outline" onClick={onContinue}>
+            Preview seating chart
+          </Button>
+        </div>
+      ) : (
+        <Button type="button" onClick={onContinue}>
+          {complete ? "View Seating Chart" : stats.totalAssigned > 0 ? "Continue Seating" : "Start Seating"}
+        </Button>
+      )}
     </div>
   );
 }
@@ -1079,28 +1105,31 @@ export default function SeatingSection({ token }: { token: string }) {
 
   // Plan picker, assistance banner, and Submit / Resubmit.
   const selectedPlan = floorPlans.find((p) => p.id === floorPlanId) ?? null;
+  const seatingShellClass = "flex flex-col h-full min-h-0 mx-auto w-full max-w-[1440px] px-4 md:px-6 py-4 md:py-6";
   const commitBar = (
-    <div id="portal-focus-seating-submit" className="space-y-2 mb-3">
+    <div id="portal-focus-seating-submit" className="space-y-3 mb-4" data-testid="seating-commit-bar">
       {floorPlans.length > 1 && (
-        <div className="flex gap-1.5 flex-wrap" role="tablist" aria-label="Floor plan for seating">
-          {floorPlans.map((fp) => (
-            <button key={fp.id} type="button" onClick={() => setFloorPlanId(fp.id)}
-              className="text-xs font-medium px-3 py-1.5 rounded-full transition-colors"
-              data-testid={`seating-plan-chip-${fp.id}`}
-              data-working={fp.isWorkingLayout == null ? "" : fp.isWorkingLayout ? "1" : "0"}
-              style={fp.id === floorPlanId
-                ? { background: "var(--venue-primary)", color: "white" }
-                : { background: "transparent", color: "#6A6460", border: "1px solid #E0DAD4" }}>
-              {seatingPickerLabel({ name: fp.name, isWorkingLayout: fp.isWorkingLayout })}
-              {fp.isDelegated ? " · assisting" : ""}
-            </button>
-          ))}
+        <div className="space-y-2">
+          <div className="flex gap-1.5 flex-wrap" role="tablist" aria-label="Layout for seating">
+            {floorPlans.map((fp) => (
+              <button key={fp.id} type="button" onClick={() => setFloorPlanId(fp.id)}
+                className="text-xs font-medium px-3 py-1.5 rounded-full transition-colors"
+                data-testid={`seating-plan-chip-${fp.id}`}
+                data-working={fp.isWorkingLayout == null ? "" : fp.isWorkingLayout ? "1" : "0"}
+                style={fp.id === floorPlanId
+                  ? { background: "var(--venue-primary)", color: "white" }
+                  : { background: "transparent", color: "#6A6460", border: "1px solid #E0DAD4" }}>
+                {seatingPickerLabel({ name: fp.name, isWorkingLayout: fp.isWorkingLayout })}
+                {fp.isDelegated ? " · assisting" : ""}
+              </button>
+            ))}
+          </div>
+          {!floorPlanId && (
+            <p className="text-sm text-muted-foreground" data-testid="seating-picker-hint">
+              Choose a layout to arrange seating. Each setup is seated separately.
+            </p>
+          )}
         </div>
-      )}
-      {floorPlans.length > 1 && !floorPlanId && (
-        <p className="text-sm text-muted-foreground">
-          Choose a floor plan to seat. Ceremony and Reception seating are independent — nothing is selected automatically.
-        </p>
       )}
       {selectedPlan && (
         <p className="text-xs text-muted-foreground">
@@ -1156,7 +1185,7 @@ export default function SeatingSection({ token }: { token: string }) {
 
   if (!plansLoaded || (loading && floorPlanId)) {
     return (
-      <div className="flex flex-col h-full min-h-0">
+      <div className={seatingShellClass}>
         {commitBar}
         <div className="flex items-center justify-center h-64 text-muted-foreground">
           <div className="animate-pulse">Loading seating chart…</div>
@@ -1167,7 +1196,10 @@ export default function SeatingSection({ token }: { token: string }) {
 
   if (plansLoaded && floorPlans.length === 0) {
     return (
-      <div className="flex flex-col h-full min-h-0">
+      <div className={seatingShellClass}>
+        <header className="mb-4 space-y-1">
+          <h2 className="text-[22px] md:text-[24px] font-semibold text-heading">Guest Seating</h2>
+        </header>
         {commitBar}
         <div className="text-center py-16 text-muted-foreground">
           <div className="text-3xl mb-3">🪑</div>
@@ -1180,14 +1212,17 @@ export default function SeatingSection({ token }: { token: string }) {
 
   if (plansLoaded && floorPlans.length > 1 && !floorPlanId) {
     return (
-      <div className="flex flex-col h-full min-h-0">
-        {commitBar}
-        <div className="text-center py-16 text-muted-foreground">
-          <div className="text-3xl mb-3">🪑</div>
-          <p className="text-sm font-medium">Choose a floor plan</p>
-          <p className="text-xs mt-1 max-w-sm mx-auto">
-            Select which layout you want to seat. Ceremony and Reception seating stay independent.
+      <div className={seatingShellClass} data-testid="seating-layout-picker">
+        <header className="mb-4 space-y-1">
+          <h2 className="text-[22px] md:text-[24px] font-semibold text-heading">Guest Seating</h2>
+          <p className="text-[13px] text-muted-foreground">
+            Choose a layout to arrange seating. Each setup is seated separately.
           </p>
+        </header>
+        {commitBar}
+        <div className="text-center py-12 md:py-16 text-muted-foreground">
+          <div className="text-3xl mb-3">🪑</div>
+          <p className="text-sm font-medium">Select a layout above to begin</p>
         </div>
       </div>
     );
@@ -1201,7 +1236,10 @@ export default function SeatingSection({ token }: { token: string }) {
     // so this is a read of existing truth, not a new computation.
     const strandedCount = data?.needsReassignment.length ?? 0;
     return (
-      <div className="flex flex-col h-full min-h-0">
+      <div className={seatingShellClass}>
+        <header className="mb-4 space-y-1">
+          <h2 className="text-[22px] md:text-[24px] font-semibold text-heading">Guest Seating</h2>
+        </header>
         {commitBar}
         <div className="text-center py-16 text-muted-foreground">
           <div className="text-3xl mb-3">🪑</div>
@@ -1228,7 +1266,10 @@ export default function SeatingSection({ token }: { token: string }) {
 
   if (view === "dashboard") {
     return (
-      <div className="flex flex-col h-full min-h-0">
+      <div className={seatingShellClass} data-testid="seating-dashboard">
+        <header className="mb-2 space-y-1">
+          <h2 className="text-[22px] md:text-[24px] font-semibold text-heading">Guest Seating</h2>
+        </header>
         {commitBar}
         <SeatingDashboard
           data={data}
@@ -1244,7 +1285,7 @@ export default function SeatingSection({ token }: { token: string }) {
   const everyoneSeated = Boolean(stats && stats.totalAttending > 0 && stats.totalAssigned >= stats.totalAttending);
 
   return (
-    <div className="flex flex-col h-full min-h-0 mx-auto w-full max-w-[1440px] px-4 md:px-6">
+    <div className={seatingShellClass}>
       {commitBar}
       {showAutoPreview.length > 0 && (
         <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4">
