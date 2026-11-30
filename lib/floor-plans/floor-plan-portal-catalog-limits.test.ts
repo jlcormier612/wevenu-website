@@ -7,6 +7,10 @@ const migration = readFileSync(
   resolve("supabase/migrations/20261422300000_floor_plan_portal_furniture_catalog_limits.sql"),
   "utf8",
 );
+const eoIndependentMigration = readFileSync(
+  resolve("supabase/migrations/20270407120000_portal_furniture_independent_of_eo.sql"),
+  "utf8",
+);
 const addRoute = readFileSync(resolve("app/api/portal/floor-plans/add-table/route.ts"), "utf8");
 const catalogRoute = readFileSync(
   resolve("app/api/portal/floor-plans/furniture-catalog/route.ts"),
@@ -69,7 +73,7 @@ describe("Floor plan portal furniture catalog + quantity limits", () => {
     assert.match(portalSection, /Ask your venue about adding more/);
     assert.match(portalSection, /Available to add/);
     assert.match(portalSection, /floor-plan-catalog-unavailable/);
-    assert.match(portalSection, /floor-plan-catalog-matching|Matching tables on this layout/);
+    assert.match(portalSection, /floor-plan-catalog-matching|Matching furniture on this layout/);
     assert.match(portalSection, /planTypeAvailabilityLabel/);
     assert.doesNotMatch(portalSection, /system safety limit/i);
     assert.doesNotMatch(portalSection, /\$\{item\.remaining\} more can be added/);
@@ -77,8 +81,35 @@ describe("Floor plan portal furniture catalog + quantity limits", () => {
     assert.match(portalSection, /catalogItemTitle\(item\)/);
     assert.match(portalSection, /catalogItemShowsSeatingCapacity/);
     assert.match(portalSection, /Rectangular table/);
+    assert.match(portalSection, /Ceremony row/);
     assert.match(portalView, /seats/);
     assert.doesNotMatch(portalSection, /objectType: "table_round"/);
+  });
+
+  it("EO-independent catalog uses stock/untracked without EO and blocks matching bypass with shared EO", () => {
+    assert.match(eoIndependentMigration, /_event_has_shared_event_order/);
+    assert.match(eoIndependentMigration, /_shared_event_order_item_quantity/);
+    assert.match(eoIndependentMigration, /event_order_share_snapshots/);
+    assert.match(eoIndependentMigration, /limit_source/);
+    assert.match(eoIndependentMigration, /'untracked'/);
+    assert.match(eoIndependentMigration, /hasSharedEventOrder/);
+    assert.match(eoIndependentMigration, /not v_shared_eo/);
+    assert.match(eoIndependentMigration, /Ceremony row/);
+    assert.match(eoIndependentMigration, /_inventory_reserved_elsewhere/);
+    assert.match(portalSection, /hasPrimaryAdds/);
+    assert.match(portalSection, /floor-plan-catalog-nothing-addable|Available from your venue/);
+  });
+
+  it("keeps prior catalog/add_portal signatures and grants for callers", () => {
+    assert.match(eoIndependentMigration, /get_portal_floor_plan_furniture_catalog\(\s*p_token text,\s*p_floor_plan_id uuid/s);
+    assert.match(
+      eoIndependentMigration,
+      /add_portal_floor_plan_table\(\s*p_token text,\s*p_floor_plan_id uuid,\s*p_object_type text default null,\s*p_x numeric default 200,\s*p_y numeric default 200,\s*p_inventory_item_id uuid default null/s,
+    );
+    assert.match(eoIndependentMigration, /grant execute on function public\.get_portal_floor_plan_furniture_catalog\(text, uuid\)/);
+    assert.match(eoIndependentMigration, /grant execute on function public\.add_portal_floor_plan_table\(text, uuid, text, numeric, numeric, uuid\)/);
+    assert.match(addRoute, /p_inventory_item_id/);
+    assert.match(catalogRoute, /get_portal_floor_plan_furniture_catalog/);
   });
 
   it("prior collab regression suite still covers Ready/lock/add surface", () => {

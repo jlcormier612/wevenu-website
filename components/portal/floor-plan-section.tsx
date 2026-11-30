@@ -93,6 +93,7 @@ function catalogItemTitle(item: PortalFloorPlanCatalogItem): string {
   const raw = (item.name ?? "").trim();
   if (!raw) return catalogShapeLabel(item);
   const normalized = raw.toLowerCase().replace(/[_-]+/g, " ");
+  if (/ceremony\s*row/.test(normalized)) return "Ceremony row";
   if (/table\s*rect/.test(normalized) || normalized === "rect" || normalized === "rectangular") {
     return "Rectangular table";
   }
@@ -1629,8 +1630,9 @@ export default function FloorPlanSection({
                     <div>
                       <p className="text-sm font-semibold text-heading">Venue furniture</p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        Tables on your order can be placed up to the number you ordered. Other tables are limited
-                        to what your venue has. Counts are for this layout.
+                        {catalog?.hasSharedEventOrder
+                          ? "Items on your Event Order can be placed up to the number you ordered. Counts are for this layout."
+                          : "Add furniture your venue makes available for floor plans. Quantities follow venue inventory for your date. Counts are for this layout."}
                       </p>
                     </div>
                     <button
@@ -1659,18 +1661,15 @@ export default function FloorPlanSection({
                         const available = items.filter((i) => i.addable);
                         const unavailable = items.filter((i) => !i.addable);
                         const planTypes = (catalog.planTableTypes ?? []).filter((i) => i.addable);
+                        const hasPrimaryAdds = available.length > 0;
+                        const hasMatching = planTypes.length > 0;
                         return (
                           <div className="space-y-3">
-                            <div className="space-y-2">
-                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                                Available to add
-                              </p>
-                              {available.length === 0 && planTypes.length === 0 ? (
-                                <p className="text-[11px] text-muted-foreground">
-                                  Nothing is available to add right now.
+                            {hasPrimaryAdds ? (
+                              <div className="space-y-2">
+                                <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                                  Available to add
                                 </p>
-                              ) : null}
-                              {available.length > 0 ? (
                                 <ul className="space-y-2">
                                   {available.map((item) => (
                                     <li
@@ -1704,16 +1703,22 @@ export default function FloorPlanSection({
                                     </li>
                                   ))}
                                 </ul>
-                              ) : null}
-                            </div>
-                            {planTypes.length > 0 ? (
+                              </div>
+                            ) : null}
+                            {!hasPrimaryAdds && !hasMatching ? (
+                              <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-catalog-nothing-addable">
+                                Nothing is available to add right now. Ask your venue if you need more furniture
+                                on this layout.
+                              </p>
+                            ) : null}
+                            {hasMatching ? (
                               <div className="space-y-2" data-testid="floor-plan-catalog-matching">
                                 <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                                  Matching tables on this layout
+                                  Matching furniture on this layout
                                 </p>
                                 <p className="text-[11px] text-muted-foreground">
-                                  Add another table like one already placed here. This does not mean your venue
-                                  has unlimited stock of that item.
+                                  Add another piece like one already placed here. This is limited — not unlimited
+                                  venue stock.
                                 </p>
                                 <ul className="space-y-2">
                                   {planTypes.map((item) => (
@@ -1750,8 +1755,9 @@ export default function FloorPlanSection({
                             ) : null}
                             {unavailable.length > 0 ? (
                               <details className="rounded-xl border border-border bg-muted/20 px-3 py-2" data-testid="floor-plan-catalog-unavailable">
-                                <summary className="cursor-pointer text-[11px] font-semibold text-muted-foreground">
-                                  Not available to add ({unavailable.length})
+                                <summary className="cursor-pointer text-[11px] font-semibold text-muted-foreground list-none flex items-center justify-between gap-2">
+                                  <span>More furniture ({unavailable.length}) — not available to add</span>
+                                  <span className="text-[10px] font-normal uppercase tracking-wide">Show</span>
                                 </summary>
                                 <ul className="mt-2 space-y-2">
                                   {unavailable.map((item) => (

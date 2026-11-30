@@ -52,8 +52,8 @@ describe("C2 Library clarity — collection pages", () => {
   it("Event Order Templates remain distinct from sales Packages", () => {
     const page = read("app/(app)/library/event-order-templates/page.tsx");
     assert.match(page, /Distinct from sales Packages/i);
-    assert.match(page, /Send[\s\S]*is only for templates with client choice groups/i);
-    assert.match(page, /neither creates an[\s\S]*invoice/i);
+    assert.match(page, /Preparing an order does not send it/i);
+    assert.match(page, /does not create an[\s\S]*invoice/i);
   });
 
   it("Packages page points sales packages away from Event Order authoring", () => {

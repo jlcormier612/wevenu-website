@@ -21,7 +21,7 @@ import { SCHEDULE_SAVED_TIMELINE_MANUAL_MESSAGE } from "@/lib/timeline/schedule-
 import { getCurrentVenue } from "@/lib/venue/service";
 
 export type SpaceAssignmentsResult =
-  | { ok: true; timelineWarning?: string; flagWarning?: string }
+  | { ok: true; timelineWarning?: string; flagWarning?: string; layoutSpaceWarning?: string }
   | { ok: false; message: string };
 
 type AssignmentRow = {
@@ -114,6 +114,7 @@ export async function replaceEventSpaceAssignments(
 
   // Phase 5 — capture booking room set before mutation for idempotent reconcile.
   let previousBookingRoomSet: string[] = [];
+  let previousAssignments: Array<{ useKey: string; spaceId: string | null }> = [];
   try {
     const { captureBookingRoomSetBeforeMutation } = await import(
       "@/lib/floor-plans/review-flag-service"
@@ -121,6 +122,14 @@ export async function replaceEventSpaceAssignments(
     previousBookingRoomSet = await captureBookingRoomSetBeforeMutation(eventId);
   } catch {
     previousBookingRoomSet = [];
+  }
+  try {
+    previousAssignments = (await getEventSpaceAssignments(eventId)).map((a) => ({
+      useKey: a.useKey,
+      spaceId: a.spaceId,
+    }));
+  } catch {
+    previousAssignments = [];
   }
 
   // One transaction: replace the assignment set, then re-run booked occupancy
@@ -143,6 +152,34 @@ export async function replaceEventSpaceAssignments(
   if (error) {
     const fail = occupancyFailureFromUnknown(error);
     return { ok: false, message: fail?.message ?? error.message };
+  }
+
+  // Hybrid inherit: fill still-null layout rooms only. Non-null plan rooms are
+  // explicit choices and are never rewritten (even when they matched a prior assignment).
+  let layoutSpaceWarning: string | undefined;
+  try {
+    const { followActivitySpaceChangeForLayouts } = await import(
+      "@/lib/floor-plans/inherit-space-service"
+    );
+    const prevByKey = new Map(previousAssignments.map((a) => [a.useKey, a.spaceId]));
+    const changes = normalized
+      .map((a) => ({
+        useKey: a.useKey,
+        previousSpaceId: prevByKey.get(a.useKey) ?? null,
+        nextSpaceId: a.spaceId,
+      }))
+      .filter((c) => c.previousSpaceId !== c.nextSpaceId);
+    if (changes.length > 0) {
+      await followActivitySpaceChangeForLayouts(supabase, venue.id, eventId, changes);
+    }
+  } catch (err) {
+    console.error("[replaceEventSpaceAssignments] layout space follow failed", {
+      eventId,
+      venueId: venue.id,
+      detail: err instanceof Error ? err.message : "unknown",
+    });
+    const { LAYOUT_SPACE_FOLLOW_WARNING } = await import("@/lib/floor-plans/inherit-space");
+    layoutSpaceWarning = LAYOUT_SPACE_FOLLOW_WARNING;
   }
 
   // Phase 5 — after successful room mutation only: reconcile T1 layout flags.
@@ -184,8 +221,13 @@ export async function replaceEventSpaceAssignments(
       ok: true,
       timelineWarning: SCHEDULE_SAVED_TIMELINE_MANUAL_MESSAGE,
       ...(flagWarning ? { flagWarning } : {}),
+      ...(layoutSpaceWarning ? { layoutSpaceWarning } : {}),
     };
   }
 
-  return { ok: true, ...(flagWarning ? { flagWarning } : {}) };
+  return {
+    ok: true,
+    ...(flagWarning ? { flagWarning } : {}),
+    ...(layoutSpaceWarning ? { layoutSpaceWarning } : {}),
+  };
 }

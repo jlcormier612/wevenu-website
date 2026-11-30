@@ -117,18 +117,23 @@ async function cloneTemplateAsSharedWorkingLayout(
   );
 
   let floorPlanId = existingId;
+  const { resolveSpaceIdForTemplate } = await import("@/lib/floor-plans/inherit-space-service");
   if (!floorPlanId) {
     const template = await templatesRepo.getTemplate(supabase, venueId, templateId);
     if (!template || template.isArchived) {
       throw new Error("Template unavailable for setup package seed.");
     }
     const objects = await templatesRepo.getObjects(supabase, venueId, templateId);
+    const inheritedSpaceId = await resolveSpaceIdForTemplate(supabase, venueId, eventId, {
+      spaceId: template.spaceId,
+      sourceMasterKey: template.sourceMasterKey,
+    });
     floorPlanId = await floorRepo.createFloorPlan(
       supabase,
       venueId,
       eventId,
       displayName,
-      template.spaceId,
+      inheritedSpaceId,
       templateId,
     );
     if (template.backgroundImageUrl || template.backgroundDocumentId) {
@@ -148,6 +153,24 @@ async function cloneTemplateAsSharedWorkingLayout(
     });
     if (objects.length > 0) {
       await floorRepo.insertObjects(supabase, venueId, floorPlanId, objects);
+    }
+  } else {
+    // Existing clone: fill null room from template/activity inherit without overwriting a set room.
+    const template = await templatesRepo.getTemplate(supabase, venueId, templateId);
+    if (template && !template.isArchived) {
+      const inheritedSpaceId = await resolveSpaceIdForTemplate(supabase, venueId, eventId, {
+        spaceId: template.spaceId,
+        sourceMasterKey: template.sourceMasterKey,
+      });
+      if (inheritedSpaceId) {
+        await supabase
+          .from("floor_plans")
+          .update({ space_id: inheritedSpaceId })
+          .eq("id", floorPlanId)
+          .eq("venue_id", venueId)
+          .eq("event_id", eventId)
+          .is("space_id", null);
+      }
     }
   }
 

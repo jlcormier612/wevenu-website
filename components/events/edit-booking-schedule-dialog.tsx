@@ -84,6 +84,8 @@ export function EditBookingScheduleDialog({
         toast.error(result.message ?? "Could not save the schedule.");
         return;
       }
+      if (result.layoutSpaceWarning) toast.warning(result.layoutSpaceWarning);
+      if (result.flagWarning) toast.warning(result.flagWarning);
       if (result.timelineWarning) {
         toast.warning(result.timelineWarning);
         onOpenChange(false);
@@ -91,7 +93,11 @@ export function EditBookingScheduleDialog({
         return;
       }
       // Honest success only after persistence; refresh does not block the spinner.
-      toast.success("Schedule updated.");
+      if (!result.layoutSpaceWarning && !result.flagWarning) {
+        toast.success("Schedule updated.");
+      } else {
+        toast.success("Schedule saved — review floor plan rooms if prompted.");
+      }
       onOpenChange(false);
       router.refresh();
     } finally {

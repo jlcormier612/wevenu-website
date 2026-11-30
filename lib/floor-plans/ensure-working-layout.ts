@@ -147,12 +147,17 @@ export async function ensureWorkingLayoutForEvent(
     const offerLabel = offers.find((r) => r.floor_plan_template_id === templateId);
     const name = offerLabel?.couple_label?.trim() || template.name;
 
+    const { resolveSpaceIdForTemplate } = await import("@/lib/floor-plans/inherit-space-service");
+    const inheritedSpaceId = await resolveSpaceIdForTemplate(supabase, venueId, eventId, {
+      spaceId: template.spaceId,
+      sourceMasterKey: template.sourceMasterKey,
+    });
     floorPlanId = await floorRepo.createFloorPlan(
       supabase,
       venueId,
       eventId,
       name,
-      template.spaceId,
+      inheritedSpaceId,
       templateId,
     );
     if (template.backgroundImageUrl || template.backgroundDocumentId) {

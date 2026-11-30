@@ -27,13 +27,25 @@ function starterHintForAction(
   isStarter: boolean | undefined,
   action: LibraryPrimaryAction,
 ): string | null {
+  // Per-action hints only when callers set them — starter Customize/Edit
+  // distinction is one shared card note (avoids crowded starter rows).
   if (action.hint) return action.hint;
+  void isStarter;
+  return null;
+}
+
+function starterCardNote(
+  isStarter: boolean | undefined,
+  primaryActions: LibraryPrimaryAction[],
+): string | null {
   if (!isStarter) return null;
-  if (action.id === "customize") {
-    return "Customize creates your own copy and keeps this starter unchanged.";
+  const hasCustomize = primaryActions.some((a) => a.id === "customize");
+  const hasEdit = primaryActions.some((a) => a.id === "edit");
+  if (hasCustomize && hasEdit) {
+    return "Customize makes your own copy (starter stays unchanged). Edit changes this starter directly.";
   }
-  if (action.id === "edit") {
-    return "Edit changes this template directly.";
+  if (hasCustomize) {
+    return "Customize makes your own copy and keeps this starter unchanged.";
   }
   return null;
 }
@@ -144,20 +156,28 @@ export function LibraryAssetCard({
     </div>
   );
 
+  const cardNote = starterCardNote(isStarter, primaryActions);
   const actionsRow =
     primaryActions.length > 0 ? (
       <div
-        className="flex flex-wrap items-center gap-2"
+        className="flex max-w-xl flex-col items-stretch gap-1.5 sm:items-end"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
       >
-        {primaryActions.map((action) => (
-          <PrimaryButton
-            key={action.id}
-            action={action}
-            hint={starterHintForAction(isStarter, action)}
-          />
-        ))}
+        {cardNote ? (
+          <p className="text-[11px] leading-snug text-muted-foreground sm:text-right" data-testid="library-starter-action-note">
+            {cardNote}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          {primaryActions.map((action) => (
+            <PrimaryButton
+              key={action.id}
+              action={action}
+              hint={starterHintForAction(isStarter, action)}
+            />
+          ))}
+        </div>
       </div>
     ) : null;
 

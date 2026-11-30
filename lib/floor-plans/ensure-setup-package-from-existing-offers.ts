@@ -51,5 +51,16 @@ export async function ensureSetupPackageFromExistingOffers(
     });
   }
 
-  return ensureSetupPackageFromOfferedTemplates(supabase, venueId, eventId, refs);
+  const result = await ensureSetupPackageFromOfferedTemplates(supabase, venueId, eventId, refs);
+  // Whether setups were just seeded or already present: fill null layout rooms from
+  // activity assignments (hybrid inherit). Never overwrites intentional room selections.
+  try {
+    const { fillNullLayoutSpacesFromAssignments } = await import(
+      "@/lib/floor-plans/inherit-space-service"
+    );
+    await fillNullLayoutSpacesFromAssignments(supabase, venueId, eventId);
+  } catch (err) {
+    console.error("[ensureSetupPackageFromExistingOffers] fillNullLayoutSpaces", err);
+  }
+  return result;
 }

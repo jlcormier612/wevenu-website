@@ -112,7 +112,8 @@ export function InventoryLibrarySection({ initialItems }: { initialItems: Invent
   return (
     <div className="space-y-4">
       <p className="htc-surface-guidance-compact px-3 py-2 text-xs text-muted-foreground">
-        Catalog items are venue inventory — editing never sends anything to a client.
+        Your stock list for planning and floor plans. Changes here stay at the venue until you put
+        items on an Event Order or event inventory list.
       </p>
       {active.length === 0 ? (
         <p className="text-sm text-muted-foreground py-8 text-center">No active inventory items.</p>

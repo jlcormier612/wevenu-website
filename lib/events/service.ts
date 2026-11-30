@@ -150,6 +150,7 @@ export async function updateEvent_(eventId: string, input: EventInput): Promise<
   const result = await withVenue(async (supabase, venueId) => {
     let timelineWarning: string | undefined;
     let flagWarning: string | undefined;
+    let layoutSpaceWarning: string | undefined;
     const before = await repo.getEvent(supabase, venueId, eventId);
     try {
       await repo.updateEvent(supabase, venueId, eventId, input);
@@ -211,6 +212,7 @@ export async function updateEvent_(eventId: string, input: EventInput): Promise<
         if (!assigned.ok) return { ok: false, message: assigned.message };
         if (assigned.timelineWarning) timelineWarning = assigned.timelineWarning;
         if (assigned.flagWarning) flagWarning = assigned.flagWarning;
+        if (assigned.layoutSpaceWarning) layoutSpaceWarning = assigned.layoutSpaceWarning;
         reconciledViaAssignments = true;
       }
     }
@@ -317,11 +319,12 @@ export async function updateEvent_(eventId: string, input: EventInput): Promise<
         },
         timelineWarning,
         flagWarning,
+        layoutSpaceWarning,
         headcountNotice,
       } as EventActionResult;
     }
 
-    return { ok: true, timelineWarning, flagWarning, headcountNotice } as EventActionResult;
+    return { ok: true, timelineWarning, flagWarning, layoutSpaceWarning, headcountNotice } as EventActionResult;
   });
   return result as EventActionResult;
 }
