@@ -52,7 +52,7 @@ describe("partner participant options", () => {
     assert.equal(match?.id, "jordan");
   });
 
-  it("does not claim a partner-role contact that has a different email", () => {
+  it("does not claim a differently named partner-role contact", () => {
     const rows = [
       {
         id: "other-partner",
@@ -68,6 +68,31 @@ describe("partner participant options", () => {
       partnerEmail: "jordan@example.test",
     });
     assert.equal(match, null);
+  });
+
+  it("reuses same-named partner contact when email drifted (no duplicate)", () => {
+    const rows = [
+      {
+        id: "jordan-original",
+        first_name: "Jordan",
+        last_name: null,
+        email: "pc.sbx.jordan+delivery@hellotocheers.com",
+        relationship: "partner",
+      },
+      {
+        id: "parker",
+        first_name: "Parker",
+        last_name: "Planner",
+        email: "parker@example.test",
+        relationship: "planner",
+      },
+    ];
+    const match = findExistingPartnerContact(rows, {
+      partnerFirstName: "Jordan",
+      partnerLastName: "Reed",
+      partnerEmail: "jordan.pc-inbox+disposable@example.test",
+    });
+    assert.equal(match?.id, "jordan-original");
   });
 
   it("when email absent, matches partner-role contact by first name only", () => {

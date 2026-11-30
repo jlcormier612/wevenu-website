@@ -53,9 +53,11 @@ function namesMatch(row: ContactRow, first: string | null, last: string | null):
 
 /**
  * Pure matcher used by ensure + tests.
- * - When partner email is known: match ONLY by exact email (never a different contact).
- * - When email is absent: match partner-role contact whose first name matches.
- * Never returns a contact that merely shares "partner" role with a different email.
+ * - Prefer exact email match when partner email is known.
+ * - Else reuse the partner-role contact matching partner first/last name.
+ *   Contact email may have drifted (delivery tests, staff edits) — prefer
+ *   reuse over inserting a second partner contact for the same person.
+ * - Never reuse a differently named partner-role contact (wrong person).
  */
 export function findExistingPartnerContact(
   rows: ContactRow[],
@@ -67,8 +69,11 @@ export function findExistingPartnerContact(
   const emailLc = email?.toLowerCase() ?? null;
 
   if (emailLc) {
-    return rows.find((r) => r.email?.trim().toLowerCase() === emailLc) ?? null;
+    const byEmail = rows.find((r) => r.email?.trim().toLowerCase() === emailLc) ?? null;
+    if (byEmail) return byEmail;
   }
+
+  if (!first) return null;
 
   return (
     rows.find(
@@ -93,10 +98,12 @@ export async function ensurePartnerContactOption(
 
   const { data: existing } = await client
     .from("client_contacts")
-    .select("id, first_name, last_name, email, relationship")
+    .select("id, first_name, last_name, email, relationship, status")
     .eq("client_id", source.id);
 
-  const rows = (existing ?? []) as ContactRow[];
+  const rows = ((existing ?? []) as Array<ContactRow & { status?: string | null }>).filter(
+    (r) => (r.status ?? "active") === "active",
+  );
   const match = findExistingPartnerContact(rows, {
     partnerFirstName: first,
     partnerLastName: last,
