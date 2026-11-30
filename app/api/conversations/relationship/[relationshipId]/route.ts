@@ -53,8 +53,9 @@ export async function GET(
       });
       const { data: contacts } = await supabase
         .from("client_contacts")
-        .select("id, first_name, last_name, email, relationship")
-        .eq("client_id", c.id);
+        .select("id, first_name, last_name, email, relationship, status")
+        .eq("client_id", c.id)
+        .eq("status", "active");
       for (const ct of (contacts ?? []) as Array<{
         id: string;
         first_name: string | null;
