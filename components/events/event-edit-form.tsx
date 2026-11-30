@@ -53,6 +53,8 @@ export function EventEditForm({
       const result = await updateEventAction(event.id, input);
       if (result.ok) {
         if (result.timelineWarning) toast.warning(result.timelineWarning);
+        if (result.flagWarning) toast.warning(result.flagWarning);
+        if (result.layoutSpaceWarning) toast.warning(result.layoutSpaceWarning);
         if (result.headcountNotice) toast.warning(result.headcountNotice);
         if (result.timingRecalc) {
           if (!result.timelineWarning && !result.headcountNotice) {

@@ -165,6 +165,7 @@ export type EventActionResult =
       timingRecalc?: EventTimingRecalcHint;
       timelineWarning?: string;
       flagWarning?: string;
+      layoutSpaceWarning?: string;
       /** Narrow B armor — Save notice when headcount-bound EO lines did not auto-update. */
       headcountNotice?: string;
     }

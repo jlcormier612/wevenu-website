@@ -7,6 +7,10 @@
  *
  * Never invent associations from free-text name matching alone for custom purposes.
  * Callers must not overwrite an intentional non-null plan.spaceId (override).
+ *
+ * Activity space *changes* only fill still-null plan spaces. A non-null plan room
+ * is treated as an explicit layout choice even when it equals a prior assignment —
+ * coincidence must not trigger silent follow.
  */
 
 import type { FloorPlanLayoutPurpose } from "@/lib/floor-plan-templates/layout-purpose";
@@ -55,19 +59,19 @@ export function resolveInheritedFloorPlanSpaceId(input: {
 }
 
 /**
- * Whether an existing plan's space should follow an activity space change.
- * - null plan space → adopt new assignment (fill gap)
- * - plan space equals previous assignment → follow the change (was inherited)
- * - plan space is anything else → intentional override; leave alone
+ * Whether an existing plan's space should adopt an activity space change.
+ * Only still-null plans adopt. Any non-null plan.space_id is an explicit layout
+ * room choice and must not be rewritten — including when it equals the previous
+ * activity assignment (inheritance coincidence ≠ follow entitlement).
  */
 export function shouldFollowActivitySpaceChange(input: {
   planSpaceId: string | null | undefined;
-  previousAssignmentSpaceId: string | null | undefined;
+  /** @deprecated Ignored — kept for call-site compatibility. */
+  previousAssignmentSpaceId?: string | null | undefined;
 }): boolean {
+  void input.previousAssignmentSpaceId;
   const plan = input.planSpaceId?.trim() || null;
-  if (!plan) return true;
-  const prev = input.previousAssignmentSpaceId?.trim() || null;
-  return Boolean(prev && plan === prev);
+  return !plan;
 }
 
 export function spaceIdFromAssignments(
@@ -78,3 +82,7 @@ export function spaceIdFromAssignments(
   const row = assignments.find((a) => a.useKey === useKey);
   return row?.spaceId?.trim() || null;
 }
+
+/** Customer-facing warning when layout room follow-up fails after spaces save. */
+export const LAYOUT_SPACE_FOLLOW_WARNING =
+  "Rooms were saved, but floor plan room labels could not be updated. Open Floor Plans to confirm each layout’s room, then try again if needed.";

@@ -7,8 +7,9 @@
 **Base:** `origin/main` @ `6badef93` (FP-CX Production tip)  
 **Migration tip:** `20270407120000_portal_furniture_independent_of_eo.sql`  
 **Production:** untouched (read-only investigation only)  
-**Verdict:** **IMPLEMENTED — AWAITING SANDBOX MERGE / MIGRATE / DEPLOY AUTHORIZATION**  
-**Production promotion:** **NOT READY** — STOP for founder review
+**Verdict:** **IMPLEMENTED + PRE-SANDBOX REVIEW CORRECTIONS — AWAITING MERGE / MIGRATE / DEPLOY AUTHORIZATION**  
+**Production promotion:** **NOT READY** — STOP for founder review  
+**Pre-Sandbox review:** `PRE-SANDBOX-REVIEW.md` (space preservation, shared EO snapshot qty, migration audit, A–E journeys)
 
 ---
 

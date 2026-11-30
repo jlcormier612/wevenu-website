@@ -48,7 +48,7 @@ describe("hybrid floor plan space inherit", () => {
     assert.equal(spaceIdFromAssignments(assignments, null), null);
   });
 
-  it("follows space change only for null or previously inherited plans", () => {
+  it("adopts activity space change only for still-null plans", () => {
     assert.equal(
       shouldFollowActivitySpaceChange({
         planSpaceId: null,
@@ -56,16 +56,21 @@ describe("hybrid floor plan space inherit", () => {
       }),
       true,
     );
+  });
+
+  it("preserves explicit plan rooms even when they equal the previous assignment", () => {
+    // Grace-shaped: venue chose Lawn on the Ceremony layout while ceremony
+    // assignment was also Lawn — changing assignment must not rewrite the plan.
     assert.equal(
       shouldFollowActivitySpaceChange({
         planSpaceId: "lawn",
         previousAssignmentSpaceId: "lawn",
       }),
-      true,
+      false,
     );
     assert.equal(
       shouldFollowActivitySpaceChange({
-        planSpaceId: "custom-override",
+        planSpaceId: "hall",
         previousAssignmentSpaceId: "lawn",
       }),
       false,

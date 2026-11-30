@@ -116,8 +116,9 @@ export async function fillNullLayoutSpacesFromAssignments(
 }
 
 /**
- * When an activity's assigned space changes, update layouts that were null or
- * still on the previous assignment space. Leave intentional overrides alone.
+ * When an activity's assigned space changes, fill still-null layout rooms only.
+ * Non-null plan.space_id values are never rewritten (explicit room choice).
+ * Update errors throw so callers can surface a visible warning.
  */
 export async function followActivitySpaceChangeForLayouts(
   supabase: DbClient,
@@ -181,11 +182,11 @@ export async function followActivitySpaceChangeForLayouts(
         .update({ space_id: change.nextSpaceId })
         .eq("id", m.floor_plan_id)
         .eq("venue_id", venueId)
-        .eq("event_id", eventId);
-      if (!error) {
-        planSpace.set(m.floor_plan_id, change.nextSpaceId);
-        updated += 1;
-      }
+        .eq("event_id", eventId)
+        .is("space_id", null);
+      if (error) throw error;
+      planSpace.set(m.floor_plan_id, change.nextSpaceId);
+      updated += 1;
     }
   }
 

@@ -21,7 +21,7 @@ import { SCHEDULE_SAVED_TIMELINE_MANUAL_MESSAGE } from "@/lib/timeline/schedule-
 import { getCurrentVenue } from "@/lib/venue/service";
 
 export type SpaceAssignmentsResult =
-  | { ok: true; timelineWarning?: string; flagWarning?: string }
+  | { ok: true; timelineWarning?: string; flagWarning?: string; layoutSpaceWarning?: string }
   | { ok: false; message: string };
 
 type AssignmentRow = {
@@ -154,8 +154,9 @@ export async function replaceEventSpaceAssignments(
     return { ok: false, message: fail?.message ?? error.message };
   }
 
-  // Hybrid inherit: layouts that were null or still on the previous activity
-  // space follow the change. Intentional room overrides are left alone.
+  // Hybrid inherit: fill still-null layout rooms only. Non-null plan rooms are
+  // explicit choices and are never rewritten (even when they matched a prior assignment).
+  let layoutSpaceWarning: string | undefined;
   try {
     const { followActivitySpaceChangeForLayouts } = await import(
       "@/lib/floor-plans/inherit-space-service"
@@ -177,6 +178,8 @@ export async function replaceEventSpaceAssignments(
       venueId: venue.id,
       detail: err instanceof Error ? err.message : "unknown",
     });
+    const { LAYOUT_SPACE_FOLLOW_WARNING } = await import("@/lib/floor-plans/inherit-space");
+    layoutSpaceWarning = LAYOUT_SPACE_FOLLOW_WARNING;
   }
 
   // Phase 5 — after successful room mutation only: reconcile T1 layout flags.
@@ -218,8 +221,13 @@ export async function replaceEventSpaceAssignments(
       ok: true,
       timelineWarning: SCHEDULE_SAVED_TIMELINE_MANUAL_MESSAGE,
       ...(flagWarning ? { flagWarning } : {}),
+      ...(layoutSpaceWarning ? { layoutSpaceWarning } : {}),
     };
   }
 
-  return { ok: true, ...(flagWarning ? { flagWarning } : {}) };
+  return {
+    ok: true,
+    ...(flagWarning ? { flagWarning } : {}),
+    ...(layoutSpaceWarning ? { layoutSpaceWarning } : {}),
+  };
 }

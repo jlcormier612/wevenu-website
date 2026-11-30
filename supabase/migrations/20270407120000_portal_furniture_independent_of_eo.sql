@@ -1,9 +1,14 @@
 -- Floor planning works with or without Event Orders.
 -- No / unshared EO → venue stock (qty>0) or untracked safety cap (qty=0).
--- Shared EO → Event Order quantities are authoritative; items not on the order
--- are not addable via inventory catalog. Matching unlinked table_* adds are
--- blocked when a shared EO exists (no unrestricted bypass). Ceremony-row
--- labels use object labels, not "rectangular table".
+-- Shared EO → latest share-snapshot quantities are authoritative (draft
+-- revisions after share do not change client entitlements). Items not on the
+-- shared order are not addable via inventory catalog. Matching unlinked
+-- table_* adds are blocked when a shared EO exists (no unrestricted bypass).
+-- Placement "used" counts remain per-layout (same as 202614268) so alternatives
+-- do not consume entitlement; complementary setups place independently.
+-- Concurrent-event stock uses existing _inventory_reserved_elsewhere
+-- (client-agreed EO + venue sharing mode + occupancy windows).
+-- Ceremony-row labels use object labels, not "rectangular table".
 
 create or replace function public._event_has_shared_event_order(
   p_venue_id uuid,
@@ -24,6 +29,72 @@ as $$
 $$;
 
 revoke all on function public._event_has_shared_event_order(uuid, uuid) from public, anon, authenticated;
+
+-- Portal entitlement from the latest share snapshot (qty frozen at share).
+-- Line→inventory identity resolved via current line/offering rows for snapshot
+-- line ids only — draft-added lines are ignored. Legacy shares without a
+-- snapshot fall back to live _event_order_item_quantity.
+create or replace function public._shared_event_order_item_quantity(
+  p_venue_id uuid,
+  p_event_id uuid,
+  p_inventory_item_id uuid
+)
+returns integer
+language plpgsql
+stable
+set search_path to 'public'
+as $$
+declare
+  v_order_id uuid;
+  v_payload jsonb;
+  v_qty int;
+begin
+  select eo.id into v_order_id
+  from public.event_orders eo
+  where eo.venue_id = p_venue_id
+    and eo.event_id = p_event_id
+    and eo.shared_at is not null
+  order by eo.shared_at desc nulls last, eo.updated_at desc
+  limit 1;
+
+  if v_order_id is null then
+    return 0;
+  end if;
+
+  select s.payload into v_payload
+  from public.event_order_share_snapshots s
+  where s.venue_id = p_venue_id
+    and s.event_order_id = v_order_id
+  order by s.shared_at desc
+  limit 1;
+
+  if v_payload is null then
+    return public._event_order_item_quantity(p_venue_id, p_event_id, p_inventory_item_id);
+  end if;
+
+  select coalesce(sum((elem->>'quantity')::numeric), 0)::int
+  into v_qty
+  from jsonb_array_elements(coalesce(v_payload->'lines', '[]'::jsonb)) elem
+  join public.event_order_lines l
+    on l.id = nullif(elem->>'id', '')::uuid
+   and l.venue_id = p_venue_id
+   and l.event_order_id = v_order_id
+  left join public.offerings o
+    on o.id = l.offering_id and o.venue_id = p_venue_id
+  left join public.event_order_sections sec
+    on sec.id = l.section_id
+  where coalesce(l.inventory_item_id, o.inventory_item_id) = p_inventory_item_id
+    and coalesce(sec.not_on_floor_plan, false) = false;
+
+  return coalesce(v_qty, 0);
+end;
+$$;
+
+revoke all on function public._shared_event_order_item_quantity(uuid, uuid, uuid)
+  from public, anon, authenticated;
+
+comment on function public._shared_event_order_item_quantity(uuid, uuid, uuid) is
+  'Internal: portal furniture entitlement from the latest Event Order share snapshot (draft revisions after share do not change qty).';
 
 create or replace function public.get_portal_floor_plan_furniture_catalog(
   p_token text,
@@ -120,7 +191,7 @@ begin
       on c.id = i.category_id and c.venue_id = i.venue_id
     join lateral public._portal_inventory_to_table_meta(i.shape) m on true
     cross join lateral (
-      select public._event_order_item_quantity(v_ids.venue_id, v_ids.event_id, i.id) as order_qty
+      select public._shared_event_order_item_quantity(v_ids.venue_id, v_ids.event_id, i.id) as order_qty
     ) q
     cross join lateral (
       select
@@ -138,6 +209,8 @@ begin
           else 'untracked'
         end as limit_source
     ) lim
+    -- Per-layout used count (matches 202614268). Alternatives do not share a
+    -- used counter; complementary setups place independently on their layouts.
     cross join lateral (
       select count(*)::int as n
       from public.floor_plan_objects o
@@ -321,7 +394,7 @@ begin
       end if;
     end if;
 
-    v_order := public._event_order_item_quantity(v_ids.venue_id, v_ids.event_id, v_item.id);
+    v_order := public._shared_event_order_item_quantity(v_ids.venue_id, v_ids.event_id, v_item.id);
     if v_shared_eo then
       v_limit := case when v_order > 0 then v_order else 0 end;
       v_limit_source := case when v_order > 0 then 'event_order' else null end;
@@ -333,6 +406,8 @@ begin
       );
       v_limit_source := 'stock';
     else
+      -- Intentional: qty 0 + available_for_floor_plans uses the same safety cap
+      -- as plan-native matching tables (venue-authorized, not unlimited stock).
       v_limit := v_safety;
       v_limit_source := 'untracked';
     end if;
