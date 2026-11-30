@@ -2,6 +2,7 @@
 
 **Branch:** `fix/inv-complement-01-reuse`  
 **PR:** [#231](https://github.com/jlcormier612/wevenu-website/pull/231)  
+**Tip SHA:** `0393ce23`  
 **Base:** `origin/main` @ `0cda8ae2` (PR #230 tip)  
 **Migration tip:** `20270408120000_complementary_inventory_reuse.sql`  
 **Status:** Review fixes applied on tip (catalog contract, live peak, lock order, Settings card order) — **STOP before merge / Sandbox migrate / deploy / Production**
@@ -33,7 +34,7 @@ Inter-event reservations · working-layout-only usage membership · alternative 
 1. **Catalog contract** — restored `planTableTypes`, `measurementUnit`, `coordinateModel`; explicit contract test vs `20270407120000`.
 2. **Live Inventory Usage** — editor uses `peakWithPlanUsed` with server occupancy windows + canvas counts (no `Math.max` approximation; no extra fetch). Three-setup partial-overlap unit coverage.
 3. **Concurrency** — validate unlocked → lock all working layouts + target `ORDER BY fp.id FOR UPDATE` → re-validate → remaining check. Removes target-then-sibling deadlock pattern.
-4. **Settings presentation** — Team & Data before Refer a Venue / Subscription & Billing (directory + tabs).
+4. **Settings presentation** — final five directory cards: Communications & Automation → Financials & Integrations → Team & Data → Refer a Venue → Subscription & Billing (tabs: Team before Billing; referral before Billing). Desktop + mobile share the same ordered catalog.
 
 ## Focused tests
 
