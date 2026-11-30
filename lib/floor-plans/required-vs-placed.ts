@@ -3,6 +3,8 @@
  * (lines linked to inventory directly or through their offering) with what is
  * placed on one layout. Informational only: never writes, bills, or blocks.
  */
+import { objectProvidesGuestSeating } from "@/lib/floor-plans/specialty-furniture";
+
 
 export const FLOOR_PLAN_SETUP_NAME_SUGGESTIONS = ["Ceremony", "Cocktail hour", "Reception"] as const;
 
@@ -170,7 +172,24 @@ export function computeRequiredVsPlaced(input: {
   if (seatsRequired > 0) {
     const seatsAtTables = input.objects
       .filter((o) => !(o.inventoryItemId && seatIds.has(o.inventoryItemId)))
-      .reduce((sum, o) => sum + Math.max(0, Number(o.capacity ?? 0)), 0);
+      .reduce((sum, o) => {
+        const inventoryName = o.inventoryItemId
+          ? itemById.get(o.inventoryItemId)?.name ?? null
+          : null;
+        // Specialty inventory (cake/gift/…) may inherit shape-meta capacity;
+        // do not treat that as guest seats vs ordered chairs.
+        if (
+          inventoryName
+          && !objectProvidesGuestSeating({
+            inventoryName,
+            label: inventoryName,
+            capacity: o.capacity,
+          })
+        ) {
+          return sum;
+        }
+        return sum + Math.max(0, Number(o.capacity ?? 0));
+      }, 0);
     const chairsPlaced = seatItems.reduce((sum, i) => sum + (placedByItem.get(i.id) ?? 0), 0);
     const names = seatItems.filter((i) => (requiredByItem.get(i.id) ?? 0) > 0).map((i) => i.name);
     const placed = seatsAtTables + chairsPlaced;

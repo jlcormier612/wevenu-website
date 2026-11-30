@@ -9,6 +9,7 @@ import * as React from "react";
 
 import { FloorPlanShapeSvg, DISPLAY_SHAPE_STYLE } from "@/components/floor-plan/floor-plan-shapes";
 import { OBJECT_STYLE } from "@/lib/floor-plans/constants";
+import { effectiveGuestSeatingCapacity } from "@/lib/floor-plans/specialty-furniture";
 import type { DisplayShape, ObjectType } from "@/lib/floor-plans/types";
 import type {
   PortalFloorPlanDetail,
@@ -29,7 +30,12 @@ function renderObject(obj: PortalFloorPlanObject): React.ReactNode {
   const hh = obj.height / 2;
   const fontSize = Math.max(9, Math.min(13, obj.width / 6));
   const transform = `rotate(${obj.rotation}, ${obj.x}, ${obj.y})`;
-  const showCapacity = SEATABLE.has(obj.objectType) && obj.capacity != null && obj.capacity > 0;
+  const guestCapacity = effectiveGuestSeatingCapacity({
+    objectType: obj.objectType,
+    label: obj.label,
+    capacity: obj.capacity,
+  });
+  const showCapacity = SEATABLE.has(obj.objectType) && guestCapacity != null;
 
   return (
     <g key={obj.id} transform={transform}>
@@ -55,7 +61,7 @@ function renderObject(obj: PortalFloorPlanObject): React.ReactNode {
       {showCapacity ? (
         <text x={obj.x} y={obj.label ? obj.y + 9 : obj.y} textAnchor="middle" dominantBaseline="middle"
           fontSize={Math.max(8, fontSize - 2)} fill={style.textFill} fontFamily="sans-serif" opacity={0.85}>
-          {obj.capacity} seats
+          {guestCapacity} seats
         </text>
       ) : null}
       {obj.objectType === "text_label" && (

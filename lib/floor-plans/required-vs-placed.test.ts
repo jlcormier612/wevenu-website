@@ -99,6 +99,26 @@ describe("computeRequiredVsPlaced", () => {
     assert.equal(summarySentence(r), "2 items short");
   });
 
+  it("does not count specialty inventory shape-meta capacity as seats vs chairs", () => {
+    const r = computeRequiredVsPlaced({
+      planId: "p-rec",
+      setups: [ceremony, reception],
+      sections,
+      lines,
+      items: [
+        ...items,
+        { id: "cake", name: "Cake Table", availableForFloorPlans: true, countsAsSeats: false },
+      ],
+      objects: [
+        ...Array.from({ length: 10 }, () => ({ inventoryItemId: "round60", capacity: 8 })),
+        { inventoryItemId: "cake", capacity: 8 },
+      ],
+    });
+    const seats = r.rows.find((row) => row.key === "seats")!;
+    // 10×8 banquet only — cake's invented 8 must not inflate seats placed
+    assert.equal(seats.placed, 80);
+  });
+
   it("ceremony layout counts individually placed chairs; 'not on a floor plan' sections are excluded", () => {
     const r = computeRequiredVsPlaced({
       planId: "p-cer-b",

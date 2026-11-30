@@ -48,7 +48,10 @@ import type {
   PortalFloorPlanSummary,
 } from "@/lib/portal/types";
 import { catalogLimitLabel, isLimitReason } from "@/lib/portal/floor-plan-catalog-limit";
-import { catalogItemShowsSeatingCapacity } from "@/lib/floor-plans/specialty-furniture";
+import {
+  catalogItemShowsSeatingCapacity,
+  effectiveGuestSeatingCapacity,
+} from "@/lib/floor-plans/specialty-furniture";
 
 const SAGE = "#5F8A5B";
 const SEATABLE = new Set(["table_round", "table_rect", "table_oval"]);
@@ -135,7 +138,12 @@ function renderObjectStatic(obj: PortalFloorPlanObject): React.ReactNode {
   const hh = obj.height / 2;
   const fontSize = Math.max(9, Math.min(13, obj.width / 6));
   const transform = `rotate(${obj.rotation}, ${obj.x}, ${obj.y})`;
-  const showCapacity = SEATABLE.has(obj.objectType) && obj.capacity != null && obj.capacity > 0;
+  const guestCapacity = effectiveGuestSeatingCapacity({
+    objectType: obj.objectType,
+    label: obj.label,
+    capacity: obj.capacity,
+  });
+  const showCapacity = SEATABLE.has(obj.objectType) && guestCapacity != null;
 
   return (
     <g key={obj.id} transform={transform}>
@@ -154,7 +162,7 @@ function renderObjectStatic(obj: PortalFloorPlanObject): React.ReactNode {
       {showCapacity ? (
         <text x={obj.x} y={obj.label ? obj.y + 9 : obj.y} textAnchor="middle" dominantBaseline="middle"
           fontSize={Math.max(8, fontSize - 2)} fill={style.textFill} fontFamily="sans-serif" opacity={0.85}>
-          {obj.capacity} seats
+          {guestCapacity} seats
         </text>
       ) : null}
       {obj.objectType === "text_label" && (
@@ -504,7 +512,14 @@ function WorkingLayoutCanvas({
       {selected && (
         <p className="text-[11px] text-muted-foreground px-1" data-testid="floor-plan-selected-meta">
           {selected.label ?? selected.objectType}
-          {selected.capacity != null ? ` · ${selected.capacity} seats` : ""}
+          {(() => {
+            const seats = effectiveGuestSeatingCapacity({
+              objectType: selected.objectType,
+              label: selected.label,
+              capacity: selected.capacity,
+            });
+            return seats != null ? ` · ${seats} seats` : "";
+          })()}
           {formatInches(selected.width) && formatInches(selected.height)
             ? ` · ${formatInches(selected.width)} × ${formatInches(selected.height)}`
             : ""}

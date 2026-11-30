@@ -7,6 +7,7 @@ import { getEvent } from "@/lib/events/service";
 import { getFloorPlan } from "@/lib/floor-plans/service";
 import { getCurrentVenue } from "@/lib/venue/service";
 import { OBJECT_STYLE } from "@/lib/floor-plans/constants";
+import { effectiveGuestSeatingCapacity } from "@/lib/floor-plans/specialty-furniture";
 import type { FloorPlanObject } from "@/lib/floor-plans/types";
 
 type Props = { params: Promise<{ id: string; planId: string }> };
@@ -155,11 +156,18 @@ export default async function FloorPlanPrintPage({ params }: Props) {
                 {plan.objects
                   .filter((o) => o.objectType.startsWith("table") && o.label)
                   .sort((a, b) => (a.label ?? "").localeCompare(b.label ?? ""))
-                  .map((o) => (
-                    <span key={o.id} style={{ fontSize: 11, color: "#4F5F4F" }}>
-                      {o.label}{o.capacity ? ` (${o.capacity} seats)` : ""}
-                    </span>
-                  ))}
+                  .map((o) => {
+                    const seats = effectiveGuestSeatingCapacity({
+                      objectType: o.objectType,
+                      label: o.label,
+                      capacity: o.capacity,
+                    });
+                    return (
+                      <span key={o.id} style={{ fontSize: 11, color: "#4F5F4F" }}>
+                        {o.label}{seats != null ? ` (${seats} seats)` : ""}
+                      </span>
+                    );
+                  })}
               </div>
             </div>
           )}
