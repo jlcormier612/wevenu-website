@@ -2,6 +2,8 @@
 
 **Date:** 2026-11-30  
 **Branch:** `fix/fp-inventory-eo-closeout`  
+**Commit:** `a72142907b2f914f8ad55a48dd6aa1b8999c551d`  
+**PR:** https://github.com/jlcormier612/wevenu-website/pull/230  
 **Base:** `origin/main` @ `6badef93` (FP-CX Production tip)  
 **Migration tip:** `20270407120000_portal_furniture_independent_of_eo.sql`  
 **Production:** untouched (read-only investigation only)  
@@ -103,7 +105,7 @@ Do **not** call this area GREEN for Production or Sandbox customer journeys unti
 ## 6. Files / migration / PR / SHA
 
 **Migration:** `20270407120000_portal_furniture_independent_of_eo.sql`  
-**PR:** see GitHub (branch `fix/fp-inventory-eo-closeout`)  
+**PR:** [#230](https://github.com/jlcormier612/wevenu-website/pull/230) · tip `a7214290`  
 **Serving SHA:** still `6badef93` until authorized Sandbox deploy  
 **Production SHA:** `6badef93` — **untouched**
 
