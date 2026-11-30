@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import {
+  PUBLIC_CONVERSATION_ATTACHMENT_BUCKET,
+  PRIVATE_CONVERSATION_ATTACHMENT_BUCKET,
+  buildConversationAttachmentStoragePath,
+  conversationUsesPrivateAttachments,
+  toPrivateAttachmentRef,
+} from "@/lib/conversations/private-attachment-storage";
 
-const BUCKET = "couple-messages";
 const MAX_SIZE = 20 * 1024 * 1024;
 
 function serviceClient() {
@@ -14,6 +20,7 @@ export async function POST(request: Request) {
   try {
     const form  = await request.formData();
     const token = form.get("token")?.toString();
+    const conversationId = form.get("conversationId")?.toString() || null;
     const file  = form.get("file") as File | null;
 
     if (!token || !file) return NextResponse.json({ ok: false, error: "Missing token or file." }, { status: 400 });
@@ -23,36 +30,73 @@ export async function POST(request: Request) {
 
     const { data: session } = await supabase
       .from("client_portal_sessions")
-      .select("venue_id, client_id")
+      .select("venue_id, client_id, contact_id")
       .eq("access_token", token)
-      .maybeSingle<{ venue_id: string; client_id: string }>();
+      .maybeSingle<{ venue_id: string; client_id: string | null; contact_id: string | null }>();
 
     if (!session) return NextResponse.json({ ok: false, error: "Invalid token." }, { status: 401 });
 
-    // RC2, Milestone 2 — stored under conversations/ now (not messages/) so
-    // every Conversation attachment, coordinator- or couple-uploaded, lives
-    // under the same storage prefix. Falls back to the client id if the
-    // conversation can't be resolved (should not happen once every client
-    // has a Relationship-provisioned Conversation, but avoids a hard failure
-    // on an upload that would otherwise succeed).
-    const { data: lead } = await supabase
-      .from("clients")
-      .select("leads(relationship_id)")
-      .eq("id", session.client_id)
-      .maybeSingle<{ leads: { relationship_id: string | null } | { relationship_id: string | null }[] | null }>();
-    const relationshipId = lead?.leads
-      ? (Array.isArray(lead.leads) ? lead.leads[0]?.relationship_id : lead.leads.relationship_id)
-      : null;
-    const { data: conversation } = relationshipId
-      ? await supabase.from("conversations").select("id").eq("relationship_id", relationshipId).maybeSingle<{ id: string }>()
-      : { data: null };
-    const conversationSegment = conversation?.id ?? session.client_id;
+    let resolvedConversationId = conversationId;
+    let audienceMode: string | null = null;
 
-    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = `conversations/${session.venue_id}/${conversationSegment}/${Date.now()}-${safe}`;
+    if (resolvedConversationId) {
+      const { data: allowed, error: aclErr } = await supabase.rpc(
+        "portal_session_may_access_conversation",
+        { p_token: token, p_conversation_id: resolvedConversationId },
+      );
+      if (aclErr || allowed !== true) {
+        return NextResponse.json({ ok: false, error: "Forbidden." }, { status: 403 });
+      }
+      const { data: convo } = await supabase
+        .from("conversations")
+        .select("id, audience_mode, venue_id")
+        .eq("id", resolvedConversationId)
+        .maybeSingle<{ id: string; audience_mode: string | null; venue_id: string }>();
+      if (!convo || convo.venue_id !== session.venue_id) {
+        return NextResponse.json({ ok: false, error: "Invalid conversation." }, { status: 400 });
+      }
+      audienceMode = convo.audience_mode;
+    } else {
+      // Legacy: resolve shared venue_couple thread only (never selected).
+      let relationshipId: string | null = null;
+      if (session.client_id) {
+        const { data: client } = await supabase
+          .from("clients")
+          .select("relationship_id")
+          .eq("id", session.client_id)
+          .maybeSingle<{ relationship_id: string | null }>();
+        relationshipId = client?.relationship_id ?? null;
+      }
+      if (relationshipId) {
+        const { data: conversation } = await supabase
+          .from("conversations")
+          .select("id, audience_mode")
+          .eq("relationship_id", relationshipId)
+          .eq("conversation_kind", "venue_couple")
+          .eq("audience_mode", "relationship_shared")
+          .maybeSingle<{ id: string; audience_mode: string | null }>();
+        resolvedConversationId = conversation?.id ?? session.client_id ?? session.contact_id;
+        audienceMode = conversation?.audience_mode ?? "relationship_shared";
+      } else {
+        resolvedConversationId = session.client_id ?? session.contact_id;
+        audienceMode = "relationship_shared";
+      }
+    }
+
+    const conversationSegment = resolvedConversationId ?? session.client_id ?? "portal";
+    const path = buildConversationAttachmentStoragePath({
+      venueId: session.venue_id,
+      conversationId: conversationSegment,
+      fileName: file.name,
+    });
+
+    const usePrivate = conversationUsesPrivateAttachments(audienceMode);
+    const bucket = usePrivate
+      ? PRIVATE_CONVERSATION_ATTACHMENT_BUCKET
+      : PUBLIC_CONVERSATION_ATTACHMENT_BUCKET;
 
     const { error: uploadErr } = await supabase.storage
-      .from(BUCKET)
+      .from(bucket)
       .upload(path, file, { upsert: false, contentType: file.type });
 
     if (uploadErr) {
@@ -60,15 +104,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Upload failed." }, { status: 500 });
     }
 
-    const { data: urlData } = supabase.storage.from(BUCKET).getPublicUrl(path);
+    const url = usePrivate
+      ? toPrivateAttachmentRef(path)
+      : supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 
     return NextResponse.json({
       ok:        true,
-      url:       urlData.publicUrl,
+      url,
       path,
       file_name: file.name,
       file_size: file.size,
       mime_type: file.type,
+      private: usePrivate,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown error";

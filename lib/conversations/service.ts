@@ -454,6 +454,17 @@ export async function sendConversationMessage(
     const html = wrapConversationMessageHtml(brand, trimmed || "(see attached)");
     // Selected participants each receive the same thread-routed message (no Cc
     // infrastructure change). Reply-To remains conversation-specific.
+    const { resolveAttachmentUrlForOutboundFetch } = await import(
+      "@/lib/conversations/private-attachment-storage"
+    );
+    const outboundAttachments = (
+      await Promise.all(
+        pending.map(async (a) => {
+          const path = await resolveAttachmentUrlForOutboundFetch(a.url);
+          return path ? { path, filename: a.name } : null;
+        }),
+      )
+    ).filter((a): a is { path: string; filename: string } => a != null);
     let lastAccepted: ReturnType<typeof acceptOutboundEmail> | null = null;
     for (const address of recipientEmails) {
       const emailResult = await sendEmail({
@@ -466,7 +477,7 @@ export async function sendConversationMessage(
         venueName: venue.name,
         category: "conversation_message",
         priority: "critical",
-        attachments: pending.map((a) => ({ path: a.url, filename: a.name })),
+        attachments: outboundAttachments,
       });
       const accepted = acceptOutboundEmail(emailResult);
       if (!accepted.ok) return { ok: false, message: accepted.message };

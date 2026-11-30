@@ -284,6 +284,7 @@ export function PortalMessageSection({
     const form = new FormData();
     form.append("file", file);
     form.append("token", token);
+    if (threadId) form.append("conversationId", threadId);
 
     const xhr = new XMLHttpRequest();
     xhr.upload.onprogress = (e) => {

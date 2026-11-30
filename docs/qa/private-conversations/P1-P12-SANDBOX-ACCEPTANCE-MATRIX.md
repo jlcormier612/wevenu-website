@@ -33,6 +33,7 @@
 | G4 | Multi-participant unread | Opening as participant A does **not** clear participant B's unread (`last_read_at` per participant on selected threads) |
 | G5 | Portal-channel notify | Selected thread notify/email goes only to active participants — never relationship-wide couple fallback |
 | G6 | Legacy send overload | 2-arg `send_portal_conversation_message` routes through ACL + shared default (no ambiguous relationship pick) |
+| G7 | Private attachment download | Selected-thread files live in `conversation-private-attachments`; download only via ACL file routes → short-lived signed URL (120s). Unauthorized / removed / cross-tenant → 403. Shared threads keep public `couple-messages`. |
 
 ## Execution prerequisites (not this PR stage)
 

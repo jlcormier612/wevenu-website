@@ -2,8 +2,8 @@
  * POST /api/conversations/upload
  *
  * File upload for Conversation attachments — venue side.
- * Reuses couple-messages under conversations/ prefix.
- * Validates MIME + size; channel-specific Twilio limits are enforced at send time.
+ * Shared threads → public couple-messages (legacy delivery).
+ * Selected/private threads → private conversation-private-attachments bucket.
  */
 import { NextResponse } from "next/server";
 import { createClient as createAuthClient } from "@/integrations/supabase/server";
@@ -12,8 +12,15 @@ import {
   CONVERSATION_ATTACH_MIME_TYPES,
   CONVERSATION_STORAGE_MAX_BYTES,
 } from "@/lib/conversations/attachment-constraints";
+import {
+  PUBLIC_CONVERSATION_ATTACHMENT_BUCKET,
+  PRIVATE_CONVERSATION_ATTACHMENT_BUCKET,
+  buildConversationAttachmentStoragePath,
+  conversationUsesPrivateAttachments,
+  toPrivateAttachmentRef,
+} from "@/lib/conversations/private-attachment-storage";
+import { assertStaffMaySendInConversation } from "@/lib/conversations/staff-conversation-access-load";
 
-const BUCKET = "couple-messages";
 const MAX_SIZE = CONVERSATION_STORAGE_MAX_BYTES;
 
 function serviceClient() {
@@ -40,21 +47,37 @@ export async function POST(request: Request) {
       }, { status: 400 });
     }
 
+    if (!conversationId) {
+      return NextResponse.json({ ok: false, error: "Invalid conversation." }, { status: 400 });
+    }
+
+    const sendGate = await assertStaffMaySendInConversation(conversationId);
+    if (!sendGate.ok) {
+      return NextResponse.json({ ok: false, error: sendGate.message }, { status: 403 });
+    }
+
     const auth = await createAuthClient();
     const { data: conversation } = await auth
       .from("conversations")
-      .select("id, venue_id")
-      .eq("id", conversationId ?? "")
-      .maybeSingle<{ id: string; venue_id: string }>();
+      .select("id, venue_id, audience_mode")
+      .eq("id", conversationId)
+      .maybeSingle<{ id: string; venue_id: string; audience_mode: string | null }>();
 
     if (!conversation) return NextResponse.json({ ok: false, error: "Invalid conversation." }, { status: 400 });
 
-    const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = `conversations/${conversation.venue_id}/${conversation.id}/${Date.now()}-${safe}`;
+    const path = buildConversationAttachmentStoragePath({
+      venueId: conversation.venue_id,
+      conversationId: conversation.id,
+      fileName: file.name,
+    });
+    const usePrivate = conversationUsesPrivateAttachments(conversation.audience_mode);
+    const bucket = usePrivate
+      ? PRIVATE_CONVERSATION_ATTACHMENT_BUCKET
+      : PUBLIC_CONVERSATION_ATTACHMENT_BUCKET;
 
     const supabase = serviceClient();
     const { error: uploadErr } = await supabase.storage
-      .from(BUCKET)
+      .from(bucket)
       .upload(path, file, { upsert: false, contentType: mime || file.type });
 
     if (uploadErr) {
@@ -62,14 +85,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Upload failed." }, { status: 500 });
     }
 
-    const { data: urlData } = supabase.storage.from(BUCKET).getPublicUrl(path);
+    const url = usePrivate
+      ? toPrivateAttachmentRef(path)
+      : supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 
     return NextResponse.json({
       ok: true,
-      url: urlData.publicUrl,
+      url,
       file_name: file.name,
       file_size: file.size,
       mime_type: mime || file.type,
+      private: usePrivate,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown error";

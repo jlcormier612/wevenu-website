@@ -9,11 +9,10 @@
  * library_document_id, which tells the send path this file already has a
  * Documents row and must not get a second, entity-scoped one.
  *
- * The object is copied out of the private `documents` bucket into the public
- * `couple-messages` delivery prefix. See lib/conversations/library-attachment.ts
- * for why a copy rather than a reference: recipients fetch attachment URLs with
- * no venue session, and an expiring signed URL inside an already-sent message
- * is a delayed data-loss path.
+ * The object is copied out of the private `documents` bucket into the conversation
+ * delivery bucket. Shared threads use public `couple-messages`; selected/private
+ * threads use `conversation-private-attachments` with ACL-gated signed URLs.
+ * See lib/conversations/library-attachment.ts for the shared-thread copy rationale.
  *
  * Both the conversation and the document are re-resolved through the caller's
  * RLS-scoped client, so a document id from another venue reads as not found
@@ -27,10 +26,16 @@ import {
   CONVERSATION_ATTACH_MIME_TYPES,
   CONVERSATION_STORAGE_MAX_BYTES,
 } from "@/lib/conversations/attachment-constraints";
+import {
+  PRIVATE_CONVERSATION_ATTACHMENT_BUCKET,
+  PUBLIC_CONVERSATION_ATTACHMENT_BUCKET,
+  buildConversationAttachmentStoragePath,
+  conversationUsesPrivateAttachments,
+  toPrivateAttachmentRef,
+} from "@/lib/conversations/private-attachment-storage";
 import { getCurrentVenue } from "@/lib/venue/service";
 
 const DOCUMENTS_BUCKET = "documents";
-const DELIVERY_BUCKET = "couple-messages";
 
 function serviceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -99,9 +104,9 @@ export async function POST(request: Request) {
 
     const { data: conversation } = await auth
       .from("conversations")
-      .select("id, venue_id")
+      .select("id, venue_id, audience_mode")
       .eq("id", conversationId)
-      .maybeSingle<{ id: string; venue_id: string }>();
+      .maybeSingle<{ id: string; venue_id: string; audience_mode: string | null }>();
     if (!conversation || conversation.venue_id !== venue.id) {
       return NextResponse.json({ ok: false, error: "Invalid conversation." }, { status: 400 });
     }
@@ -163,26 +168,36 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Could not read that document." }, { status: 500 });
     }
 
-    const safe = (doc.file_name || doc.name || "document").replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = `conversations/${conversation.venue_id}/${conversation.id}/${Date.now()}-${safe}`;
+    const path = buildConversationAttachmentStoragePath({
+      venueId: conversation.venue_id,
+      conversationId: conversation.id,
+      fileName: doc.file_name || doc.name || "document",
+    });
+    const usePrivate = conversationUsesPrivateAttachments(conversation.audience_mode);
+    const deliveryBucket = usePrivate
+      ? PRIVATE_CONVERSATION_ATTACHMENT_BUCKET
+      : PUBLIC_CONVERSATION_ATTACHMENT_BUCKET;
 
     const { error: uploadErr } = await service.storage
-      .from(DELIVERY_BUCKET)
+      .from(deliveryBucket)
       .upload(path, blob, { upsert: false, contentType: mime });
     if (uploadErr) {
       console.error("[conversations/attach-document] upload", uploadErr.message);
       return NextResponse.json({ ok: false, error: "Could not attach that document." }, { status: 500 });
     }
 
-    const { data: urlData } = service.storage.from(DELIVERY_BUCKET).getPublicUrl(path);
+    const url = usePrivate
+      ? toPrivateAttachmentRef(path)
+      : service.storage.from(deliveryBucket).getPublicUrl(path).data.publicUrl;
 
     return NextResponse.json({
       ok: true,
-      url: urlData.publicUrl,
+      url,
       file_name: doc.file_name || doc.name,
       file_size: doc.file_size ?? blob.size,
       mime_type: mime,
       library_document_id: doc.id,
+      private: usePrivate,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unknown error";
