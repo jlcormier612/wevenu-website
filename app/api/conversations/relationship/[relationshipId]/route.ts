@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { listRelationshipConversations } from "@/lib/conversations/service";
+import { ensurePartnerContactOption } from "@/lib/conversations/partner-participant-options";
 import { createClient } from "@/integrations/supabase/server";
 import { getCurrentVenue } from "@/lib/venue/service";
 
@@ -25,12 +26,12 @@ export async function GET(
     const [{ data: clients }, { data: leads }] = await Promise.all([
       supabase
         .from("clients")
-        .select("id, first_name, last_name, email, partner_first_name")
+        .select("id, first_name, last_name, email, partner_first_name, partner_last_name, partner_email")
         .eq("relationship_id", relationshipId)
         .eq("venue_id", venue.id),
       supabase
         .from("leads")
-        .select("id, first_name, last_name, email")
+        .select("id, first_name, last_name, email, partner_first_name, partner_last_name, partner_email")
         .eq("relationship_id", relationshipId)
         .eq("venue_id", venue.id),
     ]);
@@ -41,6 +42,8 @@ export async function GET(
       last_name: string | null;
       email: string | null;
       partner_first_name: string | null;
+      partner_last_name: string | null;
+      partner_email: string | null;
     }>) {
       const name = [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email || "Client";
       participantOptions.push({
@@ -70,6 +73,17 @@ export async function GET(
           label,
         });
       }
+
+      const partner = await ensurePartnerContactOption(supabase, {
+        id: c.id,
+        venueId: venue.id,
+        partnerFirstName: c.partner_first_name,
+        partnerLastName: c.partner_last_name,
+        partnerEmail: c.partner_email,
+      });
+      if (partner && !participantOptions.some((p) => p.participantId === partner.participantId)) {
+        participantOptions.push(partner);
+      }
     }
 
     const clientEmails = new Set(
@@ -82,6 +96,9 @@ export async function GET(
       first_name: string | null;
       last_name: string | null;
       email: string | null;
+      partner_first_name: string | null;
+      partner_last_name: string | null;
+      partner_email: string | null;
     }>) {
       if (l.email && clientEmails.has(l.email.toLowerCase())) continue;
       if (participantOptions.some((p) => p.participantId === l.id)) continue;
@@ -91,6 +108,28 @@ export async function GET(
         participantId: l.id,
         label: name,
       });
+    }
+
+    // Lead-stage couples still need partner selection when a client row exists
+    // on the same relationship (partner_* often lives on the lead before booking).
+    if ((clients ?? []).length > 0) {
+      for (const l of (leads ?? []) as Array<{
+        partner_first_name: string | null;
+        partner_last_name: string | null;
+        partner_email: string | null;
+      }>) {
+        const anchor = (clients as Array<{ id: string }>)[0]!;
+        const partner = await ensurePartnerContactOption(supabase, {
+          id: anchor.id,
+          venueId: venue.id,
+          partnerFirstName: l.partner_first_name,
+          partnerLastName: l.partner_last_name,
+          partnerEmail: l.partner_email,
+        });
+        if (partner && !participantOptions.some((p) => p.participantId === partner.participantId)) {
+          participantOptions.push(partner);
+        }
+      }
     }
   }
 

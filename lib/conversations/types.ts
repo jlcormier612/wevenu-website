@@ -67,6 +67,10 @@ export type ConversationSummary = {
   bookingStage?: string | null;
   /** Present for vendor-kind rows in the Inbox Vendors category. */
   conversationKind?: ConversationKind | null;
+  /** relationship_shared | selected_participants — Inbox list distinguishability. */
+  audienceMode?: string | null;
+  /** Optional label for selected-participant threads. */
+  conversationTitle?: string | null;
 };
 
 export type ConversationMessageAttachment = {
@@ -154,10 +158,20 @@ export type ConversationKind =
   | "couple_vendor"
   | "couple_vendor_inquiry";
 
+/** Named audience entry for selected-participant compose clarity. */
+export type ComposeAudienceRecipient = {
+  label: string;
+  email: string | null;
+};
+
 /** What the composer needs to show destination and channel readiness. */
 export type ConversationComposeContext = {
   displayName: string | null;
   conversationKind: ConversationKind | null;
+  /** relationship_shared | selected_participants */
+  audienceMode: string | null;
+  /** Selected-thread audience (names + emails). Empty for shared/vendor. */
+  audienceRecipients: ComposeAudienceRecipient[];
   recipientEmail: string | null;
   recipientPhone: string | null;
   recipientPhoneDisplay: string | null;

@@ -1,0 +1,53 @@
+{
+  "checks": [
+    {
+      "name": "nav-inbox-visible",
+      "pass": true,
+      "detail": "count=1"
+    },
+    {
+      "name": "inbox-maya-row",
+      "pass": true,
+      "detail": "Maya row present"
+    },
+    {
+      "name": "inbox-new-conversation-action",
+      "pass": true,
+      "detail": "New conversation visible"
+    },
+    {
+      "name": "participant-jordan-selectable",
+      "pass": true,
+      "detail": "Jordan checkbox present"
+    },
+    {
+      "name": "sending-to-preview",
+      "pass": true,
+      "detail": "Sending to: Jordan"
+    },
+    {
+      "name": "message-sent-visible",
+      "pass": true,
+      "detail": "OVERVIEW\n\nDashboard\n\nYOUR RELATIONSHIPS\n\nLeads\nClients\nVendors\n\nSCHEDULING\n\nCalendar\nTours\n\nCOMMUNICATION\n\nInbox\nAutomations\n\nLIBRARY\n\nTemplates\nDocuments\n\nFINANCIALS\n\nContracts\n1\nPayments\n\nTO DO’S\n\nTask Center\nRequests\n\nYOUR VENUE\n\nSetup\nSettings\nGuidance\nVenue Guide\nReports\nHelp & Feedback\n[DISPOSABLE] JF Maple Grove Hall\nSearch\n⌘K\n11\nJO\njf.owner+bc6839@example.com\nInbox\n\nEmail, text, and portal"
+    },
+    {
+      "name": "shared-excludes-private-body",
+      "pass": true,
+      "detail": "shared history intact; private Jordan audience not shown"
+    },
+    {
+      "name": "mobile-new-conversation",
+      "pass": true,
+      "detail": "visible"
+    },
+    {
+      "name": "lead-tab-new-conversation",
+      "pass": true,
+      "detail": "visible on Lead Conversation"
+    }
+  ],
+  "app": "http://127.0.0.1:3010",
+  "venueId": "c8e64c28-4473-4932-b055-c1ec27e0bc5c",
+  "owner": "jf.owner+bc6839@example.com",
+  "at": "2026-11-30T16:32:20.777Z"
+}

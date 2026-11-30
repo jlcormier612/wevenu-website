@@ -62,7 +62,7 @@ describe("conversation message progressive disclosure", () => {
     assert.match(src, /manuallyExpandedIds/);
   });
 
-  it("Lead/Client and Inbox share ConversationThread", () => {
+  it("Lead/Client and Inbox share ConversationThread (Inbox via RelationshipConversationsPanel)", () => {
     const tab = readFileSync(
       join(process.cwd(), "components/conversations/relationship-conversation-tab.tsx"),
       "utf8",
@@ -71,7 +71,12 @@ describe("conversation message progressive disclosure", () => {
       join(process.cwd(), "app/(app)/messaging/conversation-inbox.tsx"),
       "utf8",
     );
+    const panel = readFileSync(
+      join(process.cwd(), "components/conversations/relationship-conversations-panel.tsx"),
+      "utf8",
+    );
     assert.match(tab, /ConversationThread/);
-    assert.match(inbox, /ConversationThread/);
+    assert.match(inbox, /RelationshipConversationsPanel/);
+    assert.match(panel, /ConversationThread/);
   });
 });

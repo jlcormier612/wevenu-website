@@ -77,6 +77,20 @@ Do **not** report GREEN when either acceptance gate remains incomplete.
 
 Review regression expectations against the latest approved product decisions whenever later functionality supersedes earlier behavior.
 
+### Requirement → natural entry-point acceptance (mandatory)
+
+Every approved business requirement must map to an **actual customer-facing acceptance scenario**.
+
+- Test from the **natural customer entry point** (for example main Inbox, not only a secondary tab, API, or easiest component).
+- Where functionality is expected across **multiple existing surfaces**, verify those surfaces **individually**.
+- A passing backend, RPC, unit, or API test does **not** establish customer-facing completeness.
+- A deployed or imported component does **not** establish that customers can access its functionality from every intended surface.
+- A GREEN verdict requires the **complete approved workflow** to be accessible and operational on each required surface.
+- Any missing, disabled, inaccessible, or untested required functionality must be **explicitly disclosed** before declaring GREEN.
+- Perform an independent final self-review against the **original business purpose** before requesting founder approval.
+
+Apply this discipline immediately to Vendor Portal acceptance and all future customer-facing releases.
+
 **Founder Sandbox review is required** before Production promotion of material customer-facing changes.
 
-Production verification should establish deployment parity, application health, and data preservation — **not** serve as the first meaningful customer-experience review.
+Production verification should establish deployment parity, application health, and data preservation — **not** serve as the first meaningful customer-experience review. The founder must not be the first person to discover that a required customer journey is missing after engineering declares GREEN.

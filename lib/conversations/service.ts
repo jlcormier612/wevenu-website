@@ -204,6 +204,8 @@ export async function getConversationComposeContext(
   return {
     displayName: facts.displayName,
     conversationKind: facts.conversationKind,
+    audienceMode: facts.audienceMode,
+    audienceRecipients: facts.audienceRecipients,
     recipientEmail: facts.recipientEmail,
     recipientPhone: facts.recipientPhone,
     recipientPhoneDisplay: facts.recipientPhone ? formatPhoneDisplay(facts.recipientPhone) : null,

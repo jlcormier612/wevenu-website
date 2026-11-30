@@ -18,6 +18,7 @@ import {
   clearConversationNeedsResponseAction,
 } from "@/app/(app)/messaging/actions";
 import { CHANNEL_META, ConversationThread } from "@/components/conversations/conversation-thread";
+import { RelationshipConversationsPanel } from "@/components/conversations/relationship-conversations-panel";
 import {
   conversationNeedsResponseFromSummary,
   isMeaningfulCommunication,
@@ -129,10 +130,18 @@ function ConversationRow({
               conversation.venueUnread > 0 ? "text-heading" : "text-foreground",
             )}
           >
-            {conversation.displayName ?? "Unnamed relationship"}
+            {conversation.audienceMode === "selected_participants" && conversation.conversationTitle
+              ? conversation.conversationTitle
+              : (conversation.displayName ?? "Unnamed relationship")}
           </p>
           <span className="shrink-0 text-[10px] text-muted-foreground">{timeLabel}</span>
         </div>
+        {conversation.audienceMode === "selected_participants" && conversation.displayName ? (
+          <p className="truncate text-[11px] text-muted-foreground">
+            {conversation.displayName}
+            {conversation.conversationTitle ? "" : " · Private"}
+          </p>
+        ) : null}
         {eventCue && (
           <p className="truncate text-[11px] text-muted-foreground">{eventCue}</p>
         )}
@@ -140,6 +149,11 @@ function ConversationRow({
           <span className="rounded-full bg-muted px-1.5 py-0.5 font-medium">
             {kindLabel}
           </span>
+          {conversation.audienceMode === "selected_participants" ? (
+            <span className="rounded-full bg-primary/10 px-1.5 py-0.5 font-medium text-primary">
+              Selected
+            </span>
+          ) : null}
           {ChannelIcon && <ChannelIcon className="h-3 w-3" aria-hidden />}
           {conversation.hasAttachments && (
             <Paperclip className="h-3 w-3" aria-label="Has attachments" />
@@ -395,6 +409,53 @@ export function ConversationInbox({
   }, [queryKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activeSummary = items.find((c) => c.id === activeId) ?? null;
+
+  /** Keep relationship context when a newly created private thread is not yet in the Inbox list. */
+  const coupleContextRef = React.useRef<{
+    relationshipId: string;
+    leadId: string | null;
+    clientId: string | null;
+    eventId?: string | null;
+    eventCount?: number;
+  } | null>(null);
+  React.useEffect(() => {
+    if (
+      activeSummary?.relationshipId
+      && activeSummary.conversationKind !== "venue_vendor"
+      && activeSummary.conversationKind !== "couple_vendor"
+      && activeSummary.conversationKind !== "couple_vendor_inquiry"
+    ) {
+      coupleContextRef.current = {
+        relationshipId: activeSummary.relationshipId,
+        leadId: activeSummary.leadId,
+        clientId: activeSummary.clientId,
+        eventId: activeSummary.eventId,
+        eventCount: activeSummary.eventCount,
+      };
+      return;
+    }
+    if (activeSummary && (
+      activeSummary.conversationKind === "venue_vendor"
+      || activeSummary.conversationKind === "couple_vendor"
+      || activeSummary.conversationKind === "couple_vendor_inquiry"
+    )) {
+      coupleContextRef.current = null;
+    }
+  }, [activeSummary]);
+
+  const inboxCoupleContext =
+    activeSummary?.relationshipId
+    && activeSummary.conversationKind !== "venue_vendor"
+    && activeSummary.conversationKind !== "couple_vendor"
+    && activeSummary.conversationKind !== "couple_vendor_inquiry"
+      ? {
+          relationshipId: activeSummary.relationshipId,
+          leadId: activeSummary.leadId,
+          clientId: activeSummary.clientId,
+          eventId: activeSummary.eventId,
+          eventCount: activeSummary.eventCount,
+        }
+      : (activeId ? coupleContextRef.current : null);
   const needsResponseCount = typeof totalNeedsResponse === "number"
     ? totalNeedsResponse
     : items.filter((c) => needsResponseForRow(c, needsResponseOverrides)).length;
@@ -902,7 +963,33 @@ export function ConversationInbox({
         </div>
 
         <div className={`flex min-w-0 flex-1 flex-col self-stretch ${activeId ? "" : "hidden min-h-[24rem] md:flex md:items-center md:justify-center"}`}>
-          {activeId ? (
+          {activeId && inboxCoupleContext ? (
+            <RelationshipConversationsPanel
+              key={inboxCoupleContext.relationshipId}
+              relationshipId={inboxCoupleContext.relationshipId}
+              initialActiveId={activeId}
+              leadId={inboxCoupleContext.leadId}
+              clientId={inboxCoupleContext.clientId}
+              eventId={inboxCoupleContext.eventId}
+              eventCount={inboxCoupleContext.eventCount}
+              teamMembers={teamMembers}
+              flow="page"
+              showThreadHeader
+              onBack={() => setActiveId(null)}
+              onActiveConversationIdChange={(id) => {
+                // Inbox list rows are relationship-level. Private/selected threads live
+                // inside the panel — do not replace the list selection with a thread id
+                // that is not in the Inbox list (that cleared couple context and fought
+                // the panel's active thread).
+                if (items.some((c) => c.id === id)) setActiveId(id);
+              }}
+              onInboxOpened={(needsResponse) => markConversationOpened(activeId, needsResponse)}
+              onInboxSent={(latestMessage, needsResponse) => {
+                markConversationSent(activeId, latestMessage, needsResponse);
+              }}
+              onNeedsResponseCleared={() => void markNoResponseNeeded(activeId)}
+            />
+          ) : activeId ? (
             <ConversationThread
               key={activeId}
               flow="page"
