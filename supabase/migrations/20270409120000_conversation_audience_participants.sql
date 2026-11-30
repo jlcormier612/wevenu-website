@@ -43,11 +43,12 @@ create index if not exists conversations_relationship_audience_idx
   on public.conversations (relationship_id, audience_mode, last_message_at desc nulls last)
   where relationship_id is not null and conversation_kind = 'venue_couple';
 
--- Participants: soft-remove + history policy
+-- Participants: soft-remove + history policy + per-actor portal read cursor
 alter table public.conversation_participants
   add column if not exists removed_at timestamptz,
   add column if not exists added_by_staff_id uuid references public.venue_staff(id) on delete set null,
-  add column if not exists history_access text;
+  add column if not exists history_access text,
+  add column if not exists last_read_at timestamptz;
 
 update public.conversation_participants
 set history_access = coalesce(history_access, 'from_add')
@@ -255,12 +256,71 @@ begin
               c.id as conversation_id,
               c.audience_mode,
               c.title,
-              c.contact_unread,
+              case
+                when c.audience_mode = 'selected_participants' then (
+                  select coalesce(count(*)::int, 0)
+                  from public.conversation_messages cm
+                  where cm.conversation_id = c.id
+                    and cm.sender_type in ('venue_staff', 'system')
+                    and cm.channel not in ('internal_note', 'phone_log', 'voicemail', 'push')
+                    and cm.sent_at > coalesce((
+                      select cp.last_read_at
+                      from public.conversation_participants cp
+                      where cp.conversation_id = c.id
+                        and cp.removed_at is null
+                        and (
+                          (v_client_id is not null
+                            and cp.participant_type = 'lead_or_client'
+                            and cp.participant_id = v_client_id)
+                          or
+                          (v_contact_id is not null
+                            and cp.participant_type = 'contact'
+                            and cp.participant_id = v_contact_id)
+                        )
+                      limit 1
+                    ), '-infinity'::timestamptz)
+                    and not exists (
+                      select 1
+                      from public.conversation_participants cp
+                      where cp.conversation_id = c.id
+                        and cp.removed_at is null
+                        and cp.history_access = 'start_fresh'
+                        and (
+                          (v_client_id is not null
+                            and cp.participant_type = 'lead_or_client'
+                            and cp.participant_id = v_client_id)
+                          or
+                          (v_contact_id is not null
+                            and cp.participant_type = 'contact'
+                            and cp.participant_id = v_contact_id)
+                        )
+                        and cm.sent_at < cp.created_at
+                    )
+                )
+                else c.contact_unread
+              end as contact_unread,
               c.last_message_at as sort_at,
               (
                 select cm.body from public.conversation_messages cm
                 where cm.conversation_id = c.id
                   and cm.channel not in ('internal_note', 'phone_log', 'voicemail', 'push')
+                  and not exists (
+                    select 1
+                    from public.conversation_participants cp
+                    where cp.conversation_id = c.id
+                      and cp.removed_at is null
+                      and cp.history_access = 'start_fresh'
+                      and (
+                        (v_client_id is not null
+                          and cp.participant_type = 'lead_or_client'
+                          and cp.participant_id = v_client_id)
+                        or
+                        (v_contact_id is not null
+                          and cp.participant_type = 'contact'
+                          and cp.participant_id = v_contact_id)
+                      )
+                      and cm.sent_at < cp.created_at
+                  )
                 order by cm.sent_at desc
                 limit 1
               ) as latest_body
@@ -299,6 +359,7 @@ declare
   v_contact_id uuid;
   v_relationship_id uuid;
   v_conversation_id uuid;
+  v_audience text;
 begin
   select cps.client_id, cps.contact_id
   into v_client_id, v_contact_id
@@ -339,14 +400,36 @@ begin
     return '{"error":"forbidden"}'::jsonb;
   end if;
 
-  if coalesce(p_mark_read, true) then
-    update public.conversation_messages set contact_read_at = now()
-    where conversation_id = v_conversation_id
-      and sender_type in ('venue_staff', 'system')
-      and contact_read_at is null
-      and channel not in ('internal_note', 'phone_log', 'voicemail', 'push');
+  select audience_mode into v_audience
+  from public.conversations
+  where id = v_conversation_id;
 
-    update public.conversations set contact_unread = 0 where id = v_conversation_id;
+  if coalesce(p_mark_read, true) then
+    if v_audience = 'selected_participants' then
+      -- Per-participant cursor only — never clear shared contact_unread /
+      -- contact_read_at for other independently authorized participants.
+      update public.conversation_participants
+      set last_read_at = now()
+      where conversation_id = v_conversation_id
+        and removed_at is null
+        and (
+          (v_client_id is not null
+            and participant_type = 'lead_or_client'
+            and participant_id = v_client_id)
+          or
+          (v_contact_id is not null
+            and participant_type = 'contact'
+            and participant_id = v_contact_id)
+        );
+    else
+      update public.conversation_messages set contact_read_at = now()
+      where conversation_id = v_conversation_id
+        and sender_type in ('venue_staff', 'system')
+        and contact_read_at is null
+        and channel not in ('internal_note', 'phone_log', 'voicemail', 'push');
+
+      update public.conversations set contact_unread = 0 where id = v_conversation_id;
+    end if;
   end if;
 
   return (
@@ -423,6 +506,10 @@ $$;
 grant execute on function public.get_portal_conversation(text, boolean) to anon, authenticated;
 
 -- ── send_portal_conversation_message: optional conversation id + ACL ─────────
+-- Drop legacy 2-arg overload (Sandbox still has a pre-audience definition that
+-- selects any conversation by relationship_id without audience_mode / ACL).
+
+drop function if exists public.send_portal_conversation_message(text, text);
 
 create or replace function public.send_portal_conversation_message(
   p_token text,
@@ -515,7 +602,7 @@ $$;
 grant execute on function public.send_portal_conversation_message(text, text, boolean, uuid)
   to anon, authenticated;
 
--- Keep 3-arg overload for existing callers
+-- Keep 3-arg and 2-arg overloads for existing callers (shared-thread default)
 create or replace function public.send_portal_conversation_message(
   p_token text,
   p_body text,
@@ -530,6 +617,21 @@ as $$
 $$;
 
 grant execute on function public.send_portal_conversation_message(text, text, boolean)
+  to anon, authenticated;
+
+create or replace function public.send_portal_conversation_message(
+  p_token text,
+  p_body text
+)
+returns jsonb
+language sql
+security definer
+set search_path = public
+as $$
+  select public.send_portal_conversation_message(p_token, p_body, false, null::uuid);
+$$;
+
+grant execute on function public.send_portal_conversation_message(text, text)
   to anon, authenticated;
 
 -- Attachment path: require message's conversation is authorized

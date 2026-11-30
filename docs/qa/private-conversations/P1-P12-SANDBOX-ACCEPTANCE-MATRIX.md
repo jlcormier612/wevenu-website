@@ -29,7 +29,10 @@
 |---|---|---|
 | G1 | Event / Booking Messages tab | Multi-conversation panel via `relationshipId` (parity with Lead) |
 | G2 | Direct portal RPC / API | Unauthorized conversation id → forbidden; no message bodies |
-| G3 | start_fresh late joiner | Portal `get_portal_conversation` omits `sent_at < participant.created_at` |
+| G3 | start_fresh late joiner | Portal `get_portal_conversation` **and** list preview omit `sent_at < participant.created_at` |
+| G4 | Multi-participant unread | Opening as participant A does **not** clear participant B's unread (`last_read_at` per participant on selected threads) |
+| G5 | Portal-channel notify | Selected thread notify/email goes only to active participants — never relationship-wide couple fallback |
+| G6 | Legacy send overload | 2-arg `send_portal_conversation_message` routes through ACL + shared default (no ambiguous relationship pick) |
 
 ## Execution prerequisites (not this PR stage)
 

@@ -31,4 +31,11 @@ describe("start_fresh history SQL hardening", () => {
     const service = readFileSync("lib/conversations/service.ts", "utf8");
     assert.match(service, /historyAccess: input\.historyAccess \?\? "start_fresh"/);
   });
+
+  it("list_portal_conversations also applies start_fresh to latest_body", () => {
+    assert.match(sql, /create or replace function public\.list_portal_conversations/);
+    const listFn = sql.slice(sql.indexOf("create or replace function public.list_portal_conversations"));
+    assert.match(listFn, /history_access = 'start_fresh'/);
+    assert.match(listFn, /as latest_body/);
+  });
 });
