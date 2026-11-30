@@ -1,0 +1,96 @@
+{
+  "at": "2026-11-30T16:46:17.689Z",
+  "app": "https://app.sandbox.hellotocheers.com",
+  "venueId": "c8e64c28-4473-4932-b055-c1ec27e0bc5c",
+  "checks": [
+    {
+      "id": "1-schema-rpc",
+      "name": "Library schema + RPC parity (retained)",
+      "result": "PASS",
+      "detail": "vendors=81 relationships=82 (prior RPC parity retained; no Prod migrate this batch)"
+    },
+    {
+      "id": "2-global-identity",
+      "name": "Global vendor identity + venue relationships",
+      "result": "PASS",
+      "detail": "Maple Grove relationships=1"
+    },
+    {
+      "id": "entry-vendors-nav",
+      "name": "Natural Vendors nav from dashboard",
+      "result": "PASS",
+      "detail": "count=1"
+    },
+    {
+      "id": "5-preferred-ui",
+      "name": "Venue vendor library / preferred UI reachable",
+      "result": "PASS",
+      "detail": "OVERVIEW\n\nDashboard\n\nYOUR RELATIONSHIPS\n\nLeads\nClients\nVendors\n\nSCHEDULING\n\nCalendar\nTours\n\nCOMMUNICATION\n\nInbox\nAutomations\n\nLIBRARY\n\nTemplates\nDocuments\n\nFINANCIALS\n\nContracts\n1\nPayments\n\nTO DO’S\n\nTask Center\nRequests\n\nYOUR VENUE\n\nSetup\nSettings\nGuidance\nVenue Guide\nReports\nHelp & Feedback\n[DISPOS"
+    },
+    {
+      "id": "3-invite-ui",
+      "name": "Invitation action discoverable on Vendors",
+      "result": "LIMITED",
+      "detail": "No Invite control in first paint — may be nested"
+    },
+    {
+      "id": "4-vendor-auth-entry",
+      "name": "Vendor authentication entry (/vendor/login)",
+      "result": "PASS",
+      "detail": "Vendor sign in\nSign in to your vendor portal. This does not replace a venue or client session in this browser.\nEmail\nPassword\nForgot password?\nSign in\n\nVenue staff? Venue sign in · Switch workspace"
+    },
+    {
+      "id": "6-client-discovery",
+      "name": "Client-facing vendor discovery",
+      "result": "PASS",
+      "detail": "[DISPOSABLE] JF Maple Grove Hall\n\nSep 12, 2027\n\nExport my data\n3\n🏠\nHome\n✅\nTasks\n7\n🕒\nTimeline\n📁\nDocs\n🗺️\nFloor Plan\n📋\nOrder\n1\n💳\nPayments\n💬\nMessages\n🏛️\nGuide\n🤝\nVendors\n\nVendors [DISPOSABLE] JF Maple Grove Hall makes available to you\n\nBrowse their approved list, contact vendors with questions, "
+    },
+    {
+      "id": "11-export",
+      "name": "Vendor data export",
+      "result": "LIMITED",
+      "detail": "No export control found on first Vendors paint — confirm dedicated surface or gap"
+    },
+    {
+      "id": "10-isolation-fixture",
+      "name": "Cross-venue disposable fixture available for isolation",
+      "result": "PASS",
+      "detail": "[DISPOSABLE-SEQ-PROBE-CLOSED] do-not-use"
+    },
+    {
+      "id": "3-claim-register",
+      "name": "Invitation claim + registration (full path)",
+      "result": "LIMITED",
+      "detail": "Login + invite UI probed; full claim→password session not completed in this pass (no shared vendor password rotation; disposable claim token path pending next accept cycle)"
+    },
+    {
+      "id": "7-assignment",
+      "name": "Event assignment + vendor participation",
+      "result": "LIMITED",
+      "detail": "Requires disposable event assignment via venue UI then vendor session — deferred to next accept cycle with claimed vendor"
+    },
+    {
+      "id": "8-event-info",
+      "name": "Event info / schedules / responsibilities",
+      "result": "LIMITED",
+      "detail": "Depends on claimed vendor session viewing assigned event"
+    },
+    {
+      "id": "9-docs-comms",
+      "name": "Documents + communications",
+      "result": "LIMITED",
+      "detail": "Library Docs RPC retained; vendor Docs share + messaging need claimed vendor browser session"
+    },
+    {
+      "id": "12-e2e-journey",
+      "name": "Complete venue → client → vendor journey",
+      "result": "LIMITED",
+      "detail": "Partial: venue Vendors + client portal vendors + vendor login entry proven; full claim→assign→participate not closed this pass"
+    }
+  ],
+  "summary": {
+    "pass": 7,
+    "fail": 0,
+    "limited": 7
+  }
+}

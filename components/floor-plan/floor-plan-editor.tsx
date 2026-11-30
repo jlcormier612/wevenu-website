@@ -73,6 +73,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { prepareFloorPlanSourceUpload } from "@/lib/floor-plans/client-background-upload";
 import { backgroundClearPatch } from "@/lib/floor-plans/background-document";
 import {
+  clampCenterInRoom,
+  clientPointToSvgUser,
+} from "@/lib/floor-plans/pointer-canvas";
+import {
   FLOOR_PLAN_NOTES_LABEL,
   FLOOR_PLAN_NOTES_SHARE_HINT,
 } from "@/lib/notes/floor-plan-notes-copy";
@@ -858,7 +862,13 @@ export function FloorPlanEditor({
   }, [zoom, showGrid, snapToGrid, gridIntervalFt, pan, canvasWidth, canvasHeight]);
 
   type Interaction =
-    | { kind: "move"; id: string; origPos: { x: number; y: number } }
+    | {
+        kind: "move";
+        id: string;
+        origPos: { x: number; y: number };
+        /** Pointer offset from object center so drag follows the grab point. */
+        grabOffset: { x: number; y: number };
+      }
     | { kind: "resize"; id: string; corner: Corner; center: { x: number; y: number }; rotation: number }
     | { kind: "rotate"; id: string; center: { x: number; y: number } }
     | { kind: "pan"; startClient: { x: number; y: number }; origPan: { x: number; y: number }; moved: boolean };
@@ -902,17 +912,11 @@ export function FloorPlanEditor({
     return snapToGrid ? Math.round(v / gridUnit) * gridUnit : v;
   }
 
-  // Convert pointer coords to SVG canvas coords, accounting for current zoom/pan
+  // Convert pointer coords to SVG user space via screen CTM (zoom/pan/aspect-safe).
   function toCanvas(clientX: number, clientY: number) {
     const svg = svgRef.current;
     if (!svg) return { x: 0, y: 0 };
-    const rect = svg.getBoundingClientRect();
-    const viewW = canvasWidth / zoom;
-    const viewH = canvasHeight / zoom;
-    return {
-      x: pan.x + ((clientX - rect.left) / rect.width) * viewW,
-      y: pan.y + ((clientY - rect.top) / rect.height) * viewH,
-    };
+    return clientPointToSvgUser(svg, clientX, clientY);
   }
 
   function clampPan(next: { x: number; y: number }) {
@@ -946,6 +950,17 @@ export function FloorPlanEditor({
       if (!plan) return;
       const pos = toCanvas(e.clientX, e.clientY);
       const source = addSource!;
+      const placeW = source.width ?? OBJECT_TYPES[source.objectType].defaultWidth;
+      const placeH = source.height ?? OBJECT_TYPES[source.objectType].defaultHeight;
+      const placed = clampCenterInRoom(
+        snapValue(pos.x),
+        snapValue(pos.y),
+        placeW,
+        placeH,
+        0,
+        canvasWidth,
+        canvasHeight,
+      );
       const label = source.fixedLabel
         ?? nextPlacementLabel(
           objects.map((o) => ({ label: o.label })),
@@ -955,7 +970,7 @@ export function FloorPlanEditor({
       const suggested = suggestedCapacityForPlacement(
         source.displayShape ?? null,
         source.objectType,
-        source.width ?? OBJECT_TYPES[source.objectType].defaultWidth,
+        placeW,
       );
       // Inventory specialty (Cake Table → table_rect) must not persist shape-meta seats.
       const capacity = guestSeatingCapacityForWrite({
@@ -967,7 +982,7 @@ export function FloorPlanEditor({
       void (async () => {
         const result = await boundActions.addObject(plan.id, {
           objectType: source.objectType,
-          x: snapValue(pos.x), y: snapValue(pos.y),
+          x: placed.x, y: placed.y,
           label,
           capacity: capacity ?? undefined,
           width: source.width,
@@ -999,7 +1014,13 @@ export function FloorPlanEditor({
     setSelectedId(id);
     const obj = objects.find((o) => o.id === id);
     if (!obj || obj.locked) return;
-    setInteraction({ kind: "move", id, origPos: { x: obj.x, y: obj.y } });
+    const pointer = toCanvas(e.clientX, e.clientY);
+    setInteraction({
+      kind: "move",
+      id,
+      origPos: { x: obj.x, y: obj.y },
+      grabOffset: { x: pointer.x - obj.x, y: pointer.y - obj.y },
+    });
     (e.currentTarget as SVGElement).setPointerCapture(e.pointerId);
   }
 
@@ -1040,9 +1061,21 @@ export function FloorPlanEditor({
     }
 
     if (interaction.kind === "move") {
-      const newX = Math.max(0, Math.min(canvasWidth, snapValue(pos.x)));
-      const newY = Math.max(0, Math.min(canvasHeight, snapValue(pos.y)));
-      setObjects((prev) => prev.map((o) => o.id === interaction.id ? { ...o, x: newX, y: newY } : o));
+      const obj = objects.find((o) => o.id === interaction.id);
+      const rawX = snapValue(pos.x - interaction.grabOffset.x);
+      const rawY = snapValue(pos.y - interaction.grabOffset.y);
+      const clamped = clampCenterInRoom(
+        rawX,
+        rawY,
+        obj?.width ?? 0,
+        obj?.height ?? 0,
+        obj?.rotation ?? 0,
+        canvasWidth,
+        canvasHeight,
+      );
+      setObjects((prev) => prev.map((o) => (
+        o.id === interaction.id ? { ...o, x: clamped.x, y: clamped.y } : o
+      )));
       return;
     }
 
