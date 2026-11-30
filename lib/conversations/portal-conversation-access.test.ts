@@ -80,6 +80,25 @@ describe("portal conversation ACL", () => {
     assert.equal(portalActorMayAccessConversation(couple(), finance), false);
   });
 
+  it("contact_id wins over host client_id on the same portal session", () => {
+    const finance = selected("parents", [
+      { participantType: "contact", participantId: CONTACT },
+    ]);
+    const groomPrivate = selected("priv-groom", [
+      { participantType: "lead_or_client", participantId: CLIENT },
+    ]);
+    const hostPlusContact: PortalConversationActor = {
+      clientId: CLIENT,
+      contactId: CONTACT,
+      relationshipId: REL,
+    };
+    assert.equal(portalActorMayAccessConversation(hostPlusContact, finance), true);
+    assert.equal(portalActorMayAccessConversation(hostPlusContact, groomPrivate), false);
+    assert.equal(portalActorMayAccessConversation(hostPlusContact, shared([
+      { participantType: "lead_or_client", participantId: CLIENT },
+    ])), false);
+  });
+
   it("portal membership alone does not list unauthorized threads", () => {
     const rows = [
       shared([{ participantType: "lead_or_client", participantId: CLIENT }]),

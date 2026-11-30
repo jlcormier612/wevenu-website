@@ -32,10 +32,21 @@ export function portalActorMayAccessConversation(
   if (convo.relationshipId !== actor.relationshipId) return false;
 
   const mode = convo.audienceMode ?? AUDIENCE_RELATIONSHIP_SHARED;
-  const isContactOnly = Boolean(actor.contactId) && !actor.clientId;
+  // contact_id, when present, is authoritative even if a host client_id is also set
+  // (portal sessions historically keep client_id NOT NULL).
+  const asContact = Boolean(actor.contactId);
+
+  if (asContact) {
+    if (mode === AUDIENCE_RELATIONSHIP_SHARED) return false;
+    if (mode === AUDIENCE_SELECTED_PARTICIPANTS) {
+      return convo.participants.some(
+        (p) => p.participantType === "contact" && p.participantId === actor.contactId,
+      );
+    }
+    return false;
+  }
 
   if (mode === AUDIENCE_RELATIONSHIP_SHARED) {
-    if (isContactOnly) return false;
     if (!actor.clientId) return false;
     const hasClientRow = convo.participants.some(
       (p) => p.participantType === "lead_or_client" && p.participantId === actor.clientId,
@@ -52,11 +63,6 @@ export function portalActorMayAccessConversation(
     if (actor.clientId) {
       return convo.participants.some(
         (p) => p.participantType === "lead_or_client" && p.participantId === actor.clientId,
-      );
-    }
-    if (actor.contactId) {
-      return convo.participants.some(
-        (p) => p.participantType === "contact" && p.participantId === actor.contactId,
       );
     }
   }
