@@ -479,14 +479,14 @@ function TemplateCard({
                   { id: "edit", label: LIBRARY_LABELS.edit, href: `/library/event-order-templates/${template.id}`, emphasis: "edit" as const },
                 ]),
             { id: "use", label: LIBRARY_LABELS.useTemplate, onClick: onUse, emphasis: "use" },
-            // Path B only when the template has selectable groups. Fixed-only
-            // templates use Use → Finalize → Share (Path A).
-            ...((template.selectableGroupCount ?? 0) > 0
-              ? [{ id: "send", label: LIBRARY_LABELS.sendToClient, onClick: onSend, emphasis: "use" as const }]
-              : []),
           ]}
       overflowPending={pendingId === template.id}
       overflowItems={archivedView ? [] : [
+        // Path B Send lives in overflow so starter rows match other Libraries
+        // (Preview / Customize / Edit / Use) without losing the action.
+        ...((template.selectableGroupCount ?? 0) > 0
+          ? [{ id: "send", label: LIBRARY_LABELS.sendToClient, onClick: onSend }]
+          : []),
         ...(!isStarter
           ? [{ id: "duplicate", label: LIBRARY_LABELS.duplicate, onClick: handleDuplicate, icon: <Copy className="mr-2 h-3.5 w-3.5" /> }]
           : []),

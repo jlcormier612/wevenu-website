@@ -42,10 +42,11 @@ export default async function EventOrderTemplatesPage() {
           tone="calm"
           detail={
             <>
-              Examples in a starter are not included or priced until you configure them. Items you
-              mark Included stay on the template; Additional items carry the price you enter. Client
-              selections (like Buffet vs Plated) come from the options you keep. Preview shows the client experience without sending. Apply copies a snapshot — later edits never rewrite
-              a booked Event Order. Distinct from sales Packages — neither creates an invoice.
+              Build a reusable package of included items and optional choices for clients. Preview
+              shows what they will see without sending anything. Use or Send to client copies a
+              snapshot onto one event — later edits to this template do not change existing Event
+              Orders. Preparing an order does not send it; client approval does not create an
+              invoice or collect payment. Distinct from sales Packages.
             </>
           }
           action={{ href: "/library/offerings", label: "Open Offerings Catalog" }}

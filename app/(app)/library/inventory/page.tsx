@@ -39,7 +39,7 @@ export default async function InventoryLibraryPage() {
       </div>
       <LibraryDependencyNote
         tone="calm"
-        detail="Maintain the reusable stock catalog here. Floor plans can place eligible items. Saved starting lists and Items for this event pull from this catalog when building an event list. Set when two events can share the same stock in the card just below."
+        detail="This is the physical stock your venue owns or provides. Mark items available for floor plans so couples can place them. Saved starting lists and Items for this event pull from here. Event Orders and invoices stay separate — editing inventory never sends anything to a client. Choose when two events may share the same stock in the card below."
         action={{ href: "/library/inventory-templates", label: "Saved starting lists" }}
         secondaryActions={[
           { href: "/library/floor-plan-templates", label: "Open Floor Plan Templates" },

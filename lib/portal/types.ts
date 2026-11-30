@@ -232,7 +232,7 @@ export type PortalFloorPlanCatalogItem = {
   /** Quantity on the couple's Event Order; when > 0 it is the limit. */
   orderQuantity?: number;
   /** What sets the limit: the Event Order, or venue stock. */
-  limitSource?: "event_order" | "stock" | null;
+  limitSource?: "event_order" | "stock" | "untracked" | null;
   addable: boolean;
   unavailableReason?: string | null;
   categoryName?: string | null;
@@ -246,6 +246,8 @@ export type PortalFloorPlanFurnitureCatalog = {
   roomWidthFt: number | null;
   roomDepthFt: number | null;
   measurementUnit?: string | null;
+  /** True when a shared (sent) Event Order exists for this event. */
+  hasSharedEventOrder?: boolean;
   inventoryItems: PortalFloorPlanCatalogItem[];
   planTableTypes: PortalFloorPlanCatalogItem[];
   coordinateModel?: { unit: string; note: string };

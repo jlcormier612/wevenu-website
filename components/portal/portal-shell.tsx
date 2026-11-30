@@ -5419,6 +5419,11 @@ export function PortalShell({
             {activeSection === "documents" && <CoupleDocumentsPortalSection token={token} onNavigate={navigateTo} />}
             {activeSection === "guide"     && <VenueGuidePortalSection token={token} context={context} onNavigate={navigateTo} />}
           </div>
+        ) : activeSection === "floor_plans" && planningCapabilities.floorPlan ? (
+          /* Floor plans need a wide canvas on desktop — same family as seating, not the 2xl list column. */
+          <div className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-6" data-testid="portal-floor-plans-shell">
+            <FloorPlanSection token={token} guestCount={context.event?.guestCount ?? null} />
+          </div>
         ) : (
           <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 py-6">
             {activeSection === "guests"    && <GuestPortalSection token={token} />}
@@ -5431,9 +5436,6 @@ export function PortalShell({
             {activeSection === "choices" && <ChoicesPortalSection token={token} />}
             {activeSection === "inventory" && <InventoryPortalSection token={token} />}
             {activeSection === "event-order" && <EventOrderPortalSection token={token} />}
-            {activeSection === "floor_plans" && planningCapabilities.floorPlan && (
-              <FloorPlanSection token={token} guestCount={context.event?.guestCount ?? null} />
-            )}
             {activeSection === "vendors"   && planningCapabilities.vendors && <VendorPortalSection token={token} context={context} />}
             {activeSection === "budget"    && <BudgetPortalSection token={token} />}
             {activeSection === "payments"  && <PaymentPortalSection token={token} />}

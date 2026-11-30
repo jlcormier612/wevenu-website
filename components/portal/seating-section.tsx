@@ -1155,8 +1155,16 @@ export default function SeatingSection({ token }: { token: string }) {
           </Button>
         </div>
       ) : data?.floorPlan && (
-        <div className="flex flex-wrap gap-2">
-          {!confirmingSubmit ? (
+        <div className="flex flex-wrap gap-2 items-center">
+          {(stats?.totalAttending ?? 0) <= 0 ? (
+            <p className="text-sm text-muted-foreground" data-testid="seating-submit-needs-guests">
+              Add guests before you send a seating plan for review.
+            </p>
+          ) : data.lastSubmission && !data.hasUnpublishedChanges ? (
+            <p className="text-sm text-muted-foreground" data-testid="seating-submit-current">
+              Your venue has your latest seating plan. Make a change to enable resubmit.
+            </p>
+          ) : !confirmingSubmit ? (
             <Button type="button" size="sm" onClick={() => setConfirmingSubmit(true)} data-testid="seating-submit">
               {data.lastSubmission ? "Resubmit seating plan" : "Send seating plan for review"}
             </Button>

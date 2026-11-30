@@ -222,7 +222,8 @@ describe("Library guidance — catalog-first copy", () => {
   it("Event Order Templates guidance emphasizes Offerings Catalog + selectable groups", () => {
     const eo = readFileSync(resolve("app/(app)/library/event-order-templates/page.tsx"), "utf8");
     assert.match(eo, /Offerings Catalog/);
-    assert.match(eo, /client selections/i);
+    assert.match(eo, /optional choices for clients/i);
+    assert.match(eo, /does not create an[\s\S]*invoice/i);
     assert.match(eo, /Distinct from sales Packages/i);
     const ch = readFileSync(resolve("app/(app)/library/choices-templates/page.tsx"), "utf8");
     assert.match(ch, /redirect\("\/library\/event-order-templates"\)/);
