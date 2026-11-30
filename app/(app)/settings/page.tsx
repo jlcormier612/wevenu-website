@@ -78,10 +78,10 @@ async function SettingsBodyIsland() {
       summary: `${paymentsConnected ? "Payments connected" : "Payments not connected"} · ${quickbooksConnected ? "QuickBooks connected" : "QuickBooks not connected"}`,
     },
     {
-      href: "/settings/billing",
-      title: "Subscription & Billing",
-      icon: CreditCard,
-      description: "Hello to Cheers plan, payment method, and cancellation.",
+      href: "/settings/team",
+      title: "Team & Data",
+      icon: UsersRound,
+      description: "Manage your team, permissions, imports, and venue data.",
     },
     ...(isReferralProgramReady()
       ? [
@@ -95,10 +95,10 @@ async function SettingsBodyIsland() {
         ]
       : []),
     {
-      href: "/settings/team",
-      title: "Team & Data",
-      icon: UsersRound,
-      description: "Manage your team, permissions, imports, and venue data.",
+      href: "/settings/billing",
+      title: "Subscription & Billing",
+      icon: CreditCard,
+      description: "Hello to Cheers plan, payment method, and cancellation.",
     },
   ];
 

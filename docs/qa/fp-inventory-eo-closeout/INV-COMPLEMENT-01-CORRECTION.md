@@ -1,9 +1,10 @@
 # INV-COMPLEMENT-01 correction batch
 
 **Branch:** `fix/inv-complement-01-reuse`  
+**PR:** [#231](https://github.com/jlcormier612/wevenu-website/pull/231)  
 **Base:** `origin/main` @ `0cda8ae2` (PR #230 tip)  
 **Migration tip:** `20270408120000_complementary_inventory_reuse.sql`  
-**Status:** Implemented locally — **STOP before merge / Sandbox migrate / deploy / Production**
+**Status:** Review fixes applied on tip (catalog contract, live peak, lock order, Settings card order) — **STOP before merge / Sandbox migrate / deploy / Production**
 
 ## Data-model finding (not a blocker)
 
@@ -27,10 +28,22 @@ No new scheduling screens, fields, or allocation engines.
 
 Inter-event reservations · working-layout-only usage membership · alternative exclusion · shared EO snapshots · floor planning without EO · included/additional finance · venue over-stock planning with warnings.
 
+## Review fixes (post `b6b940f0`)
+
+1. **Catalog contract** — restored `planTableTypes`, `measurementUnit`, `coordinateModel`; explicit contract test vs `20270407120000`.
+2. **Live Inventory Usage** — editor uses `peakWithPlanUsed` with server occupancy windows + canvas counts (no `Math.max` approximation; no extra fetch). Three-setup partial-overlap unit coverage.
+3. **Concurrency** — validate unlocked → lock all working layouts + target `ORDER BY fp.id FOR UPDATE` → re-validate → remaining check. Removes target-then-sibling deadlock pattern.
+4. **Settings presentation** — Team & Data before Refer a Venue / Subscription & Billing (directory + tabs).
+
 ## Focused tests
 
-`lib/inventory/complementary-demand.test.ts` · `complementary-reuse-migration.test.ts` · updated operational-usage copy contracts — **17 pass**.
+`complementary-demand` · `complementary-reuse-migration` · `portal-catalog-response-contract` · `settings-category-order` · operational-usage contracts — **25 pass**.
+
+## Remaining risks (pre-Sandbox)
+
+- Runtime concurrent add race against live Sandbox DB not re-proven until migrate+deploy authorized.
+- Activity start/end remain the furniture-window proxy (no per-activity setup/teardown columns).
 
 ## Next (separately authorized)
 
-Merge → Sandbox MCP migrate `20270408120000` only → Deploy Sandbox venue-app → re-run eight-scenario matrix on disposable CLOSEOUT → founder review → Production only if authorized.
+Merge → Sandbox MCP migrate `20270408120000` only → Deploy Sandbox venue-app → re-run eight-scenario matrix + concurrent portal adds on disposable CLOSEOUT → founder review → Production only if authorized.

@@ -433,9 +433,14 @@ begin
     'clientLayoutStatus', coalesce(v_plan.client_layout_status, 'working'),
     'roomWidthFt', v_plan.room_width_ft,
     'roomDepthFt', v_plan.room_depth_ft,
+    'measurementUnit', v_plan.measurement_unit,
     'hasSharedEventOrder', v_shared_eo,
     'inventoryItems', coalesce(v_items, '[]'::jsonb),
-    'planTypes', coalesce(v_plan_types, '[]'::jsonb)
+    'planTableTypes', coalesce(v_plan_types, '[]'::jsonb),
+    'coordinateModel', jsonb_build_object(
+      'unit', 'inch',
+      'note', 'Canvas coordinates are inches. When roomWidthFt/roomDepthFt are set, room bounds = feet × 12.'
+    )
   );
 end;
 $$;
@@ -480,6 +485,7 @@ declare
   v_safety int;
   v_limit_source text;
   v_remaining int;
+  v_lock record;
 begin
   select * into v_ids from public._resolve_portal_ids(p_token);
   if v_ids.event_id is null then
@@ -489,15 +495,57 @@ begin
     return jsonb_build_object('ok', false, 'error', 'insufficient_access');
   end if;
 
+  -- Validate membership without locking first (avoids lock-then-sibling deadlock).
   select * into v_plan
   from public.floor_plans fp
   where fp.id = p_floor_plan_id
     and fp.event_id = v_ids.event_id
     and fp.venue_id = v_ids.venue_id
-    and fp.shared_with_couple = true
-  for update;
+    and fp.shared_with_couple = true;
 
   if not found then
+    return jsonb_build_object('ok', false, 'error', 'not_shared');
+  end if;
+  if v_plan.finalized_at is not null then
+    return jsonb_build_object('ok', false, 'error', 'plan_ready');
+  end if;
+  if coalesce(v_plan.client_layout_status, 'working') in ('submitted', 'approved') then
+    return jsonb_build_object('ok', false, 'error',
+      case when coalesce(v_plan.client_layout_status, 'working') = 'approved'
+        then 'plan_approved' else 'awaiting_review' end);
+  end if;
+  if not coalesce(v_plan.couple_may_add_tables, true) then
+    return jsonb_build_object('ok', false, 'error', 'add_not_permitted');
+  end if;
+
+  -- Deterministic lock order: every working layout + target, ascending by id.
+  -- Both concurrent adds (same or different layouts) acquire locks in the same
+  -- order so entitlement checks cannot deadlock or bypass peak caps.
+  for v_lock in
+    select fp.id
+    from public.floor_plans fp
+    where fp.venue_id = v_ids.venue_id
+      and fp.event_id = v_ids.event_id
+      and (
+        fp.id = p_floor_plan_id
+        or fp.id in (
+          select w.floor_plan_id
+          from public._event_working_layout_rows(v_ids.venue_id, v_ids.event_id) w
+        )
+      )
+    order by fp.id
+    for update of fp
+  loop
+    null;
+  end loop;
+
+  select * into v_plan
+  from public.floor_plans fp
+  where fp.id = p_floor_plan_id;
+  if not found
+     or v_plan.event_id is distinct from v_ids.event_id
+     or v_plan.venue_id is distinct from v_ids.venue_id
+     or v_plan.shared_with_couple is not true then
     return jsonb_build_object('ok', false, 'error', 'not_shared');
   end if;
   if v_plan.finalized_at is not null then
@@ -577,12 +625,7 @@ begin
     if v_limit_source = 'untracked' then
       v_remaining := greatest(0, v_limit - v_used);
     else
-      -- Lock sibling working plans so concurrent complementary adds cannot bypass peak.
-      perform 1
-      from public._event_working_layout_rows(v_ids.venue_id, v_ids.event_id) w
-      join public.floor_plans fp on fp.id = w.floor_plan_id
-      where fp.id <> v_plan.id
-      for update of fp;
+      -- Working layouts (including this plan) already locked in id order above.
       v_remaining := public._remaining_complementary_for_plan(
         v_ids.venue_id, v_ids.event_id, v_item.id, v_plan.id, v_limit
       );

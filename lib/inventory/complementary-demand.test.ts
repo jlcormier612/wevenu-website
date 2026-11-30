@@ -4,6 +4,7 @@ import {
   activityWindowsCompete,
   anyWindowIncomplete,
   peakConcurrentDemand,
+  peakWithPlanUsed,
   remainingForSetup,
   resolveActivityWindow,
   type ActivityWindowInput,
@@ -108,5 +109,25 @@ describe("complementary-demand — INV-COMPLEMENT-01", () => {
       win({ setupKey: "rec", date: "2039-08-11", startTime: "18:00", endTime: "23:00", used: 100 }),
     ];
     assert.equal(peakConcurrentDemand(workingOnly, byTime), 100);
+  });
+
+  it("three complementary setups with partial overlaps use interval peak (not Math.max)", () => {
+    // A 10–14 used 40, B 12–16 used 40, C 15–20 used 40 → peak 80 (A∩B then B∩C), not 120 or max=40
+    const windows = [
+      win({ setupKey: "a", floorPlanId: "pa", date: "2039-08-11", startTime: "10:00", endTime: "14:00", used: 40 }),
+      win({ setupKey: "b", floorPlanId: "pb", date: "2039-08-11", startTime: "12:00", endTime: "16:00", used: 40 }),
+      win({ setupKey: "c", floorPlanId: "pc", date: "2039-08-11", startTime: "15:00", endTime: "20:00", used: 40 }),
+    ];
+    assert.equal(peakConcurrentDemand(windows, { mode: "by_time", turnaroundMinutes: 0 }), 80);
+    // Live preview: raise B to 50 → peak becomes 90 (A+B at 12–14)
+    assert.equal(
+      peakWithPlanUsed(windows, "pb", 50, { mode: "by_time", turnaroundMinutes: 0 }),
+      90,
+    );
+    // Live preview: empty C while A+B still overlap → peak 80
+    assert.equal(
+      peakWithPlanUsed(windows, "pc", 0, { mode: "by_time", turnaroundMinutes: 0 }),
+      80,
+    );
   });
 });

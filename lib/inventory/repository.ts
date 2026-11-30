@@ -165,11 +165,23 @@ export async function getUsageForEvent(client: DbClient, venueId: string, eventI
 
   return (items as { id: string; name: string; printable_name: string | null; quantity_available: number }[]).map((i) => {
     const { peak, placedTotal, reuseUncertain } = peakForItem(ctx, i.id);
+    const windows = ctx.windowsByItem.get(i.id) ?? [];
     const row: InventoryUsage = {
       itemId: i.id,
       name: i.printable_name || i.name,
       quantityAvailable: i.quantity_available,
       quantityUsed: peak,
+      complementaryWindows: windows.map((w) => ({
+        setupKey: w.setupKey,
+        floorPlanId: w.floorPlanId,
+        date: w.date,
+        startMin: w.startMin,
+        endMin: w.endMin,
+        windowComplete: w.windowComplete,
+        used: w.used,
+      })),
+      sharingMode: ctx.settings.mode,
+      turnaroundMinutes: ctx.settings.turnaroundMinutes,
     };
     if (placedTotal !== peak) row.quantityPlacedTotal = placedTotal;
     if (reuseUncertain) row.reuseUncertain = true;

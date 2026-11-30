@@ -105,6 +105,7 @@ import {
   isFloorPlanNudgeKey,
   nudgeFloorPlanPosition,
 } from "@/lib/floor-plans/keyboard-nudge";
+import { peakWithPlanUsed } from "@/lib/inventory/complementary-demand";
 import type { InventoryCategory, InventoryItem, InventoryUsage } from "@/lib/inventory/types";
 import { cn } from "@/lib/utils";
 
@@ -865,9 +866,9 @@ export function FloorPlanEditor({
 
   const selectedObj = objects.find((o) => o.id === selectedId) ?? null;
 
-  // Live Inventory Usage — working-layout peak baseline from the server.
-  // When this plan counts toward event usage, re-estimate peak from live canvas
-  // counts on this plan + other working placements. Alternatives do not adjust.
+  // Live Inventory Usage — recompute peak with the same occupancy windows the
+  // server used, swapping only this plan's used count from the live canvas.
+  // No extra fetch; alternatives do not adjust operational Used.
   const liveUsage = React.useMemo(() => {
     if (inventoryUsage.length === 0) return [];
     if (!eventUsageIncludesPlan) {
@@ -876,30 +877,26 @@ export function FloorPlanEditor({
         remaining: u.quantityAvailable - u.quantityUsed,
       }));
     }
-    const initialCountInThisPlan = new Map<string, number>();
-    for (const o of initialPlan?.objects ?? []) {
-      if (!o.inventoryItemId) continue;
-      initialCountInThisPlan.set(o.inventoryItemId, (initialCountInThisPlan.get(o.inventoryItemId) ?? 0) + 1);
-    }
     const currentCount = new Map<string, number>();
     for (const o of objects) {
       if (!o.inventoryItemId) continue;
       currentCount.set(o.inventoryItemId, (currentCount.get(o.inventoryItemId) ?? 0) + 1);
     }
+    const planId = plan?.id ?? initialPlan?.id ?? "";
     return inventoryUsage.map((u) => {
-      const initialThis = initialCountInThisPlan.get(u.itemId) ?? 0;
       const currentThis = currentCount.get(u.itemId) ?? 0;
-      const placedTotal = u.quantityPlacedTotal ?? u.quantityUsed;
-      const otherPlaced = Math.max(0, placedTotal - initialThis);
-      // When peak equals placed total, setups compete (or single layout) → sum.
-      // When peak < placed total, reuse reduced demand → max for typical pairs.
+      const windows = u.complementaryWindows;
+      const settings = {
+        mode: u.sharingMode ?? ("same_day" as const),
+        turnaroundMinutes: u.turnaroundMinutes ?? 180,
+      };
       const used =
-        placedTotal === u.quantityUsed
-          ? otherPlaced + currentThis
-          : Math.max(currentThis, otherPlaced);
+        windows && windows.length > 0 && planId
+          ? peakWithPlanUsed(windows, planId, currentThis, settings)
+          : u.quantityUsed;
       return { ...u, quantityUsed: used, remaining: u.quantityAvailable - used };
     });
-  }, [inventoryUsage, objects, initialPlan, eventUsageIncludesPlan]);
+  }, [inventoryUsage, objects, plan?.id, initialPlan?.id, eventUsageIncludesPlan]);
 
   function snapValue(v: number): number {
     return snapToGrid ? Math.round(v / gridUnit) * gridUnit : v;

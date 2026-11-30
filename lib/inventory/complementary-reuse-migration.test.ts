@@ -17,7 +17,25 @@ describe("complementary inventory reuse migration", () => {
     assert.match(migration, /inventory_turnaround_minutes/);
     assert.match(migration, /get_portal_floor_plan_furniture_catalog/);
     assert.match(migration, /add_portal_floor_plan_table/);
+  });
+
+  it("locks working layouts in deterministic id order before entitlement check", () => {
+    assert.match(migration, /Deterministic lock order/);
+    assert.match(migration, /order by fp\.id/);
     assert.match(migration, /for update of fp/);
+    // Must not lock the target plan alone before siblings (deadlock risk).
+    const addStart = migration.indexOf("create or replace function public.add_portal_floor_plan_table");
+    const addBody = migration.slice(addStart);
+    const firstForUpdate = addBody.search(/for update/i);
+    const lockOrderComment = addBody.indexOf("Deterministic lock order");
+    assert.ok(lockOrderComment >= 0 && firstForUpdate > lockOrderComment);
+  });
+
+  it("preserves portal catalog top-level contract keys", () => {
+    assert.match(migration, /'planTableTypes'/);
+    assert.match(migration, /'measurementUnit'/);
+    assert.match(migration, /'coordinateModel'/);
+    assert.doesNotMatch(migration, /'planTypes'/);
   });
 
   it("keeps untracked matching per-layout and EO via shared snapshot helper", () => {

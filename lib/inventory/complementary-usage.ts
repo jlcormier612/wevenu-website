@@ -175,26 +175,11 @@ export async function loadComplementaryUsageContext(
       inputs.push({
         setupKey: setup.id,
         setupName: setup.name,
+        floorPlanId: planId,
         date: asg?.scheduled_date ?? eventDate,
         startTime: asg?.start_time ?? null,
         endTime: asg?.end_time ?? null,
         used: byPlan.get(planId) ?? 0,
-      });
-    }
-    // Include zero-used working setups so remainingForSetup can evaluate empty layouts
-    for (const planId of workingIds) {
-      const setup = setupByWorkingPlan.get(planId);
-      if (!setup) continue;
-      if (inputs.some((i) => i.setupKey === setup.id)) continue;
-      const useKey = activityUseKeyForSetup(setup.name);
-      const asg = useKey ? assignmentByUse.get(useKey) : undefined;
-      inputs.push({
-        setupKey: setup.id,
-        setupName: setup.name,
-        date: asg?.scheduled_date ?? eventDate,
-        startTime: asg?.start_time ?? null,
-        endTime: asg?.end_time ?? null,
-        used: 0,
       });
     }
     windowsByItem.set(

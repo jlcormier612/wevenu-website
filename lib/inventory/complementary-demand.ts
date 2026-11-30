@@ -21,6 +21,8 @@ export type ActivityWindowInput = {
   /** Working layout / setup identity for messaging. */
   setupKey: string;
   setupName?: string | null;
+  /** Working floor plan id — used by live Inventory Usage preview. */
+  floorPlanId?: string | null;
   /** YYYY-MM-DD — assignment scheduled_date or event_date fallback. */
   date: string;
   /** HH:MM or HH:MM:SS — null/empty = incomplete. */
@@ -33,6 +35,7 @@ export type ActivityWindowInput = {
 export type ResolvedActivityWindow = {
   setupKey: string;
   setupName: string | null;
+  floorPlanId: string | null;
   date: string;
   startMin: number;
   endMin: number;
@@ -79,6 +82,7 @@ export function resolveActivityWindow(
     return {
       setupKey: input.setupKey,
       setupName: input.setupName ?? null,
+      floorPlanId: input.floorPlanId?.trim() || null,
       date,
       startMin: startDay,
       endMin: startDay + DAY,
@@ -93,12 +97,57 @@ export function resolveActivityWindow(
   return {
     setupKey: input.setupKey,
     setupName: input.setupName ?? null,
+    floorPlanId: input.floorPlanId?.trim() || null,
     date,
     startMin: start,
     endMin: end,
     windowComplete: true,
     used: Math.max(0, input.used),
   };
+}
+
+/** Minimal window fields required to recompute peak on the canvas. */
+export type PeakWindowInput = Pick<
+  ResolvedActivityWindow,
+  "setupKey" | "floorPlanId" | "date" | "startMin" | "endMin" | "windowComplete" | "used"
+>;
+
+/**
+ * Live Inventory Usage: recompute peak after replacing one plan's used count
+ * (current canvas) while keeping other working-layout windows fixed.
+ */
+export function peakWithPlanUsed(
+  windows: readonly PeakWindowInput[],
+  floorPlanId: string,
+  usedOnPlan: number,
+  settings: StockSharingSettings,
+): number {
+  const next: ResolvedActivityWindow[] = windows.map((w) => ({
+    setupKey: w.setupKey,
+    setupName: null,
+    floorPlanId: w.floorPlanId,
+    date: w.date,
+    startMin: w.startMin,
+    endMin: w.endMin,
+    windowComplete: w.windowComplete,
+    used: w.floorPlanId === floorPlanId ? Math.max(0, usedOnPlan) : w.used,
+  }));
+  // If this plan was missing from the snapshot (first placement of the item),
+  // append a conservative full-day window so peak still accounts for it.
+  if (!next.some((w) => w.floorPlanId === floorPlanId) && windows.length > 0) {
+    const proto = windows[0]!;
+    next.push({
+      setupKey: floorPlanId,
+      setupName: null,
+      floorPlanId,
+      date: proto.date,
+      used: Math.max(0, usedOnPlan),
+      windowComplete: false,
+      startMin: dayMinutes(proto.date),
+      endMin: dayMinutes(proto.date) + DAY,
+    });
+  }
+  return peakConcurrentDemand(next, settings);
 }
 
 /** True when two setups need distinct physical stock (cannot reuse between them). */
