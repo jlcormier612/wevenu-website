@@ -599,6 +599,14 @@ export type SeatingFloorPlanSummary = {
   isDelegated: boolean;
   hasAssignments?: boolean;
   lastSubmission: { count: number; submittedAt: string; submittedBy: "couple" | "venue" } | null;
+  /** Setup this layout belongs to, when complementary setups exist. */
+  setupId?: string | null;
+  setupName?: string | null;
+  /**
+   * True when this is the setup's working layout. False = unselected alternative
+   * (still seatable for planning). Null when the plan is not in a setup.
+   */
+  isWorkingLayout?: boolean | null;
 };
 
 /** Household-aware auto-assign suggestions (Seating Experience — Phase 1), reusing the same packing idea as Guest Households. */

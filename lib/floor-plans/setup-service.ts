@@ -247,6 +247,10 @@ export async function setSetupWorkingLayout(
     await repo.updateEventFloorPlanSetup(supabase, venueId, setupId, {
       operational_floor_plan_id: floorPlanId,
     });
+    // Recalculate seating_submitted against the new working layout — do not
+    // carry completion from the previously selected alternative. Assignments
+    // on both layouts are preserved (sync does not touch guest_seat_assignments).
+    await supabase.rpc("sync_event_seating_task_status", { p_event_id: eventId });
     return { ok: true as const };
   });
 }
@@ -397,6 +401,7 @@ export async function decideSetupFloorPlanPreference(
       operational_floor_plan_id: next.operationalFloorPlanId,
       seating_in_use_floor_plan_id: next.seatingInUseFloorPlanId,
     });
+    await supabase.rpc("sync_event_seating_task_status", { p_event_id: eventId });
     return { ok: true as const };
   });
 }

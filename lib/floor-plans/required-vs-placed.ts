@@ -231,7 +231,10 @@ export function rowSentence(row: RvpRow): string {
     return `${row.placed} on this layout · not listed on the Event Order`;
   }
   const base = `${row.required} required · ${row.placed} placed`;
-  if (row.status === "short") return `${base} · ${row.required - row.placed} short`;
+  if (row.status === "short") {
+    const n = row.required - row.placed;
+    return `${base} · ${n} still to place`;
+  }
   if (row.status === "over") return `${base} · ${row.placed - row.required} over`;
   return base;
 }
@@ -244,10 +247,15 @@ export function requiredStatusNeedsAttention(status: {
   return status.unmatchedSections.length > 0 || status.lines.some((line) => line.shortCount > 0);
 }
 
-/** One-line status for a layout, e.g. "2 items short". */
+/**
+ * One-line status for a layout / setup overview.
+ * "Still to place" = Event Order furniture types not fully arranged on the working layout —
+ * not an inventory shortage.
+ */
 export function summarySentence(result: RequiredVsPlaced): string {
   const ordered = result.rows.filter((r) => r.status !== "not_ordered");
   if (ordered.length === 0) return "Nothing on the Event Order to compare yet";
   if (result.shortCount === 0) return "Everything on the Event Order is placed";
-  return `${result.shortCount} ${result.shortCount === 1 ? "item" : "items"} short`;
+  const n = result.shortCount;
+  return `${n} furniture type${n === 1 ? "" : "s"} still to place`;
 }
