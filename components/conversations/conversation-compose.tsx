@@ -284,19 +284,37 @@ export function ConversationCompose({
     mode, channel, smsReady,
   });
 
+  const audienceLine = (() => {
+    if (!context?.audienceRecipients?.length) return null;
+    return context.audienceRecipients
+      .map((r) => (r.email ? `${r.label} · ${r.email}` : r.label))
+      .join("; ");
+  })();
+
   const recipientLine = (() => {
     if (mode === "internal_note") {
       return "Visible only to your venue team.";
     }
     if (!context) return "Loading recipient…";
+    if (context.audienceMode === "selected_participants" && audienceLine) {
+      if (channel === "email") return `To: ${audienceLine}`;
+      if (channel === "sms") {
+        return context.recipientPhoneDisplay || context.recipientPhone
+          ? `To: ${audienceLine} · ${context.recipientPhoneDisplay ?? context.recipientPhone}`
+          : `To: ${audienceLine}`;
+      }
+      if (channel === "portal") {
+        return `Portal · ${audienceLine}${relationshipLabel ? ` · ${relationshipLabel}` : ""}`;
+      }
+    }
     if (channel === "email") {
       return context.recipientEmail
-        ? `To: ${context.recipientEmail}`
+        ? `To: ${who} · ${context.recipientEmail}`
         : "No email address on file — add one before sending.";
     }
     if (channel === "sms") {
       return context.recipientPhoneDisplay || context.recipientPhone
-        ? `To: ${context.recipientPhoneDisplay ?? context.recipientPhone}`
+        ? `To: ${who} · ${context.recipientPhoneDisplay ?? context.recipientPhone}`
         : "No phone number on file — add one before sending.";
     }
     if (channel === "portal") {
@@ -794,7 +812,13 @@ export function ConversationCompose({
             {channel === "email" && (
               <div className="overflow-hidden rounded-lg border border-border bg-background">
                 <div className="space-y-1 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground">
-                  <p><span className="font-medium text-foreground">To:</span> {context?.recipientEmail ?? "—"}</p>
+                  <p>
+                    <span className="font-medium text-foreground">To:</span>{" "}
+                    {audienceLine
+                      ?? (context?.recipientEmail
+                        ? `${context.displayName ? `${context.displayName} · ` : ""}${context.recipientEmail}`
+                        : "—")}
+                  </p>
                   <p className="text-sm font-semibold text-heading">{preview?.subject || emailSubject || "(no subject)"}</p>
                 </div>
                 {preview?.html ? (

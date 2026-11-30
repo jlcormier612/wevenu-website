@@ -600,6 +600,31 @@ export async function getConversationInboxPage(
     };
   });
 
+  // Audience labels for private/selected threads (RPC predates audience_mode).
+  if (conversations.length > 0) {
+    const ids = conversations.map((c) => c.id);
+    const { data: audienceRows } = await client
+      .from("conversations")
+      .select("id, audience_mode, title")
+      .in("id", ids);
+    const byId = new Map(
+      ((audienceRows ?? []) as Array<{
+        id: string;
+        audience_mode: string | null;
+        title: string | null;
+      }>).map((r) => [r.id, r]),
+    );
+    conversations = conversations.map((c) => {
+      const meta = byId.get(c.id);
+      if (!meta) return c;
+      return {
+        ...c,
+        audienceMode: meta.audience_mode ?? "relationship_shared",
+        conversationTitle: meta.title ?? null,
+      };
+    });
+  }
+
   let hasMore = !!data.has_more;
   let next = data.next_cursor as {
     last_message_at: string | null; id: string; sort_key?: string | null;
@@ -1022,23 +1047,41 @@ export async function getConversationComposeFacts(
 ): Promise<{
   displayName: string | null;
   conversationKind: ConversationKind | null;
+  audienceMode: string | null;
+  audienceRecipients: Array<{ label: string; email: string | null }>;
   recipientEmail: string | null;
   recipientPhone: string | null;
 } | null> {
   const { data: convo } = await client.from("conversations")
-    .select("conversation_kind, relationship_id, event_vendor_assignment_id")
+    .select("conversation_kind, relationship_id, event_vendor_assignment_id, audience_mode, title")
     .eq("id", conversationId)
     .maybeSingle<{
       conversation_kind: ConversationKind | null;
       relationship_id: string | null;
       event_vendor_assignment_id: string | null;
+      audience_mode: string | null;
+      title: string | null;
     }>();
   if (!convo) return null;
 
-  const [recipientEmail, recipientPhone] = await Promise.all([
-    getConversationRecipientEmail(client, conversationId),
-    getConversationRecipientPhone(client, conversationId),
-  ]);
+  const audienceMode = convo.audience_mode ?? "relationship_shared";
+  let audienceRecipients: Array<{ label: string; email: string | null }> = [];
+  let recipientEmail: string | null = null;
+  let recipientPhone: string | null = null;
+
+  if (audienceMode === "selected_participants") {
+    const { resolveActiveParticipantAudience } = await import(
+      "@/lib/conversations/participant-emails"
+    );
+    audienceRecipients = await resolveActiveParticipantAudience(client, conversationId);
+    recipientEmail = audienceRecipients.map((r) => r.email).filter(Boolean)[0] ?? null;
+    recipientPhone = await getConversationRecipientPhone(client, conversationId);
+  } else {
+    [recipientEmail, recipientPhone] = await Promise.all([
+      getConversationRecipientEmail(client, conversationId),
+      getConversationRecipientPhone(client, conversationId),
+    ]);
+  }
 
   let displayName: string | null = null;
   if (convo.event_vendor_assignment_id) {
@@ -1065,11 +1108,19 @@ export async function getConversationComposeFacts(
         .maybeSingle<{ first_name: string | null; last_name: string | null; partner_first_name: string | null }>();
       displayName = coupleDisplayName(lead);
     }
+    if (audienceMode === "selected_participants") {
+      const selectedLabel = audienceRecipients.map((r) => r.label).filter(Boolean).join(", ");
+      displayName = convo.title?.trim()
+        || selectedLabel
+        || displayName;
+    }
   }
 
   return {
     displayName,
     conversationKind: convo.conversation_kind,
+    audienceMode,
+    audienceRecipients,
     recipientEmail,
     recipientPhone,
   };

@@ -281,6 +281,12 @@ jobs:
           # Note: CFN WorkspaceImage parameter may lag until a full Production
           # stack sync; runtime SoR for dark workspace is the ECS task image.
 
+      - name: Verify Batch A commercial flags remain true
+        run: |
+          set -euo pipefail
+          chmod +x scripts/verify-commercial-flags-ecs.sh
+          scripts/verify-commercial-flags-ecs.sh htc-production htc-production-venue-app
+
       - name: Verify venue Host routes and non-venue TDs unchanged
         run: |
           set -euo pipefail

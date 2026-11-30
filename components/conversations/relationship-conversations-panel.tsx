@@ -3,11 +3,13 @@
 /**
  * Multi-conversation list under a Relationship — Shared + Selected threads.
  * Everyday path stays one click on Shared; New conversation picks participants.
+ * Used by Lead/Client Conversation tabs and the main Inbox detail pane.
  */
 import * as React from "react";
 import { Plus } from "lucide-react";
 import { ConversationThread } from "@/components/conversations/conversation-thread";
-import type { ConversationSummary } from "@/lib/conversations/types";
+import type { ConversationMessagePreview, ConversationSummary } from "@/lib/conversations/types";
+import type { StaffMember } from "@/lib/team/types";
 
 export type RelationshipConversationRow = {
   id: string;
@@ -28,10 +30,17 @@ function badge(mode: string): string {
   return "Selected";
 }
 
+function threadLabel(c: RelationshipConversationRow): string {
+  if (c.title?.trim()) return c.title.trim();
+  if (c.audienceMode === "relationship_shared") return "Couple (shared)";
+  return "Selected participants";
+}
+
 export function RelationshipConversationsPanel({
   relationshipId,
   initialConversations,
   participantOptions: initialParticipantOptions,
+  initialActiveId = null,
   leadId = null,
   clientId = null,
   eventId = null,
@@ -39,10 +48,20 @@ export function RelationshipConversationsPanel({
   initialBody,
   initialSubject,
   onAuthoritativeSendSuccess,
+  onActiveConversationIdChange,
+  teamMembers = [],
+  onInboxOpened,
+  onInboxSent,
+  onNeedsResponseCleared,
+  onBack,
+  flow = "contained",
+  showThreadHeader = false,
 }: {
   relationshipId: string;
   initialConversations?: RelationshipConversationRow[];
   participantOptions?: ParticipantOption[];
+  /** Prefer opening this conversation id (e.g. Inbox selection). */
+  initialActiveId?: string | null;
   leadId?: string | null;
   clientId?: string | null;
   eventId?: string | null;
@@ -50,6 +69,17 @@ export function RelationshipConversationsPanel({
   initialBody?: string;
   initialSubject?: string;
   onAuthoritativeSendSuccess?: () => Promise<void> | void;
+  onActiveConversationIdChange?: (conversationId: string) => void;
+  teamMembers?: StaffMember[];
+  onInboxOpened?: (needsResponse: boolean) => void;
+  onInboxSent?: (
+    latestMessage: ConversationMessagePreview,
+    needsResponse: boolean,
+  ) => void;
+  onNeedsResponseCleared?: () => void;
+  onBack?: () => void;
+  flow?: "contained" | "page";
+  showThreadHeader?: boolean;
 }) {
   const [conversations, setConversations] = React.useState<RelationshipConversationRow[]>(
     initialConversations ?? [],
@@ -59,7 +89,8 @@ export function RelationshipConversationsPanel({
   );
   const [loading, setLoading] = React.useState(!initialConversations?.length);
   const [activeId, setActiveId] = React.useState<string | null>(
-    initialConversations?.find((c) => c.audienceMode === "relationship_shared")?.id
+    initialActiveId
+      ?? initialConversations?.find((c) => c.audienceMode === "relationship_shared")?.id
       ?? initialConversations?.[0]?.id
       ?? null,
   );
@@ -68,6 +99,25 @@ export function RelationshipConversationsPanel({
   const [selected, setSelected] = React.useState<Record<string, boolean>>({});
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  const selectConversation = React.useCallback(
+    (id: string) => {
+      setActiveId(id);
+      setComposing(false);
+      onActiveConversationIdChange?.(id);
+    },
+    [onActiveConversationIdChange],
+  );
+
+  /** Sync from parent only when the parent selection actually changes (list click). */
+  const lastParentActiveId = React.useRef<string | null | undefined>(initialActiveId);
+  React.useEffect(() => {
+    if (initialActiveId && initialActiveId !== lastParentActiveId.current) {
+      lastParentActiveId.current = initialActiveId;
+      setActiveId(initialActiveId);
+      setComposing(false);
+    }
+  }, [initialActiveId]);
 
   React.useEffect(() => {
     if (initialConversations?.length) return;
@@ -85,9 +135,14 @@ export function RelationshipConversationsPanel({
         const rows = json.conversations ?? [];
         setConversations(rows);
         setParticipantOptions(json.participantOptions ?? []);
-        setActiveId(
-          rows.find((c) => c.audienceMode === "relationship_shared")?.id ?? rows[0]?.id ?? null,
-        );
+        // Prefer an already-selected local thread; otherwise parent Inbox id; else shared.
+        setActiveId((current) => {
+          if (current && rows.some((c) => c.id === current)) return current;
+          if (initialActiveId && rows.some((c) => c.id === initialActiveId)) return initialActiveId;
+          return rows.find((c) => c.audienceMode === "relationship_shared")?.id
+            || rows[0]?.id
+            || null;
+        });
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -95,6 +150,8 @@ export function RelationshipConversationsPanel({
     return () => {
       cancelled = true;
     };
+    // Fetch once per relationship — parent list clicks sync via lastParentActiveId effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initialActiveId must not refetch
   }, [relationshipId, initialConversations]);
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
@@ -104,7 +161,8 @@ export function RelationshipConversationsPanel({
       ? {
           id: active.id,
           relationshipId,
-          displayName: null,
+          displayName: active.title
+            || (active.audienceMode === "relationship_shared" ? null : threadLabel(active)),
           lastMessageAt: active.lastMessageAt,
           venueUnread: active.venueUnread,
           contactUnread: 0,
@@ -116,6 +174,8 @@ export function RelationshipConversationsPanel({
           eventCount: eventCount ?? (eventId ? 1 : undefined),
           eventId: eventId ?? null,
           conversationKind: "venue_couple",
+          audienceMode: active.audienceMode,
+          conversationTitle: active.title,
         }
       : undefined;
 
@@ -130,12 +190,15 @@ export function RelationshipConversationsPanel({
     setBusy(true);
     setError(null);
     try {
+      const autoTitle =
+        title.trim()
+        || (participants.length === 1 ? participants[0]!.label : null);
       const res = await fetch("/api/conversations/selected", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           relationshipId,
-          title: title.trim() || null,
+          title: autoTitle,
           participants: participants.map((p) => ({
             participantType: p.participantType,
             participantId: p.participantId,
@@ -150,13 +213,14 @@ export function RelationshipConversationsPanel({
       const row: RelationshipConversationRow = {
         id: json.conversationId,
         audienceMode: "selected_participants",
-        title: title.trim() || null,
+        title: autoTitle,
         lastMessageAt: null,
         venueUnread: 0,
       };
-      setConversations((prev) => [row, ...prev]);
-      setActiveId(json.conversationId);
-      setComposing(false);
+      setConversations((prev) => (
+        prev.some((c) => c.id === row.id) ? prev : [row, ...prev]
+      ));
+      selectConversation(json.conversationId);
       setTitle("");
       setSelected({});
     } finally {
@@ -180,8 +244,13 @@ export function RelationshipConversationsPanel({
     );
   }
 
+  const selectedCount = Object.values(selected).filter(Boolean).length;
+  const selectedPreview = participantOptions
+    .filter((p) => selected[`${p.participantType}:${p.participantId}`])
+    .map((p) => p.label);
+
   return (
-    <div className="flex min-h-[min(70svh,44rem)] flex-col overflow-hidden rounded-sm border border-border bg-card md:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card md:min-h-[min(70svh,44rem)] md:flex-row md:rounded-sm md:border md:border-border">
       <aside className="flex w-full shrink-0 flex-col border-b border-border md:w-56 md:border-b-0 md:border-r">
         <div className="flex items-center justify-between px-3 py-2">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
@@ -189,11 +258,12 @@ export function RelationshipConversationsPanel({
           </p>
           <button
             type="button"
-            className="inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs text-foreground hover:bg-muted"
+            className="inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs font-medium text-foreground hover:bg-muted"
             onClick={() => setComposing((v) => !v)}
+            data-htc-new-conversation="true"
           >
             <Plus className="h-3.5 w-3.5" />
-            New
+            New conversation
           </button>
         </div>
         <ul className="flex-1 overflow-y-auto">
@@ -201,19 +271,13 @@ export function RelationshipConversationsPanel({
             <li key={c.id}>
               <button
                 type="button"
-                onClick={() => {
-                  setActiveId(c.id);
-                  setComposing(false);
-                }}
+                onClick={() => selectConversation(c.id)}
                 className={`flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm ${
-                  c.id === activeId ? "bg-muted" : "hover:bg-muted/60"
+                  c.id === activeId && !composing ? "bg-muted" : "hover:bg-muted/60"
                 }`}
               >
                 <span className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium">
-                    {c.title
-                      || (c.audienceMode === "relationship_shared" ? "Couple (shared)" : "Selected")}
-                  </span>
+                  <span className="truncate font-medium">{threadLabel(c)}</span>
                   <span className="shrink-0 rounded-sm bg-muted-foreground/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
                     {badge(c.audienceMode)}
                   </span>
@@ -227,12 +291,13 @@ export function RelationshipConversationsPanel({
         </ul>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {composing ? (
           <div className="flex flex-1 flex-col gap-3 p-4">
             <h3 className="text-sm font-semibold">New conversation</h3>
             <p className="text-xs text-muted-foreground">
-              Choose who should see this thread. Portal members are not included automatically.
+              Choose who should see this thread. Only selected people receive messages — the rest of the
+              couple or booking stay on Couple (shared).
             </p>
             <label className="block text-xs font-medium text-muted-foreground">
               Label (optional)
@@ -240,7 +305,7 @@ export function RelationshipConversationsPanel({
                 className="mt-1 w-full rounded-sm border border-border bg-background px-2 py-1.5 text-sm"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Parents — finances"
+                placeholder="e.g. Benjamin — logistics"
               />
             </label>
             <div className="space-y-1">
@@ -265,6 +330,12 @@ export function RelationshipConversationsPanel({
                 })
               )}
             </div>
+            {selectedCount > 0 ? (
+              <p className="rounded-sm border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">
+                <span className="font-medium">Sending to: </span>
+                {selectedPreview.join(", ")}
+              </p>
+            ) : null}
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             <div className="mt-auto flex gap-2">
               <button
@@ -279,7 +350,7 @@ export function RelationshipConversationsPanel({
                 type="button"
                 className="rounded-sm bg-foreground px-3 py-1.5 text-sm text-background disabled:opacity-50"
                 onClick={() => void createSelected()}
-                disabled={busy}
+                disabled={busy || selectedCount === 0}
               >
                 {busy ? "Creating…" : "Create conversation"}
               </button>
@@ -288,10 +359,24 @@ export function RelationshipConversationsPanel({
         ) : activeId ? (
           <ConversationThread
             conversationId={activeId}
-            showHeader={false}
+            showHeader={showThreadHeader}
+            flow={flow}
             summary={summary}
+            teamMembers={teamMembers}
             initialBody={initialBody}
             initialSubject={initialSubject}
+            onBack={onBack}
+            onInboxOpened={onInboxOpened}
+            onInboxSent={(latestMessage, needsResponse) => {
+              // Inbox list selection may remain the shared relationship row while staff
+              // sends inside a private/selected thread. Never overwrite that row's tip
+              // with private message content — only bubble when the tip belongs to the
+              // conversation the Inbox list currently has selected.
+              if (activeId && initialActiveId && activeId === initialActiveId) {
+                onInboxSent?.(latestMessage, needsResponse);
+              }
+            }}
+            onNeedsResponseCleared={onNeedsResponseCleared}
             onAuthoritativeSendSuccess={onAuthoritativeSendSuccess}
           />
         ) : (

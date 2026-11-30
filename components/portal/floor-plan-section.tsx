@@ -15,6 +15,10 @@ import { FloorPlanShapeSvg, DISPLAY_SHAPE_STYLE } from "@/components/floor-plan/
 import { FloorPlanSubmitConfirmDialog } from "@/components/portal/floor-plan-submit-confirm-dialog";
 import { OBJECT_STYLE } from "@/lib/floor-plans/constants";
 import {
+  clampCenterInRoom,
+  clientPointToSvgUser,
+} from "@/lib/floor-plans/pointer-canvas";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -261,38 +265,20 @@ function WorkingLayoutCanvas({
   const roomH = roomConfigured ? Number(roomDepthFt) * 12 : 600;
   const dragRef = React.useRef<{
     id: string;
-    startClientX: number;
-    startClientY: number;
+    startUserX: number;
+    startUserY: number;
     originX: number;
     originY: number;
-    scaleX: number;
-    scaleY: number;
     lastX: number;
     lastY: number;
-    halfW: number;
-    halfH: number;
+    width: number;
+    height: number;
+    rotation: number;
   } | null>(null);
 
   React.useEffect(() => {
     setLocalObjects(objects);
   }, [objects]);
-
-  function clampToRoom(x: number, y: number, halfW: number, halfH: number) {
-    if (!roomConfigured) return { x, y };
-    return {
-      x: Math.min(roomW - halfW, Math.max(halfW, x)),
-      y: Math.min(roomH - halfH, Math.max(halfH, y)),
-    };
-  }
-
-  function clientToSvgScale(svg: SVGSVGElement) {
-    const rect = svg.getBoundingClientRect();
-    const vb = svg.viewBox.baseVal;
-    return {
-      scaleX: vb.width / Math.max(rect.width, 1),
-      scaleY: vb.height / Math.max(rect.height, 1),
-    };
-  }
 
   function onPointerDown(e: React.PointerEvent, obj: PortalFloorPlanObject) {
     setSelectedId(obj.id);
@@ -304,19 +290,18 @@ function WorkingLayoutCanvas({
     if (!svg) return;
     e.preventDefault();
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    const { scaleX, scaleY } = clientToSvgScale(svg);
+    const start = clientPointToSvgUser(svg, e.clientX, e.clientY);
     dragRef.current = {
       id: obj.id,
-      startClientX: e.clientX,
-      startClientY: e.clientY,
+      startUserX: start.x,
+      startUserY: start.y,
       originX: Number(obj.x),
       originY: Number(obj.y),
-      scaleX,
-      scaleY,
       lastX: Number(obj.x),
       lastY: Number(obj.y),
-      halfW: Number(obj.width) / 2 || 0,
-      halfH: Number(obj.height) / 2 || 0,
+      width: Number(obj.width) || 0,
+      height: Number(obj.height) || 0,
+      rotation: Number(obj.rotation) || 0,
     };
     setMoveError(null);
   }
@@ -324,9 +309,22 @@ function WorkingLayoutCanvas({
   function onPointerMove(e: React.PointerEvent) {
     const drag = dragRef.current;
     if (!drag) return;
-    const dx = (e.clientX - drag.startClientX) * drag.scaleX;
-    const dy = (e.clientY - drag.startClientY) * drag.scaleY;
-    const clamped = clampToRoom(drag.originX + dx, drag.originY + dy, drag.halfW, drag.halfH);
+    const svg = svgRef.current;
+    if (!svg) return;
+    const now = clientPointToSvgUser(svg, e.clientX, e.clientY);
+    const rawX = drag.originX + (now.x - drag.startUserX);
+    const rawY = drag.originY + (now.y - drag.startUserY);
+    const clamped = roomConfigured
+      ? clampCenterInRoom(
+          rawX,
+          rawY,
+          drag.width,
+          drag.height,
+          drag.rotation,
+          roomW,
+          roomH,
+        )
+      : { x: rawX, y: rawY };
     drag.lastX = clamped.x;
     drag.lastY = clamped.y;
     setLocalObjects((prev) =>
