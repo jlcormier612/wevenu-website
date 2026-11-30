@@ -63,7 +63,7 @@ export type InventoryItemInput = {
   countsAsSeats?: boolean;
 };
 
-/** One inventory item's usage across every floor plan on a single booking — reporting only, see Requirement 6. */
+/** One inventory item's usage on an event's working layouts — reporting only, see Requirement 6. */
 export type InventoryUsage = {
   itemId: string;
   name: string;
