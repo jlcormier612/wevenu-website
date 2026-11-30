@@ -125,6 +125,11 @@ export async function getInboxFilterEventLabel(eventId: string): Promise<string 
 
 export async function getConversation(conversationId: string): Promise<ConversationDetail | null> {
   if (!isSupabaseConfigured) return null;
+  const { assertStaffMayViewConversation } = await import(
+    "@/lib/conversations/staff-conversation-access-load"
+  );
+  const gate = await assertStaffMayViewConversation(conversationId);
+  if (!gate.ok) return null;
   const supabase = await createClient();
   return repo.getConversation(supabase, conversationId);
 }
@@ -307,6 +312,12 @@ export async function sendConversationMessage(
     if (!check.ok) return { ok: false, message: check.message };
   }
 
+  const { assertStaffMaySendInConversation } = await import(
+    "@/lib/conversations/staff-conversation-access-load"
+  );
+  const sendGate = await assertStaffMaySendInConversation(conversationId);
+  if (!sendGate.ok) return { ok: false, message: sendGate.message };
+
   const supabase = await createClient();
   let trimmed = body.trim();
   let subject = emailSubject?.trim();
@@ -409,36 +420,70 @@ export async function sendConversationMessage(
     if (!subject) {
       return { ok: false, message: "An email needs a subject line." };
     }
-    const email = await repo.getConversationRecipientEmail(supabase, conversationId);
-    if (!email) {
+    const { data: audienceRow } = await supabase
+      .from("conversations")
+      .select("audience_mode")
+      .eq("id", conversationId)
+      .maybeSingle<{ audience_mode: string | null }>();
+    const { resolveActiveParticipantEmails } = await import(
+      "@/lib/conversations/participant-emails"
+    );
+    let recipientEmails: string[] = [];
+    if (audienceRow?.audience_mode === "selected_participants") {
+      recipientEmails = await resolveActiveParticipantEmails(supabase, conversationId);
+    }
+    if (recipientEmails.length === 0) {
+      const email = await repo.getConversationRecipientEmail(supabase, conversationId);
+      if (email) recipientEmails = [email];
+    }
+    if (recipientEmails.length === 0) {
       return { ok: false, message: "This client has no email address on file — add one to their record to send an email." };
     }
     const venue = await getCurrentVenue();
     if (!venue) return { ok: false, message: "Venue not found." };
     const { assertChannelAllowed } = await import("@/lib/communication/permissions");
-    const allowed = await assertChannelAllowed(supabase, {
-      venueId: venue.id,
-      channel: "email",
-      rawAddress: email,
-    });
-    if (!allowed.ok) return { ok: false, message: allowed.message };
+    for (const address of recipientEmails) {
+      const allowed = await assertChannelAllowed(supabase, {
+        venueId: venue.id,
+        channel: "email",
+        rawAddress: address,
+      });
+      if (!allowed.ok) return { ok: false, message: allowed.message };
+    }
     const brand = emailBrandFromVenue(venue);
     const html = wrapConversationMessageHtml(brand, trimmed || "(see attached)");
-    const emailResult = await sendEmail({
-      to: email,
-      subject,
-      text: appendEmailSignatureText(trimmed || "(see attached)", brand),
-      html,
-      threadId: conversationId,
-      replyTo: venue?.email ?? undefined,
-      venueName: venue.name,
-      category: "conversation_message",
-      priority: "critical",
-      attachments: pending.map((a) => ({ path: a.url, filename: a.name })),
-    });
-    const accepted = acceptOutboundEmail(emailResult);
-    if (!accepted.ok) return { ok: false, message: accepted.message };
-    providerId = accepted.providerId;
+    // Selected participants each receive the same thread-routed message (no Cc
+    // infrastructure change). Reply-To remains conversation-specific.
+    const { resolveAttachmentUrlForOutboundFetch } = await import(
+      "@/lib/conversations/private-attachment-storage"
+    );
+    const outboundAttachments = (
+      await Promise.all(
+        pending.map(async (a) => {
+          const path = await resolveAttachmentUrlForOutboundFetch(a.url);
+          return path ? { path, filename: a.name } : null;
+        }),
+      )
+    ).filter((a): a is { path: string; filename: string } => a != null);
+    let lastAccepted: ReturnType<typeof acceptOutboundEmail> | null = null;
+    for (const address of recipientEmails) {
+      const emailResult = await sendEmail({
+        to: address,
+        subject,
+        text: appendEmailSignatureText(trimmed || "(see attached)", brand),
+        html,
+        threadId: conversationId,
+        replyTo: venue?.email ?? undefined,
+        venueName: venue.name,
+        category: "conversation_message",
+        priority: "critical",
+        attachments: outboundAttachments,
+      });
+      const accepted = acceptOutboundEmail(emailResult);
+      if (!accepted.ok) return { ok: false, message: accepted.message };
+      lastAccepted = accepted;
+    }
+    providerId = lastAccepted && lastAccepted.ok ? lastAccepted.providerId : undefined;
     status = "accepted";
   }
 
@@ -562,7 +607,7 @@ export async function getConversationUnreadCount(): Promise<number> {
 
 export async function getPortalConversation(
   token: string,
-  options?: { markRead?: boolean },
+  options?: { markRead?: boolean; conversationId?: string | null },
 ): Promise<PortalConversationResult> {
   if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
   const supabase = await createClient();
@@ -571,17 +616,114 @@ export async function getPortalConversation(
   return { ok: true, conversation: result };
 }
 
+export async function listPortalConversations(token: string) {
+  if (!isSupabaseConfigured) return { ok: false as const, message: "Backend not configured." };
+  const supabase = await createClient();
+  const result = await repo.listPortalConversations(supabase, token);
+  if ("error" in result) return { ok: false as const, message: result.error };
+  return { ok: true as const, conversations: result.conversations };
+}
+
 export async function sendPortalConversationMessage(
   token: string,
   body: string,
   hasAttachment = false,
+  conversationId?: string | null,
 ): Promise<SendMessageResult> {
   if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
   if (!body.trim() && !hasAttachment) return { ok: false, message: "Message can't be empty." };
   const supabase = await createClient();
-  const result = await repo.sendPortalConversationMessage(supabase, token, body.trim(), hasAttachment);
+  const result = await repo.sendPortalConversationMessage(
+    supabase,
+    token,
+    body.trim(),
+    hasAttachment,
+    conversationId,
+  );
   if (!result.ok) return { ok: false, message: result.error ?? "Could not send message." };
   return { ok: true, messageId: result.messageId! };
+}
+
+export async function listRelationshipConversations(relationshipId: string) {
+  if (!isSupabaseConfigured) return [];
+  const gate = await (await import("@/lib/authorization/membership")).requireCapability(
+    "messaging.view",
+  );
+  if (!gate.ok) return [];
+  const supabase = await createClient();
+  const { listRelationshipVenueCoupleConversations } = await import(
+    "@/lib/conversations/selected-conversation"
+  );
+  const rows = await listRelationshipVenueCoupleConversations(supabase, relationshipId);
+  const actor = await (await import("@/lib/conversations/staff-conversation-access-load")).loadStaffConversationActor();
+  if (!actor) return [];
+  const { loadConversationStaffAccessFacts } = await import(
+    "@/lib/conversations/staff-conversation-access-load"
+  );
+  const { staffMayViewConversation } = await import("@/lib/conversations/staff-conversation-access");
+  const out = [];
+  for (const row of rows) {
+    const facts = await loadConversationStaffAccessFacts(row.id);
+    if (!facts) continue;
+    if (!staffMayViewConversation(actor, facts)) continue;
+    out.push(row);
+  }
+  return out;
+}
+
+export async function createSelectedRelationshipConversation(input: {
+  relationshipId: string;
+  title?: string | null;
+  participants: Array<{ participantType: "lead_or_client" | "contact"; participantId: string }>;
+}): Promise<{ ok: true; conversationId: string } | { ok: false; message: string }> {
+  if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
+  if (!input.participants.length) {
+    return { ok: false, message: "Select at least one participant." };
+  }
+  const venue = await getCurrentVenue();
+  if (!venue) return { ok: false, message: "Venue not found." };
+  const actor = await (await import("@/lib/conversations/staff-conversation-access-load")).loadStaffConversationActor();
+  if (!actor?.hasMessagingSend) return { ok: false, message: "Not authorized." };
+
+  const supabase = await createClient();
+  const { createSelectedConversation } = await import("@/lib/conversations/selected-conversation");
+  const id = await createSelectedConversation(supabase, {
+    venueId: venue.id,
+    relationshipId: input.relationshipId,
+    createdByStaffId: actor.staffId,
+    title: input.title,
+    participants: input.participants,
+  });
+  if (!id) return { ok: false, message: "Could not create conversation." };
+  return { ok: true, conversationId: id };
+}
+
+export async function addSelectedConversationParticipant(input: {
+  conversationId: string;
+  participantType: "lead_or_client" | "contact" | "venue_staff";
+  participantId: string;
+  historyAccess?: "start_fresh" | "shared_history";
+}): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
+  const sendGate = await (await import("@/lib/conversations/staff-conversation-access-load")).assertStaffMaySendInConversation(
+    input.conversationId,
+  );
+  if (!sendGate.ok) return sendGate;
+  const venue = await getCurrentVenue();
+  if (!venue) return { ok: false, message: "Venue not found." };
+  const actor = await (await import("@/lib/conversations/staff-conversation-access-load")).loadStaffConversationActor();
+  const supabase = await createClient();
+  const { addConversationParticipant } = await import("@/lib/conversations/selected-conversation");
+  return addConversationParticipant(supabase, {
+    conversationId: input.conversationId,
+    venueId: venue.id,
+    participant: {
+      participantType: input.participantType,
+      participantId: input.participantId,
+    },
+    addedByStaffId: actor?.staffId ?? null,
+    historyAccess: input.historyAccess ?? "start_fresh",
+  });
 }
 
 /** RC2 — attaches an already-uploaded file to a message the couple just sent. */

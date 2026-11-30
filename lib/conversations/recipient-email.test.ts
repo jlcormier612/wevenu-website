@@ -126,7 +126,9 @@ describe("send boundary uses the canonical resolver", () => {
     );
     const emailBranch = send.slice(send.indexOf('channel === "email"'), send.indexOf("const result = await repo.sendConversationMessage"));
     assert.match(emailBranch, /getConversationRecipientEmail/);
-    assert.match(emailBranch, /sendEmail\(\{[\s\S]*to: email/);
+    // Selected threads fan out to active participant addresses; shared falls
+    // back to getConversationRecipientEmail into the same `address` loop.
+    assert.match(emailBranch, /sendEmail\(\{[\s\S]*to: address/);
     assert.match(emailBranch, /assertChannelAllowed/);
     assert.doesNotMatch(emailBranch, /context\.recipientEmail/);
     const portal = send.slice(0, send.indexOf('channel === "email"'));

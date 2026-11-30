@@ -234,6 +234,11 @@ type CoupleVenueConvoNotifyContext = {
   clientId: string;
   coupleEmail: string | null;
   eventName: string | null;
+  audienceMode: string | null;
+  /** Active selected-participant emails only (empty for shared). */
+  selectedRecipientEmails: string[];
+  /** Active lead_or_client participant ids that are clients (for in-app notify). */
+  selectedClientIds: string[];
 };
 
 /** Relationship-anchored venue_couple threads (not assignment-anchored). */
@@ -245,18 +250,21 @@ async function loadVenueCoupleNotifyContext(
 
   const { data: convo } = await client
     .from("conversations")
-    .select("id, venue_id, relationship_id, conversation_kind")
+    .select("id, venue_id, relationship_id, conversation_kind, audience_mode")
     .eq("id", conversationId)
     .maybeSingle<{
       id: string;
       venue_id: string;
       relationship_id: string | null;
       conversation_kind: string | null;
+      audience_mode: string | null;
     }>();
 
   if (!convo?.relationship_id || convo.conversation_kind !== "venue_couple") {
     return null;
   }
+
+  const audienceMode = convo.audience_mode ?? "relationship_shared";
 
   const [{ data: venue }, { data: coupleClient }] = await Promise.all([
     client
@@ -277,6 +285,46 @@ async function loadVenueCoupleNotifyContext(
       }>(),
   ]);
 
+  let selectedRecipientEmails: string[] = [];
+  let selectedClientIds: string[] = [];
+  if (audienceMode === "selected_participants") {
+    const { resolveActiveParticipantEmails } = await import(
+      "@/lib/conversations/participant-emails"
+    );
+    selectedRecipientEmails = await resolveActiveParticipantEmails(client, conversationId);
+    const { data: parts } = await client
+      .from("conversation_participants")
+      .select("participant_type, participant_id")
+      .eq("conversation_id", conversationId)
+      .is("removed_at", null);
+    const clientPartIds = ((parts ?? []) as Array<{ participant_type: string; participant_id: string }>)
+      .filter((p) => p.participant_type === "lead_or_client")
+      .map((p) => p.participant_id);
+    if (clientPartIds.length > 0) {
+      const { data: clients } = await client
+        .from("clients")
+        .select("id")
+        .in("id", clientPartIds);
+      selectedClientIds = ((clients ?? []) as Array<{ id: string }>).map((c) => c.id);
+    }
+    // Private/selected: never fall back to the relationship primary couple
+    // unless they are an active participant.
+    if (selectedRecipientEmails.length === 0 && selectedClientIds.length === 0) {
+      return null;
+    }
+    return {
+      conversationId: convo.id,
+      venueId: convo.venue_id,
+      venueName: venue?.name ?? "Your venue",
+      clientId: selectedClientIds[0] ?? coupleClient?.id ?? "",
+      coupleEmail: null,
+      eventName: null,
+      audienceMode,
+      selectedRecipientEmails,
+      selectedClientIds,
+    };
+  }
+
   if (!coupleClient) return null;
 
   const { data: event } = await client
@@ -295,6 +343,9 @@ async function loadVenueCoupleNotifyContext(
     clientId: coupleClient.id,
     coupleEmail: coupleClient.email ?? null,
     eventName: event?.name ?? null,
+    audienceMode,
+    selectedRecipientEmails: [],
+    selectedClientIds: [],
   };
 }
 
@@ -458,6 +509,35 @@ export function notifyCoupleOfVenuePortalMessage(conversationId: string, bodyPre
       if (!ctx) return;
 
       const preview = bodyPreview.trim() || "(attachment)";
+
+      // Selected/private threads: notify only active participants — never the
+      // whole relationship couple by default (no silent recipient expansion).
+      if (ctx.audienceMode === "selected_participants") {
+        for (const clientId of ctx.selectedClientIds) {
+          await createCoupleNotification({
+            clientId,
+            type: "new_message",
+            title: `New message from ${ctx.venueName}`,
+            body: preview.slice(0, 100),
+            link: "#messages",
+            conversationId: ctx.conversationId,
+          });
+        }
+        const senderEmail = await activeSenderEmail();
+        const base = appBaseUrl();
+        for (const to of ctx.selectedRecipientEmails) {
+          if (senderEmail && to.trim().toLowerCase() === senderEmail) continue;
+          await sendMessageEmail({
+            to,
+            senderName: ctx.venueName,
+            bodyPreview: preview.slice(0, 200),
+            ctaUrl: base,
+            ctaLabel: "Open Messages",
+            subject: `You have a new message from ${ctx.venueName}`,
+          });
+        }
+        return;
+      }
 
       // Practice Run clients: in-app conversation only — no email/SMS fan-out.
       {

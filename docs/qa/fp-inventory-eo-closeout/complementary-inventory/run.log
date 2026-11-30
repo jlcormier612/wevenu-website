@@ -1,0 +1,232 @@
+
+=== 1_overlap_complementary_no_eo ===
+{
+  "physicalIfSimultaneous": 200,
+  "stock": 100,
+  "inventoryUsage": {
+    "workingPlanIds": [
+      "1de4da9d-959a-4974-814f-880d0a68f67c",
+      "7818367e-0a42-4715-abe0-a8075f38411d"
+    ],
+    "used": 200,
+    "available": 100,
+    "remaining": -100,
+    "shortage": true
+  },
+  "portalCeremony": {
+    "remaining": 0,
+    "addable": false,
+    "limitSource": "stock",
+    "orderQuantity": 0,
+    "quantityAvailable": 100,
+    "quantityUsed": 100,
+    "unavailableReason": "quantity_exceeded"
+  },
+  "portalReception": {
+    "remaining": 0,
+    "addable": false,
+    "limitSource": "stock",
+    "orderQuantity": 0,
+    "quantityAvailable": 100,
+    "quantityUsed": 100,
+    "unavailableReason": "quantity_exceeded"
+  },
+  "portalAddBeyondCeremony": {
+    "error": "quantity_exceeded"
+  },
+  "portalAddBeyondReceptionAfterCerFull": {
+    "error": "quantity_exceeded"
+  },
+  "venueShortageVisible": true,
+  "clientCanExceedPhysicalSimultaneous": true,
+  "undetectedIfVenueIgnoresUsagePanel": true,
+  "reservationEngineApplies": "inter-event EO only — not within-event layouts"
+}
+
+=== 2_nonoverlap_times_by_time_mode ===
+{
+  "physicalIfReuseOk": 100,
+  "stock": 100,
+  "inventoryUsage": {
+    "workingPlanIds": [
+      "1de4da9d-959a-4974-814f-880d0a68f67c",
+      "7818367e-0a42-4715-abe0-a8075f38411d"
+    ],
+    "used": 200,
+    "available": 100,
+    "remaining": -100,
+    "shortage": true
+  },
+  "sharingMode": "by_time",
+  "note": "Inventory Usage still sums Ceremony+Reception working layouts (200). Legend states reporting only — not simultaneous reservation. Venue sees remaining -100 even when reuse is physically legitimate.",
+  "falseShortageRiskForLegitimateReuse": true,
+  "clientPortalStillPerLayout": true
+}
+
+=== 3_same_day_never_share_setting ===
+{
+  "physicalIfSimultaneous": 200,
+  "stock": 100,
+  "inventoryUsage": {
+    "workingPlanIds": [
+      "1de4da9d-959a-4974-814f-880d0a68f67c",
+      "7818367e-0a42-4715-abe0-a8075f38411d"
+    ],
+    "used": 200,
+    "available": 100,
+    "remaining": -100,
+    "shortage": true
+  },
+  "sharingMode": "same_day",
+  "note": "same_day governs OTHER events. Complementary layouts on one event still sum in Usage; portal still per-layout.",
+  "venueShortageVisible": true
+}
+
+=== 4_rehearsal_separate_day ===
+{
+  "physicalPeak": 100,
+  "stock": 100,
+  "eventsCompeteSameDayRule": false,
+  "eoReservationShort": 0,
+  "stockLeftForWedding": 100,
+  "engine": "lib/inventory/reservations.ts (mirrors SQL)",
+  "verdict": "Separate days do not compete under same_day; short=0; reservation correct"
+}
+
+=== 5_alternative_reception_layouts ===
+{
+  "physicalIfOnlyWorkingRuns": 100,
+  "placedWorking": 100,
+  "placedAlternative": 100,
+  "inventoryUsage": {
+    "workingPlanIds": [
+      "1de4da9d-959a-4974-814f-880d0a68f67c",
+      "7818367e-0a42-4715-abe0-a8075f38411d"
+    ],
+    "used": 100,
+    "available": 100,
+    "remaining": 0,
+    "shortage": false
+  },
+  "portalAltRemaining": {
+    "remaining": 0,
+    "addable": false,
+    "limitSource": "stock",
+    "orderQuantity": 0,
+    "quantityAvailable": 100,
+    "quantityUsed": 100,
+    "unavailableReason": "quantity_exceeded"
+  },
+  "verdict": "Usage counts only working Reception layout (100). Alternative placements excluded until switched. Portal still allows placement on shared alt independently (per-layout).",
+  "undetectedAltInflationInUsage": false,
+  "clientCanStillPlaceOnAltIndependently": true
+}
+
+=== 6_two_events_competing_stock ===
+{
+  "sameDayCompete": true,
+  "sameDayShort": 100,
+  "sameDayStockLeft": 0,
+  "byTimeNonOverlapCompete": false,
+  "byTimeShort": 0,
+  "engine": "lib/inventory/reservations.ts (mirrors SQL)",
+  "verdict": "Inter-event EO reservation correctly shorts 100+100 on same_day (short=100). by_time with non-overlapping windows does not compete (short=0)."
+}
+
+=== 7_eo_and_floor_plan ===
+{
+  "eoAuthorized": 100,
+  "placedOnCeremony": 40,
+  "inventoryUsage": {
+    "workingPlanIds": [
+      "1de4da9d-959a-4974-814f-880d0a68f67c",
+      "7818367e-0a42-4715-abe0-a8075f38411d"
+    ],
+    "used": 40,
+    "available": 100,
+    "remaining": 60,
+    "shortage": false
+  },
+  "portal": {
+    "remaining": 60,
+    "addable": true,
+    "limitSource": "event_order",
+    "orderQuantity": 100,
+    "quantityAvailable": 100,
+    "quantityUsed": 40,
+    "unavailableReason": null
+  },
+  "layers": {
+    "financialEntitlement": "EO/snapshot quantity (100)",
+    "layoutPlacement": "objects on plans (40 on ceremony)",
+    "inventoryAllocation": "EO client_agreed reserves vs other events; Usage reports placement sum"
+  },
+  "verdict": "Required-vs-placed / catalog remaining track placement against EO per layout; Usage tracks stock vs sum of working placements"
+}
+
+=== 8_shared_eo_100_complementary_each_100 ===
+{
+  "eoAuthorized": 100,
+  "physicalIfSimultaneous": 200,
+  "portalBeforeCeremony": {
+    "remaining": 100,
+    "addable": true,
+    "limitSource": "event_order",
+    "orderQuantity": 100,
+    "quantityAvailable": 100,
+    "quantityUsed": 0,
+    "unavailableReason": null
+  },
+  "portalBeforeReception": {
+    "remaining": 100,
+    "addable": true,
+    "limitSource": "event_order",
+    "orderQuantity": 100,
+    "quantityAvailable": 100,
+    "quantityUsed": 0,
+    "unavailableReason": null
+  },
+  "portalAfterCeremony": {
+    "remaining": 0,
+    "addable": false,
+    "limitSource": "event_order",
+    "orderQuantity": 100,
+    "quantityAvailable": 100,
+    "quantityUsed": 100,
+    "unavailableReason": "order_limit_reached"
+  },
+  "portalAfterReception": {
+    "remaining": 0,
+    "addable": false,
+    "limitSource": "event_order",
+    "orderQuantity": 100,
+    "quantityAvailable": 100,
+    "quantityUsed": 100,
+    "unavailableReason": "order_limit_reached"
+  },
+  "portalRejectCeremony101": {
+    "error": "order_limit_reached"
+  },
+  "portalRejectReception101": {
+    "error": "order_limit_reached"
+  },
+  "inventoryUsage": {
+    "workingPlanIds": [
+      "1de4da9d-959a-4974-814f-880d0a68f67c",
+      "7818367e-0a42-4715-abe0-a8075f38411d"
+    ],
+    "used": 200,
+    "available": 100,
+    "remaining": -100,
+    "shortage": true
+  },
+  "clientAuthorizedByEO": 100,
+  "clientActuallyPlacedAcrossLayouts": 200,
+  "venueSeesUsageShortage": true,
+  "undetectedUnauthorizedQuantity": "Client per-layout EO cap allows 100+100=200 placements against a single EO line of 100. Venue Inventory Usage shows 200 used / remaining -100 (warning, not block). Financial EO still 100.",
+  "gapClass": "DEFECT — complementary layouts can exceed EO entitlement and physical stock without client-side block; venue warning only"
+}
+
+Wrote docs/qa/fp-inventory-eo-closeout/complementary-inventory/matrix.json
+S8 gap: DEFECT — complementary layouts can exceed EO entitlement and physical stock without client-side block; venue warning only
+S2 false shortage: true
