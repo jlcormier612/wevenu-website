@@ -68,7 +68,16 @@ export type InventoryUsage = {
   itemId: string;
   name: string;
   quantityAvailable: number;
+  /**
+   * Peak concurrent demand across complementary working layouts after reuse
+   * rules (venue sharing mode + activity windows). Not a raw sum when reuse
+   * is proven. Alternatives excluded.
+   */
   quantityUsed: number;
+  /** Sum of placements on working layouts (before reuse). Omitted when equal to quantityUsed. */
+  quantityPlacedTotal?: number;
+  /** True when some setups lacked activity times so reuse was not assumed. */
+  reuseUncertain?: boolean;
 };
 
 export type InventoryActionResult = { ok: true } | { ok: false; message?: string };

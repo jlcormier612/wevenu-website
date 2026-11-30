@@ -1511,11 +1511,18 @@ export function FloorPlanWorkspace({
         <div className="space-y-2 rounded-sm border border-border bg-muted/20 p-4" data-testid="floor-plan-workspace-inventory-usage">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Inventory Usage</p>
           <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-workspace-inventory-usage-legend">
-            Available is venue inventory on hand. Used counts inventory-linked placements on this
-            event&apos;s working layouts (one per setup). Unselected alternatives are not counted.
-            Complementary setups may happen at different times — reporting only, not a stock reservation.
+            Available is venue inventory on hand. Used is peak concurrent demand across this
+            event&apos;s working layouts (one per setup), after inventory sharing settings and
+            activity times. Unselected alternatives are not counted. Missing activity times mean
+            reuse is not assumed. Reporting only — does not block venue placement.
             Remaining = Available − Used.
           </p>
+          {inventoryUsage.some((u) => u.reuseUncertain) ? (
+            <p className="text-[11px] text-amber-900" data-testid="floor-plan-workspace-inventory-reuse-uncertain">
+              Some setups are missing activity start/end times, so inventory reuse between them was
+              not assumed. Set activity times on the booking to allow reuse accounting.
+            </p>
+          ) : null}
           <ul className="space-y-1">
             {inventoryUsage.map((u) => {
               const remaining = u.quantityAvailable - u.quantityUsed;

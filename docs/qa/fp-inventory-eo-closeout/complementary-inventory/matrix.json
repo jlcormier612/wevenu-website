@@ -1,0 +1,240 @@
+{
+  "servingSha": "0cda8ae28eedc2d777f98ddab8a900cd12f6506e",
+  "image": "405254329873.dkr.ecr.us-east-1.amazonaws.com/htc-sandbox-venue-app:0cda8ae28eedc2d777f98ddab8a900cd12f6506e",
+  "itemId": "e2da4014-81e8-4782-b1b9-544c97cd56ea",
+  "itemName": "C-Verify Chair Stock100",
+  "stock": 100,
+  "eventId": "29359594-4d58-4061-a413-9e964c5fe969",
+  "otherEventId": "00000000-0000-4000-8000-000000000042",
+  "rehearsalId": "00000000-0000-4000-8000-000000000041",
+  "altReceptionId": "0d4d19e4-7744-4665-9864-62f9b2b23b35",
+  "matrix": [
+    {
+      "scenario": "1_overlap_complementary_no_eo",
+      "physicalIfSimultaneous": 200,
+      "stock": 100,
+      "inventoryUsage": {
+        "workingPlanIds": [
+          "1de4da9d-959a-4974-814f-880d0a68f67c",
+          "7818367e-0a42-4715-abe0-a8075f38411d"
+        ],
+        "used": 200,
+        "available": 100,
+        "remaining": -100,
+        "shortage": true
+      },
+      "portalCeremony": {
+        "remaining": 0,
+        "addable": false,
+        "limitSource": "stock",
+        "orderQuantity": 0,
+        "quantityAvailable": 100,
+        "quantityUsed": 100,
+        "unavailableReason": "quantity_exceeded"
+      },
+      "portalReception": {
+        "remaining": 0,
+        "addable": false,
+        "limitSource": "stock",
+        "orderQuantity": 0,
+        "quantityAvailable": 100,
+        "quantityUsed": 100,
+        "unavailableReason": "quantity_exceeded"
+      },
+      "portalAddBeyondCeremony": {
+        "error": "quantity_exceeded"
+      },
+      "portalAddBeyondReceptionAfterCerFull": {
+        "error": "quantity_exceeded"
+      },
+      "venueShortageVisible": true,
+      "clientCanExceedPhysicalSimultaneous": true,
+      "undetectedIfVenueIgnoresUsagePanel": true,
+      "reservationEngineApplies": "inter-event EO only — not within-event layouts"
+    },
+    {
+      "scenario": "2_nonoverlap_times_by_time_mode",
+      "physicalIfReuseOk": 100,
+      "stock": 100,
+      "inventoryUsage": {
+        "workingPlanIds": [
+          "1de4da9d-959a-4974-814f-880d0a68f67c",
+          "7818367e-0a42-4715-abe0-a8075f38411d"
+        ],
+        "used": 200,
+        "available": 100,
+        "remaining": -100,
+        "shortage": true
+      },
+      "sharingMode": "by_time",
+      "note": "Inventory Usage still sums Ceremony+Reception working layouts (200). Legend states reporting only — not simultaneous reservation. Venue sees remaining -100 even when reuse is physically legitimate.",
+      "falseShortageRiskForLegitimateReuse": true,
+      "clientPortalStillPerLayout": true
+    },
+    {
+      "scenario": "3_same_day_never_share_setting",
+      "physicalIfSimultaneous": 200,
+      "stock": 100,
+      "inventoryUsage": {
+        "workingPlanIds": [
+          "1de4da9d-959a-4974-814f-880d0a68f67c",
+          "7818367e-0a42-4715-abe0-a8075f38411d"
+        ],
+        "used": 200,
+        "available": 100,
+        "remaining": -100,
+        "shortage": true
+      },
+      "sharingMode": "same_day",
+      "note": "same_day governs OTHER events. Complementary layouts on one event still sum in Usage; portal still per-layout.",
+      "venueShortageVisible": true
+    },
+    {
+      "scenario": "4_rehearsal_separate_day",
+      "physicalPeak": 100,
+      "stock": 100,
+      "eventsCompeteSameDayRule": false,
+      "eoReservationShort": 0,
+      "stockLeftForWedding": 100,
+      "engine": "lib/inventory/reservations.ts (mirrors SQL)",
+      "verdict": "Separate days do not compete under same_day; short=0; reservation correct"
+    },
+    {
+      "scenario": "5_alternative_reception_layouts",
+      "physicalIfOnlyWorkingRuns": 100,
+      "placedWorking": 100,
+      "placedAlternative": 100,
+      "inventoryUsage": {
+        "workingPlanIds": [
+          "1de4da9d-959a-4974-814f-880d0a68f67c",
+          "7818367e-0a42-4715-abe0-a8075f38411d"
+        ],
+        "used": 100,
+        "available": 100,
+        "remaining": 0,
+        "shortage": false
+      },
+      "portalAltRemaining": {
+        "remaining": 0,
+        "addable": false,
+        "limitSource": "stock",
+        "orderQuantity": 0,
+        "quantityAvailable": 100,
+        "quantityUsed": 100,
+        "unavailableReason": "quantity_exceeded"
+      },
+      "verdict": "Usage counts only working Reception layout (100). Alternative placements excluded until switched. Portal still allows placement on shared alt independently (per-layout).",
+      "undetectedAltInflationInUsage": false,
+      "clientCanStillPlaceOnAltIndependently": true
+    },
+    {
+      "scenario": "6_two_events_competing_stock",
+      "sameDayCompete": true,
+      "sameDayShort": 100,
+      "sameDayStockLeft": 0,
+      "byTimeNonOverlapCompete": false,
+      "byTimeShort": 0,
+      "engine": "lib/inventory/reservations.ts (mirrors SQL)",
+      "verdict": "Inter-event EO reservation correctly shorts 100+100 on same_day (short=100). by_time with non-overlapping windows does not compete (short=0)."
+    },
+    {
+      "scenario": "7_eo_and_floor_plan",
+      "eoAuthorized": 100,
+      "placedOnCeremony": 40,
+      "inventoryUsage": {
+        "workingPlanIds": [
+          "1de4da9d-959a-4974-814f-880d0a68f67c",
+          "7818367e-0a42-4715-abe0-a8075f38411d"
+        ],
+        "used": 40,
+        "available": 100,
+        "remaining": 60,
+        "shortage": false
+      },
+      "portal": {
+        "remaining": 60,
+        "addable": true,
+        "limitSource": "event_order",
+        "orderQuantity": 100,
+        "quantityAvailable": 100,
+        "quantityUsed": 40,
+        "unavailableReason": null
+      },
+      "layers": {
+        "financialEntitlement": "EO/snapshot quantity (100)",
+        "layoutPlacement": "objects on plans (40 on ceremony)",
+        "inventoryAllocation": "EO client_agreed reserves vs other events; Usage reports placement sum"
+      },
+      "verdict": "Required-vs-placed / catalog remaining track placement against EO per layout; Usage tracks stock vs sum of working placements"
+    },
+    {
+      "scenario": "8_shared_eo_100_complementary_each_100",
+      "eoAuthorized": 100,
+      "physicalIfSimultaneous": 200,
+      "portalBeforeCeremony": {
+        "remaining": 100,
+        "addable": true,
+        "limitSource": "event_order",
+        "orderQuantity": 100,
+        "quantityAvailable": 100,
+        "quantityUsed": 0,
+        "unavailableReason": null
+      },
+      "portalBeforeReception": {
+        "remaining": 100,
+        "addable": true,
+        "limitSource": "event_order",
+        "orderQuantity": 100,
+        "quantityAvailable": 100,
+        "quantityUsed": 0,
+        "unavailableReason": null
+      },
+      "portalAfterCeremony": {
+        "remaining": 0,
+        "addable": false,
+        "limitSource": "event_order",
+        "orderQuantity": 100,
+        "quantityAvailable": 100,
+        "quantityUsed": 100,
+        "unavailableReason": "order_limit_reached"
+      },
+      "portalAfterReception": {
+        "remaining": 0,
+        "addable": false,
+        "limitSource": "event_order",
+        "orderQuantity": 100,
+        "quantityAvailable": 100,
+        "quantityUsed": 100,
+        "unavailableReason": "order_limit_reached"
+      },
+      "portalRejectCeremony101": {
+        "error": "order_limit_reached"
+      },
+      "portalRejectReception101": {
+        "error": "order_limit_reached"
+      },
+      "inventoryUsage": {
+        "workingPlanIds": [
+          "1de4da9d-959a-4974-814f-880d0a68f67c",
+          "7818367e-0a42-4715-abe0-a8075f38411d"
+        ],
+        "used": 200,
+        "available": 100,
+        "remaining": -100,
+        "shortage": true
+      },
+      "clientAuthorizedByEO": 100,
+      "clientActuallyPlacedAcrossLayouts": 200,
+      "venueSeesUsageShortage": true,
+      "undetectedUnauthorizedQuantity": "Client per-layout EO cap allows 100+100=200 placements against a single EO line of 100. Venue Inventory Usage shows 200 used / remaining -100 (warning, not block). Financial EO still 100.",
+      "gapClass": "DEFECT — complementary layouts can exceed EO entitlement and physical stock without client-side block; venue warning only"
+    }
+  ],
+  "layers": {
+    "layoutPlacement": "floor_plan_objects counts; portal caps are per floor_plan_id",
+    "inventoryUsage": "sum of placements on working layouts across complementary setups — reporting only",
+    "reservation": "client_agreed EO quantities across competing events via sharing mode",
+    "financialEntitlement": "EO / share snapshot quantities"
+  },
+  "recommendation": "Do not invent a blanket event-wide placement cap. Smallest correction if founder wants enforcement: (a) when shared EO exists, portal/add RPC should count used across working layouts of the event for EO-limited items (or max concurrent demand by setup schedule), while keeping alternatives excluded; (b) keep Inventory Usage as reporting; optionally clarify complementary simultaneous vs reuse. Inter-event reservation (scenarios 4/6) already works. Scenario 2 false-shortage in Usage for legitimate reuse is product copy/UX, not a hard block defect."
+}

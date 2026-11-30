@@ -144,33 +144,37 @@ export async function updateItemImage(client: DbClient, venueId: string, id: str
 // ---- Usage reporting (Requirement 6 — reporting only, never enforced) --------
 
 /**
- * How much of each inventory item is placed on this event's *operational*
- * (working) layouts. Unselected alternatives are excluded. Complementary
- * setups each contribute their working layout. Events without setups keep
- * legacy behavior (every plan). Informational only — never reserves stock.
+ * How much of each inventory item is needed concurrently on this event's
+ * working layouts after reuse rules (venue sharing mode + activity windows).
+ * Unselected alternatives are excluded. Informational only — never reserves
+ * stock or blocks venue placement.
  */
 export async function getUsageForEvent(client: DbClient, venueId: string, eventId: string): Promise<InventoryUsage[]> {
-  const planIds = await getOperationalUsagePlanIds(client, venueId, eventId);
-  if (planIds.length === 0) return [];
+  const { loadComplementaryUsageContext, peakForItem } = await import(
+    "@/lib/inventory/complementary-usage"
+  );
+  const ctx = await loadComplementaryUsageContext(client, venueId, eventId);
+  if (ctx.windowsByItem.size === 0) return [];
 
-  const { data: objs, error: objsError } = await client.from("floor_plan_objects").select("inventory_item_id")
-    .eq("venue_id", venueId).in("floor_plan_id", planIds).not("inventory_item_id", "is", null);
-  if (objsError) throw objsError;
-
-  const counts = new Map<string, number>();
-  for (const row of objs as { inventory_item_id: string }[]) counts.set(row.inventory_item_id, (counts.get(row.inventory_item_id) ?? 0) + 1);
-  if (counts.size === 0) return [];
-
-  const { data: items, error: itemsError } = await client.from("inventory_items").select("id, name, printable_name, quantity_available")
-    .in("id", [...counts.keys()]);
+  const itemIds = [...ctx.windowsByItem.keys()];
+  const { data: items, error: itemsError } = await client
+    .from("inventory_items")
+    .select("id, name, printable_name, quantity_available")
+    .in("id", itemIds);
   if (itemsError) throw itemsError;
 
-  return (items as { id: string; name: string; printable_name: string | null; quantity_available: number }[]).map((i) => ({
-    itemId: i.id,
-    name: i.printable_name || i.name,
-    quantityAvailable: i.quantity_available,
-    quantityUsed: counts.get(i.id) ?? 0,
-  }));
+  return (items as { id: string; name: string; printable_name: string | null; quantity_available: number }[]).map((i) => {
+    const { peak, placedTotal, reuseUncertain } = peakForItem(ctx, i.id);
+    const row: InventoryUsage = {
+      itemId: i.id,
+      name: i.printable_name || i.name,
+      quantityAvailable: i.quantity_available,
+      quantityUsed: peak,
+    };
+    if (placedTotal !== peak) row.quantityPlacedTotal = placedTotal;
+    if (reuseUncertain) row.reuseUncertain = true;
+    return row;
+  });
 }
 
 /** Working-layout plan ids that feed getUsageForEvent for this event (empty when none). */

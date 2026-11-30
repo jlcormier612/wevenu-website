@@ -1,6 +1,6 @@
 # Migration audit — `20270407120000_portal_furniture_independent_of_eo.sql`
 
-**Status:** Reviewed locally. **Not applied** to Sandbox or Production.
+**Status:** Applied to **Sandbox only** via Supabase MCP (`apply_migration` + tip ledger `20261130034255`). **Not applied** to Production (verified absent).
 
 ## Signatures (compatible with tip `6badef93` / prior `202614268`)
 
