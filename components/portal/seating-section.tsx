@@ -41,6 +41,7 @@ import {
 } from "@/lib/seating/canvas-presentation";
 import { compactFloorPlanLabel, resolveDisplayShape } from "@/lib/floor-plans/resolve-display-shape";
 import { effectiveGuestSeatingCapacity } from "@/lib/floor-plans/specialty-furniture";
+import { seatingPickerLabel } from "@/lib/seating/picker-label";
 
 const INCHES_PER_FOOT = 12;
 
@@ -1085,10 +1086,13 @@ export default function SeatingSection({ token }: { token: string }) {
           {floorPlans.map((fp) => (
             <button key={fp.id} type="button" onClick={() => setFloorPlanId(fp.id)}
               className="text-xs font-medium px-3 py-1.5 rounded-full transition-colors"
+              data-testid={`seating-plan-chip-${fp.id}`}
+              data-working={fp.isWorkingLayout == null ? "" : fp.isWorkingLayout ? "1" : "0"}
               style={fp.id === floorPlanId
                 ? { background: "var(--venue-primary)", color: "white" }
                 : { background: "transparent", color: "#6A6460", border: "1px solid #E0DAD4" }}>
-              {fp.name}{fp.isDelegated ? " · assisting" : ""}
+              {seatingPickerLabel({ name: fp.name, isWorkingLayout: fp.isWorkingLayout })}
+              {fp.isDelegated ? " · assisting" : ""}
             </button>
           ))}
         </div>

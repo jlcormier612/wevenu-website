@@ -94,9 +94,54 @@ describe("computeRequiredVsPlaced", () => {
     assert.equal(byKey.get("arbor")!.status, "not_ordered");
     assert.equal(byKey.has("linen"), false, "items not available for floor plans never count");
     assert.equal(r.shortCount, 2);
-    assert.equal(rowSentence(byKey.get("round60")!), "14 required · 10 placed · 4 short");
+    assert.equal(rowSentence(byKey.get("round60")!), "14 required · 10 placed · 4 still to place");
     assert.equal(rowSentence(byKey.get("arbor")!), "1 on this layout · not listed on the Event Order");
-    assert.equal(summarySentence(r), "2 items short");
+    assert.equal(summarySentence(r), "2 furniture types still to place");
+  });
+
+  it("uses placement wording (not inventory shortage) for partial and singular shortfalls", () => {
+    assert.equal(
+      rowSentence({
+        key: "t",
+        label: "Round",
+        required: 12,
+        placed: 0,
+        status: "short",
+        isSeats: false,
+      }),
+      "12 required · 0 placed · 12 still to place",
+    );
+    assert.equal(
+      rowSentence({
+        key: "t",
+        label: "Round",
+        required: 12,
+        placed: 5,
+        status: "short",
+        isSeats: false,
+      }),
+      "12 required · 5 placed · 7 still to place",
+    );
+    assert.equal(
+      summarySentence({
+        planSetup: { id: "s", name: "Reception" },
+        planOutsideSetups: false,
+        comparedSectionNames: ["Reception"],
+        unmatchedSections: [],
+        rows: [
+          {
+            key: "cake",
+            label: "Cake Table",
+            required: 2,
+            placed: 0,
+            status: "short",
+            isSeats: false,
+          },
+        ],
+        shortCount: 1,
+      }),
+      "1 furniture type still to place",
+    );
   });
 
   it("does not count specialty inventory shape-meta capacity as seats vs chairs", () => {
