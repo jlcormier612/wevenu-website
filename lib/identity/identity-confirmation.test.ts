@@ -189,14 +189,14 @@ describe("Identity confirmation — inbound and portal", () => {
 
   it("portal messages resolve through the client relationship venue_couple thread", () => {
     const portal = read("lib/conversations/venue-couple-portal-routing.test.ts");
-    assert.match(portal, /get_portal_conversation requires conversation_kind = venue_couple/);
-    const mig = read("supabase/migrations/20261391000000_portal_venue_couple_channel.sql");
-    assert.match(mig, /relationship_id = v_relationship_id/);
+    assert.match(portal, /get_portal_conversation requires venue_couple \+ participant ACL/);
+    const mig = read("supabase/migrations/20270409120000_conversation_audience_participants.sql");
     assert.match(mig, /conversation_kind = 'venue_couple'/);
+    assert.match(mig, /portal_session_may_access_conversation/);
   });
 
   it("couple_vendor_inquiry remains excluded from couple portal Messages", () => {
-    const mig = read("supabase/migrations/20261391000000_portal_venue_couple_channel.sql");
+    const mig = read("supabase/migrations/20270409120000_conversation_audience_participants.sql");
     assert.match(mig, /conversation_kind = 'venue_couple'/);
     assert.doesNotMatch(
       mig.slice(mig.indexOf("create or replace function public.get_portal_conversation")),

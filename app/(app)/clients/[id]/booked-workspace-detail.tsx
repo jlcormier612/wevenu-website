@@ -558,6 +558,7 @@ async function renderBookedWorkspaceDetail({
       workspaceDocuments={workspaceDocuments}
       pinnedDocumentKeys={pinnedDocumentKeys}
       originatingLeadId={client.leadId}
+      relationshipId={client.relationshipId}
       relationshipContact={relationshipContact}
       leadNotes={leadNotes}
       internalNoteItems={internalNoteItems}

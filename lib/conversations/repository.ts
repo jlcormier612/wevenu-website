@@ -789,12 +789,13 @@ export async function getConversation(
     channel_metadata: Record<string, unknown> | null;
     attachments: { id: string; fileUrl: string; fileName: string; fileSize: number | null; mimeType: string | null }[];
   };
+  const { mapVenueAttachmentUrls } = await import("@/lib/conversations/attachment-access");
   const messages = ((data.messages ?? []) as Row[]).map((m): ConversationMessage => ({
     id: m.id, senderType: m.sender_type, channel: m.channel, body: m.body,
     sentAt: m.sent_at, venueReadAt: m.venue_read_at, contactReadAt: m.contact_read_at,
     status: m.status, failureReason: m.failure_reason,
     channelMetadata: m.channel_metadata ?? null,
-    attachments: m.attachments ?? [],
+    attachments: mapVenueAttachmentUrls(m.attachments ?? []),
   }));
   return {
     conversationId: data.conversation_id,
@@ -835,10 +836,11 @@ export async function getConversationAttachments(
     .order("created_at", { ascending: false });
   if (error) throw error;
   type Row = { id: string; file_url: string; file_name: string; file_size: number | null; mime_type: string | null; conversation_messages: { sent_at: string } | { sent_at: string }[] };
-  return ((data ?? []) as unknown as Row[]).map((r) => {
+  const { mapVenueAttachmentUrls } = await import("@/lib/conversations/attachment-access");
+  return mapVenueAttachmentUrls(((data ?? []) as unknown as Row[]).map((r) => {
     const msg = Array.isArray(r.conversation_messages) ? r.conversation_messages[0] : r.conversation_messages;
     return { id: r.id, fileUrl: r.file_url, fileName: r.file_name, fileSize: r.file_size, mimeType: r.mime_type, sentAt: msg?.sent_at ?? "" };
-  });
+  }));
 }
 
 /** RC2 — attaches an already-uploaded file to a message (venue side). */
@@ -1099,12 +1101,14 @@ export async function getConversationUnreadCount(client: DbClient): Promise<numb
 export async function getPortalConversation(
   client: DbClient,
   token: string,
-  options?: { markRead?: boolean },
+  options?: { markRead?: boolean; conversationId?: string | null },
 ): Promise<PortalConversationDetail | { error: string }> {
-  const { data, error } = await client.rpc("get_portal_conversation", {
+  const args: Record<string, unknown> = {
     p_token: token,
     p_mark_read: options?.markRead !== false,
-  });
+  };
+  if (options?.conversationId) args.p_conversation_id = options.conversationId;
+  const { data, error } = await client.rpc("get_portal_conversation", args);
   if (error) throw error;
   if (!data || data.error) return { error: data?.error ?? "unknown_error" };
   type Row = {
@@ -1113,6 +1117,7 @@ export async function getPortalConversation(
     contact_read_at: string | null; venue_read_at: string | null;
     attachments: { id: string; fileUrl: string; fileName: string; fileSize: number | null; mimeType: string | null }[];
   };
+  const { mapPortalAttachmentUrls } = await import("@/lib/conversations/attachment-access");
   const messages = ((data.messages ?? []) as Row[]).map((m): PortalConversationMessage => ({
     id: m.id,
     senderType: m.sender_type,
@@ -1121,9 +1126,41 @@ export async function getPortalConversation(
     sentAt: m.sent_at,
     contactReadAt: m.contact_read_at,
     venueReadAt: m.venue_read_at,
-    attachments: m.attachments ?? [],
+    attachments: mapPortalAttachmentUrls(m.attachments ?? [], token),
   }));
-  return { conversationId: data.conversation_id, messages };
+  return {
+    conversationId: data.conversation_id,
+    messages,
+    audienceMode: data.audience_mode ?? null,
+    title: data.title ?? null,
+  };
+}
+
+export async function listPortalConversations(
+  client: DbClient,
+  token: string,
+): Promise<{ conversations: import("@/lib/conversations/types").PortalConversationListItem[] } | { error: string }> {
+  const { data, error } = await client.rpc("list_portal_conversations", { p_token: token });
+  if (error) throw error;
+  if (!data || data.error) return { error: data?.error ?? "unknown_error" };
+  const rows = (data.conversations ?? []) as Array<{
+    conversation_id: string;
+    audience_mode: string;
+    title: string | null;
+    contact_unread: number;
+    latest_body: string | null;
+    sort_at: string | null;
+  }>;
+  return {
+    conversations: rows.map((r) => ({
+      conversationId: r.conversation_id,
+      audienceMode: r.audience_mode ?? "relationship_shared",
+      title: r.title,
+      contactUnread: r.contact_unread ?? 0,
+      latestBody: r.latest_body,
+      lastMessageAt: r.sort_at,
+    })),
+  };
 }
 
 export async function sendPortalConversationMessage(
@@ -1131,10 +1168,15 @@ export async function sendPortalConversationMessage(
   token: string,
   body: string,
   hasAttachment = false,
+  conversationId?: string | null,
 ): Promise<{ ok: boolean; messageId?: string; error?: string }> {
-  const { data, error } = await client.rpc("send_portal_conversation_message", {
-    p_token: token, p_body: body, p_has_attachment: hasAttachment,
-  });
+  const args: Record<string, unknown> = {
+    p_token: token,
+    p_body: body,
+    p_has_attachment: hasAttachment,
+  };
+  if (conversationId) args.p_conversation_id = conversationId;
+  const { data, error } = await client.rpc("send_portal_conversation_message", args);
   if (error) throw error;
   return { ok: data?.ok ?? false, messageId: data?.message_id, error: data?.error };
 }

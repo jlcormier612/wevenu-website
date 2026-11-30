@@ -1296,6 +1296,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
         <TabsContent value="messages">
           <RelationshipConversationTab
             conversationId={conversationId}
+            relationshipId={lead.relationshipId ?? null}
             leadId={lead.id}
             clientId={lead.linkedClientId}
             initialBody={messagePrefill?.body}

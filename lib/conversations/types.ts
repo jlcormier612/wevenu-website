@@ -117,6 +117,17 @@ export type PortalConversationMessage = {
 export type PortalConversationDetail = {
   conversationId: string;
   messages: PortalConversationMessage[];
+  audienceMode?: string | null;
+  title?: string | null;
+};
+
+export type PortalConversationListItem = {
+  conversationId: string;
+  audienceMode: string;
+  title: string | null;
+  contactUnread: number;
+  latestBody: string | null;
+  lastMessageAt: string | null;
 };
 
 export type SendMessageResult =

@@ -14,7 +14,7 @@ import {
 } from "@/lib/conversations/inbound-email";
 
 const MIGRATION = resolve(
-  "supabase/migrations/20261391000000_portal_venue_couple_channel.sql",
+  "supabase/migrations/20270409120000_conversation_audience_participants.sql",
 );
 const INBOUND_ROUTE = resolve("app/api/messaging/inbound/route.ts");
 const SMS_INBOUND = resolve("app/api/messaging/sms-inbound/route.ts");
@@ -28,27 +28,22 @@ const INQUIRY_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 describe("portal venue_couple routing (migration)", () => {
   const sql = readFileSync(MIGRATION, "utf8");
 
-  it("get_portal_conversation requires conversation_kind = venue_couple", () => {
-    const fn = sql.slice(sql.indexOf("create or replace function public.get_portal_conversation"));
-    const body = fn.slice(0, fn.indexOf("create or replace function public.send_portal_conversation_message"));
-    assert.match(body, /conversation_kind = 'venue_couple'/);
-    assert.match(body, /relationship_id = v_relationship_id/);
-    assert.doesNotMatch(
-      body.replace(/conversation_kind = 'venue_couple'/g, ""),
-      /from public\.conversations\s+where relationship_id = v_relationship_id\s*;/,
-    );
+  it("get_portal_conversation requires venue_couple + participant ACL", () => {
+    assert.match(sql, /portal_session_may_access_conversation/);
+    assert.match(sql, /conversation_kind = 'venue_couple'/);
+    assert.match(sql, /audience_mode = 'relationship_shared'/);
+    assert.match(sql, /'channel', cm\.channel/);
   });
 
-  it("send_portal_conversation_message requires conversation_kind = venue_couple", () => {
-    const fn = sql.slice(sql.indexOf("create or replace function public.send_portal_conversation_message"));
-    assert.match(fn, /conversation_kind = 'venue_couple'/);
-    assert.match(fn, /channel.*'portal'|values \(v_conversation_id, v_venue_id, 'lead_or_client', 'portal'/);
+  it("send_portal_conversation_message requires ACL and venue_couple shared default", () => {
+    assert.match(sql, /create or replace function public\.send_portal_conversation_message/);
+    assert.match(sql, /portal_session_may_access_conversation\(p_token, v_conversation_id\)/);
+    assert.match(sql, /conversation_kind = 'venue_couple'/);
   });
 
-  it("get_portal_conversation returns message channel for mixed-channel history", () => {
-    const fn = sql.slice(sql.indexOf("create or replace function public.get_portal_conversation"));
-    const body = fn.slice(0, fn.indexOf("create or replace function public.send_portal_conversation_message"));
-    assert.match(body, /'channel', cm\.channel/);
+  it("list_portal_conversations exists for authorized threads only", () => {
+    assert.match(sql, /create or replace function public\.list_portal_conversations/);
+    assert.match(sql, /portal_session_may_access_conversation\(p_token, c\.id\)/);
   });
 
   it("portal RPCs still exclude staff-only channels from couple history", () => {
