@@ -368,6 +368,8 @@ export const FEATURES_SHOWROOM = {
             "Email communication",
             "SMS / text messaging",
             "Client portal messaging",
+            "Private, one-to-one conversations",
+            "Group conversations with selected participants",
             "Internal notes (venue-side view only)",
             "Conversation history on leads & events",
             "Delivery status on outbound messages",

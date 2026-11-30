@@ -76,7 +76,7 @@ export const GETTING_STARTED_PAGE = {
     closing:
       "Set your preferences once, adjust them whenever you need, and personalize individual celebrations without changing how everything else works.",
     setupAlt:
-      "Setup Hub showing four milestones: Protect your calendar, Make HTC yours, Bring your business over, and Take a look then go live",
+      "Setup Hub showing four milestones: Make HTC yours, Protect your calendar, Bring your business over, and Take a look, then go live",
   },
   practiceRun: {
     eyebrow: "TAKE IT FOR A SPIN",

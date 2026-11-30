@@ -106,6 +106,19 @@ export function ProductOpening() {
               </div>
             </article>
 
+            {/* Communications — private / selected-participant conversations */}
+            <aside className="po-comms" aria-labelledby="product-comms-heading">
+              <p className="po-kicker">{p.communications.eyebrow}</p>
+              <h3 id="product-comms-heading" className="po-title">
+                {p.communications.headline}
+              </h3>
+              {p.communications.body.map((paragraph) => (
+                <p key={paragraph.slice(0, 32)} className="po-comms-body">
+                  {paragraph}
+                </p>
+              ))}
+            </aside>
+
             {/* Vendor — complementary */}
             <article className="po-block po-block-vendor" aria-labelledby="product-vendor-heading">
               <div className="po-block-copy">

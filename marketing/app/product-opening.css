@@ -301,6 +301,41 @@
   max-width: 44ch;
 }
 
+/* Communications vignette — copy-led, centered within connected showcase */
+.htc-product .po-comms {
+  max-width: 42rem;
+  margin: 0.25rem auto;
+  padding: 2rem 1.25rem;
+  text-align: center;
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, var(--blush) 55%, var(--white));
+}
+
+.htc-product .po-comms .po-title {
+  font-size: clamp(1.75rem, 3vw, 2.35rem);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  margin-bottom: 1rem;
+}
+
+.htc-product .po-comms-body {
+  margin: 0 auto 0.85rem;
+  font-size: 1.02rem;
+  line-height: 1.62;
+  color: var(--muted);
+  max-width: 48ch;
+}
+
+.htc-product .po-comms-body:last-child {
+  margin-bottom: 0;
+}
+
+@media (min-width: 960px) {
+  .htc-product .po-comms {
+    padding: 2.35rem 2rem;
+  }
+}
+
 /* Alternating rhythm: client eucalyptus surface, vendor white */
 .htc-product .po-block-client {
   padding: 1.35rem 1.25rem 1.6rem;
