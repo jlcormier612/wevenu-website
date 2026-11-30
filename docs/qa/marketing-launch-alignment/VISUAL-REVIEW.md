@@ -1,6 +1,8 @@
 # Marketing launch alignment — visual review tip
 
 **Branch:** `fix/marketing-launch-alignment`  
+**PR:** [#232](https://github.com/jlcormier612/wevenu-website/pull/232)  
+**Tip SHA:** `06df97df`  
 **Base:** `origin/main` @ `0cda8ae2`  
 **Separate from:** INV-COMPLEMENT-01 / PR #231  
 
@@ -38,3 +40,12 @@ Sandbox noindex / Production indexing helpers unchanged. Focused SEO suite **11/
 ## STOP
 
 No merge. No Sandbox marketing deploy. No Production deploy. No private-conversation product merge.
+
+## Crop correction (founder visual review)
+
+- Setup Hub asset reframed to **YOUR SETUP JOURNEY → complete milestone 04** only (no nav / Setup header / Welcome banner).
+- Fixture: **Sweet Daisy Barn & Farm** (genuine Sandbox; no Needs attention). Willow Grove untouched.
+- Marketing container / proportions unchanged.
+- Next.js black “N” indicator in local previews is **`next dev` only** — not present in production marketing builds/deployments.
+- Private-conversation copy gate unchanged — **STOP before merge/deploy**.
+
