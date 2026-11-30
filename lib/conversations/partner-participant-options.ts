@@ -24,9 +24,58 @@ export type ParticipantOptionRow = {
   label: string;
 };
 
+type ContactRow = {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  email: string | null;
+  relationship: string | null;
+};
+
 function partnerLabel(p: PartnerSource): string {
   const name = [p.partnerFirstName, p.partnerLastName].filter(Boolean).join(" ");
   return name || p.partnerEmail?.trim() || "Partner";
+}
+
+function isPartnerRelationship(rel: string | null): boolean {
+  const r = (rel ?? "").toLowerCase();
+  return r.includes("partner") || r.includes("fiancé") || r.includes("fiance") || r.includes("spouse");
+}
+
+function namesMatch(row: ContactRow, first: string | null, last: string | null): boolean {
+  if (!first) return false;
+  const rowFirst = (row.first_name ?? "").trim().toLowerCase();
+  const rowLast = (row.last_name ?? "").trim().toLowerCase();
+  if (rowFirst !== first.toLowerCase()) return false;
+  if (last && rowLast && rowLast !== last.toLowerCase()) return false;
+  return true;
+}
+
+/**
+ * Pure matcher used by ensure + tests.
+ * - When partner email is known: match ONLY by exact email (never a different contact).
+ * - When email is absent: match partner-role contact whose first name matches.
+ * Never returns a contact that merely shares "partner" role with a different email.
+ */
+export function findExistingPartnerContact(
+  rows: ContactRow[],
+  source: Pick<PartnerSource, "partnerFirstName" | "partnerLastName" | "partnerEmail">,
+): ContactRow | null {
+  const email = source.partnerEmail?.trim() || null;
+  const first = source.partnerFirstName?.trim() || null;
+  const last = source.partnerLastName?.trim() || null;
+  const emailLc = email?.toLowerCase() ?? null;
+
+  if (emailLc) {
+    return rows.find((r) => r.email?.trim().toLowerCase() === emailLc) ?? null;
+  }
+
+  return (
+    rows.find(
+      (r) => isPartnerRelationship(r.relationship) && namesMatch(r, first, last),
+    )
+    ?? null
+  );
 }
 
 /**
@@ -47,23 +96,11 @@ export async function ensurePartnerContactOption(
     .select("id, first_name, last_name, email, relationship")
     .eq("client_id", source.id);
 
-  const rows = (existing ?? []) as Array<{
-    id: string;
-    first_name: string | null;
-    last_name: string | null;
-    email: string | null;
-    relationship: string | null;
-  }>;
-
-  const emailLc = email?.toLowerCase() ?? null;
-  const match = rows.find((r) => {
-    if (emailLc && r.email?.trim().toLowerCase() === emailLc) return true;
-    const rel = (r.relationship ?? "").toLowerCase();
-    if (rel.includes("partner") || rel.includes("fiancé") || rel.includes("fiance") || rel.includes("spouse")) {
-      if (!emailLc) return true;
-      if (!r.email) return true;
-    }
-    return false;
+  const rows = (existing ?? []) as ContactRow[];
+  const match = findExistingPartnerContact(rows, {
+    partnerFirstName: first,
+    partnerLastName: last,
+    partnerEmail: email,
   });
 
   if (match) {
@@ -94,7 +131,6 @@ export async function ensurePartnerContactOption(
     .single();
 
   if (error || !created?.id) {
-    // Surface silent insert failures in server logs; UI still shows primary client only.
     if (error) {
       console.error("[ensurePartnerContactOption] insert failed", error.message);
     }

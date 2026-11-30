@@ -73,7 +73,7 @@ export function RelationshipConversationsPanel({
   teamMembers?: StaffMember[];
   onInboxOpened?: (needsResponse: boolean) => void;
   onInboxSent?: (
-    latestMessage: ConversationMessagePreview | null,
+    latestMessage: ConversationMessagePreview,
     needsResponse: boolean,
   ) => void;
   onNeedsResponseCleared?: () => void;
@@ -367,7 +367,15 @@ export function RelationshipConversationsPanel({
             initialSubject={initialSubject}
             onBack={onBack}
             onInboxOpened={onInboxOpened}
-            onInboxSent={onInboxSent}
+            onInboxSent={(latestMessage, needsResponse) => {
+              // Inbox list selection may remain the shared relationship row while staff
+              // sends inside a private/selected thread. Never overwrite that row's tip
+              // with private message content — only bubble when the tip belongs to the
+              // conversation the Inbox list currently has selected.
+              if (activeId && initialActiveId && activeId === initialActiveId) {
+                onInboxSent?.(latestMessage, needsResponse);
+              }
+            }}
             onNeedsResponseCleared={onNeedsResponseCleared}
             onAuthoritativeSendSuccess={onAuthoritativeSendSuccess}
           />

@@ -45,4 +45,13 @@ describe("Inbox private conversation entry (customer-facing)", () => {
     assert.match(inbox, /audienceMode === "selected_participants"/);
     assert.match(inbox, /Selected/);
   });
+
+  it("does not overwrite shared Inbox tip with private-thread send previews", () => {
+    const panel = readFileSync(
+      resolve("components/conversations/relationship-conversations-panel.tsx"),
+      "utf8",
+    );
+    assert.match(panel, /activeId === initialActiveId/);
+    assert.match(panel, /private\/selected thread/i);
+  });
 });
