@@ -53,6 +53,18 @@ export const PRODUCT_PAGE = {
     headline: "More opportunities. Stronger partnerships. Less chasing.",
     body: "Give vendors a reason to stay connected. They can showcase their services, receive new inquiries, grow their business, and manage their events—all from their own workspace. With event details, timelines, tasks, and communication in one place, everyone stays informed and accountable, without your team having to chase down updates or coordinate every moving part.",
   },
+  /**
+   * Communications vignette — tracked private-conversation marketing copy.
+   * Publish only after private/selected-participant conversations pass Production acceptance.
+   */
+  communications: {
+    eyebrow: "COMMUNICATION",
+    headline: "Keep everyone connected. Not every conversation needs everyone.",
+    body: [
+      "From couples and their families to planners and coordinators, every event brings different people together. Communicate privately with individuals or bring the right people into a shared conversation — all within one connected experience.",
+      "Everyone stays informed, while personal conversations stay personal.",
+    ] as const,
+  },
   /** Legacy hero fields retained for any remaining references; opening uses openingHero. */
   hero: {
     eyebrow: "Product",
