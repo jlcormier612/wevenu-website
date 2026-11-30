@@ -1,125 +1,105 @@
 # FP / Inventory / Event Order — Functional Closeout
 
 **Date:** 2026-11-30  
-**Branch:** `fix/fp-inventory-eo-closeout`  
-**Commit:** `a72142907b2f914f8ad55a48dd6aa1b8999c551d`  
-**PR:** https://github.com/jlcormier612/wevenu-website/pull/230  
-**Base:** `origin/main` @ `6badef93` (FP-CX Production tip)  
-**Migration tip:** `20270407120000_portal_furniture_independent_of_eo.sql`  
-**Production:** untouched (read-only investigation only)  
-**Verdict:** **IMPLEMENTED + PRE-SANDBOX REVIEW CORRECTIONS — AWAITING MERGE / MIGRATE / DEPLOY AUTHORIZATION**  
-**Production promotion:** **NOT READY** — STOP for founder review  
-**Pre-Sandbox review:** `PRE-SANDBOX-REVIEW.md` (space preservation, shared EO snapshot qty, migration audit, A–E journeys)
+**PR:** [#230](https://github.com/jlcormier612/wevenu-website/pull/230)  
+**Approved head:** `cced886c9bea36e142d1c6505bb37e4eca416d66`  
+**Merge SHA (squash):** `0cda8ae28eedc2d777f98ddab8a900cd12f6506e`  
+**Migration tip:** `20270407120000_portal_furniture_independent_of_eo.sql` (+ Sandbox MCP clock `20261130034255`)  
+**Sandbox Deploy:** [46348810482](https://github.com/jlcormier612/wevenu-website/actions/runs/46348810482)  
+**Sandbox serving:** `htc-sandbox-venue-app:0cda8ae28eedc2d777f98ddab8a900cd12f6506e` · TD `:1309` · digest `sha256:ffe7ba5b…` · ALB healthy · `/api/health` 200  
+**Production:** **untouched** (migration absent; venue-app remains `6badef93…`)  
+**Verdict:** **SANDBOX A–E ACCEPTED** — complementary inventory follow-on **INV-COMPLEMENT-01** implemented on `fix/inv-complement-01-reuse` (not merged). **STOP before Production**  
+**Follow-on:** `INV-COMPLEMENT-01-CORRECTION.md` + `COMPLEMENTARY-INVENTORY-VERDICT.md`  
+**Commercial launch:** **NOT GREEN**
 
 ---
 
-## 1. Confirmed root causes and corrections
+## 1. Authorization boundary executed
 
-### F-SPACE-01 — “No room assigned” with activity spaces set
-
-**Root cause:** Working layouts inherited `template.spaceId` only. Ceremony/Reception templates often have null `space_id` even when `event_space_assignments` already map ceremony → Lawn, reception → Hall. Cards correctly showed “No room assigned” for null `plan.space_id`.
-
-**Correction (hybrid inherit):**
-- New layouts: `template.spaceId` wins; else inherit activity assignment for the layout’s purpose/setup use key.
-- Existing null spaces filled from assignments on setup-package ensure (no overwrite of non-null rooms).
-- Activity space changes update layouts that were null or still on the previous assignment; intentional overrides left alone.
-- No free-text name matching; complementary vs alternative distinction unchanged.
-
-**Files:** `lib/floor-plans/inherit-space.ts`, `inherit-space-service.ts`; wired in `ensure-working-layout.ts`, `ensure-setup-package-from-offers.ts`, `ensure-setup-package-from-existing-offers.ts`, `lib/events/space-assignments.ts`.
-
-### F-FURN-01/02 — Empty “Available to add” / “Not on your order” with no EO
-
-**Root cause:** Catalog treated unconfigured stock (qty 0 / untracked) as EO-absent entitlement failure (`Not on your order`) while matching on-layout types remained addable — empty Available heading with matching still working.
-
-**Correction (product directive — floor plans independent of Event Orders):**
-- No / unshared EO → venue stock when qty > 0; else untracked safety cap (not “Not on your order”).
-- Shared EO → EO quantities authoritative; items not on order not addable via inventory catalog.
-- Matching unlinked `table_*` adds blocked when a shared EO exists (no unrestricted bypass).
-- UI: hide empty “Available to add”; collapse unavailable; Ceremony row label; adaptive intro copy.
-
-**Migration:** `supabase/migrations/20270407120000_portal_furniture_independent_of_eo.sql`  
-**UI:** `components/portal/floor-plan-section.tsx`, `lib/portal/floor-plan-catalog-limit.ts`, types.
-
-### Client UX
-
-| Issue | Correction |
-|---|---|
-| Empty Available heading | Shown only when inventory items are addable |
-| Ceremony rows as “Rectangular table” | Catalog title maps Ceremony row; matching SQL uses Ceremony row |
-| Unavailable furniture dominates | Collapsed “More furniture (N) — not available to add” |
-| Narrow desktop canvas | Portal floor plans shell `max-w-[1440px]` (same family as seating) |
-| Seating submit vs guest state | No guests → guidance; submitted + no unpublished changes → status only; Resubmit when changes exist |
-
-### EO Templates / Available Inventory copy + hierarchy
-
-- Starter row: Preview / Customize / Edit / Use primary; Send to client in overflow; one shared Customize/Edit note (not per-button explanations).
-- Customer-facing guidance on EO Templates + Available Inventory (no technical implementation jargon; preserves template≠event, prepare≠send, approve≠invoice, inventory sharing configurable).
+1. Confirmed PR #230 head `cced886c…`, CI green, mergeable, baseline unchanged → squash-merged to `0cda8ae2…`.
+2. Sandbox Supabase MCP applied **only** `20270407120000_portal_furniture_independent_of_eo` (tip ledger `20261130034255`). No GitHub migration workflow, no `db push`, no broad repair.
+3. Deploy Sandbox (service stack) at exact merge SHA; venue-app serving SHA verified; ECS PRIMARY COMPLETED; ALB target healthy.
+4. A–E browser acceptance on disposable `CLOSEOUT-CLEAN-1795904388148` / event `FinalAcc a1b2c3` only.
+5. **STOP** — no Production migration, deploy, or promotion.
 
 ---
 
-## 2. Findings that were not defects
+## 2. Confirmed root causes and corrections (retained)
 
-| Finding | Evidence |
-|---|---|
-| F-SEAT-01 seating working-layout gate | CLOSED #228/#229; Prod PASS — not reopened |
-| F-RVP-01 “still to place” | CLOSED #228 — not reopened |
-| Intentional unassigned / override rooms | Hybrid follow rules preserve overrides |
-| Inventory warnings as soft warnings | No change to booking blockers |
-| Alternative layouts not requiring seating | Prior #229 gate retained |
-| Matching furniture with no shared EO | Legitimate limited path (safety cap); not unlimited stock |
+### F-SPACE-01 — hybrid inherit
+
+Null-only fill from activity assignments; non-null plan rooms never rewritten on assignment change. `layoutSpaceWarning` when follow fails (unit/wire covered).
+
+### F-FURN-01/02 — EO-independent furniture
+
+No/unshared EO → stock or untracked safety cap (not “Not on your order”). Shared EO → **share snapshot** quantities via `_shared_event_order_item_quantity`. Draft live-line edits without re-share do not raise portal entitlement.
 
 ---
 
-## 3. Functional acceptance A–E
+## 3. Migration ledger (Sandbox)
 
-| Scenario | Status | Notes |
+| Version | Name | Present |
 |---|---|---|
-| A. Floor planning without EO | **NOT RUN on Sandbox tip** | Blocked: merge/migrate/deploy not authorized |
-| B. Floor planning with EO | **NOT RUN** | Same |
-| C. Multi-day + multiple setups | **NOT RUN** | Same; prior CORRECTION-222 / #229 retained where applicable |
-| D. Defaults vs customization | **NOT RUN** | Same; inherit isolation unit/wire tests pass |
-| E. Permissions / isolation | **NOT RUN** | Same; RPC still token/event scoped |
+| `20270407120000` | `portal_furniture_independent_of_eo` | **yes** (canonical tip) |
+| `20261130034255` | `portal_furniture_independent_of_eo` | **yes** (MCP clock tip) |
 
-**Local / unit:** inherit-space, catalogLimitLabel, portal catalog migration contracts, library guidance/copy, seating canvas — **PASS**.
-
-Do **not** call this area GREEN for Production or Sandbox customer journeys until A–E run on a serving tip that includes this tip + migration.
+**Functions verified:** `get_portal_floor_plan_furniture_catalog(text,uuid)`, `add_portal_floor_plan_table(…)`, `_event_has_shared_event_order`, `_shared_event_order_item_quantity` (snapshot-based).  
+**Production ledger:** neither version present.
 
 ---
 
-## 4. Browser / persisted-state evidence
+## 4. Functional acceptance A–E
 
-- Prior founder Prod RO + Sandbox CLOSEOUT screenshots remain authoritative for **before** behavior (`FINAL-VENUE-CLIENT-ACCEPTANCE/`).
-- **After** browser evidence: pending Sandbox deploy of this tip.
-- No founder Grace / Meadowbrook / Willow / Fancy mutation this pass.
+Fixture: disposable CLOSEOUT venue only. Harness: `docs/qa/fp-inventory-eo-closeout/accept-ae.mts` · results `browser-results.json` · shots under `shots/` and `~/Desktop/HTC-LAUNCH-FINAL/FP-INVENTORY-EO-CLOSEOUT/evidence/`.
 
----
+| Scenario | Result | Evidence |
+|---|---|---|
+| **A** Floor planning without EO | **PASS** | Ceremony→Lawn, Reception→Hall; explicit Lawn preserved when ceremony assignment flipped to Hall; catalog stock addable (`limitSource=stock`); qty0 untracked (not order language); portal picker “Available to add” / no “Not on your order”; server add without EO `ok:true`. Desktop + mobile screenshots. |
+| **B** Shared EO snapshot entitlement | **PASS** | `hasSharedEventOrder`; `orderQuantity=3` from snapshot; live draft qty→50 does **not** raise entitlement; place 3 within cap; 4th rejected `order_limit_reached`. |
+| **C** Multi-day + complementary layouts | **LIMITED** | Multi-day dates 2039-08-11…12; same inventory item places independently on Ceremony (3) + Reception (1). **Documented tip parity:** per-layout caps — **no event-wide reservation engine** invented. |
+| **D** Defaults vs customization | **PASS** | Event plan notes customize; venue FP templates unchanged; second CLOSEOUT event plans not marked; EO Templates + Available Inventory customer guidance screenshots. |
+| **E** Permissions / isolation | **PASS** | Cross-plan add rejected (`not_shared`); unshared layout catalog denied; over-snapshot rejected in B. |
 
-## 5. Performance / regression
+**Deploy/perf:** serving SHA match · ALB health 200 · clients nav ~1.7–2.5s · consoleErrors `[]`.
 
-- No new serial fetches, read-time writes, or per-item reconciliation loops added.
-- Space follow runs only after successful space-assignment replace (event mutation path).
-- Fill-null spaces runs on existing setup-package ensure path (already venue-triggered).
-- Nav-perf disposition unchanged — do not reopen Wave 7A.
+### Fixture note (not a product defect)
 
----
+Initial harness fail: disposable `Closeout Table` had `shape=null` → RPC correctly `type_not_permitted` / excluded from catalog. Repaired on disposable only (`shape=round`, 72×72). Protected venues unchanged.
 
-## 6. Files / migration / PR / SHA
+### Remaining product decision
 
-**Migration:** `20270407120000_portal_furniture_independent_of_eo.sql`  
-**PR:** [#230](https://github.com/jlcormier612/wevenu-website/pull/230) · tip `a7214290`  
-**Serving SHA:** still `6badef93` until authorized Sandbox deploy  
-**Production SHA:** `6badef93` — **untouched**
+Complementary Ceremony+Reception may each place up to the shared EO snapshot qty (per-layout). Event-wide double-placement caps are **out of scope** unless founder authorizes a later tip.
 
 ---
 
-## 7. Remaining blockers / founder decisions
+## 5. Preservation
 
-1. **Authorize** merge → Apply Sandbox Migration (`20270407120000`) → Deploy Sandbox → focused A–E acceptance.
-2. Optional Grace Prod RO re-check of room labels **after** Prod promotion (not now) — do not advance founder journey.
-3. No open product decision blocking the implemented D-SPACE hybrid / D-FURN no-EO stock path (execution brief closed those).
+| Asset | Status |
+|---|---|
+| Production DB / app | Untouched |
+| Jen's Fancy Venue | No Closeout items; not mutated |
+| Willow Grove | Not mutated |
+| Meadowbrook / Grace & Benjamin | Not mutated |
+| Genuine founder data | Protected |
+| Live financial / outbound / commercial flags / secrets | Untouched |
+| Prior #225–#229 + CORRECTION-222 evidence | Retained (not re-run) |
 
 ---
+
+## 6. Performance / regression
+
+- No new serial fetches or per-item reconciliation loops.
+- Space follow only after successful assignment replace.
+- Nav-perf disposition unchanged.
+
+---
+
+## 7. INV-COMPLEMENT-01 (post A–E)
+
+Verification proved EO=100 could place 100 on Ceremony **and** 100 on Reception (per-layout caps), while Usage summed to 200. Founder rejected warning-only entitlement and rejected a blanket aggregate cap.
+
+**Correction (local tip, unmerged):** peak concurrent demand using venue sharing mode + activity assignment times; incomplete times → conservative (no silent reuse) + venue review copy. Portal EO/stock remaining matches. See `INV-COMPLEMENT-01-CORRECTION.md`.
 
 ## 8. Ready for Production promotion?
 
-**NO.** Local implementation + focused unit tests complete. Sandbox lifecycle acceptance A–E incomplete. Production unauthorized.
+**NO.** A–E Sandbox accepted for #230; INV-COMPLEMENT-01 must clear founder review → merge → Sandbox migrate/deploy → matrix re-run before any Production grant. Commercial launch remains **NOT GREEN**.

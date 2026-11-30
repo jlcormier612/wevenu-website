@@ -77,20 +77,27 @@ describe("operationalPlanIdsForInventoryUsage", () => {
     );
   });
 
-  it("repository uses operational helper (source contract)", () => {
+  it("repository uses operational helper and complementary peak usage", () => {
     const repo = readFileSync(join(process.cwd(), "lib/inventory/repository.ts"), "utf8");
     assert.match(repo, /operationalPlanIdsForInventoryUsage/);
     assert.match(repo, /getOperationalUsagePlanIds/);
     assert.match(repo, /event_floor_plan_setups/);
+    assert.match(repo, /loadComplementaryUsageContext/);
+    assert.match(repo, /peakForItem/);
   });
 
-  it("workspace and editor copy describe working layouts", () => {
+
+  it("workspace and editor copy describe working layouts and peak reuse", () => {
     const workspace = readFileSync(join(process.cwd(), "components/events/floor-plan-workspace.tsx"), "utf8");
     const editor = readFileSync(join(process.cwd(), "components/floor-plan/floor-plan-editor.tsx"), "utf8");
     assert.match(workspace, /working layouts/);
     assert.match(workspace, /Unselected alternatives are not counted/);
+    assert.match(workspace, /peak concurrent demand/);
     assert.match(editor, /working layouts/);
+    assert.match(editor, /peak concurrent demand/);
     assert.match(editor, /eventUsageIncludesPlan/);
     assert.match(editor, /This layout is an alternative/);
+    assert.match(editor, /reuseUncertain/);
   });
 });
+

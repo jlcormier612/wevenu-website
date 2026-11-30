@@ -105,6 +105,7 @@ import {
   isFloorPlanNudgeKey,
   nudgeFloorPlanPosition,
 } from "@/lib/floor-plans/keyboard-nudge";
+import { peakWithPlanUsed } from "@/lib/inventory/complementary-demand";
 import type { InventoryCategory, InventoryItem, InventoryUsage } from "@/lib/inventory/types";
 import { cn } from "@/lib/utils";
 
@@ -865,9 +866,9 @@ export function FloorPlanEditor({
 
   const selectedObj = objects.find((o) => o.id === selectedId) ?? null;
 
-  // Live Inventory Usage — operational baseline from working layouts only.
-  // When this plan counts toward event usage, replace its load-time contribution
-  // with live canvas counts. Alternatives do not adjust operational Used.
+  // Live Inventory Usage — recompute peak with the same occupancy windows the
+  // server used, swapping only this plan's used count from the live canvas.
+  // No extra fetch; alternatives do not adjust operational Used.
   const liveUsage = React.useMemo(() => {
     if (inventoryUsage.length === 0) return [];
     if (!eventUsageIncludesPlan) {
@@ -876,22 +877,26 @@ export function FloorPlanEditor({
         remaining: u.quantityAvailable - u.quantityUsed,
       }));
     }
-    const initialCountInThisPlan = new Map<string, number>();
-    for (const o of initialPlan?.objects ?? []) {
-      if (!o.inventoryItemId) continue;
-      initialCountInThisPlan.set(o.inventoryItemId, (initialCountInThisPlan.get(o.inventoryItemId) ?? 0) + 1);
-    }
     const currentCount = new Map<string, number>();
     for (const o of objects) {
       if (!o.inventoryItemId) continue;
       currentCount.set(o.inventoryItemId, (currentCount.get(o.inventoryItemId) ?? 0) + 1);
     }
+    const planId = plan?.id ?? initialPlan?.id ?? "";
     return inventoryUsage.map((u) => {
-      const otherPlansUsed = u.quantityUsed - (initialCountInThisPlan.get(u.itemId) ?? 0);
-      const used = otherPlansUsed + (currentCount.get(u.itemId) ?? 0);
+      const currentThis = currentCount.get(u.itemId) ?? 0;
+      const windows = u.complementaryWindows;
+      const settings = {
+        mode: u.sharingMode ?? ("same_day" as const),
+        turnaroundMinutes: u.turnaroundMinutes ?? 180,
+      };
+      const used =
+        windows && windows.length > 0 && planId
+          ? peakWithPlanUsed(windows, planId, currentThis, settings)
+          : u.quantityUsed;
       return { ...u, quantityUsed: used, remaining: u.quantityAvailable - used };
     });
-  }, [inventoryUsage, objects, initialPlan, eventUsageIncludesPlan]);
+  }, [inventoryUsage, objects, plan?.id, initialPlan?.id, eventUsageIncludesPlan]);
 
   function snapValue(v: number): number {
     return snapToGrid ? Math.round(v / gridUnit) * gridUnit : v;
@@ -1657,11 +1662,19 @@ export function FloorPlanEditor({
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Inventory Usage</p>
           <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-inventory-usage-legend">
             Available is the venue&apos;s configured inventory quantity (starters often remain 0 until
-            you set stock). Used counts inventory-linked placements on this event&apos;s working layouts
-            (one per setup). Unselected alternatives are not counted. Complementary setups may happen
-            at different times — this is reporting only, not a reservation of stock for simultaneous use.
-            Remaining = Available − Used.
+            you set stock). Used is peak concurrent demand across this event&apos;s working layouts
+            (one per setup), after your inventory sharing setting and activity start/end times.
+            Unselected alternatives are not counted. When activity times are missing, reuse is not
+            assumed — Remaining can look short until times are set. This is reporting only and does
+            not block venue placement. Remaining = Available − Used.
           </p>
+          {liveUsage.some((u) => u.reuseUncertain) ? (
+            <p className="text-[11px] text-amber-900" data-testid="floor-plan-inventory-reuse-uncertain">
+              Some setups are missing activity start/end times, so inventory reuse between them was
+              not assumed. Set Ceremony/Reception times on the booking to allow reuse accounting, or
+              review whether furniture is used at the same time.
+            </p>
+          ) : null}
           {!eventUsageIncludesPlan ? (
             <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-inventory-usage-alt-note">
               This layout is an alternative. Placements here are not included in event Inventory Usage

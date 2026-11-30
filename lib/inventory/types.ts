@@ -63,12 +63,36 @@ export type InventoryItemInput = {
   countsAsSeats?: boolean;
 };
 
+/** Serializable occupancy window for live Inventory Usage peak recompute. */
+export type InventoryUsageWindow = {
+  setupKey: string;
+  floorPlanId: string | null;
+  date: string;
+  startMin: number;
+  endMin: number;
+  windowComplete: boolean;
+  used: number;
+};
+
 /** One inventory item's usage on an event's working layouts — reporting only, see Requirement 6. */
 export type InventoryUsage = {
   itemId: string;
   name: string;
   quantityAvailable: number;
+  /**
+   * Peak concurrent demand across complementary working layouts after reuse
+   * rules (venue sharing mode + activity windows). Not a raw sum when reuse
+   * is proven. Alternatives excluded.
+   */
   quantityUsed: number;
+  /** Sum of placements on working layouts (before reuse). Omitted when equal to quantityUsed. */
+  quantityPlacedTotal?: number;
+  /** True when some setups lacked activity times so reuse was not assumed. */
+  reuseUncertain?: boolean;
+  /** Working-layout windows for client-side peak preview (no extra fetch). */
+  complementaryWindows?: InventoryUsageWindow[];
+  sharingMode?: "same_day" | "by_time";
+  turnaroundMinutes?: number;
 };
 
 export type InventoryActionResult = { ok: true } | { ok: false; message?: string };
