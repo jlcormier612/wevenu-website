@@ -89,7 +89,11 @@ function QuickInventorySetupInner({
   async function handleSave() {
     if (busy) return;
     setBusy(true);
-    const result = await saveQuickInventorySetupAction({ quantities });
+    const changedOnly: Record<string, string> = {};
+    for (const { row, quantity } of pendingChanges) {
+      changedOnly[row.key] = String(quantity);
+    }
+    const result = await saveQuickInventorySetupAction({ quantities: changedOnly });
     setBusy(false);
     if (!result.ok) {
       toast.error(result.message);
@@ -120,10 +124,10 @@ function QuickInventorySetupInner({
         />
         <h2 className="font-heading text-xl font-medium text-heading">Your inventory has been updated</h2>
         <p className="text-sm text-muted-foreground">
-          Your quantities are saved. You can update them anytime in Available Inventory.
+          Your inventory quantities have been saved. You can update them anytime in Available Inventory.
         </p>
         <p className="text-sm text-muted-foreground" data-testid="quick-inv-changed-count">
-          {changed} item{changed === 1 ? "" : "s"} changed.
+          {changed} item{changed === 1 ? "" : "s"} updated
         </p>
         <div className="flex flex-wrap gap-2">
           {fromGuided ? (
@@ -300,7 +304,14 @@ function QuickInventorySetupInner({
       ) : (
         <div className="space-y-4" data-testid="quick-inv-review-panel">
           <div className="space-y-1">
-            <h3 className="font-heading text-lg font-medium text-heading">Review your inventory changes</h3>
+            <h3 className="font-heading text-lg font-medium text-heading">
+              Review your inventory changes
+              {pendingChanges.length > 0 ? (
+                <span className="ml-2 text-base font-normal text-muted-foreground" data-testid="quick-inv-review-count">
+                  {pendingChanges.length} change{pendingChanges.length === 1 ? "" : "s"}
+                </span>
+              ) : null}
+            </h3>
             <p className="text-sm text-muted-foreground">
               Check these quantities before saving. Items you haven&apos;t changed will stay as they are.
             </p>

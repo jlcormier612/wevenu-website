@@ -55,6 +55,14 @@ export async function saveQuickInventorySetupAction(input: {
         skipped += 1;
         continue;
       }
+      const previousQty =
+        current.quantityAvailable != null && current.quantityAvailable > 0
+          ? current.quantityAvailable
+          : null;
+      if (previousQty === qty) {
+        skipped += 1;
+        continue;
+      }
       await repo.updateItem(supabase, venue.id, row.existingItemId, {
         name: current.name,
         categoryId: current.categoryId,

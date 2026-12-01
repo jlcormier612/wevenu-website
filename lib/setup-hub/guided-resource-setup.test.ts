@@ -5,9 +5,12 @@ import {
   GUIDED_RESOURCE_SETUP_KEY,
   buildGuidedNextSteps,
   buildGuidedSetupPlan,
+  guidedActivePlanActivities,
   guidedActivityHref,
+  guidedLaterPlanActivities,
   mergeGuidedIntoOperationalChoices,
   parseGuidedResourceSetup,
+  pickRecommendedGuidedActivityId,
   preserveGuidedWhenSavingOperational,
   providesFromDispositions,
 } from "@/lib/setup-hub/guided-resource-setup";
@@ -131,6 +134,50 @@ describe("buildGuidedSetupPlan", () => {
       }),
       ["furniture_equipment", "bar_beverages"],
     );
+  });
+
+  it("promotes Recommended next after complete, defer, and resume without duplicates", () => {
+    const base = {
+      dispositions: {
+        furniture_equipment: "configure" as const,
+        linens_decor: "configure" as const,
+        food_catering: "configure" as const,
+        bar_beverages: "not_applicable" as const,
+        services_enhancements: "not_applicable" as const,
+      },
+      hasConfiguredInventoryQty: false,
+      hasConfiguredLinensQty: false,
+      hasOfferings: false,
+      hasFloorPlanTemplates: false,
+      hasEventOrderTemplates: false,
+    };
+
+    assert.equal(
+      pickRecommendedGuidedActivityId(buildGuidedSetupPlan({ ...base, activityProgress: {} })),
+      "furniture",
+    );
+
+    const afterDone = buildGuidedSetupPlan({
+      ...base,
+      activityProgress: { furniture: "done" },
+    });
+    assert.equal(pickRecommendedGuidedActivityId(afterDone), "linens");
+
+    const afterDefer = buildGuidedSetupPlan({
+      ...base,
+      activityProgress: { furniture: "done", linens: "later" },
+    });
+    assert.equal(pickRecommendedGuidedActivityId(afterDefer), "catering");
+    assert.deepEqual(guidedLaterPlanActivities(afterDefer).map((a) => a.id), ["linens"]);
+    assert.ok(!guidedActivePlanActivities(afterDefer).some((a) => a.id === "linens"));
+
+    const afterResume = buildGuidedSetupPlan({
+      ...base,
+      activityProgress: { furniture: "done", linens: "pending", catering: "pending" },
+    });
+    assert.equal(pickRecommendedGuidedActivityId(afterResume), "linens");
+    assert.equal(guidedActivePlanActivities(afterResume).filter((a) => a.id === "linens").length, 1);
+    assert.equal(guidedLaterPlanActivities(afterResume).length, 0);
   });
 });
 

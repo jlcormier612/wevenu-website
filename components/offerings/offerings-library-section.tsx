@@ -1165,32 +1165,36 @@ function OfferingFormSheet({
                     <p className="px-1 py-1 text-xs text-muted-foreground">
                       No choice groups yet. Leave unchecked for an individual option or a group of choices.
                     </p>
-                  ) : (
-                    parentCandidates.map((p) => {
-                      const checked = parentOfferingIds.includes(p.id);
-                      return (
-                        <label
-                          key={p.id}
-                          className="flex cursor-pointer items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted/40"
-                          data-testid={`offering-parent-${p.id}`}
-                        >
-                          <input
-                            type="checkbox"
-                            className="mt-0.5"
-                            checked={checked}
-                            onChange={() => toggleParent(p.id)}
-                            data-testid={`offering-parent-check-${p.id}`}
-                          />
-                          <span>
-                            {p.name}
-                            {p.categoryName ? (
-                              <span className="text-muted-foreground"> · {p.categoryName}</span>
-                            ) : null}
-                          </span>
-                        </label>
-                      );
-                    })
-                  )}
+                  ) : null}
+                  {parentCandidates.length > 0 ? (
+                    <p className="mb-1 px-1 text-[0.7rem] text-muted-foreground" data-testid="offering-parents-hint">
+                      You can group options under an existing offering, even if it doesn&apos;t have any options yet.
+                    </p>
+                  ) : null}
+                  {parentCandidates.map((p) => {
+                    const checked = parentOfferingIds.includes(p.id);
+                    return (
+                      <label
+                        key={p.id}
+                        className="flex cursor-pointer items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted/40"
+                        data-testid={`offering-parent-${p.id}`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={checked}
+                          onChange={() => toggleParent(p.id)}
+                          data-testid={`offering-parent-check-${p.id}`}
+                        />
+                        <span>
+                          {p.name}
+                          {p.categoryName ? (
+                            <span className="text-muted-foreground"> · {p.categoryName}</span>
+                          ) : null}
+                        </span>
+                      </label>
+                    );
+                  })}
                 </div>
                 {categoryId && sameServiceParents.length > 0 && sameServiceParents.length < allParentCandidates.length ? (
                   <button
@@ -1218,11 +1222,11 @@ function OfferingFormSheet({
                 className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-md border border-border bg-background p-2"
                 data-testid="offering-list-under-categories"
                 role="group"
-                aria-label="Categories under the selected majors"
+                aria-label="Categories under the selected groups"
               >
                 {listCategories.length === 0 && convertibleFolders.length === 0 ? (
                   <p className="px-1 py-1 text-xs text-muted-foreground">
-                    No categories under these majors yet. Create one below (for example Entrees), or use
+                    No categories under these selected groups yet. Create one below (for example Entrees), or use
                     “+ Add category” / “Make this a category” on the list.
                   </p>
                 ) : null}

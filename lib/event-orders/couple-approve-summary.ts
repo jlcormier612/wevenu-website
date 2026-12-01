@@ -1,12 +1,19 @@
 /**
- * Short “what’s included vs what you choose” summary before couple approve.
+ * Short “what’s included vs additional” summary before couple approve.
+ * Classification uses the authoritative line `isIncluded` flag only.
  */
 import { orderedVisibleChoiceGroups } from "@/lib/client-choices/conditional-groups";
 import type { ChoicesAnswers, ChoicesDefinition } from "@/lib/client-choices/types";
+import { isEventOrderPortalLineIncluded } from "@/lib/client-portal/event-order-portal-display";
 
 export type CoupleApproveSummaryLine = {
   id: string;
   description: string;
+  quantity: number;
+  unit: string | null;
+  unitPrice: number | null;
+  amount: number;
+  isIncluded: boolean;
 };
 
 export type CoupleApproveSummaryChoice = {
@@ -17,18 +24,56 @@ export type CoupleApproveSummaryChoice = {
 
 export type CoupleApproveSummary = {
   included: CoupleApproveSummaryLine[];
+  additional: CoupleApproveSummaryLine[];
+  additionalTotal: number;
   choices: CoupleApproveSummaryChoice[];
 };
 
+export type CoupleApproveSummaryLineInput = {
+  id: string;
+  description: string;
+  sectionId: string | null;
+  quantity: number;
+  unit: string | null;
+  unitPrice: number | null;
+  amount: number;
+  isIncluded: boolean | null;
+};
+
+function toSummaryLine(l: CoupleApproveSummaryLineInput): CoupleApproveSummaryLine {
+  const included = isEventOrderPortalLineIncluded(l);
+  return {
+    id: l.id,
+    description: l.description,
+    quantity: l.quantity,
+    unit: l.unit,
+    unitPrice: l.unitPrice,
+    amount: l.amount,
+    isIncluded: included,
+  };
+}
+
 export function buildCoupleApproveSummary(input: {
-  lines: Array<{ id: string; description: string; sectionId: string | null }>;
+  lines: CoupleApproveSummaryLineInput[];
   definition: ChoicesDefinition | null;
   answers: ChoicesAnswers;
 }): CoupleApproveSummary {
-  const included = input.lines.map((l) => ({
-    id: l.id,
-    description: l.description,
-  }));
+  const included: CoupleApproveSummaryLine[] = [];
+  const additional: CoupleApproveSummaryLine[] = [];
+  for (const line of input.lines) {
+    const summaryLine = toSummaryLine(line);
+    if (summaryLine.isIncluded) included.push(summaryLine);
+    else additional.push(summaryLine);
+  }
+
+  const additionalTotal = Number(
+    additional
+      .reduce((sum, line) => {
+        if (line.unitPrice == null) return sum;
+        return sum + (line.amount ?? 0);
+      }, 0)
+      .toFixed(2),
+  );
 
   const choices: CoupleApproveSummaryChoice[] = [];
   if (input.definition) {
@@ -49,5 +94,5 @@ export function buildCoupleApproveSummary(input: {
     }
   }
 
-  return { included, choices };
+  return { included, additional, additionalTotal, choices };
 }

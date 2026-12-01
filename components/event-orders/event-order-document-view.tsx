@@ -24,7 +24,10 @@ import {
   eventOrderPortalAdditionalReferenceTotal,
   eventOrderPortalLineMoneyLabel,
 } from "@/lib/client-portal/event-order-portal-display";
-import { buildCoupleApproveSummary } from "@/lib/event-orders/couple-approve-summary";
+import {
+  buildCoupleApproveSummary,
+  type CoupleApproveSummaryLine,
+} from "@/lib/event-orders/couple-approve-summary";
 import type { CoupleDocumentView } from "@/lib/event-orders/couple-document";
 import { matchChoiceGroupsToSections } from "@/lib/event-orders/document-view";
 import {
@@ -94,11 +97,32 @@ export function EventOrderDocumentView({
   const approveSummary =
     !doc.approved && !doc.updating
       ? buildCoupleApproveSummary({
-          lines: doc.lines,
+          lines: doc.lines.map((l) => ({
+            id: l.id,
+            description: l.description,
+            sectionId: l.sectionId,
+            quantity: l.quantity,
+            unit: l.unit,
+            unitPrice: l.unitPrice,
+            amount: l.amount,
+            isIncluded: l.isIncluded,
+          })),
           definition: definition ?? null,
           answers,
         })
       : null;
+
+  function formatApproveLine(line: CoupleApproveSummaryLine): string {
+    const unit = coupleVisibleLineUnit(line.unit);
+    const qtyPart = unit ? `${line.quantity} ${unit}` : `×${line.quantity}`;
+    if (line.isIncluded) {
+      return `${line.description} — ${qtyPart} — Included.`;
+    }
+    if (line.unitPrice == null) {
+      return `${line.description} — ${qtyPart} — —.`;
+    }
+    return `${line.description} — ${qtyPart} × ${formatCurrency(line.unitPrice)} — ${formatCurrency(line.amount)}.`;
+  }
 
   function toggle(group: ChoicesDefinitionGroup, optionId: string) {
     if (!definition || !canPick) return;
@@ -300,7 +324,12 @@ export function EventOrderDocumentView({
 
       {!doc.approved ? (
         <div className="mt-6">
-          {approveSummary && (approveSummary.included.length > 0 || approveSummary.choices.length > 0) ? (
+          {approveSummary && (
+            approveSummary.included.length > 0
+            || approveSummary.additional.length > 0
+            || approveSummary.choices.length > 0
+            || canPick
+          ) ? (
             <section
               className="mb-4 space-y-3 rounded-lg border px-4 py-3 text-sm"
               style={{ borderColor: "var(--venue-primary)", backgroundColor: "var(--venue-card)" }}
@@ -312,14 +341,31 @@ export function EventOrderDocumentView({
               {approveSummary.included.length > 0 ? (
                 <div data-testid="order-approve-summary-included">
                   <p className="font-medium text-heading">What&apos;s included</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Part of your booking price.</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
                     {approveSummary.included.slice(0, 8).map((l) => (
-                      <li key={l.id}>{l.description}</li>
+                      <li key={l.id}>{formatApproveLine(l)}</li>
                     ))}
                     {approveSummary.included.length > 8 ? (
                       <li>+{approveSummary.included.length - 8} more</li>
                     ) : null}
                   </ul>
+                </div>
+              ) : null}
+              {approveSummary.additional.length > 0 ? (
+                <div data-testid="order-approve-summary-additional">
+                  <p className="font-medium text-heading">Additional selections</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Optional items that add to your event total.
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+                    {approveSummary.additional.map((l) => (
+                      <li key={l.id}>{formatApproveLine(l)}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs font-medium text-heading" data-testid="order-approve-summary-additional-total">
+                    Total additional charges: {formatCurrency(approveSummary.additionalTotal)}
+                  </p>
                 </div>
               ) : null}
               {approveSummary.choices.length > 0 ? (
