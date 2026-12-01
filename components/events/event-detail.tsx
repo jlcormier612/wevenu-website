@@ -1062,24 +1062,35 @@ export function EventDetail({
                 {selectedPackage
                   ? `Package: ${selectedPackage.name}. `
                   : "No package selected. "}
-                {eventOrderOverviewSummary({
-                  choices: clientChoices ?? [],
-                  eventOrder: eventOrder
-                    ? {
-                        status: eventOrder.status,
-                        sharedAt: eventOrder.sharedAt,
-                        clientAgreedAt: eventOrder.clientAgreedAt ?? null,
-                        clientAgreedRevision: eventOrder.clientAgreedRevision ?? null,
-                        revision: eventOrder.revision,
-                      }
-                    : null,
-                  hasEoInvoice: Boolean(eventOrder && invoices.some(
-                    (inv) => inv.eventOrderId === eventOrder.id && inv.status !== "void"
-                      && !(bookingCommitmentInvoiceIds ?? []).includes(inv.id),
-                  )),
-                  unbilledAmount: financialImpact?.unbilledAmount ?? 0,
-                  hasPaymentPlan: Boolean(linkedScheduleId),
-                })}
+                {(() => {
+                  const eoInvoices = eventOrder
+                    ? invoices.filter(
+                        (inv) =>
+                          inv.eventOrderId === eventOrder.id
+                          && inv.status !== "void"
+                          && !(bookingCommitmentInvoiceIds ?? []).includes(inv.id),
+                      )
+                    : [];
+                  // Prefer draft — same authority as journey Open draft invoice.
+                  const eoLinkedInvoice =
+                    eoInvoices.find((inv) => inv.status === "draft") ?? eoInvoices[0] ?? null;
+                  return eventOrderOverviewSummary({
+                    choices: clientChoices ?? [],
+                    eventOrder: eventOrder
+                      ? {
+                          status: eventOrder.status,
+                          sharedAt: eventOrder.sharedAt,
+                          clientAgreedAt: eventOrder.clientAgreedAt ?? null,
+                          clientAgreedRevision: eventOrder.clientAgreedRevision ?? null,
+                          revision: eventOrder.revision,
+                        }
+                      : null,
+                    hasEoInvoice: Boolean(eoLinkedInvoice),
+                    eoInvoiceStatus: eoLinkedInvoice?.status ?? null,
+                    unbilledAmount: financialImpact?.unbilledAmount ?? 0,
+                    hasPaymentPlan: Boolean(linkedScheduleId),
+                  });
+                })()}
                 {eventInventory
                   ? ` Items for this event: ${eventInventory.status.replace(/_/g, " ")}.`
                   : " Items for this event: not started."}
