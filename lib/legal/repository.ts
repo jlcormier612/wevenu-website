@@ -21,7 +21,8 @@ type LegalDocumentRow = {
   title: string;
   version: string;
   effective_date: string;
-  content: string;
+  /** Omitted on metadata-only gate selects; mapped to "". */
+  content?: string | null;
   is_published: boolean;
   is_active: boolean;
   published_by: string | null;
@@ -50,7 +51,8 @@ export function mapLegalDocument(r: LegalDocumentRow): LegalDocument {
     title: r.title,
     version: r.version,
     effectiveDate: r.effective_date,
-    content: r.content,
+    // Gate/metadata paths intentionally omit body text to cut payload size.
+    content: r.content ?? "",
     isPublished: r.is_published,
     isActive: r.is_active,
     publishedBy: r.published_by ?? null,
@@ -78,9 +80,14 @@ function mapLegalAcceptance(r: LegalAcceptanceRow): LegalAcceptance {
 const LEGAL_DOCUMENT_SELECT =
   "id, document_type, title, version, effective_date, content, is_published, is_active, published_by, published_at, created_at, updated_at";
 
+/** Active-document fields needed for gates / version checks (no body text). */
+export const LEGAL_DOCUMENT_METADATA_SELECT =
+  "id, document_type, title, version, effective_date, is_published, is_active, published_by, published_at, created_at, updated_at";
+
 const LEGAL_ACCEPTANCE_SELECT =
   "id, relationship_id, user_id, legal_document_id, accepted_version, accepted_at, acceptance_method, ip_address, user_agent, created_at";
 
+/** Full row including content — for display / record flows that need the body. */
 export async function getActiveLegalDocumentByType(
   supabase: DbClient,
   documentType: LegalDocumentType,
@@ -95,6 +102,49 @@ export async function getActiveLegalDocumentByType(
   if (error) throw error;
   if (!data) return null;
   return mapLegalDocument(data as LegalDocumentRow);
+}
+
+/** Active row without content — use for acceptance gates and bootstrap checks. */
+export async function getActiveLegalDocumentMetadataByType(
+  supabase: DbClient,
+  documentType: LegalDocumentType,
+): Promise<LegalDocument | null> {
+  const { data, error } = await supabase
+    .from("legal_documents")
+    .select(LEGAL_DOCUMENT_METADATA_SELECT)
+    .eq("document_type", documentType)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return null;
+  return mapLegalDocument(data as LegalDocumentRow);
+}
+
+/**
+ * One round-trip for all currently-active docs among the given types.
+ * Metadata only (no content). Missing types are absent from the map.
+ */
+export async function getActiveLegalDocumentsMetadataByTypes(
+  supabase: DbClient,
+  documentTypes: readonly LegalDocumentType[],
+): Promise<Map<LegalDocumentType, LegalDocument>> {
+  const unique = [...new Set(documentTypes)];
+  const out = new Map<LegalDocumentType, LegalDocument>();
+  if (unique.length === 0) return out;
+
+  const { data, error } = await supabase
+    .from("legal_documents")
+    .select(LEGAL_DOCUMENT_METADATA_SELECT)
+    .in("document_type", unique)
+    .eq("is_active", true);
+
+  if (error) throw error;
+  for (const row of (data ?? []) as LegalDocumentRow[]) {
+    const mapped = mapLegalDocument(row);
+    out.set(mapped.documentType, mapped);
+  }
+  return out;
 }
 
 export async function listAllLegalDocuments(
@@ -400,29 +450,62 @@ export async function getLatestLegalAcceptanceForDocumentType(
     relationshipId?: string | null;
   },
 ): Promise<LegalAcceptance | null> {
+  const map = await getLatestLegalAcceptancesForDocumentTypes(admin, {
+    documentTypes: [input.documentType],
+    userId: input.userId,
+    relationshipId: input.relationshipId,
+  });
+  return map.get(input.documentType) ?? null;
+}
+
+/**
+ * Batch latest-acceptance lookup for many document types.
+ * Two round-trips total (document id index + acceptances), instead of 2N.
+ */
+export async function getLatestLegalAcceptancesForDocumentTypes(
+  admin: ReturnType<typeof createAdminClient>,
+  input: {
+    documentTypes: readonly LegalDocumentType[];
+    userId?: string | null;
+    relationshipId?: string | null;
+  },
+): Promise<Map<LegalDocumentType, LegalAcceptance | null>> {
+  const uniqueTypes = [...new Set(input.documentTypes)];
+  const out = new Map<LegalDocumentType, LegalAcceptance | null>();
+  for (const type of uniqueTypes) out.set(type, null);
+
   const userId = input.userId?.trim() || null;
   const relationshipId = input.relationshipId?.trim() || null;
-  if (!userId && !relationshipId) return null;
+  if (uniqueTypes.length === 0 || (!userId && !relationshipId)) {
+    return out;
+  }
 
-  // Resolve document ids for this type (historical + active), then pick the
-  // newest acceptance among them. Avoids PostgREST embed filters on append-only history.
+  // Resolve document ids for these types (historical + active), then pick the
+  // newest acceptance per type. Avoids PostgREST embed filters on history.
   const { data: docs, error: docsError } = await admin
     .from("legal_documents")
-    .select("id")
-    .eq("document_type", input.documentType);
+    .select("id, document_type")
+    .in("document_type", uniqueTypes);
 
   if (docsError) throw docsError;
-  const documentIds = (docs ?? [])
-    .map((row) => (row as { id?: string }).id)
-    .filter((id): id is string => Boolean(id));
-  if (documentIds.length === 0) return null;
+
+  const idToType = new Map<string, LegalDocumentType>();
+  for (const row of docs ?? []) {
+    const id = (row as { id?: string }).id;
+    const documentType = (row as { document_type?: string }).document_type as
+      | LegalDocumentType
+      | undefined;
+    if (!id || !documentType) continue;
+    idToType.set(id, documentType);
+  }
+  const documentIds = [...idToType.keys()];
+  if (documentIds.length === 0) return out;
 
   let query = admin
     .from("legal_acceptances")
     .select(LEGAL_ACCEPTANCE_SELECT)
     .in("legal_document_id", documentIds)
-    .order("accepted_at", { ascending: false })
-    .limit(1);
+    .order("accepted_at", { ascending: false });
 
   if (userId && relationshipId) {
     query = query.or(
@@ -434,8 +517,18 @@ export async function getLatestLegalAcceptanceForDocumentType(
     query = query.eq("relationship_id", relationshipId!);
   }
 
-  const { data, error } = await query.maybeSingle();
+  // User-scoped history is small; do not limit here — a low cap can miss types
+  // when one document_type dominates recent rows (false outstanding).
+  const { data, error } = await query;
   if (error) throw error;
-  if (!data) return null;
-  return mapLegalAcceptance(data as LegalAcceptanceRow);
+
+  const remaining = new Set(uniqueTypes);
+  for (const row of (data ?? []) as LegalAcceptanceRow[]) {
+    const type = idToType.get(row.legal_document_id);
+    if (!type || !remaining.has(type)) continue;
+    out.set(type, mapLegalAcceptance(row));
+    remaining.delete(type);
+    if (remaining.size === 0) break;
+  }
+  return out;
 }

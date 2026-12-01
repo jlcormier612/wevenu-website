@@ -8,8 +8,19 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { config } from "dotenv";
+import {
+  AutomationGuardAbortError,
+  createAutomationGuard,
+} from "./_automation-guard.mts";
 
 config({ path: ".env.local", quiet: true });
+
+/** Cap navigation samples so this baseline cannot recreate overnight Disk IO load. */
+const guard = createAutomationGuard({
+  label: "nav-speed-baseline-all-sidebar",
+  maxRequests: 80,
+  maxRuntimeMs: 8 * 60_000,
+});
 
 const require = createRequire(
   join(process.cwd(), "marketing/package.json"),
@@ -130,6 +141,7 @@ async function measureHop(
   cycle: number,
   item: { title: string; pathPrefix: string },
 ): Promise<HopResult> {
+  guard.trackRequest(`nav:${cycle}:${item.title}`);
   const from = new URL(page.url()).pathname;
   const link = page
     .locator("nav a, aside a")
@@ -286,6 +298,7 @@ function summarize(hops: HopResult[]) {
 
 async function main() {
   mkdirSync(OUT, { recursive: true });
+  guard.trackRequest("health");
   const health = await fetch(`${APP}/api/health`)
     .then(async (r) => ({ ok: r.ok, status: r.status, body: await r.text() }))
     .catch((e) => ({ ok: false, status: 0, body: String(e) }));
@@ -383,6 +396,10 @@ async function main() {
 }
 
 main().catch((e) => {
+  if (e instanceof AutomationGuardAbortError) {
+    console.error(e.message);
+    process.exit(2);
+  }
   console.error(e);
   process.exit(1);
 });
