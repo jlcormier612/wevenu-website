@@ -79,6 +79,11 @@ export type SetupHubState = {
   communicationsReviewedAt: string | null;
   operationalResourcesReviewedAt: string | null;
   operationalResourceChoices: Record<string, "using" | "not_using">;
+  /**
+   * Optional guided resource setup prefs (Make HTC yours). Stored inside
+   * operational_resource_choices jsonb under a reserved nested key — not a milestone.
+   */
+  guidedResourceSetup: import("@/lib/setup-hub/guided-resource-setup").GuidedResourceSetupState;
 };
 
 export type LeadCaptureStageStatus = {

@@ -182,6 +182,10 @@ export function EventOrderPortalView({
                         ×{l.quantity}{unit ? ` ${unit}` : ""}
                         {" · "}
                         {l.isIncluded === false ? "Additional" : "Included"}
+                        {" · "}
+                        {l.isIncluded === false
+                          ? "Optional items that may add to your event total."
+                          : "Part of your booking price."}
                       </p>
                       {notes ? <p className="mt-1 text-xs text-muted-foreground">{notes}</p> : null}
                     </div>
@@ -204,7 +208,7 @@ export function EventOrderPortalView({
             <span className="font-medium">{formatMoney(additionalReferenceTotal)}</span>
           </div>
           <p className="text-xs text-muted-foreground">
-            Included items are part of your arrangement, not extra charges. Amount due is on Payments.
+            Included items are part of your booking price. Additional items are optional and may add to your event total. Approving this Event Order does not by itself create an invoice — amount due appears on Payments once your venue invoices you.
           </p>
           {paymentsHref ? (
             <Link href={paymentsHref} className="inline-block text-sm font-medium text-primary hover:underline">

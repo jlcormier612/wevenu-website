@@ -249,7 +249,18 @@ function StepUpload({
       <div>
         <h2 className="text-base font-semibold text-foreground">Bring in what you already have</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          Importing <span className="font-medium text-foreground">{ENTITY_META[entity].label}</span>. CSV, Excel, Word, PDF, or just paste a list — column names don&apos;t need to match ours, you&apos;ll map (or confirm) them on the next step.
+          {entity === "inventory" ? (
+            <>
+              Upload your existing inventory list or paste it below. We&apos;ll help you match the
+              information before anything is added.
+            </>
+          ) : (
+            <>
+              Importing <span className="font-medium text-foreground">{ENTITY_META[entity].label}</span>. CSV,
+              Excel, Word, PDF, or just paste a list — column names don&apos;t need to match ours,
+              you&apos;ll map (or confirm) them on the next step.
+            </>
+          )}
         </p>
         <button
           type="button"
@@ -298,7 +309,13 @@ function StepUpload({
           name="paste"
           rows={5}
           data-testid="byb-paste-textarea"
-          placeholder='Paste a table, or a list like "Claire Nodate, claire@example.com"'
+          placeholder={
+            entity === "inventory"
+              ? "Item, Quantity\n60-inch Round Table, 20\nChiavari Chair, 150\nCocktail Table, 8"
+              : entity === "packages"
+                ? 'Paste a table, or a list like "Garden Ceremony Package, 3500, Ceremony arbor"'
+                : 'Paste a table, or a list like "Claire Nodate, claire@example.com"'
+          }
           className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
         />
         <Button

@@ -27,6 +27,8 @@ export const PUBLIC_PATHS = [
   "/forgot-password", // venue password-reset request (pre-auth)
   "/reset-password",  // venue password-reset completion (recovery session)
   "/auth/confirm",    // Supabase Auth email/PKCE callback (recovery, etc.)
+  // Local screenshot helper only — handler returns 404 in production.
+  "/dev/local-session",
   "/client/login",   // couple/client portal login
   "/client/accept",  // primary couple invite accept (pre-auth)
   "/client/accept-participant", // delegate invite accept (pre-auth)

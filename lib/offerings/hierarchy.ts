@@ -54,9 +54,9 @@ export function offeringRole<T extends OfferingHierarchyFields>(
 }
 
 export function offeringRoleLabel(role: OfferingRole): string {
-  if (role === "major") return "Major choice";
-  if (role === "item") return "Item under major choice";
-  return "Standalone offering";
+  if (role === "major") return "Choice group";
+  if (role === "item") return "Option";
+  return "Individual option";
 }
 
 /** Top-level offerings suitable as primary couple choices (not child items). */

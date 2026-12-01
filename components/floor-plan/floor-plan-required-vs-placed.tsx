@@ -28,10 +28,11 @@ export function FloorPlanRequiredVsPlacedPanel({
   return (
     <section className="rounded-xl border border-border bg-card px-4 py-3 space-y-3" data-testid="floor-plan-required-vs-placed">
       <div className="space-y-0.5">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Event Order vs this layout</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Event Order and layout comparison</p>
         <p className="text-xs text-muted-foreground" data-testid="floor-plan-rvp-scope">
+          Compare the items on this Event Order with the furniture placed on this layout.{" "}
           {result.planSetup
-            ? `Compared with the Event Order sections laid out on “${result.planSetup.name}”.`
+            ? `Sections laid out on “${result.planSetup.name}” are counted.`
             : result.planOutsideSetups
               ? "This layout isn't part of a setup, so it's compared with the whole Event Order."
               : "Compared with the whole Event Order."}
@@ -86,7 +87,9 @@ export function FloorPlanRequiredVsPlacedPanel({
       ) : null}
 
       <p className="text-xs text-muted-foreground">
-        Seats count the seats at tables plus chairs placed one by one. This never blocks placement, changes the Event Order, or bills.
+        Seats count the seats at tables plus chairs placed one by one. These notes are a planning
+        reference for this layout only — they never block placement, change the Event Order, or bills.
+        If this layout is marked Ready, the comparison below does not change its Ready status.
       </p>
     </section>
   );

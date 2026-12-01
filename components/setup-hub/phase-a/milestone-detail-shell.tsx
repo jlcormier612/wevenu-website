@@ -8,6 +8,7 @@ export function MilestoneDetailShell({
   title,
   intro,
   statusLabel,
+  eyebrow,
   backHref = "/setup-hub",
   backLabel = "Back to your setup",
   children,
@@ -16,6 +17,8 @@ export function MilestoneDetailShell({
   title: string;
   intro: string;
   statusLabel?: string;
+  /** When set, replaces the default "MILESTONE NN" eyebrow for this page only. */
+  eyebrow?: string;
   backHref?: string;
   backLabel?: string;
   children: React.ReactNode;
@@ -34,7 +37,7 @@ export function MilestoneDetailShell({
       <header className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            MILESTONE {number}
+            {eyebrow ?? `MILESTONE ${number}`}
           </p>
           {statusLabel ? <Badge variant="muted">{statusLabel}</Badge> : null}
         </div>

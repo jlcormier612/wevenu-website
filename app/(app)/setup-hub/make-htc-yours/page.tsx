@@ -5,10 +5,12 @@ import {
   MilestoneDetailShell,
   MilestoneStepCard,
 } from "@/components/setup-hub/phase-a/milestone-detail-shell";
+import { GuidedResourceSetupCard } from "@/components/setup-hub/guided-resource-setup-card";
 import { Button } from "@/components/ui/button";
 import { getSpaces } from "@/lib/availability/service";
 import { phaseAImportFlags } from "@/lib/import/activity";
 import { getImportBatches } from "@/lib/import/batches";
+import { EMPTY_GUIDED_RESOURCE_SETUP } from "@/lib/setup-hub/guided-resource-setup";
 import { buildPhaseAMilestones } from "@/lib/setup-hub/phase-a-milestones";
 import { loadMilestone02Context } from "@/lib/setup-hub/phase-b1-load";
 import { SECTION_STATUS_LABEL, STARTER_READY_SUPPORTING } from "@/lib/setup-hub/phase-b1-readiness";
@@ -158,6 +160,10 @@ export default async function MakeHtcYoursPage() {
             <p className="text-sm text-muted-foreground">{STARTER_READY_SUPPORTING}</p>
           ) : null}
         </MilestoneStepCard>
+
+        <GuidedResourceSetupCard
+          initial={ctx.hubState?.guidedResourceSetup ?? EMPTY_GUIDED_RESOURCE_SETUP}
+        />
       </MilestoneDetailShell>
     </div>
   );

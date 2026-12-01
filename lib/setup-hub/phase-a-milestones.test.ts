@@ -38,6 +38,14 @@ const emptyHub: SetupHubState = {
   communicationsReviewedAt: null,
   operationalResourcesReviewedAt: null,
   operationalResourceChoices: {},
+  guidedResourceSetup: {
+    status: "not_started",
+    provides: [],
+    dispositions: {},
+    lastStep: null,
+    updatedAt: null,
+    activityProgress: {},
+  },
 };
 
 describe("calendarMilestoneStatus", () => {

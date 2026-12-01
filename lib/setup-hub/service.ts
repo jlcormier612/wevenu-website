@@ -250,6 +250,20 @@ export async function markOperationalResourcesReviewed(
   }
 }
 
+export async function saveGuidedResourceSetup(
+  guided: import("@/lib/setup-hub/guided-resource-setup").GuidedResourceSetupState,
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const result = await withVenue(async (client, venueId) => {
+      await repo.saveGuidedResourceSetup(client, venueId, guided);
+      return true;
+    });
+    return { ok: result === true };
+  } catch (e) {
+    return { ok: false, error: repo.toCustomerFacingB1Error(e) };
+  }
+}
+
 export async function markBookingRulesReviewed(): Promise<{ ok: boolean; error?: string }> {
   try {
     const result = await withVenue(async (client, venueId) => {

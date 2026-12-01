@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 
 import { CollectionBackLink } from "@/components/library/collection-back-link";
+import { GuidedDestinationPanel } from "@/components/setup-hub/guided-destination-panel";
 import { SetupHubReturnLink } from "@/components/setup-hub/phase-b1/setup-hub-return-link";
 import { LibraryDependencyNote } from "@/components/library/library-guidance";
+import { GUIDED_SETUP_RETURN_LABEL } from "@/lib/setup-hub/guided-resource-setup";
 import { PageHeader } from "@/components/shell/module-placeholder";
 import { FloorPlanTemplateStarterPicker } from "@/components/floor-plan-templates/floor-plan-template-starter-picker";
 import { FloorPlanTemplatesSection } from "@/components/floor-plan-templates/floor-plan-templates-section";
@@ -19,8 +21,14 @@ import { getCurrentUserRole, getCurrentVenue } from "@/lib/venue/service";
 
 export const metadata: Metadata = { title: "Floor Plan Templates" };
 
-export default async function FloorPlanTemplatesPage() {
+export default async function FloorPlanTemplatesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await ensureFloorPlanStartersForCurrentVenue();
+  const params = await searchParams;
+  const fromGuided = params.from === "setup-hub";
   const [templates, spaces, venue, events, role, inquirySettings] = await Promise.all([
     getTemplatesForLibrary(),
     getSpaces(),
@@ -35,12 +43,15 @@ export default async function FloorPlanTemplatesPage() {
 
   return (
     <div className="htc-hospitality-page space-y-4 sm:space-y-6">
-      <SetupHubReturnLink href="/setup-hub/make-htc-yours/operational-resources" label="Back to your planning tools" />
-      <CollectionBackLink href="/library" label="Templates" />
+      <SetupHubReturnLink
+        href="/setup-hub/make-htc-yours/guided-resources?view=plan"
+        label={GUIDED_SETUP_RETURN_LABEL}
+      />
+      {!fromGuided ? <CollectionBackLink href="/library" label="Templates" /> : null}
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Floor Plan Templates"
-          description="Reusable room layouts you build once and apply to any booking."
+          description="Create reusable room layouts using the spaces and furniture you've already set up. Customize the layout for each event when needed."
           actions={
             canEdit ? (
               <FloorPlanTemplateStarterPicker
@@ -53,18 +64,19 @@ export default async function FloorPlanTemplatesPage() {
           }
         />
       </div>
+      <GuidedDestinationPanel activityId="floor_plans" />
       <LibraryDependencyNote
         tone="calm"
         detail={
           <>
-            Design the room once — background, furniture, and inventory marked for floor plans. Event
-            type is the booking kind; layout purpose is the room setup (ceremony, cocktail, reception).
-            Apply on the event — the Library doesn&apos;t send floor plans to clients.
+            Create reusable room layouts using the spaces and furniture you&apos;ve already set up.
+            Customize the layout for each event when needed. Applying a template on an event does not
+            send anything to clients.
           </>
         }
-        action={{ href: "/library/inventory", label: "Manage Available Inventory" }}
+        action={{ href: "/library/inventory", label: "Available Inventory" }}
         secondaryActions={[
-          { href: "/settings/availability", label: "Manage Spaces (Availability)" },
+          { href: "/settings/availability", label: "Manage Spaces" },
         ]}
       >
         How Floor Plan Templates work

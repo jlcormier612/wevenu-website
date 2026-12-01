@@ -189,6 +189,9 @@ export function InventoryItemForm({
       <div className="space-y-1.5">
         <Label className="text-xs">Quantity Available</Label>
         <Input type="number" value={quantityAvailable} onChange={(e) => setQuantityAvailable(e.target.value)} className="h-9 w-32 text-sm" />
+        <p className="text-[11px] text-muted-foreground">
+          Enter the total number you have available for events, not the number needed for one event. Use 0 when you are not tracking stock for this item yet.
+        </p>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
@@ -250,9 +253,14 @@ export function InventoryItemForm({
         ) : null}
       </div>
 
-      <div className="flex items-center gap-2">
-        <Switch checked={availableForFloorPlans} onCheckedChange={setAvailableForFloorPlans} />
-        <Label className="text-xs cursor-pointer">Available for use in Floor Plans</Label>
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <Switch checked={availableForFloorPlans} onCheckedChange={setAvailableForFloorPlans} />
+          <Label className="text-xs cursor-pointer">Available for use in Floor Plans</Label>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Turn this on when the item should appear in room layouts so you can place it on a floor plan.
+        </p>
       </div>
 
       <div className="space-y-1">

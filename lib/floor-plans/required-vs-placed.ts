@@ -235,8 +235,10 @@ export function rowSentence(row: RvpRow): string {
     const n = row.required - row.placed;
     return `${base} · ${n} still to place`;
   }
-  if (row.status === "over") return `${base} · ${row.placed - row.required} over`;
-  return base;
+  if (row.status === "over") {
+    return `${base} · ${row.placed - row.required} more placed than listed`;
+  }
+  return `${base} · Matches Event Order`;
 }
 
 /** Floor Plans tab shows the Event Order comparison only when something is short or unmatched. */
