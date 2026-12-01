@@ -331,7 +331,8 @@ describe("Offerings three-level catalog (Major → Category → items)", () => {
 
   it("Offerings list exposes Category rows with + Category / + Item in this category / Make this a category", () => {
     const lib = readFileSync(join(process.cwd(), "components/offerings/offerings-library-section.tsx"), "utf8");
-    assert.match(lib, /<Badge variant="outline">Category<\/Badge>/);
+    // PR #240 usability: Category badge uses htc-badge-active (not outline-only).
+    assert.match(lib, /<Badge className="htc-badge-active">Category<\/Badge>/);
     assert.doesNotMatch(lib, /<Badge variant="outline">Choice group<\/Badge>/);
     assert.match(lib, /\+ Category under this/);
     assert.match(lib, /offering-category-add-item-/);
@@ -345,7 +346,9 @@ describe("Offerings three-level catalog (Major → Category → items)", () => {
 
   it("Edit/create item form can place Chicken under Entrees (category under major)", () => {
     const lib = readFileSync(join(process.cwd(), "components/offerings/offerings-library-section.tsx"), "utf8");
-    assert.match(lib, /List under category/);
+    // PR #240 usability renamed the placement label; category-under-group capability remains.
+    assert.match(lib, /Category within the group \(optional\)/);
+    assert.doesNotMatch(lib, /List under category/);
     assert.match(lib, /offering-list-under-categories/);
     assert.match(lib, /groupsUnderParents/);
     assert.match(lib, /convertibleCategoryCandidates/);
