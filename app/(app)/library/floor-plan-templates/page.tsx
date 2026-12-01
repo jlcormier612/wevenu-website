@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { CollectionBackLink } from "@/components/library/collection-back-link";
 import { GuidedDestinationPanel } from "@/components/setup-hub/guided-destination-panel";
@@ -6,6 +7,7 @@ import { SetupHubReturnLink } from "@/components/setup-hub/phase-b1/setup-hub-re
 import { LibraryDependencyNote } from "@/components/library/library-guidance";
 import { GUIDED_SETUP_RETURN_LABEL } from "@/lib/setup-hub/guided-resource-setup";
 import { PageHeader } from "@/components/shell/module-placeholder";
+import { NavListBodyFallback } from "@/components/shell/nav-list-body-fallback";
 import { FloorPlanTemplateStarterPicker } from "@/components/floor-plan-templates/floor-plan-template-starter-picker";
 import { FloorPlanTemplatesSection } from "@/components/floor-plan-templates/floor-plan-templates-section";
 import { getSpaces } from "@/lib/availability/service";
@@ -21,14 +23,8 @@ import { getCurrentUserRole, getCurrentVenue } from "@/lib/venue/service";
 
 export const metadata: Metadata = { title: "Floor Plan Templates" };
 
-export default async function FloorPlanTemplatesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+async function FloorPlanTemplatesBodyIsland() {
   await ensureFloorPlanStartersForCurrentVenue();
-  const params = await searchParams;
-  const fromGuided = params.from === "setup-hub";
   const [templates, spaces, venue, events, role, inquirySettings] = await Promise.all([
     getTemplatesForLibrary(),
     getSpaces(),
@@ -42,28 +38,17 @@ export default async function FloorPlanTemplatesPage({
   const activeTemplates = templates.filter((t) => !t.isArchived);
 
   return (
-    <div className="htc-hospitality-page space-y-4 sm:space-y-6">
-      <SetupHubReturnLink
-        href="/setup-hub/make-htc-yours/guided-resources?view=plan"
-        label={GUIDED_SETUP_RETURN_LABEL}
-      />
-      {!fromGuided ? <CollectionBackLink href="/library" label="Templates" /> : null}
-      <div className="htc-hospitality-heading htc-hospitality-intro-accent">
-        <PageHeader
-          title="Floor Plan Templates"
-          description="Create reusable room layouts using the spaces and furniture you've already set up. Customize the layout for each event when needed."
-          actions={
-            canEdit ? (
-              <FloorPlanTemplateStarterPicker
-                existingTemplates={activeTemplates}
-                spaces={spaces}
-                venueId={venue?.id ?? ""}
-                acceptedEventTypes={acceptedEventTypes}
-              />
-            ) : undefined
-          }
-        />
-      </div>
+    <>
+      {canEdit ? (
+        <div className="flex justify-end">
+          <FloorPlanTemplateStarterPicker
+            existingTemplates={activeTemplates}
+            spaces={spaces}
+            venueId={venue?.id ?? ""}
+            acceptedEventTypes={acceptedEventTypes}
+          />
+        </div>
+      ) : null}
       <GuidedDestinationPanel activityId="floor_plans" />
       <LibraryDependencyNote
         tone="calm"
@@ -91,6 +76,30 @@ export default async function FloorPlanTemplatesPage({
         canDelete={canDeleteFloorPlanRows(role)}
         headerCreate={false}
       />
+    </>
+  );
+}
+
+export default function FloorPlanTemplatesPage() {
+  return (
+    <div
+      className="htc-hospitality-page space-y-4 sm:space-y-6"
+      data-testid="floor-plan-templates-streaming-root"
+    >
+      <SetupHubReturnLink
+        href="/setup-hub/make-htc-yours/guided-resources?view=plan"
+        label={GUIDED_SETUP_RETURN_LABEL}
+      />
+      <CollectionBackLink href="/library" label="Templates" />
+      <div className="htc-hospitality-heading htc-hospitality-intro-accent">
+        <PageHeader
+          title="Floor Plan Templates"
+          description="Create reusable room layouts using the spaces and furniture you've already set up. Customize the layout for each event when needed."
+        />
+      </div>
+      <Suspense fallback={<NavListBodyFallback label="Loading floor plan templates" />}>
+        <FloorPlanTemplatesBodyIsland />
+      </Suspense>
     </div>
   );
 }

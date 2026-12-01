@@ -306,12 +306,13 @@ describe("Offerings hierarchy migration + UI seams", () => {
     assert.match(repoSrc, /offering_major_links/);
   });
 
-  it("catalog UI exposes multi major association without duplicating dependency model", () => {
-    assert.match(library, /Belongs under major choices/);
-    assert.match(library, /List under category/);
+  it("catalog UI exposes multi-group association without duplicating dependency model", () => {
+    // Copy aligned to #240/#241: groups wording (not obsolete "majors" / "List under category").
+    assert.match(library, /Which groups should this option appear in/);
+    assert.match(library, /Category within the group/);
     assert.match(library, /offerings-parents|offering-parents/);
     assert.match(library, /type="checkbox"/);
-    assert.match(library, /Layer 1 — check Plated Dinner/);
+    assert.match(library, /selected groups/);
     assert.match(library, /data-nest-under/);
     assert.match(library, /orderCatalogListWithChoiceGroups/);
     // Multi-parent association lives on the Offerings catalog, not EO choice-group dependency UI.

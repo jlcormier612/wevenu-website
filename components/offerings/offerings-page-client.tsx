@@ -42,6 +42,8 @@ export function OfferingsPageClient({
   inventoryItems,
   initialChoiceGroups = [],
   seedFromInventoryId = null,
+  /** When true, page chrome (return link / heading) is owned by the streaming server shell. */
+  embedInStreamingShell = false,
 }: {
   venueId: string;
   initialOfferings: OfferingWithCategory[];
@@ -49,8 +51,39 @@ export function OfferingsPageClient({
   inventoryItems: InventoryItem[];
   initialChoiceGroups?: OfferingChoiceGroup[];
   seedFromInventoryId?: string | null;
+  embedInStreamingShell?: boolean;
 }) {
   const sectionRef = React.useRef<{ openCreate: (opts?: { inventoryItemId?: string }) => void } | null>(null);
+
+  const body = (
+    <>
+      <GuidedDestinationPanel />
+      <LibraryDependencyNote
+        tone="calm"
+        detail="Add individual options or group related choices together, such as dinner selections or linen colors. Use these offerings when preparing Event Orders for your clients. Link physical items to your inventory so HTC uses the same stock count. Editing the catalog does not send anything to clients."
+        action={{ href: "/library/event-order-templates", label: "Event Order Templates" }}
+        secondaryActions={[
+          { href: "/library/inventory", label: "Available Inventory" },
+        ]}
+      >
+        How offerings work
+      </LibraryDependencyNote>
+      <OfferingsLibrarySection
+        ref={sectionRef}
+        venueId={venueId}
+        initialOfferings={initialOfferings}
+        categories={categories}
+        inventoryItems={inventoryItems}
+        initialChoiceGroups={initialChoiceGroups}
+        headerCreate={embedInStreamingShell}
+        seedFromInventoryId={seedFromInventoryId}
+      />
+    </>
+  );
+
+  if (embedInStreamingShell) {
+    return <div className="space-y-4 sm:space-y-6">{body}</div>;
+  }
 
   return (
     <div className="htc-hospitality-page space-y-4 sm:space-y-6">
@@ -79,27 +112,7 @@ export function OfferingsPageClient({
           }
         />
       </div>
-      <GuidedDestinationPanel />
-      <LibraryDependencyNote
-        tone="calm"
-        detail="Add individual options or group related choices together, such as dinner selections or linen colors. Use these offerings when preparing Event Orders for your clients. Link physical items to your inventory so HTC uses the same stock count. Editing the catalog does not send anything to clients."
-        action={{ href: "/library/event-order-templates", label: "Event Order Templates" }}
-        secondaryActions={[
-          { href: "/library/inventory", label: "Available Inventory" },
-        ]}
-      >
-        How offerings work
-      </LibraryDependencyNote>
-      <OfferingsLibrarySection
-        ref={sectionRef}
-        venueId={venueId}
-        initialOfferings={initialOfferings}
-        categories={categories}
-        inventoryItems={inventoryItems}
-        initialChoiceGroups={initialChoiceGroups}
-        headerCreate={false}
-        seedFromInventoryId={seedFromInventoryId}
-      />
+      {body}
     </div>
   );
 }

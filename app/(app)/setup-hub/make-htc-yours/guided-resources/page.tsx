@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { GuidedResourceSetupWizard } from "@/components/setup-hub/guided-resource-setup-wizard";
+import { NavListBodyFallback } from "@/components/shell/nav-list-body-fallback";
 import { MilestoneDetailShell } from "@/components/setup-hub/phase-a/milestone-detail-shell";
 import { getTemplates as getEventOrderTemplates } from "@/lib/event-order-templates/service";
 import { getTemplatesForLibrary } from "@/lib/floor-plan-templates/service";
@@ -15,7 +16,7 @@ import { PHASE_B1_M02_ROUTES } from "@/lib/setup-hub/phase-b1-routes";
 export const metadata: Metadata = { title: "Resource setup help — Setup" };
 export const dynamic = "force-dynamic";
 
-export default async function GuidedResourcesSetupPage({
+async function GuidedResourcesBody({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -95,6 +96,33 @@ export default async function GuidedResourcesSetupPage({
           />
         </Suspense>
       </MilestoneDetailShell>
+    </div>
+  );
+}
+
+export default function GuidedResourcesSetupPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  return (
+    <div className="htc-hospitality-page" data-testid="guided-resources-streaming-root">
+      <Suspense
+        fallback={
+          <MilestoneDetailShell
+            number="02"
+            eyebrow="OPTIONAL SETUP ASSISTANCE"
+            title="Let's set up what you provide"
+            intro="We'll help you prepare what you offer your clients. Skip anything that doesn't apply to your venue."
+            backHref={PHASE_B1_M02_ROUTES.overview}
+            backLabel="Back to Make HTC yours"
+          >
+            <NavListBodyFallback label="Loading resource setup" />
+          </MilestoneDetailShell>
+        }
+      >
+        <GuidedResourcesBody searchParams={searchParams} />
+      </Suspense>
     </div>
   );
 }
