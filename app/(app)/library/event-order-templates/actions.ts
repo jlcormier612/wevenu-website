@@ -208,6 +208,12 @@ export async function getEventOrderTemplateDetailAction(id: string): Promise<Eve
   return getTemplate(id);
 }
 
+/** Use/Send client-event picker — loaded when the sheet opens, not on library paint. */
+export async function listEventOrderApplyClientGroupsAction() {
+  const { getTemplateApplyClientGroups } = await import("@/lib/library/template-apply-targets-service");
+  return getTemplateApplyClientGroups();
+}
+
 export async function addEventOrderStarterAgainAction(
   masterKey: EventOrderStarterMasterKey,
 ): Promise<{ ok: true; templateId: string } | { ok: false; message: string }> {

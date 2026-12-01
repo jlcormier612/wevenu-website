@@ -136,13 +136,26 @@ export async function ensureInventoryStartersForCurrentVenue(): Promise<{
   catalog?: "created" | "skipped";
   templates?: { created: string[]; skipped: string[] };
   message?: string;
+  fastPath?: boolean;
 }> {
   if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
   const venue = await getCurrentVenue();
   if (!venue) return { ok: false, message: "No venue found." };
   try {
-    const result = await provisionInventoryStarters(await createClient(), venue.id);
-    return { ok: true, ...result };
+    const supabase = await createClient();
+    const { data: snap } = await supabase
+      .from("venue_starter_provisioning")
+      .select("status, seeded_steps")
+      .eq("venue_id", venue.id)
+      .maybeSingle();
+    const seeded = Array.isArray(snap?.seeded_steps)
+      ? (snap!.seeded_steps as unknown[]).map(String)
+      : [];
+    if (snap?.status === "complete" && seeded.includes("inventory")) {
+      return { ok: true, catalog: "skipped", templates: { created: [], skipped: [] }, fastPath: true };
+    }
+    const result = await provisionInventoryStarters(supabase, venue.id);
+    return { ok: true, ...result, fastPath: false };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Could not ensure inventory starters.";
     console.error("[ensureInventoryStartersForCurrentVenue]", message);

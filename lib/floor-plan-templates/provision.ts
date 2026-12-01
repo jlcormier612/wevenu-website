@@ -108,14 +108,26 @@ export async function seedFloorPlanStarters(venueId: string): Promise<void> {
 }
 
 export async function ensureFloorPlanStartersForCurrentVenue(): Promise<{
-  ok: boolean; created: string[]; skipped: string[]; message?: string;
+  ok: boolean; created: string[]; skipped: string[]; message?: string; fastPath?: boolean;
 }> {
   if (!isSupabaseConfigured) return { ok: false, created: [], skipped: [], message: "Backend not configured." };
   const venue = await getCurrentVenue();
   if (!venue) return { ok: false, created: [], skipped: [], message: "No venue found." };
   try {
-    const result = await provisionFloorPlanStarters(await createClient(), venue.id);
-    return { ok: true, ...result };
+    const supabase = await createClient();
+    const { data: snap } = await supabase
+      .from("venue_starter_provisioning")
+      .select("status, seeded_steps")
+      .eq("venue_id", venue.id)
+      .maybeSingle();
+    const seeded = Array.isArray(snap?.seeded_steps)
+      ? (snap!.seeded_steps as unknown[]).map(String)
+      : [];
+    if (snap?.status === "complete" && seeded.includes("floor_plans")) {
+      return { ok: true, created: [], skipped: [], fastPath: true };
+    }
+    const result = await provisionFloorPlanStarters(supabase, venue.id);
+    return { ok: true, ...result, fastPath: false };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Could not ensure floor plan starters.";
     console.error("[ensureFloorPlanStartersForCurrentVenue]", message);
