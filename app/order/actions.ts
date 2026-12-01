@@ -18,6 +18,7 @@ export async function saveEventOrderDocumentAnswersAction(
 export async function approveEventOrderDocumentAction(
   token: string,
   answers: ChoicesAnswers | null,
+  expectedAdditionalTotal?: number | null,
 ): Promise<CoupleDocumentResult> {
-  return approveEventOrderDocument(token, answers);
+  return approveEventOrderDocument(token, answers, { expectedAdditionalTotal });
 }

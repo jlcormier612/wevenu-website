@@ -49,6 +49,11 @@ export type CoupleDocumentView = {
   brand: ProposalBrand;
   eventName: string | null;
   eventDate: string | null;
+  /**
+   * Bound headcount (guaranteed ?? estimated) for per-person choice scaling.
+   * Same value applyChoicesToEventOrder uses on approve.
+   */
+  guestCount: number | null;
   revision: number;
   sharedAt: string;
   sections: EventOrderSharePayload["sections"];
@@ -114,11 +119,24 @@ export async function getEventOrderDocumentByToken(token: string): Promise<Coupl
         name: string | null; primary_color: string | null; secondary_color: string | null;
         accent_color: string | null; neutral_color: string | null; logo_url: string | null; updated_at: string | null;
       }>(),
-    client.from("events").select("name, event_date").eq("id", eventId).eq("venue_id", venueId)
-      .maybeSingle<{ name: string | null; event_date: string | null }>(),
+    client.from("events")
+      .select("name, event_date, guest_count, guaranteed_guest_count")
+      .eq("id", eventId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{
+        name: string | null;
+        event_date: string | null;
+        guest_count: number | null;
+        guaranteed_guest_count: number | null;
+      }>(),
     documentChoices(scope),
   ]);
   const venue = venueRes.data;
+  const { boundHeadcountForApply } = await import("@/lib/events/headcount");
+  const boundGuests = boundHeadcountForApply(
+    eventRes.data?.guest_count,
+    eventRes.data?.guaranteed_guest_count,
+  );
 
   return {
     venueName: venue?.name ?? null,
@@ -131,6 +149,7 @@ export async function getEventOrderDocumentByToken(token: string): Promise<Coupl
     }),
     eventName: eventRes.data?.name ?? null,
     eventDate: eventRes.data?.event_date ?? null,
+    guestCount: boundGuests != null && boundGuests > 0 ? boundGuests : null,
     revision: snapshot.revision,
     sharedAt: snapshot.sharedAt,
     sections: [...snapshot.payload.sections].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -230,6 +249,7 @@ async function submitDocumentChoices(
 export async function approveEventOrderDocument(
   token: string,
   answers: ChoicesAnswers | null,
+  opts?: { expectedAdditionalTotal?: number | null },
 ): Promise<CoupleDocumentResult> {
   const scope = await resolveToken(token);
   if (!scope) return { ok: false, message: "This link is no longer available." };
@@ -243,9 +263,14 @@ export async function approveEventOrderDocument(
   if (!venue) return { ok: false, message: "This link is no longer available." };
 
   const { data: event } = await client.from("events")
-    .select("name, client_id")
+    .select("name, client_id, guest_count, guaranteed_guest_count")
     .eq("id", eventId).eq("venue_id", venueId)
-    .maybeSingle<{ name: string | null; client_id: string | null }>();
+    .maybeSingle<{
+      name: string | null;
+      client_id: string | null;
+      guest_count: number | null;
+      guaranteed_guest_count: number | null;
+    }>();
   const { data: couple } = event?.client_id
     ? await client.from("clients")
         .select("first_name, last_name, partner_first_name, partner_last_name")
@@ -263,6 +288,46 @@ export async function approveEventOrderDocument(
       const picked = cleanAnswers(row.definition, answers ?? row.answers);
       const validated = validateChoicesAnswers(row.definition, picked);
       if (!validated.ok) return { ok: false, message: validated.message ?? "Finish your choices first." };
+
+      // Refuse silent approval when headcount/prices changed vs the couple's
+      // displayed commitment (same resolveSelectedOptions path as apply).
+      if (
+        opts?.expectedAdditionalTotal != null
+        && Number.isFinite(opts.expectedAdditionalTotal)
+      ) {
+        const { boundHeadcountForApply } = await import("@/lib/events/headcount");
+        const { buildCoupleApproveSummary } = await import(
+          "@/lib/event-orders/couple-approve-summary"
+        );
+        const snapshot = await repo.getLatestShareSnapshot(client, venueId, scope.order.id);
+        const bound = boundHeadcountForApply(
+          event?.guest_count,
+          event?.guaranteed_guest_count,
+        );
+        const commitment = buildCoupleApproveSummary({
+          lines: (snapshot?.payload.lines ?? []).map((l) => ({
+            id: l.id,
+            description: l.description,
+            sectionId: l.sectionId,
+            quantity: l.quantity,
+            unit: l.unit,
+            unitPrice: l.unitPrice,
+            amount: l.amount,
+            isIncluded: l.isIncluded,
+          })),
+          definition: row.definition,
+          answers: picked,
+          guestCount: bound != null && bound > 0 ? bound : null,
+        });
+        if (Math.abs(commitment.additionalTotal - opts.expectedAdditionalTotal) > 0.02) {
+          return {
+            ok: false,
+            message:
+              "Your Event Order totals changed. Review the updated amounts before approving.",
+          };
+        }
+      }
+
       const submitted = await submitDocumentChoices(scope, row, picked);
       if (!submitted.ok) return submitted;
       row = submitted.row;

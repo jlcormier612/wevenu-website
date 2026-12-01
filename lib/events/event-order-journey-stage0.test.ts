@@ -68,6 +68,21 @@ describe("Event Order journey rows (lead card pattern)", () => {
     assert.match(current.detail, /Nothing is sent until you send it/);
   });
 
+  it("approved with unbilled charges already on a draft EO invoice opens the draft (no second transfer CTA)", () => {
+    const { current } = describeEventOrderJourney({
+      choices: [{ status: "finalized" }],
+      eventOrder: { status: "finalized", sharedAt: sent, clientAgreedAt: sent, clientAgreedRevision: 3, revision: 3 },
+      hasEoInvoice: true,
+      eoInvoiceStatus: "draft",
+      unbilledAmount: 1960,
+    });
+    assert.equal(current.key, "invoice");
+    assert.equal(current.primaryLabel, "Open draft invoice");
+    assert.equal(current.action, "open_invoice");
+    assert.match(current.state, /\$1,960\.00 on draft invoice/);
+    assert.doesNotMatch(current.primaryLabel, /Invoice new charges/);
+  });
+
   it("approved with nothing to invoice: next step shows Approved", () => {
     const { current } = describeEventOrderJourney({
       choices: [{ status: "finalized" }],
