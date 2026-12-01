@@ -10,6 +10,7 @@ import {
   addEventOrderStarterAgainAction,
   createEventOrderTemplateAction, deleteEventOrderTemplateAction,
   duplicateEventOrderTemplateAction, getEventOrderTemplateDetailAction,
+  listEventOrderApplyClientGroupsAction,
   setEventOrderTemplateArchivedAction,
 } from "@/app/(app)/library/event-order-templates/actions";
 import {
@@ -147,12 +148,14 @@ function UseOrSendEventOrderSheet({
   open,
   onOpenChange,
   mode,
+  loadClientGroupsOnUse = false,
 }: {
   template: EventOrderTemplate | null;
   clientGroups: TemplateApplyClientGroup[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   mode: "use" | "send";
+  loadClientGroupsOnUse?: boolean;
 }) {
   const router = useRouter();
   const [step, setStep] = React.useState<UseStep>("pick");
@@ -163,17 +166,50 @@ function UseOrSendEventOrderSheet({
   const [selections, setSelections] = React.useState<TemplateApplySelection[]>([]);
   const [answers, setAnswers] = React.useState<ChoicesAnswers>({});
   const [warnOpen, setWarnOpen] = React.useState(false);
+  const [resolvedGroups, setResolvedGroups] = React.useState(clientGroups);
+  const [groupsLoading, setGroupsLoading] = React.useState(false);
+  const [groupsError, setGroupsError] = React.useState<string | null>(null);
+  const [groupsRetry, setGroupsRetry] = React.useState(0);
 
   React.useEffect(() => {
-    if (open) {
-      setStep("pick");
-      setSelected(null);
-      setDetail(null);
-      setSelections([]);
-      setAnswers({});
-      setWarnOpen(false);
+    setResolvedGroups(clientGroups);
+  }, [clientGroups]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    setStep("pick");
+    setSelected(null);
+    setDetail(null);
+    setSelections([]);
+    setAnswers({});
+    setWarnOpen(false);
+    if (!loadClientGroupsOnUse) return;
+    // Prefer post-paint prefetch from the list; only fetch here if still empty or retrying.
+    if (resolvedGroups.length > 0 && groupsRetry === 0) {
+      setGroupsLoading(false);
+      setGroupsError(null);
+      return;
     }
-  }, [open]);
+    let cancelled = false;
+    setGroupsLoading(true);
+    setGroupsError(null);
+    void listEventOrderApplyClientGroupsAction()
+      .then((groups) => {
+        if (!cancelled) {
+          setResolvedGroups(groups);
+          setGroupsLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGroupsLoading(false);
+          setGroupsError("Could not load events. Try again.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, loadClientGroupsOnUse, groupsRetry, resolvedGroups.length]);
 
   function pickEvent(ev: TemplateApplyEventTarget) {
     if (!template) return;
@@ -306,11 +342,22 @@ function UseOrSendEventOrderSheet({
 
         {step === "pick" ? (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <TemplateApplyTargetPicker
-              groups={clientGroups}
-              disabled={pending || loading}
-              onSelectEvent={pickEvent}
-            />
+            {groupsLoading ? (
+              <p className="text-sm text-muted-foreground py-8 text-center">Loading events…</p>
+            ) : groupsError ? (
+              <div className="py-8 text-center space-y-3">
+                <p className="text-sm text-muted-foreground">{groupsError}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => setGroupsRetry((n) => n + 1)}>
+                  Try again
+                </Button>
+              </div>
+            ) : (
+              <TemplateApplyTargetPicker
+                groups={resolvedGroups}
+                disabled={pending || loading}
+                onSelectEvent={pickEvent}
+              />
+            )}
           </div>
         ) : selected && template && (
           <div className="flex min-h-0 flex-1 flex-col">
@@ -514,18 +561,45 @@ export function EventOrderTemplateList({
   missingStarterKeys = [],
   clientGroups = [],
   headerCreate = true,
+  loadClientGroupsOnUse = false,
 }: {
   templates: EventOrderTemplate[];
   missingStarterKeys?: EventOrderStarterMasterKey[];
   clientGroups?: TemplateApplyClientGroup[];
   /** When false, PageHeader owns + New Template. */
   headerCreate?: boolean;
+  /** Fetch Use/Send client groups only when a sheet opens. */
+  loadClientGroupsOnUse?: boolean;
 }) {
   const { active, archived } = partitionArchived(templates, (t) => t.isArchived);
   const [using, setUsing] = React.useState<EventOrderTemplate | null>(null);
   const [sending, setSending] = React.useState<EventOrderTemplate | null>(null);
   const [deleting, setDeleting] = React.useState<EventOrderTemplate | null>(null);
   const [deletePending, setDeletePending] = React.useState(false);
+  const [warmClientGroups, setWarmClientGroups] = React.useState(clientGroups);
+
+  React.useEffect(() => {
+    setWarmClientGroups(clientGroups);
+  }, [clientGroups]);
+
+  // Keep Use/Send subsequent-action ready without putting client groups on the list critical path.
+  React.useEffect(() => {
+    if (!loadClientGroupsOnUse) return;
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      void listEventOrderApplyClientGroupsAction()
+        .then((groups) => {
+          if (!cancelled) setWarmClientGroups(groups);
+        })
+        .catch(() => {
+          /* sheet open path still fetches + retries */
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [loadClientGroupsOnUse]);
 
   async function handleDeleteConfirmed() {
     if (!deleting) return;
@@ -575,16 +649,18 @@ export function EventOrderTemplateList({
       <UseOrSendEventOrderSheet
         mode="use"
         template={using}
-        clientGroups={clientGroups}
+        clientGroups={warmClientGroups}
         open={!!using}
         onOpenChange={(o) => { if (!o) setUsing(null); }}
+        loadClientGroupsOnUse={loadClientGroupsOnUse}
       />
       <UseOrSendEventOrderSheet
         mode="send"
         template={sending}
-        clientGroups={clientGroups}
+        clientGroups={warmClientGroups}
         open={!!sending}
         onOpenChange={(o) => { if (!o) setSending(null); }}
+        loadClientGroupsOnUse={loadClientGroupsOnUse}
       />
       <LibraryDeleteConfirmDialog
         open={!!deleting}

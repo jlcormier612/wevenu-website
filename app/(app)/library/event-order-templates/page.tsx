@@ -14,17 +14,14 @@ import { NavListBodyFallback } from "@/components/shell/nav-list-body-fallback";
 import { ensureEventOrderStartersForCurrentVenue } from "@/lib/event-order-templates/provision";
 import { getTemplates } from "@/lib/event-order-templates/service";
 import { EVENT_ORDER_STARTER_MASTERS } from "@/lib/event-order-templates/starters";
-import { getTemplateApplyClientGroups } from "@/lib/library/template-apply-targets-service";
 import { GUIDED_SETUP_RETURN_LABEL } from "@/lib/setup-hub/guided-resource-setup";
 
 export const metadata: Metadata = { title: "Event Order Templates" };
 
 async function EventOrderTemplatesBodyIsland() {
   await ensureEventOrderStartersForCurrentVenue();
-  const [templates, clientGroups] = await Promise.all([
-    getTemplates(true),
-    getTemplateApplyClientGroups(),
-  ]);
+  // Critical path: template list only. Client/event picker loads when Use/Send opens.
+  const templates = await getTemplates(true);
   const presentKeys = new Set(templates.map((t) => t.sourceMasterKey).filter(Boolean));
   const missingStarterKeys = EVENT_ORDER_STARTER_MASTERS
     .filter((m) => !presentKeys.has(m.key))
@@ -52,7 +49,8 @@ async function EventOrderTemplatesBodyIsland() {
       <EventOrderTemplateList
         templates={templates}
         missingStarterKeys={missingStarterKeys}
-        clientGroups={clientGroups}
+        clientGroups={[]}
+        loadClientGroupsOnUse
         headerCreate={false}
       />
     </>

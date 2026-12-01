@@ -463,7 +463,7 @@ export async function seedEventOrderStarters(venueId: string): Promise<void> {
 }
 
 export async function ensureEventOrderStartersForCurrentVenue(): Promise<{
-  ok: boolean; created: string[]; skipped: string[]; repaired: string[]; upgraded: string[]; message?: string;
+  ok: boolean; created: string[]; skipped: string[]; repaired: string[]; upgraded: string[]; message?: string; fastPath?: boolean;
 }> {
   if (!isSupabaseConfigured) {
     return { ok: false, created: [], skipped: [], repaired: [], upgraded: [], message: "Backend not configured." };
@@ -471,8 +471,20 @@ export async function ensureEventOrderStartersForCurrentVenue(): Promise<{
   const venue = await getCurrentVenue();
   if (!venue) return { ok: false, created: [], skipped: [], repaired: [], upgraded: [], message: "No venue found." };
   try {
-    const result = await provisionEventOrderStarters(await createClient(), venue.id);
-    return { ok: true, ...result };
+    const supabase = await createClient();
+    const { data: snap } = await supabase
+      .from("venue_starter_provisioning")
+      .select("status, seeded_steps")
+      .eq("venue_id", venue.id)
+      .maybeSingle();
+    const seeded = Array.isArray(snap?.seeded_steps)
+      ? (snap!.seeded_steps as unknown[]).map(String)
+      : [];
+    if (snap?.status === "complete" && seeded.includes("event_orders")) {
+      return { ok: true, created: [], skipped: [], repaired: [], upgraded: [], fastPath: true };
+    }
+    const result = await provisionEventOrderStarters(supabase, venue.id);
+    return { ok: true, ...result, fastPath: false };
   } catch (e) {
     const message = e instanceof Error ? e.message : "Could not ensure event order starters.";
     console.error("[ensureEventOrderStartersForCurrentVenue]", message);

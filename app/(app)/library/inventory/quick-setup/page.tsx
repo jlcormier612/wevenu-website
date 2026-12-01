@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/shell/module-placeholder";
 import { Button } from "@/components/ui/button";
 import { buildQuickSetupRows } from "@/lib/inventory/quick-setup";
 import { ensureInventoryStartersForCurrentVenue } from "@/lib/inventory/provision";
-import { getItemsForLibrary } from "@/lib/inventory/service";
+import { getItemsForQuickSetupMatch } from "@/lib/inventory/service";
 import { GUIDED_SETUP_RETURN_LABEL } from "@/lib/setup-hub/guided-resource-setup";
 
 export const metadata: Metadata = { title: "Quick inventory setup" };
@@ -31,7 +31,7 @@ async function QuickInventoryBodyIsland({
         ? (["INV-CAT-linens", "INV-CAT-tabletop"] as const)
         : undefined;
 
-  const items = await getItemsForLibrary();
+  const items = await getItemsForQuickSetupMatch();
   const rows = buildQuickSetupRows(items, starterKeys);
   return <QuickInventorySetup rows={rows} embedInStreamingShell />;
 }

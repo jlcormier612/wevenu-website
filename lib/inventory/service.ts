@@ -88,6 +88,16 @@ export async function getItemsForLibrary(): Promise<InventoryItemWithCategory[]>
   return repo.getItemsWithCategory(await createClient(), venue.id);
 }
 
+/** Slim rows for Quick Inventory name/qty matching. */
+export async function getItemsForQuickSetupMatch(): Promise<
+  Array<Pick<InventoryItemWithCategory, "id" | "name" | "quantityAvailable" | "isArchived" | "categoryId" | "categoryName">>
+> {
+  if (!isSupabaseConfigured) return [];
+  const venue = await getCurrentVenue();
+  if (!venue) return [];
+  return repo.getItemsForQuickSetupMatch(await createClient(), venue.id);
+}
+
 /** The Floor Plan editor's toolbar (Requirement 5) — only items the venue has opted in for floor plan use. */
 export async function getFloorPlanEligibleItems(): Promise<InventoryItem[]> {
   if (!isSupabaseConfigured) return [];

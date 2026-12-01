@@ -10,6 +10,12 @@ import {
 } from "@/lib/inventory/starters";
 import type { InventoryItemWithCategory } from "@/lib/inventory/types";
 
+/** Minimal venue fields required to match starter rows. */
+export type QuickSetupMatchItem = Pick<
+  InventoryItemWithCategory,
+  "id" | "name" | "quantityAvailable" | "isArchived"
+>;
+
 export type QuickSetupRow = {
   key: string;
   starterCategoryKey: string;
@@ -31,10 +37,10 @@ export function normalizeInventoryName(name: string): string {
 }
 
 export function buildQuickSetupRows(
-  existingItems: InventoryItemWithCategory[],
+  existingItems: QuickSetupMatchItem[],
   starterCategoryKeys?: readonly string[],
 ): QuickSetupRow[] {
-  const byName = new Map<string, InventoryItemWithCategory>();
+  const byName = new Map<string, QuickSetupMatchItem>();
   for (const item of existingItems) {
     if (item.isArchived) continue;
     const key = normalizeInventoryName(item.name);
