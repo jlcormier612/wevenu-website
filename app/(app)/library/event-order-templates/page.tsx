@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import {
   EventOrderTemplateList,
@@ -9,6 +10,7 @@ import { GuidedDestinationPanel } from "@/components/setup-hub/guided-destinatio
 import { SetupHubReturnLink } from "@/components/setup-hub/phase-b1/setup-hub-return-link";
 import { LibraryDependencyNote } from "@/components/library/library-guidance";
 import { PageHeader } from "@/components/shell/module-placeholder";
+import { NavListBodyFallback } from "@/components/shell/nav-list-body-fallback";
 import { ensureEventOrderStartersForCurrentVenue } from "@/lib/event-order-templates/provision";
 import { getTemplates } from "@/lib/event-order-templates/service";
 import { EVENT_ORDER_STARTER_MASTERS } from "@/lib/event-order-templates/starters";
@@ -17,14 +19,8 @@ import { GUIDED_SETUP_RETURN_LABEL } from "@/lib/setup-hub/guided-resource-setup
 
 export const metadata: Metadata = { title: "Event Order Templates" };
 
-export default async function EventOrderTemplatesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+async function EventOrderTemplatesBodyIsland() {
   await ensureEventOrderStartersForCurrentVenue();
-  const params = await searchParams;
-  const fromGuided = params.from === "setup-hub";
   const [templates, clientGroups] = await Promise.all([
     getTemplates(true),
     getTemplateApplyClientGroups(),
@@ -35,19 +31,7 @@ export default async function EventOrderTemplatesPage({
     .map((m) => m.key);
 
   return (
-    <div className="htc-hospitality-page space-y-4 sm:space-y-6">
-      <SetupHubReturnLink
-        href="/setup-hub/make-htc-yours/guided-resources?view=plan"
-        label={GUIDED_SETUP_RETURN_LABEL}
-      />
-      {!fromGuided ? <CollectionBackLink href="/library" label="Library" /> : null}
-      <div className="htc-hospitality-heading htc-hospitality-intro-accent">
-        <PageHeader
-          title="Event Order Templates"
-          description="Prepare reusable lists of what's included in an event and the additional choices clients can make."
-          actions={<NewEventOrderTemplateButton />}
-        />
-      </div>
+    <>
       <GuidedDestinationPanel activityId="event_order_templates" />
       <div data-testid="eo-templates-landing-example">
         <LibraryDependencyNote
@@ -71,6 +55,31 @@ export default async function EventOrderTemplatesPage({
         clientGroups={clientGroups}
         headerCreate={false}
       />
+    </>
+  );
+}
+
+export default function EventOrderTemplatesPage() {
+  return (
+    <div
+      className="htc-hospitality-page space-y-4 sm:space-y-6"
+      data-testid="eo-templates-streaming-root"
+    >
+      <SetupHubReturnLink
+        href="/setup-hub/make-htc-yours/guided-resources?view=plan"
+        label={GUIDED_SETUP_RETURN_LABEL}
+      />
+      <CollectionBackLink href="/library" label="Library" />
+      <div className="htc-hospitality-heading htc-hospitality-intro-accent">
+        <PageHeader
+          title="Event Order Templates"
+          description="Prepare reusable lists of what's included in an event and the additional choices clients can make."
+          actions={<NewEventOrderTemplateButton />}
+        />
+      </div>
+      <Suspense fallback={<NavListBodyFallback label="Loading event order templates" />}>
+        <EventOrderTemplatesBodyIsland />
+      </Suspense>
     </div>
   );
 }

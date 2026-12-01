@@ -35,8 +35,10 @@ function previousQtyLabel(row: QuickSetupRow): string {
 
 function QuickInventorySetupInner({
   rows,
+  embedInStreamingShell = false,
 }: {
   rows: QuickSetupRow[];
+  embedInStreamingShell?: boolean;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -169,22 +171,26 @@ function QuickInventorySetupInner({
 
   return (
     <div className="space-y-6" data-testid="quick-inventory-setup">
-      <SetupHubReturnLink
-        href="/setup-hub/make-htc-yours/guided-resources?view=plan"
-        label={GUIDED_SETUP_RETURN_LABEL}
-        confirmLeave={confirmLeave}
-      />
-      <div className="htc-hospitality-heading htc-hospitality-intro-accent">
-        <PageHeader
-          title="Quick inventory setup"
-          description="Enter the items you have available for events without adding them one at a time."
-          actions={
-            <Button variant="outline" render={<Link href="/library/inventory" />}>
-              Open full inventory
-            </Button>
-          }
-        />
-      </div>
+      {embedInStreamingShell ? null : (
+        <>
+          <SetupHubReturnLink
+            href="/setup-hub/make-htc-yours/guided-resources?view=plan"
+            label={GUIDED_SETUP_RETURN_LABEL}
+            confirmLeave={confirmLeave}
+          />
+          <div className="htc-hospitality-heading htc-hospitality-intro-accent">
+            <PageHeader
+              title="Quick inventory setup"
+              description="Enter the items you have available for events without adding them one at a time."
+              actions={
+                <Button variant="outline" render={<Link href="/library/inventory" />}>
+                  Open full inventory
+                </Button>
+              }
+            />
+          </div>
+        </>
+      )}
       <GuidedDestinationPanel confirmLeave={confirmLeave} />
 
       <div className="space-y-2">
@@ -351,10 +357,17 @@ function QuickInventorySetupInner({
   );
 }
 
-export function QuickInventorySetup({ rows }: { rows: QuickSetupRow[]; title?: string }) {
+export function QuickInventorySetup({
+  rows,
+  embedInStreamingShell = false,
+}: {
+  rows: QuickSetupRow[];
+  title?: string;
+  embedInStreamingShell?: boolean;
+}) {
   return (
     <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-      <QuickInventorySetupInner rows={rows} />
+      <QuickInventorySetupInner rows={rows} embedInStreamingShell={embedInStreamingShell} />
     </Suspense>
   );
 }
