@@ -226,6 +226,33 @@ describe("decideLegalProxyEnforcement fail-closed", () => {
     assert.equal(decision.action, "unavailable");
   });
 
+  it("fails closed when batched legal gate lookup throws", async () => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role";
+    const decision = await decideLegalProxyEnforcement(
+      {
+        user: user as never,
+        pathname: "/dashboard",
+        search: "",
+        prefer: "venue",
+      },
+      {
+        failOpenEnabled: () => false,
+        createAdminClient: (() => ({})) as never,
+        resolveUserType: async () => ({
+          userType: "venue_owner",
+          kind: "venue_owner_signup",
+        }),
+        requiresAcceptance: async () => {
+          throw new Error("batched metadata/acceptance lookup failed");
+        },
+      },
+    );
+    assert.equal(decision.action, "unavailable");
+    if (decision.action === "unavailable") {
+      assert.equal(decision.code, "legal_enforcement_unavailable");
+    }
+  });
+
   it("does not create acceptance records when enforcement fails", async () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role";
     let recordCalls = 0;

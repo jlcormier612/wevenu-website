@@ -10,9 +10,20 @@ import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { config } from "dotenv";
+import {
+  AutomationGuardAbortError,
+  createAutomationGuard,
+} from "./_automation-guard.mts";
 
 config({ path: ".env.local", quiet: true });
 config({ path: "marketing/.env.local", quiet: true });
+
+/** Mandatory Sandbox load limits — abort rather than soak Micro Disk IO. */
+const guard = createAutomationGuard({
+  label: "welcome-subscription-access-reliability",
+  maxRequests: 60,
+  maxRuntimeMs: 12 * 60_000,
+});
 
 const require = createRequire(
   "/Users/jensmac/Developer/wevenu-website/marketing/package.json",
@@ -384,6 +395,8 @@ async function cleanup() {
 }
 
 async function main() {
+  guard.trackRequest("main-start");
+  guard.checkpoint("main-start");
   const startedAt = new Date().toISOString();
   console.log(JSON.stringify({ startedAt, EXPECT_SHA, APP, MARKETING }, null, 2));
 
@@ -837,12 +850,21 @@ async function main() {
     failed,
     checks,
   };
-  writeFileSync(`${OUT}/results.json`, JSON.stringify(report, null, 2));
-  console.log(JSON.stringify({ passed, failed, out: OUT }, null, 2));
+  guard.checkpoint("main-complete");
+  writeFileSync(
+    `${OUT}/results.json`,
+    JSON.stringify({ ...report, automationGuard: guard.snapshot() }, null, 2),
+  );
+  console.log(JSON.stringify({ passed, failed, out: OUT, guard: guard.snapshot() }, null, 2));
   if (failed > 0) process.exitCode = 1;
 }
 
 main().catch(async (err) => {
+  if (err instanceof AutomationGuardAbortError) {
+    console.error(err.message);
+    process.exitCode = 2;
+    return;
+  }
   console.error(err);
   await cleanup().catch(() => undefined);
   process.exit(1);
