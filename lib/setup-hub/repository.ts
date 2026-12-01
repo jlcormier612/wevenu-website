@@ -7,6 +7,12 @@ import {
   parseOperationalResourceChoices,
 } from "@/lib/setup-hub/phase-b1-readiness";
 import { normalizeHostedEventTypes } from "@/lib/setup-hub/phase-b1-event-types";
+import {
+  mergeGuidedIntoOperationalChoices,
+  parseGuidedResourceSetup,
+  preserveGuidedWhenSavingOperational,
+  type GuidedResourceSetupState,
+} from "@/lib/setup-hub/guided-resource-setup";
 import type {
   BringYourBusinessPath,
   ExistingBookingsAnswer,
@@ -103,6 +109,7 @@ const mapState = (r: StateRow): SetupHubState => ({
   communicationsReviewedAt: r.communications_reviewed_at ?? null,
   operationalResourcesReviewedAt: r.operational_resources_reviewed_at ?? null,
   operationalResourceChoices: parseOperationalResourceChoices(r.operational_resource_choices),
+  guidedResourceSetup: parseGuidedResourceSetup(r.operational_resource_choices),
 });
 
 const mapChannel = (r: ChannelRow): LeadCaptureChannelState => ({
@@ -348,10 +355,20 @@ export async function markOperationalResourcesReviewed(
   venueId: string,
   choices: SetupHubState["operationalResourceChoices"],
 ): Promise<void> {
+  // Preserve optional guided-resource blob nested in the same jsonb column.
+  const { data: existing } = await client
+    .from("venue_setup_hub_state")
+    .select("operational_resource_choices")
+    .eq("venue_id", venueId)
+    .maybeSingle();
+  const merged = preserveGuidedWhenSavingOperational(
+    choices,
+    existing?.operational_resource_choices,
+  );
   const { error } = await client.from("venue_setup_hub_state")
     .update({
       operational_resources_reviewed_at: new Date().toISOString(),
-      operational_resource_choices: choices,
+      operational_resource_choices: merged,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any)
     .eq("venue_id", venueId);
@@ -362,6 +379,35 @@ export async function markOperationalResourcesReviewed(
         : error.message,
     });
   }
+}
+
+/** Persist optional guided resource setup without changing milestone completion. */
+export async function saveGuidedResourceSetup(
+  client: DbClient,
+  venueId: string,
+  guided: GuidedResourceSetupState,
+): Promise<void> {
+  const { data: existing, error: readError } = await client
+    .from("venue_setup_hub_state")
+    .select("operational_resource_choices")
+    .eq("venue_id", venueId)
+    .maybeSingle();
+  if (readError) throw readError;
+
+  const operational = parseOperationalResourceChoices(existing?.operational_resource_choices);
+  const merged = mergeGuidedIntoOperationalChoices(
+    operational,
+    { ...guided, updatedAt: guided.updatedAt ?? new Date().toISOString() },
+    existing?.operational_resource_choices,
+  );
+
+  const { error } = await client.from("venue_setup_hub_state")
+    .update({
+      operational_resource_choices: merged,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any)
+    .eq("venue_id", venueId);
+  if (error) throw error;
 }
 
 export async function markBookingRulesReviewed(client: DbClient, venueId: string): Promise<void> {

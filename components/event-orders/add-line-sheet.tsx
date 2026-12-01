@@ -243,8 +243,8 @@ export function AddLineSheet({
           {packagesWithItems.length > 0 && (
             <SourceCard
               active={source === "package-inclusions"}
-              title="Import package inclusions"
-              subtitle="Copies package descriptions as Included lines (not Offerings)."
+              title="Use package inclusions as a reference"
+              subtitle="Copies selected package inclusion lines as Included (already paid with the package). Does not create extra charges or duplicate Offerings."
               onClick={() => setSource("package-inclusions")}
             >
               {source === "package-inclusions" && (

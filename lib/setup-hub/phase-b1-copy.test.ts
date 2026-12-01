@@ -212,7 +212,8 @@ describe("Phase B1 Milestone 02 guided copy and routes", () => {
   it("keeps mainline Packages & Pricing copy and adds the setup-hub return link", () => {
     const src = read("app/(app)/packages/page.tsx");
     assert.match(src, /title="Packages & Pricing"/);
-    assert.match(src, /Priced offers you sell before booking/);
+    assert.match(src, /Create the packages you sell to clients/);
+    assert.match(src, /Packages and Event Orders work together/);
     assert.match(src, /SetupHubReturnLink/);
     assert.match(src, /Back to your booking process/);
     assert.doesNotMatch(src, /Selected Package snapshots/);

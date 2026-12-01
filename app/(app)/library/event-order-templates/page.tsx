@@ -5,6 +5,7 @@ import {
   NewEventOrderTemplateButton,
 } from "@/components/event-order-templates/event-order-template-list";
 import { CollectionBackLink } from "@/components/library/collection-back-link";
+import { GuidedDestinationPanel } from "@/components/setup-hub/guided-destination-panel";
 import { SetupHubReturnLink } from "@/components/setup-hub/phase-b1/setup-hub-return-link";
 import { LibraryDependencyNote } from "@/components/library/library-guidance";
 import { PageHeader } from "@/components/shell/module-placeholder";
@@ -12,11 +13,18 @@ import { ensureEventOrderStartersForCurrentVenue } from "@/lib/event-order-templ
 import { getTemplates } from "@/lib/event-order-templates/service";
 import { EVENT_ORDER_STARTER_MASTERS } from "@/lib/event-order-templates/starters";
 import { getTemplateApplyClientGroups } from "@/lib/library/template-apply-targets-service";
+import { GUIDED_SETUP_RETURN_LABEL } from "@/lib/setup-hub/guided-resource-setup";
 
 export const metadata: Metadata = { title: "Event Order Templates" };
 
-export default async function EventOrderTemplatesPage() {
+export default async function EventOrderTemplatesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await ensureEventOrderStartersForCurrentVenue();
+  const params = await searchParams;
+  const fromGuided = params.from === "setup-hub";
   const [templates, clientGroups] = await Promise.all([
     getTemplates(true),
     getTemplateApplyClientGroups(),
@@ -28,25 +36,28 @@ export default async function EventOrderTemplatesPage() {
 
   return (
     <div className="htc-hospitality-page space-y-4 sm:space-y-6">
-      <SetupHubReturnLink href="/setup-hub/make-htc-yours/operational-resources" label="Back to your planning tools" />
-      <CollectionBackLink href="/library" label="Library" />
+      <SetupHubReturnLink
+        href="/setup-hub/make-htc-yours/guided-resources?view=plan"
+        label={GUIDED_SETUP_RETURN_LABEL}
+      />
+      {!fromGuided ? <CollectionBackLink href="/library" label="Library" /> : null}
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Event Order Templates"
-          description="Create and manage reusable client selection experiences."
+          description="Prepare reusable lists of what's included in an event and the additional choices clients can make."
           actions={<NewEventOrderTemplateButton />}
         />
       </div>
+      <GuidedDestinationPanel activityId="event_order_templates" />
       <div data-testid="eo-templates-landing-example">
         <LibraryDependencyNote
           tone="calm"
           detail={
             <>
-              Build a reusable package of included items and optional choices for clients. Preview
-              shows what they will see without sending anything. Use or Send to client copies a
-              snapshot onto one event — later edits to this template do not change existing Event
-              Orders. Preparing an order does not send it; client approval does not create an
-              invoice or collect payment. Distinct from sales Packages.
+              Build a starting point for the events you host. Add included items and optional extras
+              from your Offerings Catalog, then customize the Event Order for each booking before
+              sharing it with clients. Included items should not be charged again. Additional items
+              can carry their own prices.
             </>
           }
           action={{ href: "/library/offerings", label: "Open Offerings Catalog" }}

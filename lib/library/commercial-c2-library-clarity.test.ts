@@ -51,29 +51,28 @@ describe("C2 Library clarity — collection pages", () => {
 
   it("Event Order Templates remain distinct from sales Packages", () => {
     const page = read("app/(app)/library/event-order-templates/page.tsx");
-    assert.match(page, /Distinct from sales Packages/i);
-    assert.match(page, /Preparing an order does not send it/i);
-    assert.match(page, /does not create an[\s\S]*invoice/i);
+    assert.match(page, /How Event Order Templates work/);
+    assert.match(page, /Included items should not be charged again/i);
+    assert.match(page, /customize the Event Order for each booking/i);
   });
 
   it("Packages page points sales packages away from Event Order authoring", () => {
     const page = read("app/(app)/packages/page.tsx");
     assert.match(page, /Packages & Pricing/);
-    assert.match(page, /not Event Order choices/i);
-    assert.match(page, /Event Order plans/);
-    assert.match(page, /not selected from the choices catalog/);
+    assert.match(page, /Packages and Event Orders work together/);
+    assert.match(page, /Event Order Templates/);
   });
 
   it("Available Inventory and Offerings Catalog remain editable without Use Template CTAs", () => {
     const inventory = read("app/(app)/library/inventory/page.tsx");
-    assert.match(inventory, /does not share with clients/i);
+    assert.match(inventory, /How inventory works/);
     assert.doesNotMatch(inventory, /Use Template/);
     assert.match(inventory, /Saved starting lists/);
     const offerings = read("components/offerings/offerings-page-client.tsx");
     assert.match(offerings, /Offerings Catalog/);
-    assert.match(offerings, /does not send choices to clients/i);
+    assert.match(offerings, /does not send anything to clients/i);
     assert.doesNotMatch(offerings, /Use Template/);
-    assert.match(offerings, /Open Event Order Templates/);
+    assert.match(offerings, /Event Order Templates/);
   });
 
   it("Choices Templates route remains a redirect to Event Order templates", () => {

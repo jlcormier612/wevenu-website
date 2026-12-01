@@ -4,6 +4,8 @@ export const PHASE_B1_M02_ROUTES = {
   eventExperiences: "/setup-hub/make-htc-yours/event-experiences",
   communications: "/setup-hub/make-htc-yours/communications",
   operationalResources: "/setup-hub/make-htc-yours/operational-resources",
+  /** Optional guided resource assistance — not a Phase A milestone. */
+  guidedResources: "/setup-hub/make-htc-yours/guided-resources",
   venueBrand: "/settings/business?from=setup-hub",
   venueDetails: "/settings/business?from=setup-hub#venue-details",
   lookAndFeel: "/settings/business?from=setup-hub#look-and-feel",

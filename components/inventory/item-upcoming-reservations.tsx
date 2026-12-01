@@ -11,7 +11,7 @@ export function ItemUpcomingReservations({ owned, rows }: { owned: number; rows:
         <p className="text-sm font-semibold text-heading">Upcoming events using this item</p>
         {owned <= 0 ? (
           <p className="text-xs text-muted-foreground" data-testid="inventory-upcoming-untracked">
-            Quantity is 0, so this item isn&apos;t tracked. Set how many you own to see shortages.
+            Stock not tracked. Set an inventory quantity if you&apos;d like HTC to check availability for events.
           </p>
         ) : null}
         {rows.length === 0 ? (
@@ -36,7 +36,18 @@ export function ItemUpcomingReservations({ owned, rows }: { owned: number; rows:
                 </span>
                 {owned > 0 ? (
                   <span className={r.short > 0 ? "text-amber-800" : "text-muted-foreground"}>
-                    {upcomingRowSentence(r, owned)}
+                    {r.short > 0 ? (
+                      <>
+                        {r.short} short
+                        <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                          This event needs {r.quantity}. Based on your inventory and event-sharing
+                          rules, {Math.max(0, owned - (r.reservedWithOthers - r.quantity))} are
+                          available.
+                        </span>
+                      </>
+                    ) : (
+                      upcomingRowSentence(r, owned)
+                    )}
                   </span>
                 ) : null}
               </li>

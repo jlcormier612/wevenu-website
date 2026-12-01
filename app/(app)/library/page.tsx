@@ -187,7 +187,7 @@ async function LibraryBodyIsland() {
         <ToolboxCard
           kind="template"
           title="Packages & Pricing"
-          description="Priced offers for proposals and contracts."
+          description="What you sell to book an event — packages, prices, and what’s included."
           href="/packages"
           count={packages.length}
           icon={Boxes}
@@ -198,7 +198,7 @@ async function LibraryBodyIsland() {
         <ToolboxCard
           kind="catalog"
           title="Available Inventory"
-          description="Physical items your venue owns or can provide."
+          description="What you have — furniture, equipment, and other physical items for events."
           href="/library/inventory"
           count={inventoryItems.length}
           icon={Package}
@@ -211,7 +211,7 @@ async function LibraryBodyIsland() {
         <ToolboxCard
           kind="template"
           title="Event Order Templates"
-          description="Create and manage reusable client selection experiences."
+          description="Choose what clients receive and which additional selections they can make."
           href="/library/event-order-templates"
           count={eventOrderTemplates.length}
           icon={Layers}
@@ -219,7 +219,7 @@ async function LibraryBodyIsland() {
         <ToolboxCard
           kind="catalog"
           title="Offerings Catalog"
-          description="Manage the services, packages, upgrades, and choices available for clients to select."
+          description="What clients can choose — options, services, and optional extras."
           href="/library/offerings"
           count={offerings.length}
           icon={Package}
@@ -251,7 +251,7 @@ export default function LibraryPage() {
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Templates"
-          description="What you sell, what you have, and what you deliver — reusable resources for bookings and events."
+          description="What you sell, what you have, and what you deliver. Catalog — find something to add. Template — start with something prepared and customize it."
         />
       </div>
       <Suspense fallback={<NavListBodyFallback label="Loading library" />}>
