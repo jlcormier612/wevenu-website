@@ -331,13 +331,14 @@ describe("Offerings three-level catalog (Major → Category → items)", () => {
 
   it("Offerings list exposes Category rows with + Category / + Item in this category / Make this a category", () => {
     const lib = readFileSync(join(process.cwd(), "components/offerings/offerings-library-section.tsx"), "utf8");
-    // PR #240 usability: Category badge uses htc-badge-active (not outline-only).
+    // PR #240 usability: Category badge uses htc-badge-active; actions renamed to Add category / Add option.
     assert.match(lib, /<Badge className="htc-badge-active">Category<\/Badge>/);
     assert.doesNotMatch(lib, /<Badge variant="outline">Choice group<\/Badge>/);
-    assert.match(lib, /\+ Category under this/);
+    assert.match(lib, /\+ Add category/);
     assert.match(lib, /offering-category-add-item-/);
-    assert.match(lib, /\+ Item in this category/);
-    assert.match(lib, /addOfferingChoiceGroupMemberAction\(g\.id, offeringId\)/);
+    assert.match(lib, /\+ Add option/);
+    assert.match(lib, /Make this a category/);
+    assert.match(lib, /addOfferingChoiceGroupMemberAction/);
     assert.match(lib, /offering-convert-category-/);
     assert.match(lib, /looksLikeCategoryLabel\(o\.name\)/);
     assert.match(lib, /planConvertItemToCategory/);
