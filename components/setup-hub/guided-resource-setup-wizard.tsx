@@ -15,7 +15,10 @@ import {
   GUIDED_CATEGORY_QUESTIONS,
   GUIDED_RESOURCE_CATEGORIES,
   buildGuidedSetupPlan,
+  guidedActivePlanActivities,
+  guidedLaterPlanActivities,
   parseGuidedActivityParam,
+  pickRecommendedGuidedActivityId,
   planFullyComplete,
   planHasUnresolvedDeferred,
   providesFromDispositions,
@@ -107,13 +110,12 @@ export function GuidedResourceSetupWizard({
   const currentCategory: GuidedResourceCategory = GUIDED_RESOURCE_CATEGORIES[questionIndex];
   const currentAnswer = dispositions[currentCategory];
 
-  const activeActivities = plan.filter((a) => a.section === "active");
-  const laterActivities = plan.filter((a) => a.section === "later" || a.progress === "later");
-  const recommendedId = React.useMemo(() => {
-    if (focusActivity && plan.some((a) => a.id === focusActivity)) return focusActivity;
-    const next = activeActivities.find((a) => a.progress === "pending");
-    return next?.id ?? activeActivities[0]?.id ?? null;
-  }, [focusActivity, plan, activeActivities]);
+  const activeActivities = React.useMemo(() => guidedActivePlanActivities(plan), [plan]);
+  const laterActivities = React.useMemo(() => guidedLaterPlanActivities(plan), [plan]);
+  const recommendedId = React.useMemo(
+    () => pickRecommendedGuidedActivityId(plan, focusActivity),
+    [plan, focusActivity],
+  );
 
   function goToView(next: WizardView) {
     setView(next);
@@ -427,8 +429,13 @@ function PlanSection({
     <ul className="space-y-3">
       {activities.map((activity) => {
         const isDone = activity.progress === "done";
+        const isDeferred = activity.progress === "later" || (compact && activity.section === "later");
         const expanded =
-          !compact && !isDone && activity.id === recommendedId && activity.progress === "pending";
+          !compact
+          && !isDone
+          && !isDeferred
+          && activity.id === recommendedId
+          && activity.progress === "pending";
         return (
           <li
             key={activity.id}
@@ -447,6 +454,9 @@ function PlanSection({
                     {isDone ? (
                       <p className="mt-0.5 text-xs text-muted-foreground">Completed</p>
                     ) : null}
+                    {isDeferred ? (
+                      <p className="mt-0.5 text-xs text-muted-foreground">Saved for later</p>
+                    ) : null}
                     {expanded ? (
                       <>
                         <p className="mt-1 text-xs font-medium text-primary">Recommended next activity.</p>
@@ -458,6 +468,17 @@ function PlanSection({
                     {isDone ? (
                       <Button type="button" variant="outline" size="sm" render={<Link href={activity.href} />}>
                         Review
+                      </Button>
+                    ) : isDeferred ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => onMark(activity.id, "pending")}
+                        data-testid={`guided-resume-${activity.id}`}
+                      >
+                        Resume
                       </Button>
                     ) : expanded ? (
                       <Button type="button" render={<Link href={activity.href} />}>

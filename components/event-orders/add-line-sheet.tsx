@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { guidanceAfterAddLineAttempt } from "@/lib/event-orders/add-line-mutation-outcome";
 import { formatMoney, formatOptionalMoney } from "@/lib/event-orders/constants";
 import type { EventOrderLine } from "@/lib/event-orders/types";
 import type { InventoryItem } from "@/lib/inventory/types";
@@ -37,7 +38,7 @@ export function AddLineSheet({
   packages: Package[];
   packagesWithItems: PackageWithItems[];
   inventoryItems: InventoryItem[];
-  onAdded: (line: EventOrderLine) => void;
+  onAdded: (line: EventOrderLine) => void | Promise<void>;
 }) {
   const [open, setOpen] = React.useState(false);
   const [source, setSource] = React.useState<Source | null>(null);
@@ -54,12 +55,65 @@ export function AddLineSheet({
   const [notes, setNotes] = React.useState("");
   const [error, setError] = React.useState("");
   const [pending, startTransition] = React.useTransition();
+  const submitLockRef = React.useRef(false);
+  /** Once the server confirms persistence, never treat this attempt as a failed retry. */
+  const persistedRef = React.useRef(false);
 
   function reset() {
     setSource(null); setQuery(""); setOfferingId(""); setInventoryItemId("");
     setPackageId(""); setSelectedInclusionIndexes(new Set());
     setDescription(""); setQuantity("1"); setUnit(""); setUnitPrice("");
     setIsIncluded(true); setNotes(""); setError("");
+    submitLockRef.current = false;
+    persistedRef.current = false;
+  }
+
+  async function reconcileList(line?: EventOrderLine) {
+    try {
+      await Promise.resolve(onAdded(line ?? ({} as EventOrderLine)));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function finishSuccess(line: EventOrderLine, successMessage = "Item added") {
+    persistedRef.current = true;
+    let refreshOk = await reconcileList(line);
+    if (!refreshOk) {
+      // One immediate retry — still never encourage a duplicate add.
+      refreshOk = await reconcileList(line);
+    }
+    const guidance = guidanceAfterAddLineAttempt({
+      serverOk: true,
+      refreshFailed: !refreshOk,
+    });
+    if (guidance.tone === "success") {
+      toast.success(successMessage);
+    } else {
+      toast.message(guidance.message);
+    }
+    setOpen(false);
+    reset();
+  }
+
+  function finishFailure(message?: string) {
+    const guidance = guidanceAfterAddLineAttempt({
+      serverOk: false,
+      serverMessage: message,
+    });
+    setError(guidance.message);
+    toast.error(guidance.message);
+    submitLockRef.current = false;
+  }
+
+  async function finishUncertain() {
+    // Refresh first so a silently-persisted row becomes visible before any retry.
+    await reconcileList();
+    const guidance = guidanceAfterAddLineAttempt({ serverOk: null });
+    setError(guidance.message);
+    toast.message(guidance.message);
+    submitLockRef.current = false;
   }
 
   function pickOffering(id: string) {
@@ -85,67 +139,86 @@ export function AddLineSheet({
   const pkgWithItems = packagesWithItems.find((p) => p.id === packageId);
 
   function handleAdd() {
+    if (pending || submitLockRef.current) return;
+    submitLockRef.current = true;
+    setError("");
     startTransition(async () => {
-      if (source === "offering") {
-        const o = offerings.find((x) => x.id === offeringId);
-        if (!o) { setError("Choose an offering."); return; }
-        const result = await addLineFromOfferingAction(eventOrderId, eventId, {
-          offeringId: o.id,
-          description,
-          quantity,
-          unitPrice,
-          sectionId,
-          unit,
-          isIncluded,
-          notes,
-          descriptionDetail: o.description ?? undefined,
-          inventoryItemId: o.inventoryItemId,
-        });
-        if (result.ok) { onAdded(result.line); toast.success("Added to Event Order."); setOpen(false); reset(); }
-        else { setError(result.message ?? "Could not add."); toast.error(result.message ?? "Could not add."); }
-        return;
-      }
-      if (source === "inventory") {
-        const result = await addLineFromInventoryAction(eventOrderId, eventId, {
-          inventoryItemId, description, quantity, unitPrice, sectionId, unit, isIncluded, notes,
-        });
-        if (result.ok) { onAdded(result.line); toast.success("Added to Event Order."); setOpen(false); reset(); }
-        else { setError(result.message ?? "Could not add."); toast.error(result.message ?? "Could not add."); }
-        return;
-      }
-      if (source === "custom") {
-        const result = await addCustomLineAction(eventOrderId, eventId, {
-          description, quantity, unitPrice, sectionId, unit, isIncluded, notes,
-        });
-        if (result.ok) { onAdded(result.line); toast.success("Added to Event Order."); setOpen(false); reset(); }
-        else { setError(result.message ?? "Could not add."); toast.error(result.message ?? "Could not add."); }
-        return;
-      }
-      if (source === "package-inclusions") {
-        if (!pkgWithItems) { setError("Choose a package."); return; }
-        const items = pkgWithItems.items
-          .filter((_, i) => selectedInclusionIndexes.has(i))
-          .map((it) => ({ description: it.description, quantity: it.quantity, unit: it.unit }));
-        const result = await importPackageInclusionsAction(eventOrderId, eventId, items, sectionId);
-        if (result.ok) {
-          toast.success(`Imported ${result.addedCount ?? items.length} inclusion${(result.addedCount ?? items.length) === 1 ? "" : "s"}.`);
-          setOpen(false); reset();
-          onAdded({} as EventOrderLine);
-        } else {
-          setError(result.message ?? "Could not import."); toast.error(result.message ?? "Could not import.");
-        }
-        return;
-      }
-      if (source === "package-fee") {
-        const pkg = packages.find((p) => p.id === packageId);
-        if (!pkg) { setError("Choose a package."); return; }
-        if (pkg.basePrice == null) {
-          setError("Set a price on this package in Packages first.");
+      try {
+        if (source === "offering") {
+          const o = offerings.find((x) => x.id === offeringId);
+          if (!o) { finishFailure("Choose an offering."); return; }
+          const result = await addLineFromOfferingAction(eventOrderId, eventId, {
+            offeringId: o.id,
+            description,
+            quantity,
+            unitPrice,
+            sectionId,
+            unit,
+            isIncluded,
+            notes,
+            descriptionDetail: o.description ?? undefined,
+            inventoryItemId: o.inventoryItemId,
+          });
+          if (result.ok) await finishSuccess(result.line);
+          else finishFailure(result.message);
           return;
         }
-        const result = await addLineFromPackageAction(eventOrderId, eventId, pkg.id, pkg.name, pkg.basePrice, sectionId);
-        if (result.ok) { onAdded(result.line); toast.success("Package fee line added."); setOpen(false); reset(); }
-        else { setError(result.message ?? "Could not add."); toast.error(result.message ?? "Could not add."); }
+        if (source === "inventory") {
+          const result = await addLineFromInventoryAction(eventOrderId, eventId, {
+            inventoryItemId, description, quantity, unitPrice, sectionId, unit, isIncluded, notes,
+          });
+          if (result.ok) await finishSuccess(result.line);
+          else finishFailure(result.message);
+          return;
+        }
+        if (source === "custom") {
+          const result = await addCustomLineAction(eventOrderId, eventId, {
+            description, quantity, unitPrice, sectionId, unit, isIncluded, notes,
+          });
+          if (result.ok) await finishSuccess(result.line);
+          else finishFailure(result.message);
+          return;
+        }
+        if (source === "package-inclusions") {
+          if (!pkgWithItems) { finishFailure("Choose a package."); return; }
+          const items = pkgWithItems.items
+            .filter((_, i) => selectedInclusionIndexes.has(i))
+            .map((it) => ({ description: it.description, quantity: it.quantity, unit: it.unit }));
+          const result = await importPackageInclusionsAction(eventOrderId, eventId, items, sectionId);
+          if (result.ok) {
+            const count = result.addedCount ?? items.length;
+            await finishSuccess(
+              {} as EventOrderLine,
+              `Imported ${count} inclusion${count === 1 ? "" : "s"}.`,
+            );
+          } else {
+            finishFailure(result.message ?? "Couldn't add item. Please try again.");
+          }
+          return;
+        }
+        if (source === "package-fee") {
+          const pkg = packages.find((p) => p.id === packageId);
+          if (!pkg) { finishFailure("Choose a package."); return; }
+          if (pkg.basePrice == null) {
+            finishFailure("Set a price on this package in Packages first.");
+            return;
+          }
+          const result = await addLineFromPackageAction(eventOrderId, eventId, pkg.id, pkg.name, pkg.basePrice, sectionId);
+          if (result.ok) await finishSuccess(result.line, "Item added");
+          else finishFailure(result.message);
+        }
+      } catch {
+        if (persistedRef.current) {
+          const guidance = guidanceAfterAddLineAttempt({
+            serverOk: true,
+            refreshFailed: true,
+          });
+          toast.message(guidance.message);
+          setOpen(false);
+          reset();
+          return;
+        }
+        await finishUncertain();
       }
     });
   }
@@ -158,8 +231,15 @@ export function AddLineSheet({
     (source === "package-fee" && !!packageId);
 
   return (
-    <Sheet open={open} onOpenChange={(v) => { setOpen(v); if (!v) reset(); }}>
-      <SheetTrigger render={<Button type="button" variant="outline" size="sm" />}>
+    <Sheet
+      open={open}
+      onOpenChange={(v) => {
+        if (pending && !v) return;
+        setOpen(v);
+        if (!v) reset();
+      }}
+    >
+      <SheetTrigger render={<Button type="button" variant="outline" size="sm" disabled={pending} />}>
         + Add item
       </SheetTrigger>
       <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
@@ -327,8 +407,15 @@ export function AddLineSheet({
 
         <div className="mt-6 flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => { setOpen(false); reset(); }} disabled={pending}>Cancel</Button>
-          <Button type="button" disabled={!canSubmit || pending} onClick={handleAdd}>
-            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add"}
+          <Button type="button" disabled={!canSubmit || pending} onClick={handleAdd} data-testid="eo-add-line-submit">
+            {pending ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Adding…
+              </>
+            ) : (
+              "Add"
+            )}
           </Button>
         </div>
       </SheetContent>

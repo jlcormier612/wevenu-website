@@ -116,6 +116,8 @@ describe("EO template streamline + workflow chrome", () => {
     assert.match(doc, /buildCoupleApproveSummary/);
     assert.match(doc, /order-approve-summary/);
     assert.match(doc, /What&apos;s included|What's included/);
+    assert.match(doc, /Additional selections/);
+    assert.match(doc, /order-approve-summary-additional/);
     assert.match(doc, /What you choose/);
   });
 });

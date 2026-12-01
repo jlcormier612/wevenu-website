@@ -483,6 +483,40 @@ export function planFullyComplete(activities: GuidedPlanActivity[]): boolean {
 }
 
 /**
+ * Active plan rows only — deferred progress must not appear here.
+ */
+export function guidedActivePlanActivities(activities: GuidedPlanActivity[]): GuidedPlanActivity[] {
+  return activities.filter((a) => a.section === "active" && a.progress !== "later");
+}
+
+/**
+ * Deferred / For later rows — each activity appears at most once.
+ */
+export function guidedLaterPlanActivities(activities: GuidedPlanActivity[]): GuidedPlanActivity[] {
+  return activities.filter(
+    (a) => a.progress === "later" || (a.section === "later" && a.progress !== "done"),
+  );
+}
+
+/**
+ * Next Recommended next activity among active, incomplete, non-deferred rows.
+ * Optional focusActivity wins only when it is still pending in the active list.
+ */
+export function pickRecommendedGuidedActivityId(
+  activities: GuidedPlanActivity[],
+  focusActivity?: GuidedActivityId | null,
+): GuidedActivityId | null {
+  const active = guidedActivePlanActivities(activities);
+  if (
+    focusActivity
+    && active.some((a) => a.id === focusActivity && a.progress === "pending")
+  ) {
+    return focusActivity;
+  }
+  return active.find((a) => a.progress === "pending")?.id ?? null;
+}
+
+/**
  * Legacy helper used by older tests — maps onto the new plan builder.
  */
 export function buildGuidedNextSteps(input: {
