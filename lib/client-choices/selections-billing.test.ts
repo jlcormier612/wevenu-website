@@ -151,7 +151,7 @@ describe("portal invoice distinction", () => {
       { id: "booking", invoiceNumber: "INV-BOOK", displayName: "Garden Package", status: "sent", balanceDue: 2400 },
       { id: "selections", invoiceNumber: "INV-SEL", displayName: SELECTIONS_INVOICE_DISPLAY_NAME, status: "sent", balanceDue: 750, dueDate: null },
     ];
-    assert.equal(labelForSchedule(schedules[0], invoices), SELECTIONS_INVOICE_DISPLAY_NAME);
+    assert.equal(labelForSchedule(schedules[0], invoices), `${SELECTIONS_INVOICE_DISPLAY_NAME} · INV-SEL`);
     assert.equal(labelForSchedule(schedules[1], invoices), "Garden Package");
     assert.notEqual(
       coupleDocumentInvoiceName(SELECTIONS_INVOICE_DISPLAY_NAME),

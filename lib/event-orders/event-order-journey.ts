@@ -277,6 +277,17 @@ function approvalRow(input: EventOrderJourneyInput): RowFacts {
 
 function invoiceRow(input: EventOrderJourneyInput): RowFacts {
   const unbilledAmount = input.unbilledAmount ?? 0;
+  // Draft already projects unbilled lines — open it; do not imply a second transfer.
+  if (unbilledAmount > 0 && input.hasEoInvoice && input.eoInvoiceStatus === "draft") {
+    return {
+      state: `${money(unbilledAmount)} on draft invoice`,
+      detail: "A draft already lists these new charges. Open it to review or send. Nothing is billed twice until you create another invoice after more unbilled charges appear.",
+      primaryLabel: "Open draft invoice",
+      action: "open_invoice",
+      preview: false,
+      needsVenue: true,
+    };
+  }
   if (unbilledAmount > 0) {
     return {
       state: `${money(unbilledAmount)} not invoiced yet`,

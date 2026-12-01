@@ -6,13 +6,10 @@ import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
-  financialDeltaFromLines,
-  resolveSelectedOptions,
-} from "@/lib/client-choices/apply-to-event-order";
-import {
   orderedVisibleChoiceGroups,
   reconcileAnswersForDependencies,
 } from "@/lib/client-choices/conditional-groups";
+import { choiceOptionPriceLabel } from "@/lib/client-choices/price-labels";
 import {
   isAtSelectionMaximum,
   selectionMaximumReachedMessage,
@@ -26,7 +23,7 @@ import {
 } from "@/lib/client-portal/event-order-portal-display";
 import {
   buildCoupleApproveSummary,
-  type CoupleApproveSummaryLine,
+  formatCoupleApproveSummaryLine,
 } from "@/lib/event-orders/couple-approve-summary";
 import type { CoupleDocumentView } from "@/lib/event-orders/couple-document";
 import { matchChoiceGroupsToSections } from "@/lib/event-orders/document-view";
@@ -63,7 +60,10 @@ export function EventOrderDocumentView({
   pending?: boolean;
   saveState?: "idle" | "saving" | "saved" | "error";
   onAnswersChange?: (answers: ChoicesAnswers) => void;
-  onApprove?: (answers: ChoicesAnswers) => void;
+  onApprove?: (
+    answers: ChoicesAnswers,
+    expectedAdditionalTotal: number | null,
+  ) => void;
 }) {
   const isPreview = mode === "preview";
   const choices = doc.choices;
@@ -85,10 +85,7 @@ export function EventOrderDocumentView({
     doc.sections,
   );
   const validation = definition ? validateChoicesAnswers(definition, answers) : { ok: true as const };
-  const choiceExtras = definition && canPick
-    ? financialDeltaFromLines(resolveSelectedOptions(definition, answers))
-    : 0;
-  const additionalTotal = eventOrderPortalAdditionalReferenceTotal(doc.lines);
+  const orderAdditionalTotal = eventOrderPortalAdditionalReferenceTotal(doc.lines);
   const approveBlockedReason = doc.updating
     ? "Your venue is updating this Event Order. You'll get a new link when it's ready."
     : !validation.ok
@@ -109,20 +106,11 @@ export function EventOrderDocumentView({
           })),
           definition: definition ?? null,
           answers,
+          guestCount: doc.guestCount ?? null,
         })
       : null;
-
-  function formatApproveLine(line: CoupleApproveSummaryLine): string {
-    const unit = coupleVisibleLineUnit(line.unit);
-    const qtyPart = unit ? `${line.quantity} ${unit}` : `×${line.quantity}`;
-    if (line.isIncluded) {
-      return `${line.description} — ${qtyPart} — Included.`;
-    }
-    if (line.unitPrice == null) {
-      return `${line.description} — ${qtyPart} — —.`;
-    }
-    return `${line.description} — ${qtyPart} × ${formatCurrency(line.unitPrice)} — ${formatCurrency(line.amount)}.`;
-  }
+  const choiceExtras = approveSummary?.choiceExtrasTotal ?? 0;
+  const commitmentAdditionalTotal = approveSummary?.additionalTotal ?? orderAdditionalTotal;
 
   function toggle(group: ChoicesDefinitionGroup, optionId: string) {
     if (!definition || !canPick) return;
@@ -194,7 +182,7 @@ export function EventOrderDocumentView({
                   {opt.description ? <span className="block text-xs text-muted-foreground">{opt.description}</span> : null}
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground">
-                  {opt.isIncluded ? "Included" : opt.unitPrice != null ? `+${formatCurrency(opt.unitPrice)}` : "Additional"}
+                  {choiceOptionPriceLabel(opt, group.allowQuantity, "client")}
                 </span>
               </label>
             );
@@ -309,12 +297,20 @@ export function EventOrderDocumentView({
       <section className="mt-8 rounded-lg border border-border px-4 py-4" style={{ backgroundColor: "var(--venue-card)" }}>
         <div className="flex justify-between gap-3 text-sm">
           <span className="text-muted-foreground">Additional items on this Event Order</span>
-          <span className="font-medium" data-testid="order-additional-total">{formatCurrency(additionalTotal)}</span>
+          <span className="font-medium" data-testid="order-additional-total">{formatCurrency(orderAdditionalTotal)}</span>
         </div>
         {canPick ? (
           <div className="mt-1 flex justify-between gap-3 text-sm">
             <span className="text-muted-foreground">Your choices add</span>
             <span className="font-medium" data-testid="order-choice-extras">{formatCurrency(choiceExtras)}</span>
+          </div>
+        ) : null}
+        {canPick ? (
+          <div className="mt-2 flex justify-between gap-3 text-sm font-medium">
+            <span>Total additional charges</span>
+            <span data-testid="order-commitment-additional-total">
+              {formatCurrency(commitmentAdditionalTotal)}
+            </span>
           </div>
         ) : null}
         <p className="mt-2 text-xs text-muted-foreground">
@@ -344,7 +340,7 @@ export function EventOrderDocumentView({
                   <p className="mt-0.5 text-xs text-muted-foreground">Part of your booking price.</p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
                     {approveSummary.included.slice(0, 8).map((l) => (
-                      <li key={l.id}>{formatApproveLine(l)}</li>
+                      <li key={l.id}>{formatCoupleApproveSummaryLine(l, formatCurrency)}</li>
                     ))}
                     {approveSummary.included.length > 8 ? (
                       <li>+{approveSummary.included.length - 8} more</li>
@@ -354,13 +350,15 @@ export function EventOrderDocumentView({
               ) : null}
               {approveSummary.additional.length > 0 ? (
                 <div data-testid="order-approve-summary-additional">
-                  <p className="font-medium text-heading">Additional selections</p>
+                  <p className="font-medium text-heading">Additional charges</p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Optional items that add to your event total.
+                    Existing extras and your selections that add to your event total.
                   </p>
                   <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
                     {approveSummary.additional.map((l) => (
-                      <li key={l.id}>{formatApproveLine(l)}</li>
+                      <li key={l.id} data-testid={l.fromChoice ? "order-approve-summary-choice-line" : "order-approve-summary-eo-line"}>
+                        {formatCoupleApproveSummaryLine(l, formatCurrency)}
+                      </li>
                     ))}
                   </ul>
                   <p className="mt-2 text-xs font-medium text-heading" data-testid="order-approve-summary-additional-total">
@@ -393,7 +391,12 @@ export function EventOrderDocumentView({
             size="lg"
             className="w-full"
             disabled={isPreview || pending || Boolean(approveBlockedReason)}
-            onClick={() => onApprove?.(answers)}
+            onClick={() =>
+              onApprove?.(
+                answers,
+                approveSummary?.additionalTotal ?? commitmentAdditionalTotal,
+              )
+            }
             data-testid="order-approve"
           >
             {pending ? (
