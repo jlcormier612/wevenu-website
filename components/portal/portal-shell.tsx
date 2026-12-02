@@ -102,6 +102,7 @@ import {
   resolveSeatingLaunch,
   resolveStoryLaunch,
   resolveWebsiteLaunch,
+  type WeddingLaunchLoadState,
   type WeddingLaunchModel,
 } from "@/lib/portal/your-wedding";
 import { homeLaunchHeading, homeLaunchPrompt } from "@/lib/event-experience";
@@ -1747,7 +1748,8 @@ function WeddingDaySection({
 
 function OverviewSection({
   token, context, tasks, vendorTasks = [], timelineHasUnpublishedChanges = false,
-  guestStats, todoCount, profile, latestJournalEntry, onNavigate,
+  guestStats, guestStatsFetchState = "ready", todoCount, todosFetchState = "ready",
+  profile, profileFetchState = "ready", onRetryHomeLaunchData, latestJournalEntry, onNavigate,
   recentActivity, showLuvIntro, onDismissLuvIntro,
 }: {
   token: string;
@@ -1756,8 +1758,12 @@ function OverviewSection({
   vendorTasks?: PortalVendorTask[];
   timelineHasUnpublishedChanges?: boolean;
   guestStats: GuestStats | null;
+  guestStatsFetchState?: WeddingLaunchFetchState;
   todoCount: number;
+  todosFetchState?: WeddingLaunchFetchState;
   profile: CoupleProfile | null;
+  profileFetchState?: WeddingLaunchFetchState;
+  onRetryHomeLaunchData?: () => void;
   latestJournalEntry?: JournalEntry | null;
   onNavigate: (s: PortalSection, focus?: PortalWorkspaceFocus | null) => void;
   recentActivity: RecentActivity | null;
@@ -1940,8 +1946,12 @@ function OverviewSection({
       <YourWeddingSection
         token={token}
         guestStats={guestStats}
+        guestStatsFetchState={guestStatsFetchState}
         todoCount={todoCount}
+        todosFetchState={todosFetchState}
         profile={profile}
+        profileFetchState={profileFetchState}
+        onRetryHomeLaunchData={onRetryHomeLaunchData}
         accessLevel={accessLevel}
         experienceProfile={context.experienceProfile}
         planningCapabilities={context.venue.planningCapabilities ?? DEFAULT_PLANNING_CAPABILITIES}
@@ -4777,7 +4787,14 @@ export function PortalShell({
   const [activeSection, setActiveSection] = React.useState<PortalSection>(initialSection ?? "overview");
   const [workspaceFocus, setWorkspaceFocus] = React.useState<PortalWorkspaceFocus | null>(null);
   const [guestStats, setGuestStats] = React.useState<GuestStats | null>(null);
+  const [guestStatsFetchState, setGuestStatsFetchState] = React.useState<WeddingLaunchFetchState>("loading");
   const [todoCount, setTodoCount] = React.useState(0);
+  const [todosFetchState, setTodosFetchState] = React.useState<WeddingLaunchFetchState>("loading");
+  const [profileFetchState, setProfileFetchState] = React.useState<WeddingLaunchFetchState>("loading");
+  const [homeLaunchReloadKey, setHomeLaunchReloadKey] = React.useState(0);
+  const retryHomeLaunchData = React.useCallback(() => {
+    setHomeLaunchReloadKey((k) => k + 1);
+  }, []);
   /** Tasks nav badge — open unified cards + share-timeline vendor attention. */
   const [tasksAttentionCount, setTasksAttentionCount] = React.useState<number | null>(null);
   /** Payments nav badge — overdue line items only. */
@@ -4948,38 +4965,79 @@ export function PortalShell({
 
   React.useEffect(() => {
     if (needsLegalAcceptance) return;
+    let cancelled = false;
+    // Token / celebration change: clear settled launch models so Home never
+    // flashes a prior celebration's completed/invite state while the next loads.
+    setGuestStats(null);
+    setGuestStatsFetchState("loading");
+    setProfile(null);
+    setProfileFetchState("loading");
+    setTodoCount(0);
+    setTodosFetchState("loading");
     fetch(`/api/portal/guests?token=${token}`)
-      .then(r => r.json())
-      .then((d: { stats?: GuestStats }) => setGuestStats(d.stats ?? null))
-      .catch(() => {});
+      .then(r => {
+        if (!r.ok) throw new Error("guests_unavailable");
+        return r.json();
+      })
+      .then((d: { stats?: GuestStats }) => {
+        if (cancelled) return;
+        setGuestStats(d.stats ?? null);
+        setGuestStatsFetchState("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setGuestStats(null);
+        setGuestStatsFetchState("error");
+      });
     fetch(`/api/portal/profile?token=${token}`)
-      .then(r => r.json())
-      .then((d: { profile?: CoupleProfile }) => setProfile(d.profile ?? null))
-      .catch(() => {});
+      .then(r => {
+        if (!r.ok) throw new Error("profile_unavailable");
+        return r.json();
+      })
+      .then((d: { profile?: CoupleProfile }) => {
+        if (cancelled) return;
+        setProfile(d.profile ?? null);
+        setProfileFetchState("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setProfile(null);
+        setProfileFetchState("error");
+      });
     fetch(`/api/portal/activity?token=${token}`)
       .then(async (r) => {
         if (!r.ok) throw new Error("activity_unavailable");
         return r.json() as Promise<RecentActivity>;
       })
-      .then((d) => setRecentActivity(d))
+      .then((d) => { if (!cancelled) setRecentActivity(d); })
       .catch(() => {});
     fetch(`/api/portal/todos?token=${token}`)
-      .then(r => r.json())
+      .then(r => {
+        if (!r.ok) throw new Error("todos_unavailable");
+        return r.json();
+      })
       .then((d: { todos?: CoupleTodo[] }) => {
+        if (cancelled) return;
         const todos = d.todos ?? [];
         setTodoCount(todos.filter((t) => !t.completed).length);
+        setTodosFetchState("ready");
       })
-      .catch(() => {});
+      .catch(() => {
+        if (cancelled) return;
+        setTodoCount(0);
+        setTodosFetchState("error");
+      });
     // Luv Experience Completion, Work Stream 5 — one-time intro card.
     if (!luvEnabled) {
       setShowLuvIntro(false);
-      return;
+      return () => { cancelled = true; };
     }
     fetch(`/api/portal/luv-intro?token=${token}`)
       .then(r => r.json())
-      .then((d: { seen?: boolean }) => setShowLuvIntro(d.seen === false))
+      .then((d: { seen?: boolean }) => { if (!cancelled) setShowLuvIntro(d.seen === false); })
       .catch(() => {});
-  }, [token, needsLegalAcceptance, luvEnabled]);
+    return () => { cancelled = true; };
+  }, [token, needsLegalAcceptance, luvEnabled, homeLaunchReloadKey]);
 
   // Nav badges: Tasks (open unified cards), Payments (overdue only), Messages (unread).
   React.useEffect(() => {
@@ -5388,8 +5446,12 @@ export function PortalShell({
               vendorTasks={initialVendorTasks}
               timelineHasUnpublishedChanges={initialTimelineHasUnpublishedChanges}
               guestStats={guestStats}
+              guestStatsFetchState={guestStatsFetchState}
               todoCount={todoCount}
+              todosFetchState={todosFetchState}
               profile={profile}
+              profileFetchState={profileFetchState}
+              onRetryHomeLaunchData={retryHomeLaunchData}
               latestJournalEntry={profile?.latestJournalEntry ?? null}
               onNavigate={navigateTo}
               recentActivity={recentActivity}
@@ -6092,13 +6154,70 @@ function WeddingPlanningProgressCard({
 // live here. Luv stays below this section (P4).
 const GREEN = "#5F8A5B";
 
+type WeddingLaunchFetchState = WeddingLaunchLoadState;
+
 function WeddingLaunchCard({
-  icon, model, onNavigate,
+  icon, model, onNavigate, fetchState = "ready", onRetry, labelFallback,
 }: {
   icon: string;
-  model: WeddingLaunchModel;
+  model: WeddingLaunchModel | null;
   onNavigate: (s: PortalSection) => void;
+  fetchState?: WeddingLaunchFetchState;
+  onRetry?: () => void;
+  /** Label shown while loading / on error before the resolved model exists. */
+  labelFallback: string;
 }) {
+  if (fetchState === "loading") {
+    return (
+      <div
+        className="w-full min-w-0 rounded-2xl border bg-card px-4 py-4 text-left"
+        style={{ borderColor: "#E8E3DC" }}
+        aria-busy="true"
+        aria-label={`${labelFallback}. Loading`}
+      >
+        <div className="flex items-start gap-3 min-w-0">
+          <span className="text-base shrink-0 mt-0.5 opacity-80" aria-hidden>{icon}</span>
+          <div className="min-w-0 flex-1 space-y-2">
+            <p className="text-sm font-semibold text-heading leading-snug">{labelFallback}</p>
+            <div className="h-2.5 w-3/4 max-w-[11rem] rounded bg-muted/70 animate-pulse" />
+            <div className="h-2.5 w-1/2 max-w-[7rem] rounded bg-muted/50 animate-pulse" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (fetchState === "error" || !model) {
+    return (
+      <div
+        className="w-full min-w-0 rounded-2xl border bg-card px-4 py-4 text-left"
+        style={{ borderColor: "#E8E3DC" }}
+        role="group"
+        aria-label={`${labelFallback}. Couldn’t load`}
+      >
+        <div className="flex items-start gap-3 min-w-0">
+          <span className="text-base shrink-0 mt-0.5 opacity-80" aria-hidden>{icon}</span>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="text-sm font-semibold text-heading leading-snug">{labelFallback}</p>
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              Couldn’t load this right now
+            </p>
+            {onRetry ? (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="text-[11px] font-semibold mt-2 hover:underline"
+                style={{ color: SAGE }}
+              >
+                Try again →
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const statusColor =
     model.tone === "complete" ? GREEN : "var(--muted-foreground)";
 
@@ -6132,101 +6251,235 @@ function WeddingLaunchCard({
 // Reuses website-editor ALL_SECTIONS/preview() so Home never drifts from Studio.
 function WebsiteLaunchCard({ token, onNavigate }: { token: string; onNavigate: (s: PortalSection) => void }) {
   const [site, setSite] = React.useState<CoupleWebsite | null | undefined>(undefined);
+  const [fetchState, setFetchState] = React.useState<WeddingLaunchFetchState>("loading");
+  const [reloadKey, setReloadKey] = React.useState(0);
 
   React.useEffect(() => {
+    let cancelled = false;
+    setFetchState("loading");
+    setSite(undefined);
     fetch(`/api/portal/website?token=${token}`).then(r => r.json())
-      .then((d: CoupleWebsite) => setSite(d?.exists ? d : null)).catch(() => setSite(null));
-  }, [token]);
+      .then((d: CoupleWebsite) => {
+        if (cancelled) return;
+        setSite(d?.exists ? d : null);
+        setFetchState("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSite(undefined);
+        setFetchState("error");
+      });
+    return () => { cancelled = true; };
+  }, [token, reloadKey]);
 
   const completed = site
     ? WEBSITE_ALL_SECTIONS.filter(s => s.preview?.(site.content ?? {})).length
     : 0;
-  const model = resolveWebsiteLaunch({
-    exists: Boolean(site),
-    isPublished: Boolean(site?.isPublished),
-    completedSections: completed,
-    totalSections: WEBSITE_ALL_SECTIONS.length,
-  });
+  const model = fetchState === "ready"
+    ? resolveWebsiteLaunch({
+        exists: Boolean(site),
+        isPublished: Boolean(site?.isPublished),
+        completedSections: completed,
+        totalSections: WEBSITE_ALL_SECTIONS.length,
+      })
+    : null;
 
-  return <WeddingLaunchCard icon="🌐" model={model} onNavigate={onNavigate} />;
+  return (
+    <WeddingLaunchCard
+      icon="🌐"
+      labelFallback="Wedding Website"
+      model={model}
+      fetchState={fetchState}
+      onNavigate={onNavigate}
+      onRetry={() => setReloadKey((k) => k + 1)}
+    />
+  );
 }
 
 // guestStats fetched once at PortalShell — no extra Home request.
-function GuestsLaunchCard({ guestStats, onNavigate }: { guestStats: GuestStats | null; onNavigate: (s: PortalSection) => void }) {
-  const model = resolveGuestsLaunch(
-    guestStats && guestStats.total > 0
-      ? { total: guestStats.total, attending: guestStats.attending }
-      : null,
+function GuestsLaunchCard({
+  guestStats, fetchState, onNavigate, onRetry,
+}: {
+  guestStats: GuestStats | null;
+  fetchState: WeddingLaunchFetchState;
+  onNavigate: (s: PortalSection) => void;
+  onRetry?: () => void;
+}) {
+  const model = fetchState === "ready"
+    ? resolveGuestsLaunch(
+        guestStats && guestStats.total > 0
+          ? { total: guestStats.total, attending: guestStats.attending }
+          : null,
+      )
+    : null;
+  return (
+    <WeddingLaunchCard
+      icon="👥"
+      labelFallback="Guest List"
+      model={model}
+      fetchState={fetchState}
+      onNavigate={onNavigate}
+      onRetry={onRetry}
+    />
   );
-  return <WeddingLaunchCard icon="👥" model={model} onNavigate={onNavigate} />;
 }
 
 // Canonical budget totals only — no new financial calculation.
 function BudgetLaunchCard({ token, onNavigate }: { token: string; onNavigate: (s: PortalSection) => void }) {
-  const [budget, setBudget] = React.useState<CoupleBudget | null>(null);
+  const [budget, setBudget] = React.useState<CoupleBudget | null | undefined>(undefined);
+  const [fetchState, setFetchState] = React.useState<WeddingLaunchFetchState>("loading");
+  const [reloadKey, setReloadKey] = React.useState(0);
 
   React.useEffect(() => {
+    let cancelled = false;
+    setFetchState("loading");
+    setBudget(undefined);
     fetch(`/api/portal/budget?token=${token}`).then(r => r.json())
-      .then((d: { budget?: CoupleBudget | null }) => setBudget(d.budget ?? null)).catch(() => setBudget(null));
-  }, [token]);
+      .then((d: { budget?: CoupleBudget | null }) => {
+        if (cancelled) return;
+        setBudget(d.budget ?? null);
+        setFetchState("ready");
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setBudget(undefined);
+        setFetchState("error");
+      });
+    return () => { cancelled = true; };
+  }, [token, reloadKey]);
 
   const spent = budget?.categories.reduce((sum, c) => sum + c.actualAmount, 0) ?? 0;
-  const model = resolveBudgetLaunch(
-    budget && budget.totalBudget > 0
-      ? { totalBudget: budget.totalBudget, spent }
-      : null,
-  );
+  const model = fetchState === "ready"
+    ? resolveBudgetLaunch(
+        budget && budget.totalBudget > 0
+          ? { totalBudget: budget.totalBudget, spent }
+          : null,
+      )
+    : null;
 
-  return <WeddingLaunchCard icon="💰" model={model} onNavigate={onNavigate} />;
+  return (
+    <WeddingLaunchCard
+      icon="💰"
+      labelFallback="Budget"
+      model={model}
+      fetchState={fetchState}
+      onNavigate={onNavigate}
+      onRetry={() => setReloadKey((k) => k + 1)}
+    />
+  );
 }
 
 function SeatingLaunchCard({ token, onNavigate }: { token: string; onNavigate: (s: PortalSection) => void }) {
-  const [plans, setPlans] = React.useState<SeatingFloorPlanSummary[] | null>(null);
+  const [plans, setPlans] = React.useState<SeatingFloorPlanSummary[] | null | undefined>(undefined);
   const [data, setData] = React.useState<SeatingData | null>(null);
+  const [fetchState, setFetchState] = React.useState<WeddingLaunchFetchState>("loading");
+  const [reloadKey, setReloadKey] = React.useState(0);
 
   React.useEffect(() => {
+    let cancelled = false;
+    setFetchState("loading");
+    setPlans(undefined);
+    setData(null);
     fetch(`/api/portal/seating/floor-plans?token=${token}`)
       .then((r) => r.json())
       .then((d: { floorPlans?: SeatingFloorPlanSummary[] }) => {
+        if (cancelled) return;
         const list = d.floorPlans ?? [];
         setPlans(list);
+        setFetchState("ready");
         if (list.length === 1) {
           return fetch(`/api/portal/seating?token=${token}&floorPlanId=${list[0]!.id}`)
             .then((r) => r.json())
-            .then((seating: SeatingData) => setData(seating?.floorPlan !== undefined ? seating : null));
+            .then((seating: SeatingData) => {
+              if (cancelled) return;
+              setData(seating?.floorPlan !== undefined ? seating : null);
+            })
+            .catch(() => { if (!cancelled) setData(null); });
         }
         setData(null);
       })
-      .catch(() => { setPlans([]); setData(null); });
-  }, [token]);
+      .catch(() => {
+        if (cancelled) return;
+        setPlans(undefined);
+        setData(null);
+        setFetchState("error");
+      });
+    return () => { cancelled = true; };
+  }, [token, reloadKey]);
 
   const unassigned = data ? data.unassignedGuests.length + data.needsReassignment.length : 0;
-  const model = resolveSeatingLaunch(
-    plans
-      ? {
-          hasFloorPlan: plans.length > 0,
-          hadPriorWork: plans.some((p) => p.hasAssignments || p.lastSubmission != null) || Boolean(data?.hadPriorWork),
-          unassignedCount: plans.length === 1 ? unassigned : 0,
-        }
-      : null,
-  );
+  const model = fetchState === "ready" && plans
+    ? resolveSeatingLaunch({
+        hasFloorPlan: plans.length > 0,
+        hadPriorWork: plans.some((p) => p.hasAssignments || p.lastSubmission != null) || Boolean(data?.hadPriorWork),
+        unassignedCount: plans.length === 1 ? unassigned : 0,
+      })
+    : fetchState === "ready"
+      ? resolveSeatingLaunch(null)
+      : null;
 
-  return <WeddingLaunchCard icon="🪑" model={model} onNavigate={onNavigate} />;
+  return (
+    <WeddingLaunchCard
+      icon="🪑"
+      labelFallback="Seating"
+      model={model}
+      fetchState={fetchState}
+      onNavigate={onNavigate}
+      onRetry={() => setReloadKey((k) => k + 1)}
+    />
+  );
 }
 
 // Personal todos / ideas summary only — never listed as Next Steps rows.
-function PlansLaunchCard({ todoCount, profile, onNavigate }: { todoCount: number; profile: CoupleProfile | null; onNavigate: (s: PortalSection) => void }) {
-  const model = resolvePlansLaunch({
-    ideaCount: profile?.inspirationPhotos.length ?? 0,
-    todoCount,
-  });
-  return <WeddingLaunchCard icon="✨" model={model} onNavigate={onNavigate} />;
+function PlansLaunchCard({
+  todoCount, profile, fetchState, onNavigate, onRetry,
+}: {
+  todoCount: number;
+  profile: CoupleProfile | null;
+  fetchState: WeddingLaunchFetchState;
+  onNavigate: (s: PortalSection) => void;
+  onRetry?: () => void;
+}) {
+  const model = fetchState === "ready"
+    ? resolvePlansLaunch({
+        ideaCount: profile?.inspirationPhotos.length ?? 0,
+        todoCount,
+      })
+    : null;
+  return (
+    <WeddingLaunchCard
+      icon="✨"
+      labelFallback="Plans"
+      model={model}
+      fetchState={fetchState}
+      onNavigate={onNavigate}
+      onRetry={onRetry}
+    />
+  );
 }
 
 // Private profile story text — not the published website story section.
-function StoryLaunchCard({ profile, onNavigate }: { profile: CoupleProfile | null; onNavigate: (s: PortalSection) => void }) {
-  const model = resolveStoryLaunch({ ourStory: profile?.ourStory });
-  return <WeddingLaunchCard icon="💍" model={model} onNavigate={onNavigate} />;
+function StoryLaunchCard({
+  profile, fetchState, onNavigate, onRetry,
+}: {
+  profile: CoupleProfile | null;
+  fetchState: WeddingLaunchFetchState;
+  onNavigate: (s: PortalSection) => void;
+  onRetry?: () => void;
+}) {
+  const model = fetchState === "ready"
+    ? resolveStoryLaunch({ ourStory: profile?.ourStory })
+    : null;
+  return (
+    <WeddingLaunchCard
+      icon="💍"
+      labelFallback="Our Story"
+      model={model}
+      fetchState={fetchState}
+      onNavigate={onNavigate}
+      onRetry={onRetry}
+    />
+  );
 }
 
 // Couple Home — Luv Suggestions:
@@ -6391,14 +6644,33 @@ function LuvDailyCard({
   );
 }
 
-function YourWeddingSection({ token, guestStats, todoCount, profile, accessLevel = "couple", experienceProfile, planningCapabilities = DEFAULT_PLANNING_CAPABILITIES, onNavigate }: {
-  token: string; guestStats: GuestStats | null; todoCount: number; profile: CoupleProfile | null;
+function YourWeddingSection({
+  token, guestStats, guestStatsFetchState = "ready", todoCount, todosFetchState = "ready",
+  profile, profileFetchState = "ready", onRetryHomeLaunchData, accessLevel = "couple",
+  experienceProfile, planningCapabilities = DEFAULT_PLANNING_CAPABILITIES, onNavigate,
+}: {
+  token: string;
+  guestStats: GuestStats | null;
+  guestStatsFetchState?: WeddingLaunchFetchState;
+  todoCount: number;
+  todosFetchState?: WeddingLaunchFetchState;
+  profile: CoupleProfile | null;
+  profileFetchState?: WeddingLaunchFetchState;
+  onRetryHomeLaunchData?: () => void;
   accessLevel?: PortalContext["accessLevel"];
   experienceProfile: PortalContext["experienceProfile"];
   planningCapabilities?: import("@/lib/playbooks/capabilities").VenuePlanningCapabilities;
   onNavigate: (s: PortalSection) => void;
 }) {
   const showBudget = accessLevel !== "view_only";
+  // Plans needs both profile (ideas) and todos; wait until both are ready, or
+  // surface error if either failed (never treat failure as an empty invite).
+  const plansFetchState: WeddingLaunchFetchState =
+    profileFetchState === "error" || todosFetchState === "error"
+      ? "error"
+      : profileFetchState === "loading" || todosFetchState === "loading"
+        ? "loading"
+        : "ready";
   return (
     <section className="space-y-3" aria-labelledby="your-wedding-heading">
       <div>
@@ -6415,11 +6687,27 @@ function YourWeddingSection({ token, guestStats, todoCount, profile, accessLevel
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         <WebsiteLaunchCard token={token} onNavigate={onNavigate} />
-        <GuestsLaunchCard guestStats={guestStats} onNavigate={onNavigate} />
+        <GuestsLaunchCard
+          guestStats={guestStats}
+          fetchState={guestStatsFetchState}
+          onNavigate={onNavigate}
+          onRetry={onRetryHomeLaunchData}
+        />
         {showBudget && <BudgetLaunchCard token={token} onNavigate={onNavigate} />}
         {planningCapabilities.seating && <SeatingLaunchCard token={token} onNavigate={onNavigate} />}
-        <PlansLaunchCard todoCount={todoCount} profile={profile} onNavigate={onNavigate} />
-        <StoryLaunchCard profile={profile} onNavigate={onNavigate} />
+        <PlansLaunchCard
+          todoCount={todoCount}
+          profile={profile}
+          fetchState={plansFetchState}
+          onNavigate={onNavigate}
+          onRetry={onRetryHomeLaunchData}
+        />
+        <StoryLaunchCard
+          profile={profile}
+          fetchState={profileFetchState}
+          onNavigate={onNavigate}
+          onRetry={onRetryHomeLaunchData}
+        />
       </div>
     </section>
   );

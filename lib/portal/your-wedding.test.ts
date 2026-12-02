@@ -10,7 +10,9 @@ import {
   resolveSeatingLaunch,
   resolveStoryLaunch,
   resolveWebsiteLaunch,
+  shouldResetLaunchCardsForTokenChange,
   websiteCompletionPercent,
+  weddingLaunchModelForFetchState,
 } from "@/lib/portal/your-wedding";
 
 describe("websiteCompletionPercent", () => {
@@ -218,5 +220,75 @@ describe("resolveStoryLaunch", () => {
     assert.equal(written.status, "Written ✓");
     assert.equal(written.cta, "Open Our Story");
     assert.equal(written.tone, "complete");
+  });
+});
+
+describe("weddingLaunchModelForFetchState", () => {
+  it("keeps pending data as null — never invite or complete", () => {
+    const model = weddingLaunchModelForFetchState("loading", () =>
+      resolveGuestsLaunch(null),
+    );
+    assert.equal(model, null);
+  });
+
+  it("resolves successfully loaded empty data as the invite state", () => {
+    const model = weddingLaunchModelForFetchState("ready", () =>
+      resolveGuestsLaunch(null),
+    );
+    assert.equal(model?.tone, "invite");
+    assert.equal(model?.status, "Begin your guest list");
+  });
+
+  it("resolves successfully loaded populated data as the settled summary", () => {
+    const guests = weddingLaunchModelForFetchState("ready", () =>
+      resolveGuestsLaunch({ total: 57, attending: 40 }),
+    );
+    assert.equal(guests?.status, "57 invited, 40 confirmed");
+    assert.equal(guests?.tone, "active");
+
+    const website = weddingLaunchModelForFetchState("ready", () =>
+      resolveWebsiteLaunch({
+        exists: true,
+        isPublished: true,
+        completedSections: 8,
+        totalSections: 8,
+      }),
+    );
+    assert.equal(website?.status, "Published ✓");
+
+    const story = weddingLaunchModelForFetchState("ready", () =>
+      resolveStoryLaunch({ ourStory: "We met in autumn." }),
+    );
+    assert.equal(story?.status, "Written ✓");
+  });
+
+  it("keeps failed requests as null — never treat failure as unstarted", () => {
+    const model = weddingLaunchModelForFetchState("error", () =>
+      resolveWebsiteLaunch({
+        exists: false,
+        isPublished: false,
+        completedSections: 0,
+        totalSections: 8,
+      }),
+    );
+    assert.equal(model, null);
+  });
+});
+
+describe("shouldResetLaunchCardsForTokenChange", () => {
+  it("resets when navigating between client celebrations", () => {
+    assert.equal(
+      shouldResetLaunchCardsForTokenChange("hayes-token", "pierce-token"),
+      true,
+    );
+    const afterReset = weddingLaunchModelForFetchState("loading", () =>
+      resolveGuestsLaunch({ total: 57, attending: 40 }),
+    );
+    assert.equal(afterReset, null);
+  });
+
+  it("does not treat first mount as a cross-celebration stale flash", () => {
+    assert.equal(shouldResetLaunchCardsForTokenChange(null, "hayes-token"), false);
+    assert.equal(shouldResetLaunchCardsForTokenChange("same", "same"), false);
   });
 });
