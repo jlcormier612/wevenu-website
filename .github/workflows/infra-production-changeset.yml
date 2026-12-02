@@ -1,0 +1,52 @@
+# Separately controlled Production CloudFormation path.
+# This workflow does NOT execute change sets in Stage 3.
+# It only documents the required gates; enable execute only after founder infra auth.
+
+name: Infra Production Change Set (gated)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type INFRA_PRODUCTION_CHANGE_SET to authorize inspection"
+        required: true
+        type: string
+      change_set_name:
+        description: "Change set name to inspect (must already exist or be created out-of-band)"
+        required: true
+        type: string
+      live_inventory_artifact:
+        description: "Path in repo or uploaded artifact note confirming live ECS digests/flags attached"
+        required: true
+        type: string
+
+concurrency:
+  group: infra-production-changeset
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: Infrastructure authorization gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require infra confirm
+        run: |
+          if [ "${{ inputs.confirm }}" != "INFRA_PRODUCTION_CHANGE_SET" ]; then
+            echo "::error::confirm must be exactly INFRA_PRODUCTION_CHANGE_SET"
+            exit 1
+          fi
+          echo "Infra confirm accepted for inspection only."
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Refuse automatic execute
+        run: |
+          echo "::warning::Stage 3: this workflow never calls cloudformation:ExecuteChangeSet."
+          echo "Routine application releases must use service-only ECS workflows, not CFN sync."
+          echo "Live inventory note: ${{ inputs.live_inventory_artifact }}"
+          echo "Change set: ${{ inputs.change_set_name }}"
+          echo "Before any future execute authorization: run scripts/ci/cloudformation-infra-preflight.mjs against the full parameter set and reject stale images / ALB Replace/Remove."
