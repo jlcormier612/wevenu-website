@@ -80,6 +80,34 @@ const base = {
 }
 
 {
+  const r = evaluatePreflight({
+    ...base,
+    service: "marketing",
+    confirm: "DEPLOY_PRODUCTION_MARKETING_ONLY",
+  });
+  assert.equal(r.ok, true, r.errors.join("; "));
+}
+
+{
+  const r = evaluatePreflight({
+    ...base,
+    service: "workspace",
+    confirm: "DEPLOY_PRODUCTION_WORKSPACE_ONLY",
+  });
+  assert.equal(r.ok, true, r.errors.join("; "));
+}
+
+{
+  const r = evaluatePreflight({
+    ...base,
+    service: "marketing",
+    confirm: "DEPLOY_PRODUCTION_VENUE_ONLY",
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.errors.join(" "), /DEPLOY_PRODUCTION_MARKETING_ONLY/);
+}
+
+{
   const r = evaluatePreflight({ ...base, untouchedServicesChanged: true });
   assert.equal(r.ok, false);
   assert.match(r.errors.join(" "), /untouched services/);
