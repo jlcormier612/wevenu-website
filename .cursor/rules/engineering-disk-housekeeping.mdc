@@ -1,0 +1,57 @@
+---
+description: Permanent local engineering disk housekeeping for HTC workstreams
+alwaysApply: true
+---
+
+# Engineering disk housekeeping (standing)
+
+Applies to all future HTC engineering work in Cursor — not only launch.
+
+## Before substantial builds
+
+- Check free space: `df -h /System/Volumes/Data`.
+- Prefer **≥ 20 Gi** available before large `npm ci`, Next builds, or Playwright installs.
+- If space is tight, clean completed disposable worktrees/caches first (below) rather than expanding Docker/worktrees.
+
+## Worktrees and duplicate installs
+
+- Prefer **one** active worktree for a given workstream.
+- Do **not** create extra full clones under `/tmp` when a linked `git worktree` suffices.
+- Avoid unnecessary duplicate `npm ci` / dependency installations across parallel checkouts of the same revision.
+- After a workstream closes and source/evidence are preserved on the remote + Desktop pack:
+  1. Verify dirty status is empty (or only regenerable artifacts).
+  2. Confirm no unique unmerged commits that exist only locally.
+  3. Confirm no active process depends on the path.
+  4. Preserve unique work and required launch evidence before removal.
+  5. Remove with `git worktree remove` (force only when verified safe).
+- Never remove the **active** agent/workspace worktree or any tree with unique uncommitted work.
+- Retaining a historical worktree requires a **specific current purpose** written in the closeout report (not merely a dirty status).
+
+## Build artifacts
+
+- When closing a workstream, delete disposable `.next` / build outputs in that worktree (or remove the whole disposable tree).
+- Do not leave multi‑GB `.next` directories in abandoned `/tmp` worktrees.
+
+## Caches and browser/acceptance artifacts
+
+- Playwright browser cache (`~/Library/Caches/ms-playwright`) and npm cache (`~/.npm`) are regenerable — clear when large and not needed for an in-flight run.
+- Reconcile temporary browser/acceptance artifacts under `/tmp` after closeout; keep durable evidence only under Desktop launch packs.
+
+## Docker
+
+- Periodically run `docker system df` (and `docker ps -a`) during closeouts.
+- Propose exact prune targets for founder/user approval when reclaiming space.
+- **Do not** run indiscriminate `docker system prune -a --volumes`.
+- Never remove volumes, active containers, or required images without explicit approval.
+
+## Closeout reporting
+
+During substantial engineering closeouts, report:
+
+- Approximate local disk reclaimed (before/after available Gi).
+- Exact paths removed.
+- Anything retained and why (dirty tree, active process, uncertainty).
+
+## Hard protections
+
+Do not delete: active repositories required for current work, credentials/`.env*`, Desktop launch evidence/backups, personal files, Trash bulk-empty, remote GitHub/AWS/ECR/Supabase resources unless separately authorized.
