@@ -35,7 +35,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Install backup runtime deps
         run: npm install --no-save @supabase/supabase-js@2 @aws-sdk/client-s3@3
