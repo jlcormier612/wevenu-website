@@ -40,6 +40,9 @@ jobs:
       - name: Install backup runtime deps
         run: npm install --no-save @supabase/supabase-js@2 @aws-sdk/client-s3@3
 
+      - name: Run focused fail-closed backup tests
+        run: node --test scripts/ops/backup-production-storage.test.mjs
+
       - name: Load Production Supabase credentials
         id: creds
         run: |
