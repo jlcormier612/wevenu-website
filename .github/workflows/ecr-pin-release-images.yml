@@ -1,0 +1,171 @@
+# Pin active + rollback digests into a no-lifecycle ECR pin repository (crane copy).
+# Founder-authorized activation / post-deploy protection — does not delete images,
+# does not change working-repo lifecycle policies, does not touch ECS.
+#
+# Confirm must equal PIN_ECR_RELEASE_IMAGES.
+
+name: ECR Pin Release Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PIN_ECR_RELEASE_IMAGES to authorize"
+        required: true
+        type: string
+      environment:
+        description: "sandbox or production"
+        required: true
+        type: choice
+        options:
+          - sandbox
+          - production
+      service:
+        description: "Service short name"
+        required: true
+        type: choice
+        options:
+          - venue
+          - marketing
+          - workspace
+          - scheduler
+      active_digest:
+        description: "Active image digest sha256:..."
+        required: true
+        type: string
+      rollback_digest:
+        description: "Rollback image digest sha256:..."
+        required: true
+        type: string
+
+concurrency:
+  group: ecr-pin-release-images-${{ inputs.environment }}-${{ inputs.service }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  pin:
+    name: Crane-copy active + rollback into pin repo
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production' || 'sandbox' }}
+    steps:
+      - name: Gate
+        run: |
+          if [ "${{ inputs.confirm }}" != "PIN_ECR_RELEASE_IMAGES" ]; then
+            echo "::error::confirm must be PIN_ECR_RELEASE_IMAGES"
+            exit 1
+          fi
+          if [ "${{ inputs.active_digest }}" = "${{ inputs.rollback_digest }}" ]; then
+            echo "::warning::active and rollback digests are identical (first pin / no prior revision)"
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Install crane
+        run: |
+          set -euo pipefail
+          curl -sL "https://github.com/google/go-containerregistry/releases/download/v0.20.2/go-containerregistry_Linux_x86_64.tar.gz" \
+            | tar -xz -C /usr/local/bin crane
+          crane version
+
+      - name: Resolve repo names
+        id: repos
+        run: |
+          set -euo pipefail
+          ENV="${{ inputs.environment }}"
+          SVC="${{ inputs.service }}"
+          case "$SVC" in
+            venue) SUFFIX=venue-app ;;
+            marketing) SUFFIX=marketing ;;
+            workspace) SUFFIX=workspace ;;
+            scheduler) SUFFIX=scheduler ;;
+            *) echo "::error::bad service"; exit 1 ;;
+          esac
+          if [ "$ENV" = "production" ]; then
+            echo "source=htc-production-${SUFFIX}" >> "$GITHUB_OUTPUT"
+            echo "pin=htc-release-pins" >> "$GITHUB_OUTPUT"
+          else
+            echo "source=htc-sandbox-${SUFFIX}" >> "$GITHUB_OUTPUT"
+            echo "pin=htc-sandbox-release-pins" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Ensure pin repository exists (no lifecycle)
+        env:
+          PIN: ${{ steps.repos.outputs.pin }}
+        run: |
+          set -euo pipefail
+          if ! aws ecr describe-repositories --repository-names "$PIN" >/dev/null 2>&1; then
+            if [ "${{ inputs.environment }}" = "production" ]; then
+              echo "::error::Production pin repo $PIN missing. Create it in the authorized activation window (no lifecycle)."
+              exit 1
+            fi
+            aws ecr create-repository --repository-name "$PIN" \
+              --image-tag-mutability MUTABLE \
+              --image-scanning-configuration scanOnPush=false \
+              --tags Key=htc-env,Value=${{ inputs.environment }} Key=htc-purpose,Value=release-pins
+          fi
+          if aws ecr get-lifecycle-policy --repository-name "$PIN" >/dev/null 2>&1; then
+            echo "::error::Pin repo $PIN has a lifecycle policy — refuse (protection would not be durable)."
+            exit 1
+          fi
+          echo "Pin repo $PIN ready (no lifecycle)"
+
+      - name: Verify source digests exist before pin
+        env:
+          SRC: ${{ steps.repos.outputs.source }}
+          ACTIVE: ${{ inputs.active_digest }}
+          ROLLBACK: ${{ inputs.rollback_digest }}
+        run: |
+          set -euo pipefail
+          for D in "$ACTIVE" "$ROLLBACK"; do
+            GOT=$(aws ecr describe-images --repository-name "$SRC" \
+              --image-ids "imageDigest=${D}" \
+              --query 'imageDetails[0].imageDigest' --output text)
+            if [ "$GOT" != "$D" ]; then
+              echo "::error::Source $SRC missing $D"
+              exit 1
+            fi
+          done
+
+      - name: Crane pin active + rollback
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+          chmod +x scripts/ci/ecr-pin-release-images.sh
+          scripts/ci/ecr-pin-release-images.sh \
+            --registry "$REGISTRY" \
+            --pin-repo "${{ steps.repos.outputs.pin }}" \
+            --source-repo "${{ steps.repos.outputs.source }}" \
+            --active-digest "${{ inputs.active_digest }}" \
+            --rollback-digest "${{ inputs.rollback_digest }}" \
+            --service "${{ inputs.service }}" \
+            --env "${{ inputs.environment }}"
+
+      - name: Summary
+        run: |
+          echo "## ECR pin complete" >> "$GITHUB_STEP_SUMMARY"
+          echo "- env: ${{ inputs.environment }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- service: ${{ inputs.service }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- pin repo: ${{ steps.repos.outputs.pin }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- active: \`${{ inputs.active_digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- rollback: \`${{ inputs.rollback_digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- mechanism: crane copy (layers preserved)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- retention: pin repo has **no** lifecycle; quarterly founder review required (see docs/launch-safety/ECR-PIN-ACTIVATION.md)" >> "$GITHUB_STEP_SUMMARY"

@@ -297,6 +297,8 @@ jobs:
           echo "- confirm: DEPLOY_PRODUCTION_VENUE_ONLY" >> "$GITHUB_STEP_SUMMARY"
           echo "- image SHA: ${{ steps.sha.outputs.sha }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- digest: ${{ inputs.expected_digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- rollback_digest (preflight-verified): ${{ inputs.rollback_digest }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- workspace/marketing/scheduler: unchanged (verified)" >> "$GITHUB_STEP_SUMMARY"
           echo "- no image rebuild in this workflow" >> "$GITHUB_STEP_SUMMARY"
           echo "- public DNS: not modified by this workflow" >> "$GITHUB_STEP_SUMMARY"
+          echo "- **NEXT (authorized separately):** ECR Pin Release Images with active=${{ inputs.expected_digest }} rollback=${{ inputs.rollback_digest }} (crane; see docs/launch-safety/ECR-PIN-ACTIVATION.md)" >> "$GITHUB_STEP_SUMMARY"
