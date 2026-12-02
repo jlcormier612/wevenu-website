@@ -24,6 +24,28 @@ on:
         description: "Git SHA or ref to deploy (venue-app image tag)"
         required: true
         type: string
+      expected_sha:
+        description: "Exact 40-char approved candidate SHA (must match checked-out HEAD)"
+        required: true
+        type: string
+      expected_digest:
+        description: "Exact approved image digest sha256:... (resolved after build if image is new; must match ECR after push)"
+        required: true
+        type: string
+      migrations:
+        description: "Migration authorization: 'none' or comma-separated migration ids"
+        required: true
+        type: string
+        default: "none"
+      rollback_digest:
+        description: "Required rollback image digest sha256:... that must exist in ECR"
+        required: true
+        type: string
+      allow_rollback:
+        description: "Set true only for an explicitly authorized rollback to an older image"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-production-venue-only
@@ -76,6 +98,38 @@ jobs:
           SHA=$(git rev-parse HEAD)
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "Deploying Production venue-app at $SHA"
+          EXPECTED="${{ inputs.expected_sha }}"
+          if [ "$SHA" != "$EXPECTED" ]; then
+            echo "::error::Checked-out SHA $SHA does not equal approved expected_sha $EXPECTED"
+            exit 1
+          fi
+          if [ "${{ inputs.migrations }}" != "none" ]; then
+            echo "::error::This venue-only workflow does not apply migrations. migrations must be 'none' (got '${{ inputs.migrations }}'). Authorize migrations separately."
+            exit 1
+          fi
+
+      - name: Production deploy preflight (baseline, flags, rollback, regression)
+        env:
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+          ROLLBACK_DIGEST: ${{ inputs.rollback_digest }}
+          ALLOW_ROLLBACK: ${{ inputs.allow_rollback }}
+          CONFIRM: ${{ inputs.confirm }}
+          SHA: ${{ steps.sha.outputs.sha }}
+          MIGRATIONS: ${{ inputs.migrations }}
+        run: |
+          set -euo pipefail
+          LIVE_TD=$(aws ecs describe-services --cluster htc-production --services htc-production-venue-app --query 'services[0].taskDefinition' --output text)
+          aws ecs describe-task-definition --task-definition "$LIVE_TD" --query 'taskDefinition' --output json > /tmp/live-venue-td.json
+          python3 scripts/ci/build-venue-preflight-input.py \
+            --live-td /tmp/live-venue-td.json \
+            --sha "$SHA" \
+            --digest "$EXPECTED_DIGEST" \
+            --rollback-digest "$ROLLBACK_DIGEST" \
+            --allow-rollback "$ALLOW_ROLLBACK" \
+            --confirm "$CONFIRM" \
+            --migrations "$MIGRATIONS" \
+            --out /tmp/preflight-input.json
+          node scripts/ci/production-deploy-preflight.mjs --fixture /tmp/preflight-input.json
 
       - name: Guard — refuse Sandbox Facebook ARN in Production
         run: |
@@ -206,6 +260,22 @@ jobs:
         env:
           IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-production-venue-app:${{ steps.sha.outputs.sha }}
         run: docker push "$IMAGE_URI"
+
+      - name: Assert ECR digest matches approved expected_digest
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+        run: |
+          set -euo pipefail
+          ACTUAL=$(aws ecr describe-images --repository-name htc-production-venue-app \
+            --image-ids "imageTag=${SHA}" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          echo "actual_digest=$ACTUAL"
+          echo "expected_digest=$EXPECTED_DIGEST"
+          if [ "$ACTUAL" != "$EXPECTED_DIGEST" ]; then
+            echo "::error::ECR digest for tag $SHA is $ACTUAL but approved expected_digest is $EXPECTED_DIGEST. No ECS roll performed after this failure if this step is before UpdateService — currently fails before roll only when placed before roll."
+            exit 1
+          fi
 
       - name: Snapshot non-venue task definitions (pre-deploy)
         run: |
