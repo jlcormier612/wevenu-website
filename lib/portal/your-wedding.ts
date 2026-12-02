@@ -11,6 +11,9 @@ import type { PortalSection } from "@/lib/portal/types";
 
 export type WeddingLaunchTone = "invite" | "active" | "complete";
 
+/** Shared Home launch-card fetch phase — never treat loading/error as empty invite. */
+export type WeddingLaunchLoadState = "loading" | "ready" | "error";
+
 export type WeddingLaunchModel = {
   label: string;
   /** Warm status / invite line — never "No data" / "0 items". */
@@ -22,6 +25,30 @@ export type WeddingLaunchModel = {
   /** Full accessible name for the card button. */
   accessibleLabel: string;
 };
+
+/**
+ * Resolve a launch model only after a successful fetch.
+ * Pending and failed requests return null so UI can show skeleton / retry —
+ * never an invite or false completed state.
+ */
+export function weddingLaunchModelForFetchState(
+  fetchState: WeddingLaunchLoadState,
+  resolve: () => WeddingLaunchModel,
+): WeddingLaunchModel | null {
+  if (fetchState !== "ready") return null;
+  return resolve();
+}
+
+/**
+ * Crossing celebrations/tokens must drop any prior settled model and re-enter
+ * loading so Home never flashes stale completion or invite copy.
+ */
+export function shouldResetLaunchCardsForTokenChange(
+  previousToken: string | null,
+  nextToken: string,
+): boolean {
+  return previousToken !== null && previousToken !== nextToken;
+}
 
 export function formatBudgetMoney(n: number): string {
   return formatMoneyDisplay(n, "USD");
