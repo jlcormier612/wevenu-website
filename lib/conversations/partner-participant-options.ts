@@ -5,7 +5,16 @@
  *
  * Find-or-create a Partner contact when partner name/email is present.
  * Idempotent — safe to call from the relationship conversations GET.
+ *
+ * Reuses invited or active matches only. Never reactivates inactive/removed
+ * contacts or silently rewrites status. When the only match is inactive or
+ * removed, skip insert (documented ambiguity — avoid a second partner row).
  */
+
+import {
+  filterSelectableParticipantContacts,
+  isSelectableParticipantContactStatus,
+} from "@/lib/conversations/participant-contact-eligibility";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = any;
@@ -30,7 +39,34 @@ type ContactRow = {
   last_name: string | null;
   email: string | null;
   relationship: string | null;
+  status?: string | null;
 };
+
+export type PartnerEnsureDecision =
+  | { action: "reuse"; contact: ContactRow }
+  | { action: "create" }
+  | { action: "skip_inactive_or_removed_match"; contact: ContactRow };
+
+/**
+ * Pure ensure decision for tests + ensurePartnerContactOption.
+ * - Reuse invited/active matches.
+ * - If only an inactive/removed match exists, do not create and do not reactivate.
+ * - Otherwise create once.
+ */
+export function decidePartnerEnsureAction(
+  rows: ContactRow[],
+  source: Pick<PartnerSource, "partnerFirstName" | "partnerLastName" | "partnerEmail">,
+): PartnerEnsureDecision {
+  const selectable = filterSelectableParticipantContacts(rows);
+  const reusable = findExistingPartnerContact(selectable, source);
+  if (reusable) return { action: "reuse", contact: reusable };
+
+  const blockedRows = rows.filter((row) => !isSelectableParticipantContactStatus(row.status));
+  const blocked = findExistingPartnerContact(blockedRows, source);
+  if (blocked) return { action: "skip_inactive_or_removed_match", contact: blocked };
+
+  return { action: "create" };
+}
 
 function partnerLabel(p: PartnerSource): string {
   const name = [p.partnerFirstName, p.partnerLastName].filter(Boolean).join(" ");
@@ -101,16 +137,15 @@ export async function ensurePartnerContactOption(
     .select("id, first_name, last_name, email, relationship, status")
     .eq("client_id", source.id);
 
-  const rows = ((existing ?? []) as Array<ContactRow & { status?: string | null }>).filter(
-    (r) => (r.status ?? "active") === "active",
-  );
-  const match = findExistingPartnerContact(rows, {
+  const rows = (existing ?? []) as ContactRow[];
+  const decision = decidePartnerEnsureAction(rows, {
     partnerFirstName: first,
     partnerLastName: last,
     partnerEmail: email,
   });
 
-  if (match) {
+  if (decision.action === "reuse") {
+    const match = decision.contact;
     const label =
       [match.first_name, match.last_name].filter(Boolean).join(" ")
       || match.email
@@ -121,6 +156,12 @@ export async function ensurePartnerContactOption(
       participantId: match.id,
       label,
     };
+  }
+
+  if (decision.action === "skip_inactive_or_removed_match") {
+    // Ambiguity: a matching inactive/removed partner already exists. Do not
+    // reactivate and do not insert a duplicate active row.
+    return null;
   }
 
   const { data: created, error } = await client

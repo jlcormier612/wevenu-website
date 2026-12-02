@@ -688,6 +688,19 @@ export async function createSelectedRelationshipConversation(input: {
   if (!actor?.hasMessagingSend) return { ok: false, message: "Not authorized." };
 
   const supabase = await createClient();
+  const { assertSelectableContactParticipant } = await import(
+    "@/lib/conversations/participant-contact-eligibility"
+  );
+  for (const participant of input.participants) {
+    if (participant.participantType !== "contact") continue;
+    const gate = await assertSelectableContactParticipant(supabase, {
+      venueId: venue.id,
+      relationshipId: input.relationshipId,
+      contactId: participant.participantId,
+    });
+    if (!gate.ok) return gate;
+  }
+
   const { createSelectedConversation } = await import("@/lib/conversations/selected-conversation");
   const id = await createSelectedConversation(supabase, {
     venueId: venue.id,
@@ -715,6 +728,27 @@ export async function addSelectedConversationParticipant(input: {
   if (!venue) return { ok: false, message: "Venue not found." };
   const actor = await (await import("@/lib/conversations/staff-conversation-access-load")).loadStaffConversationActor();
   const supabase = await createClient();
+
+  if (input.participantType === "contact") {
+    const { data: convo } = await supabase
+      .from("conversations")
+      .select("id, relationship_id, venue_id")
+      .eq("id", input.conversationId)
+      .maybeSingle();
+    if (!convo || convo.venue_id !== venue.id || !convo.relationship_id) {
+      return { ok: false, message: "Conversation not found." };
+    }
+    const { assertSelectableContactParticipant } = await import(
+      "@/lib/conversations/participant-contact-eligibility"
+    );
+    const gate = await assertSelectableContactParticipant(supabase, {
+      venueId: venue.id,
+      relationshipId: convo.relationship_id,
+      contactId: input.participantId,
+    });
+    if (!gate.ok) return gate;
+  }
+
   const { addConversationParticipant } = await import("@/lib/conversations/selected-conversation");
   return addConversationParticipant(supabase, {
     conversationId: input.conversationId,
