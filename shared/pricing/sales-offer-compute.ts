@@ -18,6 +18,7 @@ import {
   listAmountCents,
   wevenAmountCents,
 } from "./catalog";
+import { buildCustomerOfferPresentation } from "./sales-offer-customer-copy";
 import type { SaasPlanKey } from "./types";
 import type {
   NormalizedSalesOfferTerms,
@@ -25,6 +26,7 @@ import type {
   SalesOfferEligibilityHints,
   SalesOfferEligibleProjection,
   SalesOfferFixedReplacementPrices,
+  SalesOfferFixedUpgradePolicy,
   SalesOfferStandardDiscountEligibility,
   SalesOfferStandardDiscountEvidence,
   SalesOfferTermsInput,
@@ -243,7 +245,9 @@ export function validateSalesOfferTerms(
 
   const percentUpgradePolicy = input.percentUpgradePolicy ?? "follow";
   const amountUpgradePolicy = input.amountUpgradePolicy ?? "follow";
-  let fixedUpgradePolicy = input.fixedUpgradePolicy ?? "keep";
+  // Fixed-rate offers must choose upgrade behavior explicitly — never silently
+  // default new offers to keeping the negotiated price across all tiers.
+  let fixedUpgradePolicy: SalesOfferFixedUpgradePolicy = "keep";
   const fixedReplacementPrices = normalizeReplacementPrices(
     input.fixedReplacementPrices,
   );
@@ -267,15 +271,20 @@ export function validateSalesOfferTerms(
     fixedUpgradeFallback = null;
   } else if (pricingKind === "fixed_rate") {
     if (
-      fixedUpgradePolicy !== "keep" &&
-      fixedUpgradePolicy !== "end" &&
-      fixedUpgradePolicy !== "replace"
+      input.fixedUpgradePolicy === "keep" ||
+      input.fixedUpgradePolicy === "end" ||
+      input.fixedUpgradePolicy === "replace"
     ) {
+      fixedUpgradePolicy = input.fixedUpgradePolicy;
+    } else {
       issues.push(
-        issue("fixedUpgradePolicy", "Choose keep, end, or replacement prices on upgrade."),
+        issue(
+          "fixedUpgradePolicy",
+          "Choose what happens if the venue moves to a higher plan.",
+        ),
       );
     }
-    if (fixedUpgradePolicy === "replace") {
+    if (fixedUpgradePolicy === "replace" && input.fixedUpgradePolicy === "replace") {
       const missing = missingReplacementPaths(
         planKey as SaasPlanKey,
         fixedReplacementPrices,
@@ -724,15 +733,32 @@ export function computeSalesOfferPreview(
     lines,
     afterIntroStandardEstimateCents: terms.listAmountCents,
     afterIntroEligibleProjection: eligibleProjection,
+    customerPresentation: buildCustomerOfferPresentation(
+      terms,
+      eligibleProjection,
+    ),
   };
+}
+
+/**
+ * Parse checkout / enrollment / CRM plan identifiers into a SaaS plan key.
+ * Returns null for unknown values so callers do not invent Gather.
+ */
+export function tryParseSaasPlanKey(
+  planId: string | null | undefined,
+): SaasPlanKey | null {
+  const key = String(planId || "")
+    .trim()
+    .toLowerCase();
+  if (key === "starter" || key === "gather") return "starter";
+  if (key === "celebrate" || key === "growing") return "growing";
+  if (key === "flourish" || key === "professional") return "professional";
+  return null;
 }
 
 /** CRM planId (gather/celebrate/…) → SaaS plan key. */
 export function crmPlanIdToSaasPlanKey(planId: string | null | undefined): SaasPlanKey {
-  const key = String(planId || "").toLowerCase();
-  if (key === "celebrate" || key === "growing") return "growing";
-  if (key === "flourish" || key === "professional") return "professional";
-  return "starter";
+  return tryParseSaasPlanKey(planId) ?? "starter";
 }
 
 export function saasPlanKeyToCrmPlanId(planKey: SaasPlanKey): string {

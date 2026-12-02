@@ -47,6 +47,7 @@ type EnrollmentRow = {
   purchase_hold: boolean | null;
   stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
+  plan: string | null;
 };
 
 function newIntakeToken(): string {
@@ -70,7 +71,7 @@ export async function provisionWorkspaceFromEnrollment(
   const { data: enrollment, error: enrollErr } = await admin
     .from("venue_enrollments")
     .select(
-      "id, venue_name, owner_email, owner_first_name, owner_last_name, onboarding_type, status, venue_id, intake_token, white_glove_status, purchase_hold, stripe_customer_id, stripe_subscription_id",
+      "id, venue_name, owner_email, owner_first_name, owner_last_name, onboarding_type, status, venue_id, intake_token, white_glove_status, purchase_hold, stripe_customer_id, stripe_subscription_id, plan",
     )
     .eq("id", input.enrollmentId)
     .maybeSingle<EnrollmentRow>();
@@ -166,15 +167,32 @@ export async function provisionWorkspaceFromEnrollment(
 
   const starters = await ensureVenueStarters(venueId, { client: admin });
 
-  // Persist SaaS Stripe identifiers on the venue for Billing Portal + entitlement sync.
+  // Persist SaaS Stripe identifiers + canonical plan key for Billing + entitlement.
+  // Negotiated pricing stays on pricing agreements — not written here.
   // Does not change access_disabled — activation remains a separate step.
+  //
+  // Do NOT invent saas_subscription_status=active here. A canceled / incomplete
+  // subscription must wait for authoritative Stripe webhook (or reconcile) facts.
+  // Missing-venue webhook deliveries throw so Stripe retries after this persist.
   try {
-    const { persistSaasStripeIds } = await import("@/lib/entitlement");
+    const { persistSaasStripeIds, loadVenueEntitlementRow } = await import(
+      "@/lib/entitlement"
+    );
+    const { tryParseSaasPlanKey } = await import("@shared/pricing");
+    const saasPlanKey = tryParseSaasPlanKey(enrollment.plan);
     await persistSaasStripeIds({
       venueId,
       stripeCustomerId: enrollment.stripe_customer_id,
       stripeSubscriptionId: enrollment.stripe_subscription_id,
+      saasPlanKey,
     });
+
+    if (enrollment.stripe_subscription_id && saasPlanKey) {
+      const existing = await loadVenueEntitlementRow(venueId);
+      if (existing && !existing.saas_plan_key) {
+        await persistSaasStripeIds({ venueId, saasPlanKey });
+      }
+    }
   } catch (persistErr) {
     console.warn("[provisioning] saas stripe id persist skipped", persistErr);
   }

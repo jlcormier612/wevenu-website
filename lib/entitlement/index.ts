@@ -37,3 +37,8 @@ export {
   resolveVenueFromCandidates,
   type VenueResolution,
 } from "./resolve-venue";
+
+export {
+  resolveCanonicalSaasPlanKey,
+  shouldIgnoreStaleSubscriptionSync,
+} from "./subscription-sync";

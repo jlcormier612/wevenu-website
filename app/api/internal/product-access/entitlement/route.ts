@@ -40,6 +40,8 @@ type Body = {
   stripeStatus?: string | null;
   cancelAtPeriodEnd?: boolean;
   currentPeriodEnd?: string | null;
+  saasPlanKey?: string | null;
+  stripeEventCreatedAt?: string | null;
   dunningStartedAt?: string | null;
   dunningClearedAt?: string | null;
   preferNonpaymentReason?: boolean;
@@ -226,6 +228,8 @@ export async function POST(request: Request) {
       stripeStatus: body.stripeStatus,
       cancelAtPeriodEnd: Boolean(body.cancelAtPeriodEnd),
       currentPeriodEnd: body.currentPeriodEnd ?? null,
+      saasPlanKey: body.saasPlanKey,
+      stripeEventCreatedAt: body.stripeEventCreatedAt,
       dunningStartedAt: body.dunningStartedAt,
       dunningClearedAt: body.dunningClearedAt,
       preferNonpaymentReason: Boolean(body.preferNonpaymentReason),
