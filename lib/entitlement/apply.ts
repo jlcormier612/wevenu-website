@@ -5,11 +5,13 @@
  */
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/env";
+import { isSaasPlanKey } from "@shared/pricing";
 
 import {
   entitlementDecisionToVenuePatch,
   evaluateVenueEntitlement,
 } from "./evaluate";
+import { shouldIgnoreStaleSubscriptionSync } from "./subscription-sync";
 import type {
   AccessLossReason,
   EntitlementDecision,
@@ -23,9 +25,11 @@ export type VenueEntitlementRow = {
   saas_stripe_customer_id: string | null;
   saas_stripe_subscription_id: string | null;
   saas_subscription_status: string | null;
+  saas_plan_key: string | null;
   cancel_at_period_end: boolean | null;
   current_period_end: string | null;
   entitlement_status: string | null;
+  entitlement_synced_at: string | null;
   access_loss_reason: string | null;
   access_ends_at: string | null;
   access_ended_at: string | null;
@@ -44,9 +48,11 @@ const ENTITLEMENT_SELECT = `
   saas_stripe_customer_id,
   saas_stripe_subscription_id,
   saas_subscription_status,
+  saas_plan_key,
   cancel_at_period_end,
   current_period_end,
   entitlement_status,
+  entitlement_synced_at,
   access_loss_reason,
   access_ends_at,
   access_ended_at,
@@ -108,9 +114,11 @@ export async function loadVenueEntitlementRow(
         saas_stripe_customer_id: minimal.saas_stripe_customer_id,
         saas_stripe_subscription_id: null,
         saas_subscription_status: null,
+        saas_plan_key: null,
         cancel_at_period_end: false,
         current_period_end: null,
         entitlement_status: "active",
+        entitlement_synced_at: null,
         access_loss_reason: null,
         access_ends_at: null,
         access_ended_at: null,
@@ -134,6 +142,10 @@ export type ApplyStripeSubscriptionInput = {
   stripeStatus: string;
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
+  /** Canonical SaaS plan key (starter/growing/professional). Not a price. */
+  saasPlanKey?: string | null;
+  /** Stripe event.created as ISO — used to drop stale out-of-order events. */
+  stripeEventCreatedAt?: string | null;
   /** Optional CRM dunning window */
   dunningStartedAt?: string | null;
   dunningClearedAt?: string | null;
@@ -184,6 +196,34 @@ export async function applyStripeSubscriptionToVenue(
     };
   }
 
+  const previousDisabled = row.access_disabled === true;
+
+  const lastStripeEventCreatedAt = await loadLastAppliedStripeEventCreatedAt(
+    input.venueId,
+  );
+
+  if (
+    shouldIgnoreStaleSubscriptionSync({
+      existingSubscriptionId: row.saas_stripe_subscription_id,
+      incomingSubscriptionId: input.stripeSubscriptionId,
+      existingLastStripeEventCreatedAt: lastStripeEventCreatedAt,
+      incomingEventCreatedAt: input.stripeEventCreatedAt,
+    })
+  ) {
+    const snap = rowToSnapshot(row, {
+      startedAt: input.dunningStartedAt,
+      clearedAt: input.dunningClearedAt,
+    });
+    return {
+      ok: true,
+      venueId: input.venueId,
+      decision: evaluateVenueEntitlement(snap),
+      previousDisabled,
+      applied: false,
+      detail: "stale_event_ignored",
+    };
+  }
+
   const snap = rowToSnapshot(row, {
     startedAt: input.dunningStartedAt,
     clearedAt: input.dunningClearedAt,
@@ -196,7 +236,6 @@ export async function applyStripeSubscriptionToVenue(
   }
 
   let decision = evaluateVenueEntitlement(snap);
-  const previousDisabled = row.access_disabled === true;
 
   // Never unlock via billing if security lock is set.
   if (row.manual_security_lock === true && decision.entitled) {
@@ -212,12 +251,18 @@ export async function applyStripeSubscriptionToVenue(
     };
   }
 
+  const planKey =
+    input.saasPlanKey && isSaasPlanKey(input.saasPlanKey)
+      ? input.saasPlanKey
+      : null;
+
   const patch = entitlementDecisionToVenuePatch(decision, {
     stripeStatus: input.stripeStatus,
     cancelAtPeriodEnd: input.cancelAtPeriodEnd,
     currentPeriodEnd: input.currentPeriodEnd,
     saasStripeCustomerId: input.stripeCustomerId,
     saasStripeSubscriptionId: input.stripeSubscriptionId,
+    saasPlanKey: planKey,
   });
 
   const admin = createAdminClient();
@@ -242,13 +287,23 @@ export async function applyStripeSubscriptionToVenue(
     beforeState: {
       access_disabled: row.access_disabled,
       saas_subscription_status: row.saas_subscription_status,
+      saas_plan_key: row.saas_plan_key,
       cancel_at_period_end: row.cancel_at_period_end,
+      stripe_event_created_at: lastStripeEventCreatedAt,
     },
     afterState: {
       access_disabled: !decision.entitled,
       entitlement_status: decision.entitlementStatus,
+      saas_plan_key: planKey ?? row.saas_plan_key,
       reason_code: decision.reasonCode,
+      // Persist Stripe event.created (not wall-clock) for stale ordering.
+      stripe_event_created_at:
+        input.stripeEventCreatedAt ?? lastStripeEventCreatedAt,
+      saas_subscription_status: input.stripeStatus,
     },
+    meta: input.stripeEventCreatedAt
+      ? { stripe_event_created_at: input.stripeEventCreatedAt }
+      : {},
   });
 
   return {
@@ -259,6 +314,39 @@ export async function applyStripeSubscriptionToVenue(
     applied: true,
     detail: decision.summary,
   };
+}
+
+async function loadLastAppliedStripeEventCreatedAt(
+  venueId: string,
+): Promise<string | null> {
+  if (!isSupabaseConfigured) return null;
+  try {
+    const admin = createAdminClient();
+    const { data } = await admin
+      .from("venue_lifecycle_audit_events")
+      .select("after_state, meta")
+      .eq("venue_id", venueId)
+      .eq("event_type", "entitlement_applied")
+      .order("created_at", { ascending: false })
+      .limit(5);
+    for (const row of (data ?? []) as Array<{
+      after_state?: Record<string, unknown> | null;
+      meta?: Record<string, unknown> | null;
+    }>) {
+      const fromAfter = row.after_state?.stripe_event_created_at;
+      const fromMeta = row.meta?.stripe_event_created_at;
+      const raw =
+        typeof fromAfter === "string"
+          ? fromAfter
+          : typeof fromMeta === "string"
+            ? fromMeta
+            : null;
+      if (raw && Number.isFinite(Date.parse(raw))) return raw;
+    }
+  } catch (error) {
+    console.warn("[entitlement] last stripe event lookup skipped", error);
+  }
+  return null;
 }
 
 export type FounderOverrideInput = {
@@ -433,12 +521,16 @@ async function appendLifecycleAudit(input: {
 }
 
 /**
- * Persist Stripe SaaS identifiers on a venue without changing access.
+ * Persist Stripe SaaS identifiers (and optional canonical plan key / status)
+ * on a venue without changing access entitlements.
+ * Negotiated pricing remains on pricing agreements — not written here.
  */
 export async function persistSaasStripeIds(input: {
   venueId: string;
   stripeCustomerId?: string | null;
   stripeSubscriptionId?: string | null;
+  saasPlanKey?: string | null;
+  stripeStatus?: string | null;
 }): Promise<{ ok: boolean; detail: string }> {
   if (!isSupabaseConfigured) return { ok: false, detail: "Supabase not configured" };
   const patch: Record<string, unknown> = {};
@@ -447,6 +539,12 @@ export async function persistSaasStripeIds(input: {
   }
   if (input.stripeSubscriptionId?.trim()) {
     patch.saas_stripe_subscription_id = input.stripeSubscriptionId.trim();
+  }
+  if (input.saasPlanKey && isSaasPlanKey(input.saasPlanKey)) {
+    patch.saas_plan_key = input.saasPlanKey;
+  }
+  if (input.stripeStatus?.trim()) {
+    patch.saas_subscription_status = input.stripeStatus.trim();
   }
   if (Object.keys(patch).length === 0) {
     return { ok: true, detail: "nothing to persist" };

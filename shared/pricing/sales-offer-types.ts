@@ -263,6 +263,8 @@ export type SalesOfferComputedPreview = {
   /** Estimate at today's list for the selected tier (not a guaranteed future charge). */
   afterIntroStandardEstimateCents: number;
   afterIntroEligibleProjection: SalesOfferEligibleProjection;
+  /** Customer-safe presentation derived from the same normalized terms. */
+  customerPresentation: import("./sales-offer-customer-copy").CustomerOfferPresentation;
 };
 
 export type SalesOfferValidationIssue = {

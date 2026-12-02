@@ -305,6 +305,8 @@ export function entitlementDecisionToVenuePatch(
     currentPeriodEnd?: string | null;
     saasStripeCustomerId?: string | null;
     saasStripeSubscriptionId?: string | null;
+    /** Canonical plan identity only — never a negotiated price. */
+    saasPlanKey?: string | null;
   },
 ): Record<string, unknown> {
   const now = opts?.now ?? new Date();
@@ -332,6 +334,9 @@ export function entitlementDecisionToVenuePatch(
   }
   if (opts?.saasStripeSubscriptionId) {
     patch.saas_stripe_subscription_id = opts.saasStripeSubscriptionId;
+  }
+  if (opts?.saasPlanKey) {
+    patch.saas_plan_key = opts.saasPlanKey;
   }
 
   if (!decision.entitled) {

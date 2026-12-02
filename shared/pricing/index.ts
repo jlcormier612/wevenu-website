@@ -449,10 +449,18 @@ export {
   normalizeStandardDiscountEvidence,
   monthlyRecurringFromNormalized,
   hashNormalizedTerms,
+  tryParseSaasPlanKey,
   crmPlanIdToSaasPlanKey,
   saasPlanKeyToCrmPlanId,
   snapshotFromRecord,
 } from "./sales-offer-compute";
+
+export {
+  buildCustomerOfferPresentation,
+  illustrateMonthlyPricingByPlan,
+  type CustomerOfferPresentation,
+  type MonthlyPlanIllustrationRow,
+} from "./sales-offer-customer-copy";
 
 export {
   newSalesOfferPublicToken,

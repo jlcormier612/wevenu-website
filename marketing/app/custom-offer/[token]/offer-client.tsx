@@ -2,6 +2,29 @@
 
 import { useEffect, useState } from "react";
 
+type CustomerPresentation = {
+  pricingKind: string;
+  isPromotional: boolean;
+  planDisplayName: string;
+  monthlyRecurringCents: number;
+  listAmountCents: number;
+  monthlySavingsCents: number;
+  savingsStatement: string | null;
+  specialPricingHeading: string | null;
+  specialPricingExplanations: string[];
+  discountConditions: string[];
+  whiteGlove: {
+    included: boolean;
+    complimentary: boolean;
+    amountCents: number;
+    label: string;
+    description: string;
+  } | null;
+  dueTodayCents: number;
+  dueTodayBreakdown: Array<{ label: string; amountCents: number }>;
+  subsequentMonthlyNote: string | null;
+};
+
 type Preview = {
   planDisplayName: string;
   listAmountCents: number;
@@ -17,6 +40,7 @@ type Preview = {
   expiresAt: string | null;
   promoNote: string;
   lines: string[];
+  customerPresentation?: CustomerPresentation | null;
 };
 
 type OfferView = {
@@ -125,7 +149,11 @@ export function CustomOfferClient({ token }: { token: string }) {
   }
 
   if (loading) {
-    return <p className="mt-8 text-sm text-[color:var(--color-muted,#5c5c5c)]">Loading offer…</p>;
+    return (
+      <p className="mt-8 text-sm text-[color:var(--color-muted,#5c5c5c)]">
+        Loading offer…
+      </p>
+    );
   }
   if (error) {
     return (
@@ -147,64 +175,142 @@ export function CustomOfferClient({ token }: { token: string }) {
   }
 
   const p = offer.preview;
+  const cp = p.customerPresentation;
   const terminal =
     offer.status === "expired" ||
     offer.status === "revoked" ||
     offer.status === "superseded" ||
     offer.status === "paid";
 
+  const planName = cp?.planDisplayName ?? p.planDisplayName;
+  const monthly = cp?.monthlyRecurringCents ?? p.monthlyRecurringCents;
+  const list = cp?.listAmountCents ?? p.listAmountCents;
+  const isPromotional = cp?.isPromotional ?? p.monthlySavingsCents > 0;
+  const savingsStatement =
+    cp?.savingsStatement ??
+    (p.monthlySavingsCents > 0
+      ? `Save ${usd(p.monthlySavingsCents)} every month`
+      : null);
+  const expiresAt = offer.expiresAt ?? p.expiresAt;
+
   return (
-    <div className="mt-8 space-y-6" data-testid="custom-offer-page">
-      <div className="rounded-xl border border-[color:rgba(31,61,43,0.15)] bg-[color:#faf8f4] p-6 shadow-sm">
-        <p className="text-xs uppercase tracking-[0.14em] text-[color:var(--color-muted,#5c5c5c)]">
+    <div className="mt-8 space-y-8" data-testid="custom-offer-page">
+      <header className="space-y-2">
+        <h1 className="font-[family-name:var(--font-heading)] text-3xl tracking-tight text-[color:var(--color-forest,#1f3d2b)] sm:text-4xl">
+          Your personalized offer
+        </h1>
+        <p className="text-sm text-[color:var(--color-muted,#5c5c5c)]">
           Prepared for {offer.venueName}
         </p>
-        <h2 className="mt-2 font-[family-name:var(--font-heading)] text-2xl text-[color:var(--color-forest,#1f3d2b)]">
-          {p.planDisplayName}
-        </h2>
-        <p className="mt-3 text-3xl font-medium text-[color:var(--color-forest,#1f3d2b)]">
-          {usd(p.monthlyRecurringCents)}
+      </header>
+
+      <section
+        className="rounded-xl border border-[color:rgba(31,61,43,0.15)] bg-[color:#faf8f4] p-6 shadow-sm"
+        data-testid="offer-pricing-card"
+      >
+        <p className="text-xs uppercase tracking-[0.14em] text-[color:var(--color-muted,#5c5c5c)]">
+          {planName}
+        </p>
+        <p className="mt-3 text-4xl font-medium text-[color:var(--color-forest,#1f3d2b)]">
+          {usd(monthly)}
           <span className="text-base font-normal text-[color:var(--color-muted,#5c5c5c)]">
             /month
           </span>
         </p>
-        <p className="mt-1 text-sm text-[color:var(--color-muted,#5c5c5c)]">
-          Regularly {usd(p.listAmountCents)}/month
-          {p.monthlySavingsCents > 0
-            ? ` — save ${usd(p.monthlySavingsCents)}/month`
-            : ""}
-        </p>
-        <ul className="mt-5 space-y-2 text-sm leading-relaxed text-[color:var(--color-ink,#1a1a1a)]">
-          <li>{p.durationLabel}.</li>
-          <li>{p.afterIntroLabel}</li>
-          <li>{p.tierUpgradeLabel}</li>
-          <li>
-            White Glove: {p.whiteGloveLabel}
-            {p.whiteGloveAmountCents > 0
-              ? ` (${usd(p.whiteGloveAmountCents)} one-time)`
-              : ""}
-          </li>
-          <li>
-            Estimated initial payment (before applicable taxes):{" "}
-            {usd(p.initialPaymentCents)}
-          </li>
-          <li>Then {usd(p.futureMonthlyCents)}/month during special pricing.</li>
-          {p.expiresAt ? (
-            <li>Offer expires: {new Date(p.expiresAt).toLocaleString()}</li>
-          ) : null}
-        </ul>
-        <p className="mt-4 text-xs text-[color:var(--color-muted,#5c5c5c)]">
-          {p.promoNote} Applicable taxes may be added at checkout.
-        </p>
-        {offer.customerMessage ? (
-          <div className="mt-5 rounded-md border border-[color:rgba(31,61,43,0.12)] bg-white p-4 text-sm">
-            <p className="text-xs uppercase tracking-wide text-[color:var(--color-muted,#5c5c5c)]">
-              A note from Hello to Cheers
-            </p>
-            <p className="mt-2 whitespace-pre-wrap">{offer.customerMessage}</p>
-          </div>
+        {isPromotional && list > monthly ? (
+          <p className="mt-2 text-sm text-[color:var(--color-muted,#5c5c5c)]">
+            <span className="line-through">{usd(list)}/month</span>
+            {savingsStatement ? (
+              <span className="ml-2 text-[color:var(--color-forest,#1f3d2b)]">
+                {savingsStatement}
+              </span>
+            ) : null}
+          </p>
         ) : null}
-      </div>
+      </section>
+
+      {cp?.specialPricingHeading && cp.specialPricingExplanations.length > 0 ? (
+        <section className="space-y-3" data-testid="special-pricing-section">
+          <h2 className="font-[family-name:var(--font-heading)] text-xl text-[color:var(--color-forest,#1f3d2b)]">
+            {cp.specialPricingHeading}
+          </h2>
+          <div className="space-y-2 text-sm leading-relaxed text-[color:var(--color-ink,#1a1a1a)]">
+            {cp.specialPricingExplanations.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+          {cp.discountConditions.length > 0 ? (
+            <div className="space-y-1 text-xs leading-relaxed text-[color:var(--color-muted,#5c5c5c)]">
+              {cp.discountConditions.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {cp?.whiteGlove ? (
+        <section className="space-y-2" data-testid="white-glove-section">
+          <h2 className="font-[family-name:var(--font-heading)] text-xl text-[color:var(--color-forest,#1f3d2b)]">
+            White Glove onboarding
+          </h2>
+          <p className="text-sm leading-relaxed text-[color:var(--color-ink,#1a1a1a)]">
+            {cp.whiteGlove.description}
+          </p>
+          <p className="text-sm font-medium text-[color:var(--color-forest,#1f3d2b)]">
+            {cp.whiteGlove.complimentary
+              ? "Complimentary"
+              : `${usd(cp.whiteGlove.amountCents)} one-time`}
+          </p>
+        </section>
+      ) : null}
+
+      <section className="space-y-3" data-testid="due-today-section">
+        <h2 className="font-[family-name:var(--font-heading)] text-xl text-[color:var(--color-forest,#1f3d2b)]">
+          Due today
+        </h2>
+        <p className="text-3xl font-medium text-[color:var(--color-forest,#1f3d2b)]">
+          {usd(cp?.dueTodayCents ?? p.initialPaymentCents)}
+        </p>
+        <p className="text-xs text-[color:var(--color-muted,#5c5c5c)]">
+          Before applicable taxes.
+        </p>
+        {cp?.dueTodayBreakdown && cp.dueTodayBreakdown.length > 1 ? (
+          <ul className="space-y-1 text-sm text-[color:var(--color-ink,#1a1a1a)]">
+            {cp.dueTodayBreakdown.map((row) => (
+              <li key={row.label} className="flex justify-between gap-4">
+                <span>{row.label}</span>
+                <span>{usd(row.amountCents)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {cp?.subsequentMonthlyNote ? (
+          <p className="text-sm text-[color:var(--color-muted,#5c5c5c)]">
+            {cp.subsequentMonthlyNote}
+          </p>
+        ) : null}
+      </section>
+
+      {offer.customerMessage ? (
+        <section
+          className="rounded-md border border-[color:rgba(31,61,43,0.12)] bg-white p-4"
+          data-testid="personal-message-section"
+        >
+          <h2 className="text-xs uppercase tracking-wide text-[color:var(--color-muted,#5c5c5c)]">
+            A note from Hello to Cheers
+          </h2>
+          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">
+            {offer.customerMessage}
+          </p>
+        </section>
+      ) : null}
+
+      {expiresAt ? (
+        <p className="text-sm text-[color:var(--color-muted,#5c5c5c)]">
+          Offer acceptance expires: {new Date(expiresAt).toLocaleString()}
+        </p>
+      ) : null}
 
       {blocked || terminal ? (
         <div className="rounded-md border border-[color:rgba(31,61,43,0.15)] bg-white p-4 text-sm">
@@ -233,13 +339,16 @@ export function CustomOfferClient({ token }: { token: string }) {
           </label>
           <button
             type="button"
-            className="inline-flex items-center justify-center rounded-md bg-[color:var(--color-forest,#1f3d2b)] px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center rounded-md bg-[color:var(--color-forest,#1f3d2b)] px-5 py-3 text-sm font-medium text-white disabled:opacity-50 sm:w-auto"
             disabled={busy || !accepted || !canAccept}
             onClick={() => void acceptAndCheckout()}
             data-testid="accept-and-checkout"
           >
-            {busy ? "Starting checkout…" : "Accept & continue to checkout"}
+            {busy ? "Starting checkout…" : "Accept Offer & Continue to Checkout"}
           </button>
+          <p className="text-xs text-[color:var(--color-muted,#5c5c5c)]">
+            Nothing is charged until you complete secure checkout.
+          </p>
           {message ? (
             <p className="text-sm text-red-700" role="alert">
               {message}

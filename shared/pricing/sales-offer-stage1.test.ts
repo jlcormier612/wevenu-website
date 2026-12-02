@@ -71,7 +71,11 @@ describe("sales-offer Stage 1 validation", () => {
 
   it("rejects negative and stacked invalid amounts", () => {
     const neg = validateSalesOfferTerms(
-      baseTerms({ pricingKind: "fixed_rate", fixedRateCents: -1 }),
+      baseTerms({
+        pricingKind: "fixed_rate",
+        fixedRateCents: -1,
+        fixedUpgradePolicy: "keep",
+      }),
     );
     assert.equal(neg.ok, false);
 
