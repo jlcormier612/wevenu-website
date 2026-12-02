@@ -17,9 +17,11 @@ export const LIBRARY_LABELS = {
   sendToClient: "Send to client",
   reviewAndSend: "Review & Send",
   useTimeline: "Use",
-  useFloorPlan: "Use",
+  /** Apply this floor plan template onto an event. */
+  useFloorPlan: "Use on event",
   useEventOrder: "Use",
-  useInventoryTemplate: "Use",
+  /** Saved starting lists — apply onto a booked event (share from the event later). */
+  useInventoryTemplate: "Use on event",
   useOffering: "Use Offering",
   useMessage: "Use Message",
   useQrCampaign: "Use QR Campaign",

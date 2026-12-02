@@ -14,7 +14,9 @@ import {
 import {
   deactivateActiveLegalDocumentsOfType,
   getActiveLegalDocumentByType,
+  getActiveLegalDocumentsMetadataByTypes,
   getLatestLegalAcceptanceForDocumentType,
+  getLatestLegalAcceptancesForDocumentTypes,
   getLegalDocumentById,
   getLegalDocumentsByIds,
   insertLegalAcceptance,
@@ -541,38 +543,36 @@ export async function getLegalGateStatus(
   const relationshipId = options?.relationshipId?.trim() || null;
   const uid = userId?.trim() || null;
 
-  const activeDocs = await Promise.all(
-    documentTypes.map((type) => getActiveLegalDocumentByType(admin, type)),
-  );
+  // Metadata-only + batched: gates never need full document bodies.
+  const [activesByType, acceptancesByType] = await Promise.all([
+    getActiveLegalDocumentsMetadataByTypes(admin, documentTypes),
+    uid || relationshipId
+      ? getLatestLegalAcceptancesForDocumentTypes(admin, {
+          documentTypes,
+          userId: uid,
+          relationshipId,
+        })
+      : Promise.resolve(new Map<LegalDocumentType, LegalAcceptance | null>()),
+  ]);
 
   const documents: LegalGateDocumentLink[] = [];
-  const acceptanceChecks = await Promise.all(
-    documentTypes.map(async (type, i) => {
-      const active = activeDocs[i];
-      if (!active) return { active: null as LegalDocument | null, current: false };
-      if (!uid && !relationshipId) {
-        return { active, current: false };
-      }
-      const acceptance = await getLatestLegalAcceptanceForDocumentType(admin, {
-        documentType: type,
-        userId: uid,
-        relationshipId,
-      });
-      return {
-        active,
-        current: hasCurrentVersionAcceptance(acceptance, active),
-      };
-    }),
-  );
-
   let allCurrent = true;
-  for (const check of acceptanceChecks) {
-    if (!check.active) {
+
+  for (const type of documentTypes) {
+    const active = activesByType.get(type) ?? null;
+    if (!active) {
       allCurrent = false;
       continue;
     }
-    documents.push(toGateDocumentLink(check.active));
-    if (!check.current) allCurrent = false;
+    documents.push(toGateDocumentLink(active));
+    if (!uid && !relationshipId) {
+      allCurrent = false;
+      continue;
+    }
+    const acceptance = acceptancesByType.get(type) ?? null;
+    if (!hasCurrentVersionAcceptance(acceptance, active)) {
+      allCurrent = false;
+    }
   }
 
   // Required docs missing entirely → still block (documents may be partial).

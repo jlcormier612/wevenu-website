@@ -68,6 +68,67 @@ describe("Event Order journey rows (lead card pattern)", () => {
     assert.match(current.detail, /Nothing is sent until you send it/);
   });
 
+  it("approved with unbilled charges already on a draft EO invoice opens the draft (no second transfer CTA)", () => {
+    const { current } = describeEventOrderJourney({
+      choices: [{ status: "finalized" }],
+      eventOrder: { status: "finalized", sharedAt: sent, clientAgreedAt: sent, clientAgreedRevision: 3, revision: 3 },
+      hasEoInvoice: true,
+      eoInvoiceStatus: "draft",
+      unbilledAmount: 1960,
+    });
+    assert.equal(current.key, "invoice");
+    assert.equal(current.primaryLabel, "Open draft invoice");
+    assert.equal(current.action, "open_invoice");
+    assert.match(current.state, /\$1,960\.00 on draft invoice/);
+    assert.doesNotMatch(current.primaryLabel, /Invoice new charges/);
+  });
+
+  it("Celebration overview summary uses draft invoice status (not “not invoiced yet”)", () => {
+    // Without eoInvoiceStatus, overview falsely said “not invoiced yet” while a draft existed.
+    const missingStatus = eventOrderOverviewSummary({
+      choices: [{ status: "finalized" }],
+      eventOrder: { status: "finalized", sharedAt: sent, clientAgreedAt: sent, clientAgreedRevision: 3, revision: 3 },
+      hasEoInvoice: true,
+      unbilledAmount: 1960,
+    });
+    assert.match(missingStatus, /not invoiced yet/);
+
+    const withDraft = eventOrderOverviewSummary({
+      choices: [{ status: "finalized" }],
+      eventOrder: { status: "finalized", sharedAt: sent, clientAgreedAt: sent, clientAgreedRevision: 3, revision: 3 },
+      hasEoInvoice: true,
+      eoInvoiceStatus: "draft",
+      unbilledAmount: 1960,
+    });
+    assert.match(withDraft, /on draft invoice/);
+    assert.doesNotMatch(withDraft, /not invoiced yet/);
+
+    const uninvoiced = eventOrderOverviewSummary({
+      choices: [{ status: "finalized" }],
+      eventOrder: { status: "finalized", sharedAt: sent, clientAgreedAt: sent, clientAgreedRevision: 3, revision: 3 },
+      hasEoInvoice: false,
+      unbilledAmount: 1960,
+    });
+    assert.match(uninvoiced, /not invoiced yet/);
+    assert.doesNotMatch(uninvoiced, /on draft invoice/);
+
+    // Issued / linked invoice with nothing unbilled: invoice row says Invoiced · sent
+    // (overview current step may remain Couple approval when no next commercial action).
+    const issued = describeEventOrderJourney({
+      choices: [{ status: "finalized" }],
+      eventOrder: { status: "finalized", sharedAt: sent, clientAgreedAt: sent, clientAgreedRevision: 3, revision: 3 },
+      hasEoInvoice: true,
+      eoInvoiceStatus: "sent",
+      unbilledAmount: 0,
+    });
+    assert.match(issued.rows.find((r) => r.key === "invoice")!.state, /Invoiced · sent/);
+    assert.doesNotMatch(issued.rows.find((r) => r.key === "invoice")!.state, /not invoiced yet|on draft invoice/);
+
+    const detail = readFileSync(resolve("components/events/event-detail.tsx"), "utf8");
+    assert.match(detail, /eoInvoiceStatus:\s*eoLinkedInvoice\?\.status/);
+    assert.match(detail, /status === "draft"/);
+  });
+
   it("approved with nothing to invoice: next step shows Approved", () => {
     const { current } = describeEventOrderJourney({
       choices: [{ status: "finalized" }],

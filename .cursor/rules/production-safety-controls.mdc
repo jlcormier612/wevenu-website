@@ -1,0 +1,62 @@
+---
+description: Permanent HTC production safety — mutation classes, authorization boundaries, CFN/ECS/ECR/provider gates for all future sessions
+alwaysApply: true
+---
+
+# Production safety controls (standing)
+
+## Planning is never execution authorization
+
+A plan, proposal, closeout checklist, or “prepare the sequence” instruction does **not** authorize Production mutation, infrastructure changes, provider actions, IAM changes, credential rotation, lifecycle policy changes, or destructive cleanup.
+
+Only an explicit founder directive that names the allowed action class may authorize execution.
+
+## Mutation classes (distinguish every turn)
+
+| Class | Examples | Default |
+|---|---|---|
+| **Read-only investigation** | CloudWatch, describe-*, screenshots, log filter, SQL SELECT via MCP | Allowed when needed |
+| **Local implementation** | Repo code, tests, docs, Cursor rules | Allowed when directed |
+| **Sandbox mutation** | Sandbox deploy, Sandbox DB writes, disposable fixtures | Requires explicit Sandbox authorization |
+| **Production deployment** | ECS service-only image roll via approved GH workflow | Requires exact SHA + confirm string + Environment approval |
+| **Infrastructure mutation** | CloudFormation execute, ALB/IAM/ECR lifecycle, capacity resize | Separate infra authorization; never implied by app release |
+| **Provider mutation** | Live Stripe/QB/Twilio/Resend sends or account changes | Separate provider grant |
+| **Destructive cleanup** | Deletes, mass branch prune, image expire, credential revoke | Separate cleanup grant |
+
+## Source of truth
+
+- **Runtime app config / commercial flags:** live ECS task definition environment.
+- **Application releases:** GitHub service-only deploy workflows (venue/marketing/workspace). Clone current TD; change image only; verify flags.
+- **Production DB migrations:** Supabase MCP `apply_migration` on project `eovxuojwmqqufactxtqq` only when individually authorized — not the broken GH Apply Production Migration workflow.
+- **CloudFormation:** lagged metadata until a separately authorized infra window with live ECS digest/flag reconciliation. Routine app releases must **not** depend on CFN sync.
+
+## Hard stops
+
+1. Do **not** execute CloudFormation to “fix” flag drift when live ECS already matches the approved baseline.
+2. Do **not** use `UsePreviousValue` for image parameters when CFN images disagree with live ECS digests.
+3. Do **not** resize ECS/Supabase without evidence-backed founder authorization.
+4. Do **not** rotate shared Sandbox staff credentials.
+5. Do **not** treat AdministratorAccess on a shared founder laptop identity as an approved deploy path — Production changes go through controlled workflows.
+6. Do **not** commit/push/deploy unless the current directive explicitly authorizes that step.
+
+## Required preflight before Production app deploy
+
+- **Build/push and deploy are separate workflows.** `Build Production Venue Image` pushes only and prints the immutable digest. `Deploy Production Venue Only` never rebuilds; it rolls an existing `repository@digest` after founder authorizes that exact digest.
+- Exact approved candidate SHA and image digest (digest must already exist in Prod ECR)
+- Explicit service scope (untouched services verified)
+- Live baseline TD/digest captured
+- Feature-flag / config preservation check
+- Migration authorization (`none` or named list)
+- Rollback image digest present in ECR
+- Reject unexpected image regressions unless `allow_rollback=true`
+- Reject mutable-tag-only deploys and second uncontrolled rebuilds as substitutes for the authorized digest
+
+## Required preflight before any CFN execute
+
+- Explicit infrastructure authorization string
+- Live ECS image digests + env/flags inventory attached
+- Full proposed parameter set inspected
+- Reject stale image references and unauthorized flag/env changes
+- Reject ALB/HTTPS Replace/Remove
+
+See `docs/launch-safety/` for procedures and scripts.

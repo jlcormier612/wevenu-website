@@ -103,9 +103,28 @@ export async function seedOfferingStarters(
   }
 }
 
+/**
+ * Staff-session ensure for Offerings starters.
+ * Fast-path: when durable venue_starter_provisioning already records offerings as
+ * seeded on a complete venue, skip the full seed walk (categories/items/sections).
+ * Incomplete / missing provision rows still run idempotent seedOfferingStarters.
+ */
 export async function ensureOfferingStartersForCurrentVenue(): Promise<OfferingSeedResult> {
   const venue = await getCurrentVenue();
   if (!venue) return { ok: false, message: "No venue found." };
   const supabase = await createClient();
+
+  const { data: snap } = await supabase
+    .from("venue_starter_provisioning")
+    .select("status, seeded_steps")
+    .eq("venue_id", venue.id)
+    .maybeSingle();
+  const seeded = Array.isArray(snap?.seeded_steps)
+    ? (snap!.seeded_steps as unknown[]).map(String)
+    : [];
+  if (snap?.status === "complete" && seeded.includes("offerings")) {
+    return { ok: true, createdCategories: 0, createdOfferings: 0 };
+  }
+
   return seedOfferingStarters(venue.id, supabase);
 }

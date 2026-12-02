@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { VendorProfileForm } from "@/components/vendor-app/vendor-profile-form";
+import { VendorDataExportSection } from "@/components/vendor-app/vendor-data-export-section";
 import { VendorPackagesManager } from "@/components/vendor-app/vendor-packages-manager";
 import { VendorFaqsManager } from "@/components/vendor-app/vendor-faqs-manager";
 import { VendorAvailabilityManager } from "@/components/vendor-app/vendor-availability-manager";
@@ -70,6 +71,7 @@ export function VendorProfileWorkspace({
       {tab === "profile" && (
         <>
           <VendorProfileForm profile={profile} />
+          <VendorDataExportSection />
           <VendorLegalHistorySection items={legalHistory} />
         </>
       )}

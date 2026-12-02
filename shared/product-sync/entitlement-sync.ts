@@ -20,6 +20,10 @@ export type SyncStripeEntitlementInput = {
   stripeStatus: string;
   cancelAtPeriodEnd: boolean;
   currentPeriodEnd: string | null;
+  /** Canonical SaaS plan key — persisted separately from negotiated pricing. */
+  saasPlanKey?: string | null;
+  /** Stripe event.created ISO for stale-event protection. */
+  stripeEventCreatedAt?: string | null;
   dunningStartedAt?: string | null;
   dunningClearedAt?: string | null;
   preferNonpaymentReason?: boolean;

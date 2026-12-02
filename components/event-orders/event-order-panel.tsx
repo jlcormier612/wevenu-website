@@ -426,7 +426,7 @@ export function EventOrderPanel({
   const [applyOpen, setApplyOpen] = React.useState(false);
   const [applyTemplate, setApplyTemplate] = React.useState<EventOrderTemplateWithDetails | null>(null);
 
-  function refresh() { router.refresh(); }
+  function refresh() { return router.refresh(); }
   const couple = useCoupleChoicePreview(eventOrder, choices);
   const floorPlanSetups = useEventFloorPlanSetups(eventOrder?.eventId ?? (eventId || null));
   const eventOrderStock = useEventOrderStock(
@@ -756,7 +756,11 @@ export function EventOrderPanel({
         <p className="text-xs text-muted-foreground -mt-1" data-testid="eo-additional-extra-total">
           New charges <span className="font-medium text-foreground">{formatMoney(chargeSplit.newCharges)}</span>
           {chargeSplit.coveredByPackage > 0 ? (
-            <>{" · "}Covered by package{" "}<span className="font-medium text-foreground">{formatMoney(chargeSplit.coveredByPackage)}</span></>
+            <>
+              {" · "}
+              {selectedPackageName ? "Covered by package" : "Included in your booking"}{" "}
+              <span className="font-medium text-foreground">{formatMoney(chargeSplit.coveredByPackage)}</span>
+            </>
           ) : null}
           {selectedPackageName ? <>{" · "}Package <span className="font-medium text-foreground">{selectedPackageName}</span></> : null}
         </p>
@@ -905,7 +909,7 @@ export function EventOrderPanel({
                       packages={packages}
                       packagesWithItems={packagesWithItems}
                       inventoryItems={inventoryItems}
-                      onAdded={() => refresh()}
+                      onAdded={async () => { await refresh(); }}
                     />
                   )}
                   {!isFinalized && (
@@ -974,7 +978,7 @@ export function EventOrderPanel({
                 packages={packages}
                 packagesWithItems={packagesWithItems}
                 inventoryItems={inventoryItems}
-                onAdded={() => refresh()}
+                onAdded={async () => { await refresh(); }}
               />
             </div>
             {templates.length > 0 && (

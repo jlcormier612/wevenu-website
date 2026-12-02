@@ -87,6 +87,33 @@ export async function getItemsWithCategory(client: DbClient, venueId: string): P
   return items.map((item) => ({ ...item, categoryName: item.categoryId ? categoryNames.get(item.categoryId) ?? null : null }));
 }
 
+/** Name/qty matching for Quick Inventory Setup — dimensions come from starter masters, not venue rows. */
+export async function getItemsForQuickSetupMatch(
+  client: DbClient,
+  venueId: string,
+): Promise<Array<Pick<InventoryItemWithCategory, "id" | "name" | "quantityAvailable" | "isArchived" | "categoryId" | "categoryName">>> {
+  const [{ data: itemRows, error: itemError }, { data: catRows, error: catError }] = await Promise.all([
+    client
+      .from("inventory_items")
+      .select("id, name, quantity_available, is_archived, category_id")
+      .eq("venue_id", venueId),
+    client.from("inventory_categories").select("id, name").eq("venue_id", venueId),
+  ]);
+  if (itemError) throw itemError;
+  if (catError) throw catError;
+  const categoryNames = new Map((catRows as { id: string; name: string }[] | null ?? []).map((c) => [c.id, c.name]));
+  return ((itemRows as {
+    id: string; name: string; quantity_available: number; is_archived: boolean; category_id: string | null;
+  }[] | null) ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    quantityAvailable: Number(r.quantity_available),
+    isArchived: r.is_archived,
+    categoryId: r.category_id,
+    categoryName: r.category_id ? categoryNames.get(r.category_id) ?? null : null,
+  }));
+}
+
 function itemRow(input: InventoryItemInput) {
   return {
     name: input.name.trim(),

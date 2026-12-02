@@ -52,6 +52,11 @@ export async function buildEventOrderDocumentPreview(eventId: string): Promise<C
   }
 
   const payload = buildSharePayload(eventOrder);
+  const { boundHeadcountForApply } = await import("@/lib/events/headcount");
+  const boundGuests = boundHeadcountForApply(
+    event?.guestCount ?? null,
+    event?.guaranteedGuestCount ?? null,
+  );
   return {
     venueName: venue.name,
     brand: proposalBrand({
@@ -63,6 +68,7 @@ export async function buildEventOrderDocumentPreview(eventId: string): Promise<C
     }),
     eventName: event?.name ?? null,
     eventDate: event?.eventDate ?? null,
+    guestCount: boundGuests != null && boundGuests > 0 ? boundGuests : null,
     revision: eventOrder.revision,
     sharedAt: eventOrder.sharedAt ?? new Date().toISOString(),
     sections: [...payload.sections].sort((a, b) => a.sortOrder - b.sortOrder),

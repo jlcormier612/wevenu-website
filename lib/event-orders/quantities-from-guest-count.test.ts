@@ -123,5 +123,6 @@ describe("venue header separates new charges from package-covered value", () => 
     assert.doesNotMatch(panel, /Total <span className="font-medium text-foreground">\{formatMoney\(eventOrder\.total\)\}/);
     assert.match(panel, /New charges <span/);
     assert.match(panel, /Covered by package/);
+    assert.match(panel, /Included in your booking/);
   });
 });

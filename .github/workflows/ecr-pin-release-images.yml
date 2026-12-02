@@ -1,0 +1,351 @@
+# Pin digests into a no-lifecycle ECR pin repository (crane copy).
+# Does not delete images, does not change working-repo lifecycle, does not touch ECS.
+#
+# Modes:
+#   active-rollback — post-deploy: writes production-{service}-active + -rollback-1
+#   candidate — pre-deploy: writes ONLY production-{service}-candidate-{label};
+#               never overwrites existing active/rollback tags
+#
+# Confirm must equal PIN_ECR_RELEASE_IMAGES.
+
+name: ECR Pin Release Images
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PIN_ECR_RELEASE_IMAGES to authorize"
+        required: true
+        type: string
+      environment:
+        description: "sandbox or production"
+        required: true
+        type: choice
+        options:
+          - sandbox
+          - production
+      service:
+        description: "Service short name"
+        required: true
+        type: choice
+        options:
+          - venue
+          - marketing
+          - workspace
+          - scheduler
+      mode:
+        description: "active-rollback (post-deploy) or candidate (pre-deploy; does not touch active/rollback tags)"
+        required: true
+        type: choice
+        options:
+          - active-rollback
+          - candidate
+        default: active-rollback
+      active_digest:
+        description: "Active image digest sha256:... (required for active-rollback mode)"
+        required: false
+        type: string
+        default: ""
+      rollback_digest:
+        description: "Rollback image digest sha256:... (required for active-rollback mode)"
+        required: false
+        type: string
+        default: ""
+      candidate_digest:
+        description: "Candidate image digest sha256:... (required for candidate mode)"
+        required: false
+        type: string
+        default: ""
+      candidate_label:
+        description: "Candidate tag label (e.g. d35df0d4); required for candidate mode"
+        required: false
+        type: string
+        default: ""
+
+concurrency:
+  group: ecr-pin-release-images-${{ inputs.environment }}-${{ inputs.service }}-${{ inputs.mode }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  pin:
+    name: Crane-copy into pin repo
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment == 'production' && 'production' || 'sandbox' }}
+    steps:
+      - name: Gate
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.confirm }}" != "PIN_ECR_RELEASE_IMAGES" ]; then
+            echo "::error::confirm must be PIN_ECR_RELEASE_IMAGES"
+            exit 1
+          fi
+          MODE="${{ inputs.mode }}"
+          if [ "$MODE" = "active-rollback" ]; then
+            if [ -z "${{ inputs.active_digest }}" ] || [ -z "${{ inputs.rollback_digest }}" ]; then
+              echo "::error::active_digest and rollback_digest required for mode=active-rollback"
+              exit 1
+            fi
+            if [ "${{ inputs.active_digest }}" = "${{ inputs.rollback_digest }}" ]; then
+              echo "::warning::active and rollback digests are identical (first pin / no prior revision)"
+            fi
+          elif [ "$MODE" = "candidate" ]; then
+            if [ -z "${{ inputs.candidate_digest }}" ] || [ -z "${{ inputs.candidate_label }}" ]; then
+              echo "::error::candidate_digest and candidate_label required for mode=candidate"
+              exit 1
+            fi
+          else
+            echo "::error::unknown mode $MODE"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Install crane
+        run: |
+          set -euo pipefail
+          curl -sL "https://github.com/google/go-containerregistry/releases/download/v0.20.2/go-containerregistry_Linux_x86_64.tar.gz" \
+            | tar -xz -C /usr/local/bin crane
+          crane version
+
+      - name: Resolve repo names
+        id: repos
+        run: |
+          set -euo pipefail
+          ENV="${{ inputs.environment }}"
+          SVC="${{ inputs.service }}"
+          case "$SVC" in
+            venue) SUFFIX=venue-app ;;
+            marketing) SUFFIX=marketing ;;
+            workspace) SUFFIX=workspace ;;
+            scheduler) SUFFIX=scheduler ;;
+            *) echo "::error::bad service"; exit 1 ;;
+          esac
+          if [ "$ENV" = "production" ]; then
+            echo "source=htc-production-${SUFFIX}" >> "$GITHUB_OUTPUT"
+            echo "pin=htc-release-pins" >> "$GITHUB_OUTPUT"
+          else
+            echo "source=htc-sandbox-${SUFFIX}" >> "$GITHUB_OUTPUT"
+            echo "pin=htc-sandbox-release-pins" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Ensure pin repository exists (no lifecycle)
+        env:
+          PIN: ${{ steps.repos.outputs.pin }}
+          ENV_NAME: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+          # Distinguish AccessDenied from genuinely missing repository.
+          set +e
+          DESC_ERR=$(aws ecr describe-repositories --repository-names "$PIN" --output json 2>&1)
+          DESC_RC=$?
+          set -e
+          if [ "$DESC_RC" -ne 0 ]; then
+            if echo "$DESC_ERR" | grep -Eqi 'AccessDenied|UnauthorizedOperation|not authorized'; then
+              echo "::error::AccessDenied inspecting pin repo $PIN. Grant the deploy role ecr:DescribeRepositories (Resource *) and pin-repo read/write. Do not treat this as missing."
+              exit 1
+            fi
+            if echo "$DESC_ERR" | grep -Eqi 'RepositoryNotFoundException|does not exist'; then
+              if [ "$ENV_NAME" = "production" ]; then
+                echo "::error::Production pin repo $PIN is missing. STOP — create it only in an authorized activation window (no lifecycle). This workflow will not create it."
+                exit 1
+              fi
+              aws ecr create-repository --repository-name "$PIN" \
+                --image-tag-mutability MUTABLE \
+                --image-scanning-configuration scanOnPush=false \
+                --tags Key=htc-env,Value=$ENV_NAME Key=htc-purpose,Value=release-pins
+            else
+              echo "::error::Failed to inspect pin repo $PIN (rc=$DESC_RC). Refusing to proceed."
+              echo "$DESC_ERR" | head -5 >&2
+              exit 1
+            fi
+          fi
+
+          set +e
+          LIFE_ERR=$(aws ecr get-lifecycle-policy --repository-name "$PIN" 2>&1)
+          LIFE_RC=$?
+          set -e
+          if [ "$LIFE_RC" -eq 0 ]; then
+            echo "::error::Pin repo $PIN has a lifecycle policy — refuse (protection would not be durable)."
+            exit 1
+          fi
+          if echo "$LIFE_ERR" | grep -Eqi 'AccessDenied|UnauthorizedOperation|not authorized'; then
+            echo "::error::AccessDenied reading lifecycle policy on $PIN. Grant ecr:GetLifecyclePolicy on the pin repository ARN."
+            exit 1
+          fi
+          if ! echo "$LIFE_ERR" | grep -Eqi 'LifecyclePolicyNotFoundException'; then
+            echo "::error::Unexpected error inspecting lifecycle on $PIN"
+            echo "$LIFE_ERR" | head -5 >&2
+            exit 1
+          fi
+          echo "Pin repo $PIN ready (no lifecycle)"
+
+      - name: Inventory existing Production active/rollback pins
+        if: inputs.environment == 'production'
+        env:
+          PIN: ${{ steps.repos.outputs.pin }}
+        run: |
+          set -euo pipefail
+          python3 <<'PY'
+          import json, subprocess
+          tags = [
+            "production-venue-active",
+            "production-venue-rollback-1",
+            "production-marketing-active",
+            "production-marketing-rollback-1",
+            "production-workspace-active",
+            "production-workspace-rollback-1",
+          ]
+          inv = {}
+          for tag in tags:
+            try:
+              d = subprocess.check_output([
+                "aws","ecr","describe-images","--repository-name","htc-release-pins",
+                "--image-ids",f"imageTag={tag}",
+                "--query","imageDetails[0].imageDigest","--output","text",
+              ], text=True).strip()
+            except subprocess.CalledProcessError as e:
+              err = (e.stderr or str(e)).lower()
+              if "accessdenied" in err or "not authorized" in err:
+                  raise SystemExit(f"::error::AccessDenied reading pin tag {tag}")
+              d = "MISSING"
+            inv[tag] = d
+            print(f"PRE_PIN {tag}={d}")
+          open("/tmp/pre-pin-inventory.json","w").write(json.dumps(inv, indent=2))
+          PY
+
+      - name: Verify source digests exist before pin
+        env:
+          SRC: ${{ steps.repos.outputs.source }}
+          MODE: ${{ inputs.mode }}
+          ACTIVE: ${{ inputs.active_digest }}
+          ROLLBACK: ${{ inputs.rollback_digest }}
+          CANDIDATE: ${{ inputs.candidate_digest }}
+        run: |
+          set -euo pipefail
+          if [ "$MODE" = "candidate" ]; then
+            DIGESTS=("$CANDIDATE")
+          else
+            DIGESTS=("$ACTIVE" "$ROLLBACK")
+          fi
+          for D in "${DIGESTS[@]}"; do
+            set +e
+            GOT=$(aws ecr describe-images --repository-name "$SRC" \
+              --image-ids "imageDigest=${D}" \
+              --query 'imageDetails[0].imageDigest' --output text 2>/tmp/src-desc.err)
+            RC=$?
+            set -e
+            if [ "$RC" -ne 0 ]; then
+              if grep -Eqi 'AccessDenied|not authorized' /tmp/src-desc.err; then
+                echo "::error::AccessDenied describing source image on $SRC"
+                exit 1
+              fi
+              echo "::error::Source $SRC missing $D"
+              cat /tmp/src-desc.err >&2 || true
+              exit 1
+            fi
+            if [ "$GOT" != "$D" ]; then
+              echo "::error::Source $SRC missing $D"
+              exit 1
+            fi
+          done
+
+      - name: Crane pin
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          chmod +x scripts/ci/ecr-pin-release-images.sh
+          if [ "$MODE" = "candidate" ]; then
+            scripts/ci/ecr-pin-release-images.sh \
+              --mode candidate \
+              --registry "$REGISTRY" \
+              --pin-repo "${{ steps.repos.outputs.pin }}" \
+              --source-repo "${{ steps.repos.outputs.source }}" \
+              --candidate-digest "${{ inputs.candidate_digest }}" \
+              --candidate-label "${{ inputs.candidate_label }}" \
+              --service "${{ inputs.service }}" \
+              --env "${{ inputs.environment }}"
+          else
+            scripts/ci/ecr-pin-release-images.sh \
+              --mode active-rollback \
+              --registry "$REGISTRY" \
+              --pin-repo "${{ steps.repos.outputs.pin }}" \
+              --source-repo "${{ steps.repos.outputs.source }}" \
+              --active-digest "${{ inputs.active_digest }}" \
+              --rollback-digest "${{ inputs.rollback_digest }}" \
+              --service "${{ inputs.service }}" \
+              --env "${{ inputs.environment }}"
+          fi
+
+      - name: Verify candidate pin + protected tags unchanged
+        if: inputs.environment == 'production' && inputs.mode == 'candidate'
+        env:
+          PIN: ${{ steps.repos.outputs.pin }}
+          SVC: ${{ inputs.service }}
+          LABEL: ${{ inputs.candidate_label }}
+          EXPECT: ${{ inputs.candidate_digest }}
+        run: |
+          set -euo pipefail
+          TAG="production-${SVC}-candidate-${LABEL}"
+          GOT=$(aws ecr describe-images --repository-name "$PIN" \
+            --image-ids "imageTag=${TAG}" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          if [ "$GOT" != "$EXPECT" ]; then
+            echo "::error::Candidate pin $TAG digest $GOT != $EXPECT"
+            exit 1
+          fi
+          echo "CANDIDATE_OK $TAG=$GOT"
+          python3 <<'PY'
+          import json, subprocess, sys
+          pre = json.load(open("/tmp/pre-pin-inventory.json"))
+          changed = False
+          for tag, before in pre.items():
+              try:
+                  now = subprocess.check_output([
+                      "aws","ecr","describe-images","--repository-name","htc-release-pins",
+                      "--image-ids",f"imageTag={tag}",
+                      "--query","imageDetails[0].imageDigest","--output","text",
+                  ], text=True).strip()
+              except subprocess.CalledProcessError:
+                  now = "MISSING"
+              print(f"POST_PIN {tag} pre={before} post={now}")
+              if now != before:
+                  print(f"::error::Protected pin tag {tag} changed during candidate pin")
+                  changed = True
+          sys.exit(1 if changed else 0)
+          PY
+
+      - name: Summary
+        run: |
+          echo "## ECR pin complete" >> "$GITHUB_STEP_SUMMARY"
+          echo "- env: ${{ inputs.environment }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- service: ${{ inputs.service }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- mode: ${{ inputs.mode }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- pin repo: ${{ steps.repos.outputs.pin }}" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.mode }}" = "candidate" ]; then
+            echo "- candidate: \`${{ inputs.candidate_digest }}\` tag label \`${{ inputs.candidate_label }}\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "- protected active/rollback tags: unchanged (verified)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- active: \`${{ inputs.active_digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "- rollback: \`${{ inputs.rollback_digest }}\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "- mechanism: crane copy (layers preserved)" >> "$GITHUB_STEP_SUMMARY"

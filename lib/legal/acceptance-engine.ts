@@ -14,8 +14,10 @@ import {
   type LegalAcceptanceUserType,
 } from "@/lib/legal/required-documents";
 import {
-  getActiveLegalDocumentByType,
+  getActiveLegalDocumentMetadataByType,
+  getActiveLegalDocumentsMetadataByTypes,
   getLatestLegalAcceptanceForDocumentType,
+  getLatestLegalAcceptancesForDocumentTypes,
   getLegalDocumentById,
   insertLegalAcceptance,
 } from "@/lib/legal/repository";
@@ -119,6 +121,15 @@ export type LegalAcceptanceEngineDeps = {
    */
   userExists?: (userId: string) => Promise<boolean>;
   publishEvent?: typeof publishLegalEvent;
+  /**
+   * Optional batched gate path (metadata actives + acceptances).
+   * When present, `getAcceptedDocuments` uses it instead of N× per-type calls.
+   */
+  getAcceptedDocumentSnapshots?: (input: {
+    documentTypes: readonly LegalDocumentType[];
+    userId?: string | null;
+    relationshipId?: string | null;
+  }) => Promise<AcceptedDocumentSnapshot[]>;
 };
 
 /** Exact string match on version — all engine version decisions use this. */
@@ -135,7 +146,8 @@ function createDefaultDeps(): LegalAcceptanceEngineDeps {
     async getActiveDocumentByType(documentType) {
       if (!isSupabaseConfigured) return null;
       const admin = createAdminClient();
-      return getActiveLegalDocumentByType(admin, documentType);
+      // Gate path: metadata only — never pull full legal body text here.
+      return getActiveLegalDocumentMetadataByType(admin, documentType);
     },
     async getDocumentById(id) {
       if (!isSupabaseConfigured) return null;
@@ -153,6 +165,41 @@ function createDefaultDeps(): LegalAcceptanceEngineDeps {
       }
       const admin = createAdminClient();
       return insertLegalAcceptance(admin, input);
+    },
+    async getAcceptedDocumentSnapshots(input) {
+      if (!isSupabaseConfigured) {
+        return input.documentTypes.map((documentType) => ({
+          documentType,
+          active: null,
+          acceptance: null,
+          isCurrent: false,
+        }));
+      }
+      const admin = createAdminClient();
+      const userId = input.userId?.trim() || null;
+      const relationshipId = input.relationshipId?.trim() || null;
+      const [actives, acceptances] = await Promise.all([
+        getActiveLegalDocumentsMetadataByTypes(admin, input.documentTypes),
+        userId || relationshipId
+          ? getLatestLegalAcceptancesForDocumentTypes(admin, {
+              documentTypes: input.documentTypes,
+              userId,
+              relationshipId,
+            })
+          : Promise.resolve(
+              new Map<LegalDocumentType, LegalAcceptance | null>(),
+            ),
+      ]);
+      return input.documentTypes.map((documentType) => {
+        const active = actives.get(documentType) ?? null;
+        const acceptance = acceptances.get(documentType) ?? null;
+        return {
+          documentType,
+          active,
+          acceptance,
+          isCurrent: isAcceptanceCurrentForActive(acceptance, active),
+        };
+      });
     },
     publishEvent: publishLegalEvent,
   };
@@ -174,7 +221,21 @@ export class LegalAcceptanceService {
   private readonly deps: LegalAcceptanceEngineDeps;
 
   constructor(deps?: Partial<LegalAcceptanceEngineDeps>) {
-    this.deps = { ...createDefaultDeps(), ...deps };
+    if (!deps) {
+      this.deps = createDefaultDeps();
+      return;
+    }
+    // Injected seams (unit tests / custom hosts): merge required methods, but
+    // do not keep the default batch snapshot unless the caller opts in.
+    // Otherwise Partial mocks leave getAcceptedDocumentSnapshots from defaults
+    // and silently bypass the injected per-type functions.
+    const defaults = createDefaultDeps();
+    this.deps = { ...defaults, ...deps };
+    if (!("getAcceptedDocumentSnapshots" in deps)) {
+      delete this.deps.getAcceptedDocumentSnapshots;
+    } else if (deps.getAcceptedDocumentSnapshots === undefined) {
+      delete this.deps.getAcceptedDocumentSnapshots;
+    }
   }
 
   /** Required document types from config (no DB). */
@@ -205,6 +266,14 @@ export class LegalAcceptanceService {
     const types = this.getRequiredDocuments(user.userType);
     const userId = user.userId?.trim() || null;
     const relationshipId = user.relationshipId?.trim() || null;
+
+    if (this.deps.getAcceptedDocumentSnapshots) {
+      return this.deps.getAcceptedDocumentSnapshots({
+        documentTypes: types,
+        userId,
+        relationshipId,
+      });
+    }
 
     return Promise.all(
       types.map(async (documentType) => {

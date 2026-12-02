@@ -31,8 +31,10 @@ import {
   WHITE_GLOVE_AMOUNT_CENTS,
   getPricingOfferStore,
   isPricingLaunchV1Ready,
+  planKeyFromLaunchPriceId,
   requireDurablePricingOfferStore,
   shouldHonorIssuedFoundingOffer,
+  tryParseSaasPlanKey,
 } from "@shared/pricing";
 import { shouldEndFoundingEligibilityOnSubscriptionEvent } from "@shared/pricing/founding-lifecycle";
 
@@ -88,6 +90,7 @@ export async function POST(request: Request) {
         subscription,
         event.type === "customer.subscription.deleted",
         event.type === "customer.subscription.created",
+        event.created,
       );
       break;
     }
@@ -539,14 +542,48 @@ async function handleCheckoutCompleted(
   }
 }
 
+function resolveSaasPlanKeyFromSubscription(
+  subscription: Stripe.Subscription,
+  metaPlan: string | null,
+): string | null {
+  const fromMeta = tryParseSaasPlanKey(metaPlan);
+  if (fromMeta) return fromMeta;
+  const priceId =
+    typeof subscription.items?.data?.[0]?.price === "string"
+      ? subscription.items.data[0].price
+      : subscription.items?.data?.[0]?.price?.id ?? null;
+  return planKeyFromLaunchPriceId(priceId);
+}
+
+function assertEntitlementSyncRetryable(
+  result: { ok: boolean; detail: string },
+  context: string,
+): void {
+  if (result.ok) return;
+  const detail = result.detail || "";
+  // Venue not provisioned yet — throw so Stripe retries after provisioning.
+  if (
+    /no matching product venue|venue not found|entitlement API 404/i.test(detail)
+  ) {
+    throw new Error(`${context}: ${detail}`);
+  }
+  console.warn(`[stripe] ${context}`, { detail });
+}
+
 async function handleSubscriptionLifecycle(
   stripe: Stripe,
   subscription: Stripe.Subscription,
   deleted: boolean,
   _created: boolean,
+  eventCreatedUnix?: number,
 ): Promise<void> {
   const meta = subscription.metadata ?? {};
   const plan = meta.plan_tier ?? meta.htc_plan ?? meta.wevenu_plan ?? null;
+  const saasPlanKey = resolveSaasPlanKeyFromSubscription(subscription, plan);
+  const stripeEventCreatedAt =
+    typeof eventCreatedUnix === "number"
+      ? new Date(eventCreatedUnix * 1000).toISOString()
+      : null;
   const customerId =
     typeof subscription.customer === "string"
       ? subscription.customer
@@ -625,24 +662,56 @@ async function handleSubscriptionLifecycle(
       );
     }
     const rel = relResolution.ok ? relResolution.relationship : null;
+
+    // Re-retrieve live subscription before entitlement apply (unless deleted)
+    // so same-timestamp / concurrent webhook deliveries converge on Stripe's
+    // current authoritative status and plan — not a stale event payload.
+    let entitlementSource: Stripe.Subscription = subscription;
+    if (!deleted) {
+      try {
+        entitlementSource = await stripe.subscriptions.retrieve(subscription.id, {
+          expand: ["items.data.price"],
+        });
+      } catch (retrieveErr) {
+        console.warn(
+          "[stripe] entitlement retrieve failed; using event subscription object",
+          retrieveErr,
+        );
+      }
+    }
+
     const periodEndUnix = (
-      subscription as { current_period_end?: number }
+      entitlementSource as { current_period_end?: number }
     ).current_period_end;
     const currentPeriodEnd =
       typeof periodEndUnix === "number"
         ? new Date(periodEndUnix * 1000).toISOString()
         : null;
-    const stripeStatus = deleted ? "canceled" : subscription.status;
+    const stripeStatus = deleted ? "canceled" : entitlementSource.status;
+    const entitlementPlanKey = resolveSaasPlanKeyFromSubscription(
+      entitlementSource,
+      entitlementSource.metadata?.plan_tier ??
+        entitlementSource.metadata?.htc_plan ??
+        entitlementSource.metadata?.wevenu_plan ??
+        plan,
+    );
+    const entitlementCustomerId =
+      typeof entitlementSource.customer === "string"
+        ? entitlementSource.customer
+        : entitlementSource.customer?.id ?? customerId;
     // Do not pass ownerEmail for venue resolution — product resolves by
     // venueId / subscription id / unambiguous customer id only.
-    await syncStripeEntitlementToProduct({
+    const entitlementSync = await syncStripeEntitlementToProduct({
       venueId: rel?.productSync?.venueId ?? null,
       relationshipId: rel?.id ?? null,
-      stripeCustomerId: customerId,
-      stripeSubscriptionId: subscription.id,
+      stripeCustomerId: entitlementCustomerId,
+      stripeSubscriptionId: entitlementSource.id,
       stripeStatus,
-      cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end) && !deleted,
+      cancelAtPeriodEnd:
+        Boolean(entitlementSource.cancel_at_period_end) && !deleted,
       currentPeriodEnd,
+      saasPlanKey: entitlementPlanKey ?? saasPlanKey,
+      stripeEventCreatedAt,
       dunningStartedAt: rel?.dunning?.startedAt ?? null,
       dunningClearedAt: rel?.dunning?.clearedAt ?? null,
       preferNonpaymentReason:
@@ -653,13 +722,17 @@ async function handleSubscriptionLifecycle(
         ? "Stripe subscription deleted"
         : `Stripe subscription ${stripeStatus}`,
     });
+    assertEntitlementSyncRetryable(
+      entitlementSync,
+      "subscription entitlement sync deferred",
+    );
 
     // Founding ends when the subscription fully ends — not on scheduled cancel.
     if (
       shouldEndFoundingEligibilityOnSubscriptionEvent({
         stripeStatus,
         deleted,
-        cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+        cancelAtPeriodEnd: Boolean(entitlementSource.cancel_at_period_end),
       })
     ) {
       const venueId = rel?.productSync?.venueId?.trim() || null;
@@ -864,7 +937,14 @@ async function handleInvoicePaid(
       }
       const rel = relResolution.ok ? relResolution.relationship : null;
       const periodEndUnix = (sub as { current_period_end?: number }).current_period_end;
-      await syncStripeEntitlementToProduct({
+      const invoiceMeta = sub.metadata ?? {};
+      const invoicePlan =
+        invoiceMeta.plan_tier ??
+        invoiceMeta.htc_plan ??
+        invoiceMeta.wevenu_plan ??
+        null;
+      const invoicePlanKey = resolveSaasPlanKeyFromSubscription(sub, invoicePlan);
+      const invoiceEntitlementSync = await syncStripeEntitlementToProduct({
         venueId: rel?.productSync?.venueId ?? null,
         relationshipId: rel?.id ?? null,
         stripeCustomerId: customerId,
@@ -875,10 +955,15 @@ async function handleInvoicePaid(
           typeof periodEndUnix === "number"
             ? new Date(periodEndUnix * 1000).toISOString()
             : null,
+        saasPlanKey: invoicePlanKey,
         dunningStartedAt: rel?.dunning?.startedAt ?? null,
         dunningClearedAt: new Date().toISOString(),
         reason: "invoice.paid entitlement sync",
       });
+      assertEntitlementSyncRetryable(
+        invoiceEntitlementSync,
+        "invoice.paid entitlement sync deferred",
+      );
 
       // Phase 3: correlate paid renewal invoices with scheduled tier upgrades.
       try {

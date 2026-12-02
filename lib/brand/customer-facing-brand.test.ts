@@ -25,7 +25,9 @@ const CUSTOMER_FACING_URL_SOURCES = [
   "app/api/portal/messages/route.ts",
   "app/api/portal/participants/route.ts",
   "app/api/portal/export/route.ts",
+  "app/api/vendor/export/route.ts",
   "components/settings/data-export-section.tsx",
+  "components/vendor-app/vendor-data-export-section.tsx",
   "components/settings/import-wizard.tsx",
 ];
 

@@ -68,7 +68,7 @@ describe("template collection IA standardization", () => {
     const labels = read("components/library/labels.ts");
     assert.match(labels, /useTemplate: "Use"/);
     assert.match(labels, /useTimeline: "Use"/);
-    assert.match(labels, /useFloorPlan: "Use"/);
+    assert.match(labels, /useFloorPlan: "Use on event"/);
   });
 
   it("Templates landing does not expose Choices Templates", () => {

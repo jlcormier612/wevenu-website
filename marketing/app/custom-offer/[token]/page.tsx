@@ -25,13 +25,6 @@ export default async function CustomOfferPage({
       <p className="font-[family-name:var(--font-script)] text-3xl text-[color:var(--color-forest,#1f3d2b)]">
         Hello to Cheers
       </p>
-      <h1 className="mt-4 font-[family-name:var(--font-heading)] text-3xl font-medium tracking-tight text-[color:var(--color-ink,#1a1a1a)]">
-        Your private offer
-      </h1>
-      <p className="mt-2 text-base text-[color:var(--color-muted,#5c5c5c)]">
-        Review the terms below. Nothing is charged until you accept and complete
-        secure checkout.
-      </p>
       {sp.canceled === "1" ? (
         <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           Checkout was canceled. Your accepted terms are unchanged — you can try

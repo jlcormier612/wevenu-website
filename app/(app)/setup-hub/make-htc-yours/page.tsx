@@ -1,14 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import {
   MilestoneDetailShell,
   MilestoneStepCard,
 } from "@/components/setup-hub/phase-a/milestone-detail-shell";
+import { GuidedResourceSetupCard } from "@/components/setup-hub/guided-resource-setup-card";
+import { NavListBodyFallback } from "@/components/shell/nav-list-body-fallback";
 import { Button } from "@/components/ui/button";
 import { getSpaces } from "@/lib/availability/service";
 import { phaseAImportFlags } from "@/lib/import/activity";
 import { getImportBatches } from "@/lib/import/batches";
+import { EMPTY_GUIDED_RESOURCE_SETUP } from "@/lib/setup-hub/guided-resource-setup";
 import { buildPhaseAMilestones } from "@/lib/setup-hub/phase-a-milestones";
 import { loadMilestone02Context } from "@/lib/setup-hub/phase-b1-load";
 import { SECTION_STATUS_LABEL, STARTER_READY_SUPPORTING } from "@/lib/setup-hub/phase-b1-readiness";
@@ -17,7 +21,7 @@ import { PHASE_B1_M02_ROUTES } from "@/lib/setup-hub/phase-b1-routes";
 export const metadata: Metadata = { title: "Make HTC yours — Setup" };
 export const dynamic = "force-dynamic";
 
-export default async function MakeHtcYoursPage() {
+async function MakeHtcYoursBody() {
   const ctx = await loadMilestone02Context();
   if (!ctx) return null;
 
@@ -158,7 +162,31 @@ export default async function MakeHtcYoursPage() {
             <p className="text-sm text-muted-foreground">{STARTER_READY_SUPPORTING}</p>
           ) : null}
         </MilestoneStepCard>
+
+        <GuidedResourceSetupCard
+          initial={ctx.hubState?.guidedResourceSetup ?? EMPTY_GUIDED_RESOURCE_SETUP}
+        />
       </MilestoneDetailShell>
+    </div>
+  );
+}
+
+export default function MakeHtcYoursPage() {
+  return (
+    <div className="htc-hospitality-page" data-testid="make-htc-yours-streaming-root">
+      <Suspense
+        fallback={
+          <MilestoneDetailShell
+            number="02"
+            title="Make HTC yours"
+            intro="We've given you a head start with ready-to-personalize templates and planning resources. Let's make them fit the way your venue works."
+          >
+            <NavListBodyFallback label="Loading Make HTC yours" />
+          </MilestoneDetailShell>
+        }
+      >
+        <MakeHtcYoursBody />
+      </Suspense>
     </div>
   );
 }

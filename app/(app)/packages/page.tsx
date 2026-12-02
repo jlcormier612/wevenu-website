@@ -40,7 +40,7 @@ export default async function PackagesPage({
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Packages & Pricing"
-          description="Priced offers you sell before booking. Inclusions are your commercial story — not Event Order choices."
+          description="Create the packages you sell to clients, set your prices and describe what's included."
           actions={
             <Button type="button" render={<Link href={newPackageHref} />}>
               + New package
@@ -49,7 +49,16 @@ export default async function PackagesPage({
         />
       </div>
       <LibraryHowItWorks tone="calm">
-        Author package names, pricing, and inclusion lines here. Inclusions are written on the package itself — they are not selected from the choices catalog. For delivery plans and couple choice groups, use Event Order plans.
+        <p className="font-medium text-heading">Packages and Event Orders work together</p>
+        <p className="mt-1">
+          Your package describes what clients purchase when they book. Use Event Orders to organize
+          their included choices and any optional extras as they plan their event.
+        </p>
+        <p className="mt-2">
+          <Link href="/library/event-order-templates" className="font-medium text-primary underline-offset-2 hover:underline">
+            View Event Order Templates
+          </Link>
+        </p>
       </LibraryHowItWorks>
       <PackageList initialPackages={packages} missingStarterKeys={missingStarterKeys} />
     </div>

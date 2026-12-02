@@ -1051,27 +1051,46 @@ export function EventDetail({
             <CardHeader className="gap-0.5">
               <CardTitle className="text-base">Celebration summary</CardTitle>
               <CardDescription className="text-xs leading-snug" data-testid="event-order-overview-summary">
+                {eventOrder?.sharedAt &&
+                eventOrder.revision != null &&
+                eventOrder.clientAgreedRevision != null &&
+                eventOrder.revision > eventOrder.clientAgreedRevision
+                  ? "Your clients have the previous version. Review your changes and send the updated copy when you're ready. "
+                  : eventOrder?.sharedAt
+                    ? "This Event Order has been shared with your clients. "
+                    : "Review what's included in this booking and the choices you want your clients to make. Share the Event Order when you're ready. "}
                 {selectedPackage
                   ? `Package: ${selectedPackage.name}. `
                   : "No package selected. "}
-                {eventOrderOverviewSummary({
-                  choices: clientChoices ?? [],
-                  eventOrder: eventOrder
-                    ? {
-                        status: eventOrder.status,
-                        sharedAt: eventOrder.sharedAt,
-                        clientAgreedAt: eventOrder.clientAgreedAt ?? null,
-                        clientAgreedRevision: eventOrder.clientAgreedRevision ?? null,
-                        revision: eventOrder.revision,
-                      }
-                    : null,
-                  hasEoInvoice: Boolean(eventOrder && invoices.some(
-                    (inv) => inv.eventOrderId === eventOrder.id && inv.status !== "void"
-                      && !(bookingCommitmentInvoiceIds ?? []).includes(inv.id),
-                  )),
-                  unbilledAmount: financialImpact?.unbilledAmount ?? 0,
-                  hasPaymentPlan: Boolean(linkedScheduleId),
-                })}
+                {(() => {
+                  const eoInvoices = eventOrder
+                    ? invoices.filter(
+                        (inv) =>
+                          inv.eventOrderId === eventOrder.id
+                          && inv.status !== "void"
+                          && !(bookingCommitmentInvoiceIds ?? []).includes(inv.id),
+                      )
+                    : [];
+                  // Prefer draft — same authority as journey Open draft invoice.
+                  const eoLinkedInvoice =
+                    eoInvoices.find((inv) => inv.status === "draft") ?? eoInvoices[0] ?? null;
+                  return eventOrderOverviewSummary({
+                    choices: clientChoices ?? [],
+                    eventOrder: eventOrder
+                      ? {
+                          status: eventOrder.status,
+                          sharedAt: eventOrder.sharedAt,
+                          clientAgreedAt: eventOrder.clientAgreedAt ?? null,
+                          clientAgreedRevision: eventOrder.clientAgreedRevision ?? null,
+                          revision: eventOrder.revision,
+                        }
+                      : null,
+                    hasEoInvoice: Boolean(eoLinkedInvoice),
+                    eoInvoiceStatus: eoLinkedInvoice?.status ?? null,
+                    unbilledAmount: financialImpact?.unbilledAmount ?? 0,
+                    hasPaymentPlan: Boolean(linkedScheduleId),
+                  });
+                })()}
                 {eventInventory
                   ? ` Items for this event: ${eventInventory.status.replace(/_/g, " ")}.`
                   : " Items for this event: not started."}
@@ -1411,6 +1430,9 @@ export function EventDetail({
             title="Floor Plans"
             testId="event-floorplan-tab"
           >
+            <p className="mb-3 text-sm text-muted-foreground" data-testid="event-floorplan-guidance">
+              Review layouts prepared for this booking, personalize placement as needed, then Mark Ready when the arrangement should be locked for the event. Informational furniture notes on other spaces do not block readiness.
+            </p>
             <FloorPlanWorkspace
               eventId={event.id}
               floorPlans={event.floorPlans}

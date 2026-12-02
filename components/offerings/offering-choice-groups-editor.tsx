@@ -303,7 +303,7 @@ function ChoiceGroupCard({
         <p className="text-xs text-muted-foreground">
           {group.memberOfferingIds.length > 0
             ? "All items under this major are already in this category."
-            : "No child Offerings are linked under this parent yet. Use “+ Item under this” or Edit → Belongs under major choices, then assign them here."}
+            : "No child Offerings are linked under this parent yet. Use “+ Add option” or Edit → Which groups should this option appear in, then assign them here."}
         </p>
       )}
     </li>

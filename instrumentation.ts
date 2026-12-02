@@ -15,6 +15,28 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     try {
+      const { registerSlowRequestHttpDiagnostics } = await import(
+        "@/lib/observability/register-slow-request-http"
+      );
+      registerSlowRequestHttpDiagnostics();
+    } catch (error) {
+      const code =
+        error && typeof error === "object" && "code" in error
+          ? String((error as { code?: unknown }).code)
+          : "";
+      const message = error instanceof Error ? error.message : String(error);
+      if (
+        !(
+          code === "MODULE_NOT_FOUND" ||
+          message.includes("Cannot find module") ||
+          message.includes("Can't resolve")
+        )
+      ) {
+        throw error;
+      }
+    }
+
+    try {
       const { register: registerRequestEvents } = await import(
         "@/lib/platform-events/wire-requests"
       );

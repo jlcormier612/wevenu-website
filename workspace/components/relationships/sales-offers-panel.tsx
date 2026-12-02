@@ -4,14 +4,21 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
+  SAAS_PRICE_CATALOG_V1,
   formatUsdFromCents,
+  getCatalogEntry,
   listAmountCents,
 } from "@shared/pricing/catalog";
 import {
   defaultEligibilityFromCrmHints,
   normalizeStandardDiscountEvidence,
   projectEligibleDiscount,
+  validateSalesOfferTerms,
 } from "@shared/pricing/sales-offer-compute";
+import {
+  illustrateMonthlyPricingByPlan,
+  type MonthlyPlanIllustrationRow,
+} from "@shared/pricing/sales-offer-customer-copy";
 import type {
   SalesOfferStandardDiscountEligibility,
   SalesOfferStandardDiscountEvidence,
@@ -130,14 +137,14 @@ type EditorState = {
   afterIntroPricing: "standard_list" | "eligible_discount";
   percentUpgradePolicy: "follow" | "end";
   amountUpgradePolicy: "follow" | "end";
-  fixedUpgradePolicy: "keep" | "end" | "replace";
+  /** Empty until the founder explicitly chooses for new fixed-rate offers. */
+  fixedUpgradePolicy: "keep" | "end" | "replace" | "";
   replaceGrowingDollars: string;
   replaceFlourishDollars: string;
   fixedUpgradeFallback: "standard_list" | "eligible_discount";
   whiteGloveMode: "none" | "standard_499" | "weven_399" | "custom" | "waived";
   whiteGloveCustomDollars: string;
   expiresAt: string;
-  showTierUpgrade: boolean;
   standardDiscountEligibility: SalesOfferStandardDiscountEligibility;
   standardDiscountEvidence: SalesOfferStandardDiscountEvidence;
 };
@@ -161,16 +168,12 @@ const PLANS: Array<{
   name: string;
   price: string;
   range: string;
-}> = [
-  { key: "starter", name: "Gather", price: "$199/month", range: "0–25 events / year" },
-  { key: "growing", name: "Celebrate", price: "$249/month", range: "26–75 events / year" },
-  {
-    key: "professional",
-    name: "Flourish",
-    price: "$349/month",
-    range: "76+ events / year",
-  },
-];
+}> = SAAS_PRICE_CATALOG_V1.map((entry) => ({
+  key: entry.planKey,
+  name: entry.name,
+  price: `${formatUsdFromCents(entry.listAmountCents)}/month`,
+  range: entry.capacityLabel,
+}));
 
 function dollarsToCents(raw: string): number | null {
   const t = raw.trim().replace(/\$/g, "");
@@ -234,14 +237,13 @@ function defaultEditor(
     afterIntroPricing: "standard_list",
     percentUpgradePolicy: "follow",
     amountUpgradePolicy: "follow",
-    fixedUpgradePolicy: "keep",
+    fixedUpgradePolicy: "",
     replaceGrowingDollars: "",
     replaceFlourishDollars: "",
     fixedUpgradeFallback: "standard_list",
     whiteGloveMode: "none",
     whiteGloveCustomDollars: "299",
     expiresAt: "",
-    showTierUpgrade: false,
     standardDiscountEligibility: eligibility.standardDiscountEligibility,
     standardDiscountEvidence: eligibility.standardDiscountEvidence,
   };
@@ -264,8 +266,11 @@ function editorFromOffer(offer: OfferRow): EditorState {
       offer.percentUpgradePolicy as EditorState["percentUpgradePolicy"],
     amountUpgradePolicy:
       offer.amountUpgradePolicy as EditorState["amountUpgradePolicy"],
-    fixedUpgradePolicy:
-      offer.fixedUpgradePolicy as EditorState["fixedUpgradePolicy"],
+    fixedUpgradePolicy: (offer.fixedUpgradePolicy === "keep" ||
+    offer.fixedUpgradePolicy === "end" ||
+    offer.fixedUpgradePolicy === "replace"
+      ? offer.fixedUpgradePolicy
+      : "") as EditorState["fixedUpgradePolicy"],
     replaceGrowingDollars: centsToDollarsInput(
       offer.fixedReplacementPrices?.growing ?? null,
     ),
@@ -280,7 +285,6 @@ function editorFromOffer(offer: OfferRow): EditorState {
       offer.whiteGloveMode === "custom" ? offer.whiteGloveAmountCents : 29900,
     ),
     expiresAt: offer.expiresAt ? offer.expiresAt.slice(0, 10) : "",
-    showTierUpgrade: offer.pricingKind !== "standard",
     standardDiscountEligibility:
       offer.standardDiscountEligibility ?? "not_established",
     standardDiscountEvidence:
@@ -332,7 +336,10 @@ function buildTerms(editor: EditorState) {
     afterIntroPricing: editor.afterIntroPricing,
     percentUpgradePolicy: editor.percentUpgradePolicy,
     amountUpgradePolicy: editor.amountUpgradePolicy,
-    fixedUpgradePolicy: editor.fixedUpgradePolicy,
+    fixedUpgradePolicy:
+      editor.pricingKind === "fixed_rate"
+        ? editor.fixedUpgradePolicy || undefined
+        : editor.fixedUpgradePolicy || "keep",
     fixedReplacementPrices,
     fixedUpgradeFallback:
       editor.pricingKind === "fixed_rate" &&
@@ -656,9 +663,48 @@ export function SalesOffersPanel({
       list,
       monthly,
       savings: Math.max(0, list - monthly),
-      planName: PLANS.find((p) => p.key === editor.planKey)?.name || "Gather",
+      planName:
+        getCatalogEntry(editor.planKey).name ||
+        PLANS.find((p) => p.key === editor.planKey)?.name ||
+        "Gather",
     };
   }, [editor]);
+
+  const monthlyIllustration = useMemo((): MonthlyPlanIllustrationRow[] => {
+    if (editor.pricingKind === "standard") return [];
+    const validated = validateSalesOfferTerms(buildTerms(editor) as never);
+    if (!validated.ok) {
+      // Still show starting-plan estimate while upgrade policy is incomplete.
+      const starting = getCatalogEntry(editor.planKey);
+      return [
+        {
+          planKey: editor.planKey,
+          name: starting.name,
+          amountCents: liveCalc.monthly,
+          role: "starting",
+          state: "priced",
+          note: "Starting plan",
+        },
+        ...SAAS_PRICE_CATALOG_V1.filter((e) => e.planKey !== editor.planKey)
+          .filter((e) => {
+            const order: SaasPlanKey[] = ["starter", "growing", "professional"];
+            return order.indexOf(e.planKey) > order.indexOf(editor.planKey);
+          })
+          .map((e) => ({
+            planKey: e.planKey,
+            name: e.name,
+            amountCents: null,
+            role: "higher" as const,
+            state: "missing_input" as const,
+            note:
+              editor.pricingKind === "fixed_rate" && !editor.fixedUpgradePolicy
+                ? "Choose upgrade behavior to preview"
+                : "Complete required fields to preview",
+          })),
+      ];
+    }
+    return illustrateMonthlyPricingByPlan(validated.normalized);
+  }, [editor, liveCalc.monthly]);
 
   function openCreate() {
     if (relationshipMissing) return;
@@ -755,6 +801,12 @@ export function SalesOffersPanel({
   async function confirmAndSendOffer() {
     if (!editingId) {
       setError("Save the draft before sending.");
+      return;
+    }
+    if (editor.pricingKind === "fixed_rate" && !editor.fixedUpgradePolicy) {
+      setError(
+        "Choose what happens if the venue moves to a higher plan before sending a fixed-rate offer.",
+      );
       return;
     }
     if (dirty) {
@@ -1060,19 +1112,19 @@ export function SalesOffersPanel({
   }
 
   const isSpecial = editor.pricingKind !== "standard";
-  const showAfterIntro =
-    isSpecial && editor.durationPreset !== "ongoing";
+  const showAfterIntro = isSpecial && editor.durationPreset !== "ongoing";
   const showEligibilitySelector =
     (showAfterIntro && editor.afterIntroPricing === "eligible_discount") ||
     (isSpecial &&
       editor.pricingKind === "fixed_rate" &&
       editor.fixedUpgradePolicy === "replace" &&
-      editor.fixedUpgradeFallback === "eligible_discount" &&
-      editor.showTierUpgrade);
+      editor.fixedUpgradeFallback === "eligible_discount");
   const eligibilityProjection = projectEligibleDiscount(
     editor.planKey,
     editor.standardDiscountEligibility,
   );
+  const fixedUpgradeMissing =
+    editor.pricingKind === "fixed_rate" && !editor.fixedUpgradePolicy;
 
   return (
     <Panel
@@ -1194,74 +1246,75 @@ export function SalesOffersPanel({
               />
             </label>
 
-            {/* 1. Subscription & Price */}
+            {/* Step 1 — Starting plan */}
             <Section
-              title="Subscription & Price"
-              copy="Choose the subscription plan and the special monthly price you'd like to offer."
+              title="Starting plan"
+              copy="Select the plan this venue will start on. Prices come from the live catalog."
             >
-              <div>
-                <p className="mb-2 text-sm font-medium text-[var(--htc-text)]">
-                  Plan
-                </p>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {PLANS.map((p) => (
-                    <ChoiceCard
-                      key={p.key}
-                      selected={editor.planKey === p.key}
-                      title={`${p.name} — ${p.price}`}
-                      detail={p.range}
-                      onClick={() => patchEditor({ planKey: p.key })}
-                    />
-                  ))}
-                </div>
+              <div className="grid gap-2 sm:grid-cols-3" data-testid="starting-plan">
+                {PLANS.map((p) => (
+                  <ChoiceCard
+                    key={p.key}
+                    selected={editor.planKey === p.key}
+                    title={p.name}
+                    detail={`${p.price} · ${p.range}`}
+                    onClick={() => patchEditor({ planKey: p.key })}
+                  />
+                ))}
               </div>
+            </Section>
 
-              <div>
-                <p className="mb-2 text-sm font-medium text-[var(--htc-text)]">
-                  How would you like to price this offer?
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <ChoiceCard
-                    selected={editor.pricingKind === "standard"}
-                    title="Regular subscription price"
-                    onClick={() => patchEditor({ pricingKind: "standard" })}
-                  />
-                  <ChoiceCard
-                    selected={editor.pricingKind === "percent_off"}
-                    title="Percentage off"
-                    onClick={() =>
-                      patchEditor({
-                        pricingKind: "percent_off",
-                        showTierUpgrade: true,
-                      })
-                    }
-                  />
-                  <ChoiceCard
-                    selected={editor.pricingKind === "amount_off"}
-                    title="Dollar amount off each month"
-                    onClick={() =>
-                      patchEditor({
-                        pricingKind: "amount_off",
-                        showTierUpgrade: true,
-                      })
-                    }
-                  />
-                  <ChoiceCard
-                    selected={editor.pricingKind === "fixed_rate"}
-                    title="Set a specific monthly price"
-                    onClick={() =>
-                      patchEditor({
-                        pricingKind: "fixed_rate",
-                        showTierUpgrade: true,
-                      })
-                    }
-                  />
-                </div>
+            {/* Step 2 — Pricing */}
+            <Section
+              title="What pricing would you like to offer?"
+              copy="Choose how the monthly subscription price is set. Only capabilities supported by the commercial engine are available."
+            >
+              <div className="grid gap-2 sm:grid-cols-2">
+                <ChoiceCard
+                  selected={editor.pricingKind === "standard"}
+                  title="Standard monthly price"
+                  onClick={() =>
+                    patchEditor({
+                      pricingKind: "standard",
+                      fixedUpgradePolicy: "",
+                    })
+                  }
+                />
+                <ChoiceCard
+                  selected={editor.pricingKind === "percent_off"}
+                  title="Percentage discount"
+                  onClick={() =>
+                    patchEditor({
+                      pricingKind: "percent_off",
+                      percentUpgradePolicy: editor.percentUpgradePolicy || "follow",
+                    })
+                  }
+                />
+                <ChoiceCard
+                  selected={editor.pricingKind === "amount_off"}
+                  title="Dollar amount off each month"
+                  onClick={() =>
+                    patchEditor({
+                      pricingKind: "amount_off",
+                      amountUpgradePolicy: editor.amountUpgradePolicy || "follow",
+                    })
+                  }
+                />
+                <ChoiceCard
+                  selected={editor.pricingKind === "fixed_rate"}
+                  title="Fixed monthly price"
+                  onClick={() =>
+                    patchEditor({
+                      pricingKind: "fixed_rate",
+                      fixedUpgradePolicy: "",
+                    })
+                  }
+                />
               </div>
 
               {editor.pricingKind === "percent_off" ? (
                 <label className="block text-sm" data-testid="percent-config">
-                  <span className="mb-1 block font-medium">Percent off</span>
+                  <span className="mb-1 block font-medium">Percentage off</span>
                   <div className="flex max-w-[160px] items-center gap-2">
                     <input
                       className="ws-input w-full"
@@ -1278,7 +1331,7 @@ export function SalesOffersPanel({
               {editor.pricingKind === "amount_off" ? (
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium">
-                    Dollar amount off each month
+                    Monthly savings ($)
                   </span>
                   <div className="flex max-w-[180px] items-center gap-2">
                     <span className="text-[var(--htc-muted)]">$</span>
@@ -1296,7 +1349,7 @@ export function SalesOffersPanel({
               {editor.pricingKind === "fixed_rate" ? (
                 <label className="block text-sm" data-testid="fixed-rate-config">
                   <span className="mb-1 block font-medium">
-                    Specific monthly price
+                    Agreed monthly price ($)
                   </span>
                   <div className="flex max-w-[180px] items-center gap-2">
                     <span className="text-[var(--htc-muted)]">$</span>
@@ -1316,98 +1369,277 @@ export function SalesOffersPanel({
                 data-testid="live-price-calc"
               >
                 <p className="text-sm text-[var(--htc-muted)]">
-                  Regular {liveCalc.planName} price:{" "}
+                  Standard {liveCalc.planName} price:{" "}
                   {formatUsdFromCents(liveCalc.list)}/month
                 </p>
                 <p className="mt-1 text-lg font-medium text-[var(--htc-forest)]">
-                  Your offer:{" "}
+                  Resulting monthly subscription price:{" "}
                   <strong>{formatUsdFromCents(liveCalc.monthly)}/month</strong>
                 </p>
                 {liveCalc.savings > 0 ? (
                   <p className="mt-1 text-sm text-[var(--htc-text)]">
-                    Customer saves:{" "}
+                    Customer saves{" "}
                     <strong>
                       {formatUsdFromCents(liveCalc.savings)}/month
-                    </strong>
+                    </strong>{" "}
+                    on {liveCalc.planName}.
                   </p>
                 ) : (
                   <p className="mt-1 text-sm text-[var(--htc-muted)]">
-                    Same as the regular subscription price.
+                    Same as the standard subscription price.
                   </p>
                 )}
               </div>
             </Section>
 
-            {/* 2. Special Offer Terms */}
+            {/* Step 3 — Upgrade behavior */}
+            {isSpecial ? (
+              <Section
+                title="What happens if they move to a higher plan?"
+                copy="Upgrade behavior is independent of how long special pricing lasts."
+              >
+                {editor.pricingKind === "percent_off" ? (
+                  <div className="grid gap-2 sm:grid-cols-3" data-testid="percent-upgrade">
+                    <ChoiceCard
+                      selected={editor.percentUpgradePolicy === "follow"}
+                      title="Keep the same percentage discount"
+                      onClick={() =>
+                        patchEditor({ percentUpgradePolicy: "follow" })
+                      }
+                    />
+                    <ChoiceCard
+                      selected={editor.percentUpgradePolicy === "end"}
+                      title="End special pricing when they upgrade"
+                      onClick={() =>
+                        patchEditor({ percentUpgradePolicy: "end" })
+                      }
+                    />
+                  </div>
+                ) : null}
+                {editor.pricingKind === "amount_off" ? (
+                  <div className="grid gap-2 sm:grid-cols-3" data-testid="amount-upgrade">
+                    <ChoiceCard
+                      selected={editor.amountUpgradePolicy === "follow"}
+                      title="Keep the same dollar discount"
+                      onClick={() =>
+                        patchEditor({ amountUpgradePolicy: "follow" })
+                      }
+                    />
+                    <ChoiceCard
+                      selected={editor.amountUpgradePolicy === "end"}
+                      title="End special pricing when they upgrade"
+                      onClick={() =>
+                        patchEditor({ amountUpgradePolicy: "end" })
+                      }
+                    />
+                  </div>
+                ) : null}
+                {editor.pricingKind === "fixed_rate" ? (
+                  <div className="space-y-3" data-testid="fixed-upgrade">
+                    {fixedUpgradeMissing ? (
+                      <p className="text-sm text-[var(--htc-dusty)]">
+                        Choose an upgrade behavior before this fixed-rate offer
+                        can be saved or sent.
+                      </p>
+                    ) : null}
+                    <div className="grid gap-2">
+                      <ChoiceCard
+                        selected={editor.fixedUpgradePolicy === "keep"}
+                        title="Keep the agreed monthly price"
+                        detail="The same negotiated monthly rate continues on higher plans while special pricing is active."
+                        onClick={() =>
+                          patchEditor({ fixedUpgradePolicy: "keep" })
+                        }
+                      />
+                      <ChoiceCard
+                        selected={editor.fixedUpgradePolicy === "replace"}
+                        title="Set agreed prices for higher plans"
+                        onClick={() =>
+                          patchEditor({ fixedUpgradePolicy: "replace" })
+                        }
+                      />
+                      <ChoiceCard
+                        selected={editor.fixedUpgradePolicy === "end"}
+                        title="End special pricing when they upgrade"
+                        onClick={() =>
+                          patchEditor({ fixedUpgradePolicy: "end" })
+                        }
+                      />
+                    </div>
+                    {editor.fixedUpgradePolicy === "replace" ? (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {editor.planKey === "starter" ? (
+                          <label className="block text-sm">
+                            <span className="mb-1 block font-medium">
+                              Celebrate agreed monthly price ($)
+                            </span>
+                            <input
+                              className="ws-input w-full"
+                              value={editor.replaceGrowingDollars}
+                              onChange={(e) =>
+                                patchEditor({
+                                  replaceGrowingDollars: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                        ) : null}
+                        {editor.planKey !== "professional" ? (
+                          <label className="block text-sm">
+                            <span className="mb-1 block font-medium">
+                              Flourish agreed monthly price ($)
+                            </span>
+                            <input
+                              className="ws-input w-full"
+                              value={editor.replaceFlourishDollars}
+                              onChange={(e) =>
+                                patchEditor({
+                                  replaceFlourishDollars: e.target.value,
+                                })
+                              }
+                            />
+                          </label>
+                        ) : null}
+                        <label className="block text-sm sm:col-span-2">
+                          <span className="mb-1 block font-medium">
+                            If a higher plan has no agreed price
+                          </span>
+                          <select
+                            className="ws-input w-full"
+                            value={editor.fixedUpgradeFallback}
+                            onChange={(e) =>
+                              patchEditor({
+                                fixedUpgradeFallback: e.target
+                                  .value as EditorState["fixedUpgradeFallback"],
+                              })
+                            }
+                          >
+                            <option value="standard_list">
+                              Return to the applicable standard plan price
+                            </option>
+                            <option value="eligible_discount">
+                              Apply an eligible standard discount
+                            </option>
+                          </select>
+                        </label>
+                      </div>
+                    ) : null}
+                    {editor.fixedUpgradePolicy === "end" ? (
+                      <p className="text-sm text-[var(--htc-muted)]">
+                        After an upgrade, the applicable standard plan price
+                        applies (or an eligible standard discount if one is
+                        later established on the subscription).
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div
+                  className="rounded-md border border-[var(--htc-border)] bg-white p-4"
+                  data-testid="monthly-pricing-illustration"
+                >
+                  <h4 className="text-sm font-medium text-[var(--htc-forest)]">
+                    Monthly pricing by plan
+                  </h4>
+                  <ul className="mt-3 space-y-2 text-sm">
+                    {monthlyIllustration.map((row) => (
+                      <li
+                        key={row.planKey}
+                        className="flex flex-wrap items-baseline justify-between gap-2"
+                      >
+                        <span>
+                          {row.name}
+                          {row.role === "starting" ? (
+                            <span className="ml-2 text-xs text-[var(--htc-muted)]">
+                              (starting)
+                            </span>
+                          ) : (
+                            <span className="ml-2 text-xs text-[var(--htc-muted)]">
+                              (if upgraded)
+                            </span>
+                          )}
+                        </span>
+                        <span className="font-medium text-[var(--htc-text)]">
+                          {row.amountCents != null
+                            ? `${formatUsdFromCents(row.amountCents)}/month`
+                            : row.note || "—"}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </Section>
+            ) : null}
+
+            {/* Step 4 — Duration */}
             <Section
-              title="Special Offer Terms"
-              copy="Decide how long the special price lasts and how long the customer has to accept your offer."
+              title="How long should this special pricing last?"
+              copy={
+                isSpecial
+                  ? "Promotional duration is independent of upgrade behavior. Offer acceptance expiration is separate."
+                  : "Standard pricing has no promotional duration. You can still set how long the customer has to accept this offer."
+              }
             >
               {isSpecial ? (
                 <>
-                  <div>
-                    <p className="mb-2 text-sm font-medium">
-                      How long should this special price last?
-                    </p>
-                    <p className="mb-2 text-xs text-[var(--htc-muted)]">
-                      Limited-duration pricing begins when the customer
-                      subscribes (billing cycles), not when you create this
-                      draft.
-                    </p>
-                    <div className="grid gap-2 sm:grid-cols-3">
-                      {(
-                        [
-                          ["ongoing", "Ongoing"],
-                          ["3", "3 months"],
-                          ["6", "6 months"],
-                          ["12", "12 months"],
-                          ["custom", "Custom number of months"],
-                        ] as const
-                      ).map(([value, label]) => (
-                        <ChoiceCard
-                          key={value}
-                          selected={editor.durationPreset === value}
-                          title={label}
-                          onClick={() =>
-                            patchEditor({
-                              durationPreset: value,
-                              durationBillingCycles:
-                                value === "custom"
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {(
+                      [
+                        ["ongoing", "Ongoing"],
+                        ["3", "3 months"],
+                        ["6", "6 months"],
+                        ["12", "12 months"],
+                        ["custom", "A specific number of months"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <ChoiceCard
+                        key={value}
+                        selected={
+                          value === "custom"
+                            ? editor.durationPreset === "custom"
+                            : editor.durationPreset === value
+                        }
+                        title={label}
+                        onClick={() =>
+                          patchEditor({
+                            durationPreset:
+                              value === "custom"
+                                ? "custom"
+                                : (value as EditorState["durationPreset"]),
+                            durationBillingCycles:
+                              value === "custom"
+                                ? editor.durationBillingCycles
+                                : value === "ongoing"
                                   ? editor.durationBillingCycles
-                                  : value === "ongoing"
-                                    ? editor.durationBillingCycles
-                                    : value,
-                            })
-                          }
-                        />
-                      ))}
-                    </div>
-                    {editor.durationPreset === "custom" ? (
-                      <label className="mt-3 block max-w-[180px] text-sm">
-                        <span className="mb-1 block font-medium">Months</span>
-                        <input
-                          className="ws-input w-full"
-                          value={editor.durationBillingCycles}
-                          onChange={(e) =>
-                            patchEditor({
-                              durationBillingCycles: e.target.value,
-                            })
-                          }
-                        />
-                      </label>
-                    ) : null}
+                                  : value,
+                          })
+                        }
+                      />
+                    ))}
                   </div>
-
+                  {editor.durationPreset === "custom" ? (
+                    <label className="mt-3 block max-w-[180px] text-sm">
+                      <span className="mb-1 block font-medium">Months</span>
+                      <input
+                        className="ws-input w-full"
+                        value={editor.durationBillingCycles}
+                        onChange={(e) =>
+                          patchEditor({
+                            durationBillingCycles: e.target.value,
+                          })
+                        }
+                      />
+                    </label>
+                  ) : null}
                   {showAfterIntro ? (
                     <div data-testid="after-intro-choices">
                       <p className="mb-2 text-sm font-medium">
-                        When the special pricing ends, what should the customer
-                        pay?
+                        After the special pricing period
                       </p>
                       <div className="grid gap-2">
                         <ChoiceCard
                           selected={editor.afterIntroPricing === "standard_list"}
-                          title="Regular subscription price"
+                          title="Return to the applicable standard plan price"
                           detail={`Estimate at today’s prices: ${formatUsdFromCents(listAmountCents(editor.planKey))}/month.`}
                           onClick={() =>
                             patchEditor({ afterIntroPricing: "standard_list" })
@@ -1417,8 +1649,7 @@ export function SalesOffersPanel({
                           selected={
                             editor.afterIntroPricing === "eligible_discount"
                           }
-                          title="Their eligible discounted price"
-                          detail="Apply their qualifying standard discount after the promo ends."
+                          title="Apply an eligible standard discount"
                           onClick={() =>
                             patchEditor({
                               afterIntroPricing: "eligible_discount",
@@ -1428,7 +1659,6 @@ export function SalesOffersPanel({
                       </div>
                     </div>
                   ) : null}
-
                   {showEligibilitySelector ? (
                     <div
                       className="max-w-md"
@@ -1436,11 +1666,7 @@ export function SalesOffersPanel({
                     >
                       <label className="block text-sm">
                         <span className="mb-1 block font-medium">
-                          Existing Customer Discounts
-                        </span>
-                        <span className="mb-1.5 block text-xs text-[var(--htc-muted)]">
-                          Does this prospect qualify for one of our standard
-                          discounts?
+                          Existing customer discounts
                         </span>
                         <select
                           className="ws-input w-full"
@@ -1466,164 +1692,18 @@ export function SalesOffersPanel({
                       </p>
                     </div>
                   ) : null}
-
-                  <div>
-                    <button
-                      type="button"
-                      className="text-sm font-medium text-[var(--htc-primary)] underline-offset-2 hover:underline"
-                      onClick={() =>
-                        patchEditor({
-                          showTierUpgrade: !editor.showTierUpgrade,
-                        })
-                      }
-                    >
-                      {editor.showTierUpgrade ? "Hide" : "Show"}: What happens
-                      if this venue moves to a higher plan?
-                    </button>
-                    {editor.showTierUpgrade ? (
-                      <div className="mt-3 space-y-3 rounded-md border border-[var(--htc-border)] bg-[var(--htc-linen)]/40 p-4">
-                        {editor.pricingKind === "percent_off" ? (
-                          <div className="grid gap-2 sm:grid-cols-2">
-                            <ChoiceCard
-                              selected={editor.percentUpgradePolicy === "follow"}
-                              title="Same % follows into the new tier"
-                              detail="Default. Example: 15% off Celebrate becomes 15% off Flourish list."
-                              onClick={() =>
-                                patchEditor({ percentUpgradePolicy: "follow" })
-                              }
-                            />
-                            <ChoiceCard
-                              selected={editor.percentUpgradePolicy === "end"}
-                              title="End the discount on upgrade"
-                              onClick={() =>
-                                patchEditor({ percentUpgradePolicy: "end" })
-                              }
-                            />
-                          </div>
-                        ) : null}
-                        {editor.pricingKind === "amount_off" ? (
-                          <div className="grid gap-2 sm:grid-cols-2">
-                            <ChoiceCard
-                              selected={editor.amountUpgradePolicy === "follow"}
-                              title="Same $ off continues on the new list"
-                              onClick={() =>
-                                patchEditor({ amountUpgradePolicy: "follow" })
-                              }
-                            />
-                            <ChoiceCard
-                              selected={editor.amountUpgradePolicy === "end"}
-                              title="End the discount on upgrade"
-                              onClick={() =>
-                                patchEditor({ amountUpgradePolicy: "end" })
-                              }
-                            />
-                          </div>
-                        ) : null}
-                        {editor.pricingKind === "fixed_rate" ? (
-                          <div className="space-y-3">
-                            <div className="grid gap-2">
-                              <ChoiceCard
-                                selected={editor.fixedUpgradePolicy === "keep"}
-                                title="Keep negotiated price"
-                                detail="The same monthly amount continues after an upgrade."
-                                onClick={() =>
-                                  patchEditor({ fixedUpgradePolicy: "keep" })
-                                }
-                              />
-                              <ChoiceCard
-                                selected={editor.fixedUpgradePolicy === "end"}
-                                title="End negotiated price on upgrade"
-                                onClick={() =>
-                                  patchEditor({ fixedUpgradePolicy: "end" })
-                                }
-                              />
-                              <ChoiceCard
-                                selected={
-                                  editor.fixedUpgradePolicy === "replace"
-                                }
-                                title="Use an agreed replacement price"
-                                onClick={() =>
-                                  patchEditor({
-                                    fixedUpgradePolicy: "replace",
-                                  })
-                                }
-                              />
-                            </div>
-                            {editor.fixedUpgradePolicy === "replace" ? (
-                              <div className="grid gap-3 sm:grid-cols-2">
-                                {editor.planKey === "starter" ? (
-                                  <label className="block text-sm">
-                                    <span className="mb-1 block font-medium">
-                                      Celebrate replacement ($)
-                                    </span>
-                                    <input
-                                      className="ws-input w-full"
-                                      value={editor.replaceGrowingDollars}
-                                      onChange={(e) =>
-                                        patchEditor({
-                                          replaceGrowingDollars: e.target.value,
-                                        })
-                                      }
-                                    />
-                                  </label>
-                                ) : null}
-                                {editor.planKey !== "professional" ? (
-                                  <label className="block text-sm">
-                                    <span className="mb-1 block font-medium">
-                                      Flourish replacement ($)
-                                    </span>
-                                    <input
-                                      className="ws-input w-full"
-                                      value={editor.replaceFlourishDollars}
-                                      onChange={(e) =>
-                                        patchEditor({
-                                          replaceFlourishDollars:
-                                            e.target.value,
-                                        })
-                                      }
-                                    />
-                                  </label>
-                                ) : null}
-                                <label className="block text-sm sm:col-span-2">
-                                  <span className="mb-1 block font-medium">
-                                    If a path has no agreed price
-                                  </span>
-                                  <select
-                                    className="ws-input w-full"
-                                    value={editor.fixedUpgradeFallback}
-                                    onChange={(e) =>
-                                      patchEditor({
-                                        fixedUpgradeFallback: e.target
-                                          .value as EditorState["fixedUpgradeFallback"],
-                                      })
-                                    }
-                                  >
-                                    <option value="standard_list">
-                                      Regular subscription price
-                                    </option>
-                                    <option value="eligible_discount">
-                                      Eligible discounted price
-                                    </option>
-                                  </select>
-                                </label>
-                              </div>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
                 </>
               ) : (
                 <p className="text-sm text-[var(--htc-muted)]">
-                  You selected the regular subscription price, so there is no
-                  temporary special pricing period. You can still set how long
-                  the customer has to accept this offer below.
+                  Promotional duration and upgrade controls are hidden for
+                  standard-priced offers.
                 </p>
               )}
 
               <label className="block text-sm">
-                <span className="mb-1 block font-medium">Offer valid until</span>
+                <span className="mb-1 block font-medium">
+                  Offer acceptance expires on
+                </span>
                 <input
                   type="date"
                   className="ws-input max-w-[220px]"
@@ -1631,16 +1711,16 @@ export function SalesOffersPanel({
                   onChange={(e) => patchEditor({ expiresAt: e.target.value })}
                 />
                 <span className="mt-1 block text-xs text-[var(--htc-muted)]">
-                  The customer must accept this offer by this date. This does
-                  not control how long special subscription pricing lasts after
+                  This is how long the customer has to accept this offer. It is
+                  not the duration of promotional subscription pricing after
                   they subscribe.
                 </span>
               </label>
             </Section>
 
-            {/* 3. White Glove */}
+            {/* Step 5 — White Glove */}
             <Section
-              title="White Glove Onboarding"
+              title="White Glove onboarding"
               copy="Choose whether to include personalized onboarding and what to charge."
             >
               <div
@@ -1649,29 +1729,29 @@ export function SalesOffersPanel({
               >
                 <ChoiceCard
                   selected={editor.whiteGloveMode === "none"}
-                  title="Not included"
+                  title="Self-guided setup"
                   onClick={() => patchEditor({ whiteGloveMode: "none" })}
                 />
                 <ChoiceCard
                   selected={editor.whiteGloveMode === "standard_499"}
-                  title="Standard onboarding — $499"
+                  title="White Glove — $499"
                   onClick={() =>
                     patchEditor({ whiteGloveMode: "standard_499" })
                   }
                 />
                 <ChoiceCard
                   selected={editor.whiteGloveMode === "weven_399"}
-                  title="Former Weven onboarding — $399"
+                  title="White Glove — $399 (former Weven)"
                   onClick={() => patchEditor({ whiteGloveMode: "weven_399" })}
                 />
                 <ChoiceCard
                   selected={editor.whiteGloveMode === "custom"}
-                  title="Custom price"
+                  title="White Glove — custom price"
                   onClick={() => patchEditor({ whiteGloveMode: "custom" })}
                 />
                 <ChoiceCard
                   selected={editor.whiteGloveMode === "waived"}
-                  title="Complimentary — $0"
+                  title="Complimentary White Glove onboarding"
                   onClick={() => patchEditor({ whiteGloveMode: "waived" })}
                 />
               </div>
@@ -1694,83 +1774,23 @@ export function SalesOffersPanel({
                   White Glove onboarding will be included at no charge.
                 </p>
               ) : null}
-              <p className="text-xs text-[var(--htc-muted)]">
-                One-time White Glove charges stay separate from the monthly
-                subscription price.
-              </p>
             </Section>
 
-            {/* 4. Review */}
+            {/* Step 6 — Personal message (also mirrored in send panel) */}
             <Section
-              title="Review Your Offer"
-              copy="Review exactly what you're proposing before saving."
-              className="border-[color-mix(in_srgb,var(--htc-primary)_25%,var(--htc-border))] bg-[color-mix(in_srgb,var(--htc-soft-sage)_35%,white)]"
+              title="Personal message to the venue"
+              copy="This message will appear on their private offer page."
             >
-              <div
-                className="rounded-lg border border-[color-mix(in_srgb,var(--htc-forest)_18%,transparent)] bg-white p-5"
-                data-testid="offer-preview"
-              >
-                {livePreview ? (
-                  <div className="space-y-3 text-sm leading-relaxed text-[var(--htc-text)]">
-                    <p className="ws-eyebrow">Your Special Offer</p>
-                    <h4 className="font-heading text-2xl text-[var(--htc-forest)]">
-                      {livePreview.planDisplayName}
-                    </h4>
-                    <p className="text-3xl font-medium tracking-tight text-[var(--htc-forest)]">
-                      {formatUsdFromCents(livePreview.monthlyRecurringCents)}
-                      /month
-                    </p>
-                    <p>
-                      Regularly{" "}
-                      {formatUsdFromCents(livePreview.listAmountCents)}
-                      /month
-                      {livePreview.monthlySavingsCents > 0
-                        ? ` — Save ${formatUsdFromCents(livePreview.monthlySavingsCents)}/month`
-                        : ""}
-                    </p>
-                    <p>{livePreview.durationLabel}.</p>
-                    {isSpecial && editor.durationPreset !== "ongoing" ? (
-                      <p>{livePreview.afterIntroLabel}</p>
-                    ) : null}
-                    {isSpecial ? <p>{livePreview.tierUpgradeLabel}</p> : null}
-                    <p>
-                      White Glove onboarding:{" "}
-                      {editor.whiteGloveMode === "none"
-                        ? "Not included"
-                        : editor.whiteGloveMode === "waived"
-                          ? "Included complimentary ($0)"
-                          : `${formatUsdFromCents(livePreview.whiteGloveAmountCents)} one-time`}
-                      .
-                    </p>
-                    <div className="border-t border-[var(--htc-border)] pt-3">
-                      <p>
-                        <strong>Estimated initial payment</strong> (before
-                        applicable taxes):{" "}
-                        {formatUsdFromCents(livePreview.initialPaymentCents)}
-                      </p>
-                      <p className="mt-1">
-                        <strong>Then</strong>{" "}
-                        {formatUsdFromCents(livePreview.futureMonthlyCents)}
-                        /month during special pricing.
-                      </p>
-                      <p className="mt-1">
-                        Offer valid until:{" "}
-                        {livePreview.expiresAt
-                          ? formatWhen(livePreview.expiresAt)
-                          : "No acceptance deadline set"}
-                      </p>
-                    </div>
-                    <p className="text-xs text-[var(--htc-muted)]">
-                      {livePreview.promoNote}
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-sm text-[var(--htc-muted)]">
-                    Adjust the offer to generate a validated preview.
-                  </p>
-                )}
-              </div>
-
+              <textarea
+                className="ws-input min-h-[88px] w-full"
+                value={customerMessage}
+                onChange={(e) => {
+                  setCustomerMessage(e.target.value);
+                  setDirty(true);
+                }}
+                data-testid="offer-customer-message"
+                placeholder="Optional note the venue will see"
+              />
               <label className="block text-sm">
                 <span className="mb-1 block font-medium">
                   Internal notes (never customer-visible)
@@ -1783,6 +1803,92 @@ export function SalesOffersPanel({
                   }
                 />
               </label>
+            </Section>
+
+            {/* Review */}
+            <Section
+              title="Review and send"
+              copy="Confirm the commercial summary before saving or sending. Customer-facing language only."
+              className="border-[color-mix(in_srgb,var(--htc-primary)_25%,var(--htc-border))] bg-[color-mix(in_srgb,var(--htc-soft-sage)_35%,white)]"
+            >
+              <div
+                className="rounded-lg border border-[color-mix(in_srgb,var(--htc-forest)_18%,transparent)] bg-white p-5"
+                data-testid="offer-preview"
+              >
+                {livePreview ? (
+                  <div className="space-y-3 text-sm leading-relaxed text-[var(--htc-text)]">
+                    <p className="ws-eyebrow">Offer summary</p>
+                    <h4 className="font-heading text-2xl text-[var(--htc-forest)]">
+                      Starting plan: {livePreview.planDisplayName}
+                    </h4>
+                    <p>
+                      Standard monthly price:{" "}
+                      {formatUsdFromCents(livePreview.listAmountCents)}/month
+                    </p>
+                    <p className="text-2xl font-medium tracking-tight text-[var(--htc-forest)]">
+                      Negotiated monthly price:{" "}
+                      {formatUsdFromCents(livePreview.monthlyRecurringCents)}
+                      /month
+                    </p>
+                    {livePreview.monthlySavingsCents > 0 ? (
+                      <p>
+                        Savings:{" "}
+                        {formatUsdFromCents(livePreview.monthlySavingsCents)}
+                        /month
+                      </p>
+                    ) : null}
+                    <p>Special pricing duration: {livePreview.durationLabel}</p>
+                    {isSpecial ? (
+                      <p>Tier-upgrade behavior: {livePreview.tierUpgradeLabel}</p>
+                    ) : null}
+                    {isSpecial && editor.durationPreset !== "ongoing" ? (
+                      <p>After promotion: {livePreview.afterIntroLabel}</p>
+                    ) : null}
+                    <p>
+                      White Glove:{" "}
+                      {editor.whiteGloveMode === "none"
+                        ? "Self-guided setup (not included)"
+                        : editor.whiteGloveMode === "waived"
+                          ? "Complimentary White Glove onboarding"
+                          : `${formatUsdFromCents(livePreview.whiteGloveAmountCents)} one-time`}
+                    </p>
+                    <div className="border-t border-[var(--htc-border)] pt-3">
+                      <p>
+                        <strong>Estimated initial payment</strong> (before
+                        applicable taxes):{" "}
+                        {formatUsdFromCents(livePreview.initialPaymentCents)}
+                      </p>
+                      <p className="mt-1">
+                        Offer acceptance expires:{" "}
+                        {livePreview.expiresAt
+                          ? formatWhen(livePreview.expiresAt)
+                          : "No acceptance deadline set"}
+                      </p>
+                      {customerMessage ? (
+                        <p className="mt-2 whitespace-pre-wrap">
+                          Personal message: {customerMessage}
+                        </p>
+                      ) : (
+                        <p className="mt-2 text-[var(--htc-muted)]">
+                          No personal message
+                        </p>
+                      )}
+                    </div>
+                    {fixedUpgradeMissing ? (
+                      <p className="text-sm text-[var(--htc-dusty)]">
+                        Select an upgrade behavior before this fixed-rate offer
+                        can be sent.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="text-sm text-[var(--htc-muted)]">
+                    {fixedUpgradeMissing
+                      ? "Choose what happens if they move to a higher plan to generate a validated preview."
+                      : "Adjust the offer to generate a validated preview."}
+                  </p>
+                )}
+              </div>
 
               {revisions.length > 0 ? (
                 <div data-testid="offer-revision-history">
@@ -1881,17 +1987,10 @@ export function SalesOffersPanel({
                     data-testid="offer-recipient-email"
                   />
                 </label>
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium">
-                    Customer-facing message (optional)
-                  </span>
-                  <textarea
-                    className="ws-input min-h-[64px] w-full"
-                    value={customerMessage}
-                    onChange={(e) => setCustomerMessage(e.target.value)}
-                    data-testid="offer-customer-message"
-                  />
-                </label>
+                <p className="text-xs text-[var(--htc-muted)]">
+                  Personal message is edited above and will appear on the private
+                  offer page.
+                </p>
 
                 {sendReviewOpen ? (
                   <div
@@ -1982,7 +2081,13 @@ export function SalesOffersPanel({
                       <button
                         type="button"
                         className="ws-btn ws-btn-primary"
-                        disabled={busy || !editingId || dirty}
+                        disabled={
+                          busy ||
+                          !editingId ||
+                          dirty ||
+                          fixedUpgradeMissing ||
+                          !livePreview
+                        }
                         onClick={() => setSendReviewOpen(true)}
                         data-testid="review-send-offer"
                       >

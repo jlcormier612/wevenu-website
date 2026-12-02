@@ -89,7 +89,7 @@ import { isRentalCategoryName, isUnpriced, needsInventoryLink } from "@/lib/offe
 import type { OfferingCategory, OfferingInput, OfferingWithCategory } from "@/lib/offerings/types";
 
 export const OfferingsLibrarySection = React.forwardRef<
-  { openCreate: () => void },
+  { openCreate: (opts?: { inventoryItemId?: string }) => void },
   {
     venueId: string;
     initialOfferings: OfferingWithCategory[];
@@ -98,9 +98,16 @@ export const OfferingsLibrarySection = React.forwardRef<
     initialChoiceGroups?: OfferingChoiceGroup[];
     /** When false, PageHeader owns + New Offering. */
     headerCreate?: boolean;
+    seedFromInventoryId?: string | null;
   }
 >(function OfferingsLibrarySection({
-  venueId, initialOfferings, categories, inventoryItems, initialChoiceGroups = [], headerCreate = true,
+  venueId,
+  initialOfferings,
+  categories,
+  inventoryItems,
+  initialChoiceGroups = [],
+  headerCreate = true,
+  seedFromInventoryId = null,
 }, ref) {
   const [choiceGroups, setChoiceGroups] = React.useState(initialChoiceGroups);
   React.useEffect(() => {
@@ -112,12 +119,28 @@ export const OfferingsLibrarySection = React.forwardRef<
   const [creating, setCreating] = React.useState(false);
   const [createParentId, setCreateParentId] = React.useState<string | null>(null);
   const [createGroupId, setCreateGroupId] = React.useState<string | null>(null);
+  const [createInventoryItemId, setCreateInventoryItemId] = React.useState<string | null>(null);
   const [managingGroupsFor, setManagingGroupsFor] = React.useState<OfferingWithCategory | null>(null);
   const [convertingItem, setConvertingItem] = React.useState<OfferingWithCategory | null>(null);
   const [showArchived, setShowArchived] = React.useState(false);
 
+  React.useEffect(() => {
+    if (!seedFromInventoryId) return;
+    setEditing(null);
+    setCreateParentId(null);
+    setCreateGroupId(null);
+    setCreateInventoryItemId(seedFromInventoryId);
+    setCreating(true);
+  }, [seedFromInventoryId]);
+
   React.useImperativeHandle(ref, () => ({
-    openCreate: () => { setEditing(null); setCreateParentId(null); setCreateGroupId(null); setCreating(true); },
+    openCreate: (opts) => {
+      setEditing(null);
+      setCreateParentId(null);
+      setCreateGroupId(null);
+      setCreateInventoryItemId(opts?.inventoryItemId ?? null);
+      setCreating(true);
+    },
   }));
 
   const visible = offerings.filter((o) => showArchived || !o.isArchived);
@@ -256,7 +279,7 @@ export const OfferingsLibrarySection = React.forwardRef<
                             setManagingGroupsFor(o);
                           }}
                         >
-                          + Category under this
+                          + Add category
                         </Button>
                         <Button
                           type="button"
@@ -270,7 +293,7 @@ export const OfferingsLibrarySection = React.forwardRef<
                             setCreating(true);
                           }}
                         >
-                          + Item under this
+                          + Add option
                         </Button>
                       </>
                     ) : null}
@@ -352,7 +375,7 @@ export const OfferingsLibrarySection = React.forwardRef<
                                 setCreating(true);
                               }}
                             >
-                              + Item in this category
+                              + Add option
                             </Button>
                             {parentOffering ? (
                               <Button
@@ -393,12 +416,14 @@ export const OfferingsLibrarySection = React.forwardRef<
             setEditing(null);
             setCreateParentId(null);
             setCreateGroupId(null);
+            setCreateInventoryItemId(null);
           }
         }}
         venueId={venueId}
         offering={editing}
         defaultParentId={createParentId}
         defaultGroupId={creating ? createGroupId : null}
+        defaultInventoryItemId={creating ? createInventoryItemId : null}
         targetGroupName={
           creating && createGroupId ? groupNameById.get(createGroupId) ?? null : null
         }
@@ -595,8 +620,22 @@ function ConvertToCategorySheet({
 }
 
 function OfferingFormSheet({
-  open, onOpenChange, venueId, offering, defaultParentId, defaultGroupId, targetGroupName, offerings, categories, inventoryItems,
-  choiceGroups, onChoiceGroupsChange, onOfferingsChange, onSaved, onCategoryCreated,
+  open,
+  onOpenChange,
+  venueId,
+  offering,
+  defaultParentId,
+  defaultGroupId,
+  defaultInventoryItemId,
+  targetGroupName,
+  offerings,
+  categories,
+  inventoryItems,
+  choiceGroups,
+  onChoiceGroupsChange,
+  onOfferingsChange,
+  onSaved,
+  onCategoryCreated,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -604,6 +643,7 @@ function OfferingFormSheet({
   offering: OfferingWithCategory | null;
   defaultParentId: string | null;
   defaultGroupId: string | null;
+  defaultInventoryItemId: string | null;
   targetGroupName: string | null;
   offerings: OfferingWithCategory[];
   categories: OfferingCategory[];
@@ -628,6 +668,9 @@ function OfferingFormSheet({
   const [imageUrl, setImageUrl] = React.useState<string | null>(null);
   const [file, setFile] = React.useState<File | null>(null);
   const [newCategory, setNewCategory] = React.useState("");
+  const [createKind, setCreateKind] = React.useState<"individual" | "group" | "option">("individual");
+  const [showNewCategory, setShowNewCategory] = React.useState(false);
+  const [linkInventory, setLinkInventory] = React.useState(Boolean(defaultInventoryItemId));
   const [pending, startTransition] = React.useTransition();
 
   const majorsWithChildren = majorOfferingIds(offerings);
@@ -653,7 +696,8 @@ function OfferingFormSheet({
 
   React.useEffect(() => {
     if (!open) return;
-    setName(offering?.name ?? "");
+    const seed = inventoryItems.find((i) => i.id === defaultInventoryItemId) ?? null;
+    setName(offering?.name ?? seed?.printableName ?? seed?.name ?? "");
     const existingParents = offering
       ? parentIdsOf(offering)
       : defaultParentId
@@ -672,13 +716,23 @@ function OfferingFormSheet({
     setNewListCategory("");
     setShowAllMajors(false);
     setDescription(offering?.description ?? "");
-    setUnit(offering?.unit ?? "");
+    setUnit(offering?.unit ?? (seed ? "each" : ""));
     setDefaultUnitPrice(offering?.defaultUnitPrice != null ? String(offering.defaultUnitPrice) : "");
-    setInventoryItemId(offering?.inventoryItemId ?? "");
-    setImageUrl(offering?.imageUrl ?? null);
+    const invId = offering?.inventoryItemId ?? defaultInventoryItemId ?? "";
+    setInventoryItemId(invId);
+    setLinkInventory(Boolean(invId));
+    setImageUrl(offering?.imageUrl ?? seed?.imageUrl ?? null);
     setFile(null);
     setNewCategory("");
-  }, [open, offering, defaultParentId, defaultGroupId, offerings, choiceGroups]);
+    setShowNewCategory(false);
+    if (offering) {
+      setCreateKind(existingParents.length > 0 ? "option" : "individual");
+    } else if (defaultParentId) {
+      setCreateKind("option");
+    } else {
+      setCreateKind("individual");
+    }
+  }, [open, offering, defaultParentId, defaultGroupId, defaultInventoryItemId, offerings, choiceGroups, inventoryItems]);
 
   function toggleParent(id: string) {
     setParentOfferingIds((prev) => {
@@ -984,7 +1038,7 @@ function OfferingFormSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
-        <SheetHeader className="mb-6 space-y-3">
+        <SheetHeader className="mb-3 space-y-1.5">
           <Button
             type="button"
             variant="ghost"
@@ -999,18 +1053,66 @@ function OfferingFormSheet({
               ? "Edit offering"
               : targetGroupName
                 ? `Add item to ${targetGroupName}`
-                : hasAnyParent
-                  ? "Add item under major choice"
-                  : "Add offering"}
+                : hasAnyParent || createKind === "option"
+                  ? "Add an option"
+                  : "Add an offering"}
           </SheetTitle>
+          {!offering ? (
+            <p className="text-sm text-muted-foreground">
+              Create something your clients can choose as they plan their event.
+            </p>
+          ) : null}
         </SheetHeader>
         <div className="space-y-3">
+          {!offering ? (
+            <fieldset className="space-y-2" data-testid="offering-create-kind">
+              <legend className="text-xs font-medium text-heading">What would you like to add?</legend>
+              {([
+                { value: "individual" as const, title: "An individual option", hint: "Something clients can select, such as an arbor, champagne toast or extra hour." },
+                { value: "group" as const, title: "A group of choices", hint: "Something with several options, such as dinner selections or linen colors." },
+                { value: "option" as const, title: "An option within an existing group", hint: "For example, adding chicken to your dinner selections." },
+              ] as const).map((opt) => (
+                <label key={opt.value} className="flex cursor-pointer gap-3 rounded-lg border border-border px-3 py-2.5 hover:bg-muted/30 has-[:checked]:border-primary/40">
+                  <input
+                    type="radio"
+                    name="offering-create-kind"
+                    className="mt-1"
+                    checked={createKind === opt.value}
+                    onChange={() => {
+                      setCreateKind(opt.value);
+                      if (opt.value !== "option") {
+                        setParentOfferingIds([]);
+                        setSelectedGroupIds([]);
+                      }
+                    }}
+                    data-testid={`offering-kind-${opt.value}`}
+                  />
+                  <span>
+                    <span className="block text-sm font-medium text-heading">{opt.title}</span>
+                    <span className="block text-xs text-muted-foreground">{opt.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
           <div>
             <Label className="text-xs">Name</Label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9 text-sm" data-testid="offering-name" />
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="h-9 text-sm"
+              data-testid="offering-name"
+              placeholder={
+                createKind === "group"
+                  ? "e.g. Plated dinner"
+                  : createKind === "option"
+                    ? "e.g. Grilled chicken"
+                    : "e.g. Champagne toast"
+              }
+            />
           </div>
           <div>
-            <Label className="text-xs">Service category</Label>
+            <Label className="text-xs">Category</Label>
             <select
               className="flex h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
               value={categoryId}
@@ -1020,13 +1122,33 @@ function OfferingFormSheet({
               <option value="">Uncategorized</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <div className="mt-2 flex gap-2">
-              <Input placeholder="New category" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} className="h-9 text-sm" />
-              <Button type="button" variant="outline" size="sm" disabled={!newCategory.trim() || pending} onClick={handleAddCategory}>Add</Button>
-            </div>
+            {!showNewCategory ? (
+              <button
+                type="button"
+                className="mt-2 text-xs font-medium text-primary underline-offset-2 hover:underline"
+                onClick={() => setShowNewCategory(true)}
+                data-testid="offering-create-category-toggle"
+              >
+                + Create a category
+              </button>
+            ) : (
+              <div className="mt-2 flex gap-2">
+                <Input
+                  placeholder="New category"
+                  value={newCategory}
+                  onChange={(e) => setNewCategory(e.target.value)}
+                  className="h-9 text-sm"
+                  data-testid="offering-new-category"
+                />
+                <Button type="button" variant="outline" size="sm" disabled={!newCategory.trim() || pending} onClick={handleAddCategory}>
+                  Add
+                </Button>
+              </div>
+            )}
           </div>
+          {(createKind === "option" || Boolean(offering && parentOfferingIds.length > 0) || Boolean(defaultParentId)) ? (
           <div>
-            <Label className="text-xs">1. Belongs under major choices (optional)</Label>
+            <Label className="text-xs">Which groups should this option appear in?</Label>
             {editingIsMajorWithChildren ? (
               <p className="mt-1 text-[0.7rem] text-muted-foreground" data-testid="offering-parent-locked">
                 This offering is already a major choice with items under it, so it stays top-level.
@@ -1037,38 +1159,42 @@ function OfferingFormSheet({
                   className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-md border border-border bg-background p-2"
                   data-testid="offering-parents"
                   role="group"
-                  aria-label="Major choices this offering belongs under"
+                  aria-label="Groups this option belongs under"
                 >
                   {parentCandidates.length === 0 ? (
                     <p className="px-1 py-1 text-xs text-muted-foreground">
-                      No top-level major choices yet. Leave unchecked for a standalone or major choice.
+                      No choice groups yet. Leave unchecked for an individual option or a group of choices.
                     </p>
-                  ) : (
-                    parentCandidates.map((p) => {
-                      const checked = parentOfferingIds.includes(p.id);
-                      return (
-                        <label
-                          key={p.id}
-                          className="flex cursor-pointer items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted/40"
-                          data-testid={`offering-parent-${p.id}`}
-                        >
-                          <input
-                            type="checkbox"
-                            className="mt-0.5"
-                            checked={checked}
-                            onChange={() => toggleParent(p.id)}
-                            data-testid={`offering-parent-check-${p.id}`}
-                          />
-                          <span>
-                            {p.name}
-                            {p.categoryName ? (
-                              <span className="text-muted-foreground"> · {p.categoryName}</span>
-                            ) : null}
-                          </span>
-                        </label>
-                      );
-                    })
-                  )}
+                  ) : null}
+                  {parentCandidates.length > 0 ? (
+                    <p className="mb-1 px-1 text-[0.7rem] text-muted-foreground" data-testid="offering-parents-hint">
+                      You can group options under an existing offering, even if it doesn&apos;t have any options yet.
+                    </p>
+                  ) : null}
+                  {parentCandidates.map((p) => {
+                    const checked = parentOfferingIds.includes(p.id);
+                    return (
+                      <label
+                        key={p.id}
+                        className="flex cursor-pointer items-start gap-2 rounded px-1 py-1 text-sm hover:bg-muted/40"
+                        data-testid={`offering-parent-${p.id}`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={checked}
+                          onChange={() => toggleParent(p.id)}
+                          data-testid={`offering-parent-check-${p.id}`}
+                        />
+                        <span>
+                          {p.name}
+                          {p.categoryName ? (
+                            <span className="text-muted-foreground"> · {p.categoryName}</span>
+                          ) : null}
+                        </span>
+                      </label>
+                    );
+                  })}
                 </div>
                 {categoryId && sameServiceParents.length > 0 && sameServiceParents.length < allParentCandidates.length ? (
                   <button
@@ -1078,30 +1204,30 @@ function OfferingFormSheet({
                     onClick={() => setShowAllMajors((v) => !v)}
                   >
                     {showAllMajors
-                      ? "Show only this service category’s majors"
-                      : "Show majors from other service categories"}
+                      ? "Show only this category’s groups"
+                      : "Show groups from other categories"}
                   </button>
                 ) : null}
                 <p className="mt-1 text-[0.7rem] text-muted-foreground">
-                  Layer 1 — check Plated Dinner and/or Buffet Style Service (same item can sit under both).
-                  Leave none selected for a major choice or standalone offering.
+                  You can use the same option in more than one group.
                 </p>
               </>
             )}
           </div>
+          ) : null}
           {!editingIsMajorWithChildren && parentOfferingIds.length > 0 ? (
             <div>
-              <Label className="text-xs">2. List under category (Entrees, Sides…)</Label>
+              <Label className="text-xs">Category within the group (optional)</Label>
               <div
                 className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-md border border-border bg-background p-2"
                 data-testid="offering-list-under-categories"
                 role="group"
-                aria-label="Categories under the selected majors"
+                aria-label="Categories under the selected groups"
               >
                 {listCategories.length === 0 && convertibleFolders.length === 0 ? (
                   <p className="px-1 py-1 text-xs text-muted-foreground">
-                    No categories under these majors yet. Create one below (for example Entrees), or use
-                    “+ Category under this” / “Make this a category” on the list.
+                    No categories under these selected groups yet. Create one below (for example Entrees), or use
+                    “+ Add category” / “Make this a category” on the list.
                   </p>
                 ) : null}
                 {listCategories.map((g) => {
@@ -1163,47 +1289,72 @@ function OfferingFormSheet({
                 />
               </div>
               <p className="mt-1 text-[0.7rem] text-muted-foreground">
-                Layer 2 — Entrees / Desserts / Sides under the majors above. Layer 3 is this dish
-                (Chicken Marsala). Checking a still-item folder converts it into a real category on Save.
+                Optional categories help organize options within a group, such as Entrées or Desserts.
               </p>
             </div>
           ) : null}
           <div>
             <Label className="text-xs">Description</Label>
-            <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} className="text-sm" />
+            <Textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              className="text-sm"
+              placeholder="Describe this option for your clients."
+            />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <Label className="text-xs">Unit</Label>
-              <Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="guest, each…" className="h-9 text-sm" />
+              <Label className="text-xs">Priced by</Label>
+              <Input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="e.g. guest, item, hour" className="h-9 text-sm" />
             </div>
             <div>
               <Label className="text-xs">Default price (optional)</Label>
               <Input value={defaultUnitPrice} onChange={(e) => setDefaultUnitPrice(e.target.value)} placeholder="—" className="h-9 text-sm" />
             </div>
           </div>
-          {defaultUnitPrice.trim() === "" && (
-            <p className="-mt-1 text-[0.7rem] text-amber-800" data-testid="offering-unpriced-hint">
-              No price yet — Event Orders and templates that use this offering will start unpriced until you set one.
-            </p>
-          )}
-          <div>
-            <Label className="text-xs">Link to Inventory (optional — rentals)</Label>
-            <select
-              className="flex h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
-              value={inventoryItemId}
-              onChange={(e) => setInventoryItemId(e.target.value)}
-            >
-              <option value="">None</option>
-              {inventoryItems.map((i) => (
-                <option key={i.id} value={i.id}>{i.printableName || i.name}</option>
-              ))}
-            </select>
-            {!inventoryItemId && isRentalCategoryName(categories.find((c) => c.id === categoryId)?.name) && (
-              <p className="mt-1 text-[0.7rem] text-amber-800" data-testid="offering-inventory-link-hint">
-                Rentals should point at the inventory item they use, so each unit on an Event Order counts one of that item.
-              </p>
-            )}
+          <p className="-mt-1 text-[0.7rem] text-muted-foreground" data-testid="offering-unpriced-hint">
+            You can set a price now or leave it unset for later. An unset price is not the same as a free item.
+          </p>
+          <div className="space-y-2">
+            <label className="flex cursor-pointer items-start gap-2 text-sm" data-testid="offering-link-inventory-toggle">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={linkInventory || Boolean(inventoryItemId)}
+                onChange={(e) => {
+                  setLinkInventory(e.target.checked);
+                  if (!e.target.checked) setInventoryItemId("");
+                }}
+              />
+              <span className="font-medium text-heading">Link to an item in my inventory</span>
+            </label>
+            {linkInventory || inventoryItemId ? (
+              <>
+                {inventoryItemId ? (
+                  <p className="text-xs text-heading" data-testid="offering-linked-inventory-name">
+                    Linked to your inventory:{" "}
+                    {inventoryItems.find((i) => i.id === inventoryItemId)?.printableName ||
+                      inventoryItems.find((i) => i.id === inventoryItemId)?.name ||
+                      "Selected item"}
+                  </p>
+                ) : null}
+                <select
+                  className="flex h-9 w-full rounded-md border border-border bg-background px-3 text-sm"
+                  value={inventoryItemId}
+                  onChange={(e) => setInventoryItemId(e.target.value)}
+                  data-testid="offering-inventory-select"
+                >
+                  <option value="">Select an inventory item…</option>
+                  {inventoryItems.map((i) => (
+                    <option key={i.id} value={i.id}>{i.printableName || i.name}</option>
+                  ))}
+                </select>
+                <p className="text-[0.7rem] text-muted-foreground" data-testid="offering-inventory-link-hint">
+                  HTC uses your existing inventory count. You don&apos;t need to enter another quantity here.
+                </p>
+              </>
+            ) : null}
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">
@@ -1254,7 +1405,7 @@ function OfferingFormSheet({
         <div className="mt-6 flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>Cancel</Button>
           <Button type="button" disabled={!name.trim() || pending} onClick={handleSave} data-testid="offering-save">
-            {offering ? "Save" : "Create"}
+            Save offering
           </Button>
         </div>
       </SheetContent>

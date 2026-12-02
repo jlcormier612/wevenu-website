@@ -46,11 +46,18 @@ export function EventOrderDocumentClient({
     }, AUTOSAVE_DELAY_MS);
   }
 
-  function handleApprove(answers: ChoicesAnswers) {
+  function handleApprove(
+    answers: ChoicesAnswers,
+    expectedAdditionalTotal: number | null,
+  ) {
     if (timer.current) clearTimeout(timer.current);
     startTransition(async () => {
       await saving.current;
-      const result = await approveEventOrderDocumentAction(token, doc.choices ? answers : null);
+      const result = await approveEventOrderDocumentAction(
+        token,
+        doc.choices ? answers : null,
+        expectedAdditionalTotal,
+      );
       if (!result.ok) {
         toast.error(result.message);
         return;
