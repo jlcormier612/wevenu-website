@@ -15,7 +15,12 @@
 name: Hospitality visual smoke
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      treat_as_pull_request:
+        description: "Classify vs main like a PR and skip live Sandbox capture (default). Set false for full forced visual + live Sandbox."
+        type: boolean
+        default: true
   pull_request:
     branches: [main]
 
@@ -36,13 +41,19 @@ jobs:
         id: scope
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.treat_as_pull_request }}" != "true" ]; then
             echo "visual=true" >> "$GITHUB_OUTPUT"
             echo "Hospitality presentation scope: forced on (workflow_dispatch)"
             exit 0
           fi
-          BASE="${{ github.event.pull_request.base.sha }}"
-          HEAD="${{ github.event.pull_request.head.sha }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            git fetch --no-tags origin main
+            BASE="$(git rev-parse origin/main)"
+            HEAD="${{ github.sha }}"
+          else
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+          fi
           CHANGED="$(git diff --name-only "${BASE}...${HEAD}")"
           echo "Changed files:"
           echo "$CHANGED"
@@ -100,13 +111,19 @@ jobs:
         id: scope
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.treat_as_pull_request }}" != "true" ]; then
             echo "visual=true" >> "$GITHUB_OUTPUT"
             echo "Hospitality presentation scope: forced on (workflow_dispatch)"
             exit 0
           fi
-          BASE="${{ github.event.pull_request.base.sha }}"
-          HEAD="${{ github.event.pull_request.head.sha }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            git fetch --no-tags origin main
+            BASE="$(git rev-parse origin/main)"
+            HEAD="${{ github.sha }}"
+          else
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+          fi
           CHANGED="$(git diff --name-only "${BASE}...${HEAD}")"
           echo "Changed files:"
           echo "$CHANGED"
@@ -182,7 +199,8 @@ jobs:
 
   sandbox-capture-compare:
     name: Live Sandbox capture + pixel compare
-    if: github.event_name == 'workflow_dispatch'
+    # Live Sandbox only for explicit full visual dispatches — not PR-equivalent recovery runs.
+    if: github.event_name == 'workflow_dispatch' && inputs.treat_as_pull_request != true
     runs-on: ubuntu-latest
     environment: sandbox
     steps:

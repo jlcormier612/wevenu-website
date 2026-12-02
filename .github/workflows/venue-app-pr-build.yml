@@ -15,9 +15,12 @@ name: Venue app PR build
 on:
   pull_request:
     branches: [main]
+  # Manual path used when pull_request event delivery is unavailable; same required
+  # check context name satisfies the main ruleset without bypassing protection.
+  workflow_dispatch: {}
 
 concurrency:
-  group: venue-app-pr-build-${{ github.event.pull_request.number }}
+  group: venue-app-pr-build-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -39,8 +42,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="${{ github.event.pull_request.base.sha }}"
-          HEAD="${{ github.event.pull_request.head.sha }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            git fetch --no-tags origin main
+            BASE="$(git rev-parse origin/main)"
+            HEAD="${{ github.sha }}"
+          else
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+          fi
           if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "::warning::Base SHA unavailable; failing closed to full build."
             echo "mode=full" >> "$GITHUB_OUTPUT"

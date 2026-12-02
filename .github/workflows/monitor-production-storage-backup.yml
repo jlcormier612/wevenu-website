@@ -1,0 +1,56 @@
+# Fail closed when the daily Production Storage backup success heartbeat is missing/stale.
+# Uses the same least-privilege OIDC role as the backup job (read heartbeat only needed).
+# Failures notify GitHub watchers (existing monitoring mechanism).
+name: Monitor Production Storage Backup
+
+on:
+  schedule:
+    # After the 06:15 UTC backup window; allow ~2h slack.
+    - cron: "15 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: monitor-production-storage-backup
+  cancel-in-progress: true
+
+jobs:
+  check-heartbeat:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::405254329873:role/htc-production-storage-backup
+          aws-region: us-east-1
+
+      - name: Verify Storage backup success heartbeat is fresh
+        run: |
+          set -euo pipefail
+          KEY="s3://htc-production-supabase-storage-backups/production/_heartbeat/last-success.json"
+          if ! aws s3 cp "$KEY" /tmp/storage-backup-heartbeat.json; then
+            echo "::error::Missing Production Storage backup success heartbeat at $KEY"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, sys
+          from datetime import datetime, timezone, timedelta
+          raw = open("/tmp/storage-backup-heartbeat.json").read()
+          data = json.loads(raw)
+          finished = data.get("finished")
+          if not finished:
+            print("heartbeat missing finished timestamp", file=sys.stderr)
+            sys.exit(1)
+          ts = datetime.fromisoformat(finished.replace("Z", "+00:00"))
+          age = datetime.now(timezone.utc) - ts
+          max_age = timedelta(hours=36)
+          print(json.dumps({"finished": finished, "age_hours": round(age.total_seconds()/3600, 2), "max_age_hours": 36}))
+          if age > max_age:
+            print(f"::error::Storage backup heartbeat stale ({age}); expected daily success within 36h", file=sys.stderr)
+            sys.exit(1)
+          PY

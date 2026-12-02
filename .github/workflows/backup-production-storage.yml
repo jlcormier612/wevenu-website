@@ -1,0 +1,95 @@
+# Daily Production Supabase Storage object-byte backup → private S3.
+# Failures notify GitHub watchers (existing monitoring mechanism).
+# Does not deploy application services or modify the app scheduler.
+name: Backup Production Storage
+
+on:
+  schedule:
+    # Daily 06:15 UTC
+    - cron: "15 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: backup-production-storage
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::405254329873:role/htc-production-storage-backup
+          aws-region: us-east-1
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install backup runtime deps
+        run: npm install --no-save @supabase/supabase-js@2 @aws-sdk/client-s3@3
+
+      - name: Run focused fail-closed backup tests
+        run: node --test scripts/ops/backup-production-storage.test.mjs
+
+      - name: Load Production Supabase credentials
+        id: creds
+        run: |
+          set -euo pipefail
+          export SECRET_JSON=$(aws secretsmanager get-secret-value \
+            --secret-id htc/production/supabase-service-role-key \
+            --query SecretString --output text)
+          KEY=$(python3 - <<'PY'
+          import json, os
+          raw = os.environ["SECRET_JSON"]
+          try:
+            obj = json.loads(raw)
+            for k in ("value", "service_role_key", "serviceRoleKey", "key"):
+              if isinstance(obj, dict) and obj.get(k):
+                print(obj[k])
+                raise SystemExit
+          except SystemExit:
+            raise
+          except Exception:
+            pass
+          print(raw)
+          PY
+          )
+          if [ -z "$KEY" ]; then
+            echo "empty service role key" >&2
+            exit 1
+          fi
+          echo "::add-mask::$KEY"
+          echo "service_role_key=$KEY" >> "$GITHUB_OUTPUT"
+
+      - name: Run Storage backup
+        env:
+          SUPABASE_URL: https://eovxuojwmqqufactxtqq.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ steps.creds.outputs.service_role_key }}
+          BACKUP_S3_BUCKET: htc-production-supabase-storage-backups
+          AWS_REGION: us-east-1
+          BACKUP_PREFIX: production/
+        run: node scripts/ops/backup-production-storage.mjs
+
+      - name: Write success heartbeat
+        if: success()
+        run: |
+          set -euo pipefail
+          BODY=$(printf '{"status":"ok","finished":"%s","workflow":"%s","run":"%s"}' \
+            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            "${{ github.workflow }}" \
+            "${{ github.run_id }}")
+          echo "$BODY" | aws s3 cp - "s3://htc-production-supabase-storage-backups/production/_heartbeat/last-success.json" \
+            --content-type application/json \
+            --sse AES256
