@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Build JSON fixture for production-deploy-preflight.mjs from a live venue TD."""
+"""Build JSON fixture for production-deploy-preflight.mjs from a live ECS TD.
+
+Defaults preserve the venue-only contract. Pass --service / --repository for
+marketing or workspace digest-only deploys.
+"""
 from __future__ import annotations
 
 import argparse
@@ -7,8 +11,14 @@ import json
 import subprocess
 import sys
 
+SERVICE_REPOS = {
+    "venue": "htc-production-venue-app",
+    "marketing": "htc-production-marketing",
+    "workspace": "htc-production-workspace",
+}
 
-def ecr_field(image_ids: str, query: str) -> str | None:
+
+def ecr_field(repository: str, image_ids: str, query: str) -> str | None:
     try:
         out = subprocess.check_output(
             [
@@ -16,7 +26,7 @@ def ecr_field(image_ids: str, query: str) -> str | None:
                 "ecr",
                 "describe-images",
                 "--repository-name",
-                "htc-production-venue-app",
+                repository,
                 "--image-ids",
                 image_ids,
                 "--query",
@@ -33,6 +43,20 @@ def ecr_field(image_ids: str, query: str) -> str | None:
         return None
 
 
+def resolve_live_digest(repository: str, live_image: str) -> tuple[str | None, str | None]:
+    """Return (digest, pushedAt) for a live TD image (tag or @digest form)."""
+    if "@sha256:" in live_image:
+        digest = live_image.rsplit("@", 1)[-1]
+        pushed = ecr_field(repository, f"imageDigest={digest}", "imageDetails[0].imagePushedAt")
+        return digest, pushed
+    if ":" in live_image:
+        tag = live_image.rsplit(":", 1)[-1]
+        digest = ecr_field(repository, f"imageTag={tag}", "imageDetails[0].imageDigest")
+        pushed = ecr_field(repository, f"imageTag={tag}", "imageDetails[0].imagePushedAt")
+        return digest, pushed
+    return None, None
+
+
 def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--live-td", required=True)
@@ -43,22 +67,41 @@ def main() -> int:
     p.add_argument("--confirm", required=True)
     p.add_argument("--migrations", required=True)
     p.add_argument("--out", required=True)
+    p.add_argument(
+        "--service",
+        default="venue",
+        choices=sorted(SERVICE_REPOS.keys()),
+        help="Production application service (default: venue)",
+    )
+    p.add_argument(
+        "--repository",
+        default="",
+        help="Override ECR repository (defaults from --service)",
+    )
     args = p.parse_args()
 
+    repository = args.repository or SERVICE_REPOS[args.service]
     td = json.load(open(args.live_td))
     container = td["containerDefinitions"][0]
     env = {e["name"]: e["value"] for e in container.get("environment", [])}
     live_image = container["image"]
-    live_tag = live_image.rsplit(":", 1)[-1]
-    live_digest = ecr_field(f"imageTag={live_tag}", "imageDetails[0].imageDigest")
-    live_pushed = ecr_field(f"imageTag={live_tag}", "imageDetails[0].imagePushedAt")
-    cand_pushed = ecr_field(f"imageDigest={args.digest}", "imageDetails[0].imagePushedAt")
-    rb_ok = ecr_field(f"imageDigest={args.rollback_digest}", "imageDetails[0].imageDigest") is not None
+    live_digest, live_pushed = resolve_live_digest(repository, live_image)
+    cand_pushed = ecr_field(
+        repository, f"imageDigest={args.digest}", "imageDetails[0].imagePushedAt"
+    )
+    rb_ok = (
+        ecr_field(
+            repository,
+            f"imageDigest={args.rollback_digest}",
+            "imageDetails[0].imageDigest",
+        )
+        is not None
+    )
 
     payload = {
         "sha": args.sha,
         "digest": args.digest,
-        "service": "venue",
+        "service": args.service,
         "migrationsAuthorization": args.migrations,
         "rollbackDigest": args.rollback_digest,
         "rollbackDigestPresent": rb_ok,
@@ -69,12 +112,22 @@ def main() -> int:
         "candidatePushedAt": cand_pushed,
         "flags": env,
         "untouchedServicesChanged": False,
-        # First-time Prod push of a SHA may not exist yet; regression check needs timestamps.
         "requireFlags": True,
     }
     with open(args.out, "w") as f:
         json.dump(payload, f, indent=2)
-    print(json.dumps({"live_image": live_image, "live_digest": live_digest, "rollback_ok": rb_ok}, indent=2))
+    print(
+        json.dumps(
+            {
+                "service": args.service,
+                "repository": repository,
+                "live_image": live_image,
+                "live_digest": live_digest,
+                "rollback_ok": rb_ok,
+            },
+            indent=2,
+        )
+    )
     return 0
 
 
