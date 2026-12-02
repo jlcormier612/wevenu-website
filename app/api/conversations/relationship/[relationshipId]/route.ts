@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { listRelationshipConversations } from "@/lib/conversations/service";
 import { ensurePartnerContactOption } from "@/lib/conversations/partner-participant-options";
+import { SELECTABLE_PARTICIPANT_CONTACT_STATUSES } from "@/lib/conversations/participant-contact-eligibility";
 import { createClient } from "@/integrations/supabase/server";
 import { getCurrentVenue } from "@/lib/venue/service";
 
@@ -55,7 +56,7 @@ export async function GET(
         .from("client_contacts")
         .select("id, first_name, last_name, email, relationship, status")
         .eq("client_id", c.id)
-        .eq("status", "active");
+        .in("status", [...SELECTABLE_PARTICIPANT_CONTACT_STATUSES]);
       for (const ct of (contacts ?? []) as Array<{
         id: string;
         first_name: string | null;
