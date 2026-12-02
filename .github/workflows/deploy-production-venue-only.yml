@@ -1,15 +1,13 @@
-# Venue-app-only Production deploy.
-# Builds/pushes htc-production-venue-app for an explicit ref, then rolls ONLY
-# the Production venue-app ECS service image (workspace/marketing/scheduler untouched).
+# Deploy an ALREADY-BUILT Production venue-app image by immutable digest.
+# Does NOT build or push. Use "Build Production Venue Image" first, capture the
+# digest, then founder-authorize this workflow with that exact digest.
 #
-# Pattern mirrors deploy-production-venue-only.yml with Production gates:
 # - workflow_dispatch only
 # - confirm must equal DEPLOY_PRODUCTION_VENUE_ONLY
-# - GitHub Environment "production" (required reviewers / secrets)
-# - ECS direct task-definition roll (no CFN HTTPS drift)
-#
-# Does not touch Sandbox. Does not build workspace / marketing / scheduler.
-# Does not apply database migrations. Does not change public DNS.
+# - GitHub Environment "production"
+# - ECS direct task-definition roll (no CFN)
+# - Rejects digest mismatch, missing image, missing rollback, flag drift, migrations
+# - Rolls by repository@digest (not mutable tag alone)
 
 name: Deploy Production Venue Only
 
@@ -21,19 +19,19 @@ on:
         required: true
         type: string
       ref:
-        description: "Git SHA or ref to deploy (venue-app image tag)"
+        description: "Git SHA or ref (must match expected_sha; used for checkout/preflight scripts)"
         required: true
         type: string
       expected_sha:
-        description: "Exact 40-char approved candidate SHA (must match checked-out HEAD)"
+        description: "Exact 40-char approved candidate SHA (image tag)"
         required: true
         type: string
       expected_digest:
-        description: "Exact approved image digest sha256:... (resolved after build if image is new; must match ECR after push)"
+        description: "Exact approved immutable image digest sha256:... (must already exist in Prod ECR)"
         required: true
         type: string
       migrations:
-        description: "Migration authorization: 'none' or comma-separated migration ids"
+        description: "Migration authorization: must be 'none' for this workflow"
         required: true
         type: string
         default: "none"
@@ -71,8 +69,8 @@ jobs:
           fi
           echo "Production venue-only deploy confirmation accepted."
 
-  build-and-deploy:
-    name: Build & deploy Production venue-app
+  deploy-existing:
+    name: Deploy existing Production venue-app image
     needs: authorize
     runs-on: ubuntu-latest
     environment: production
@@ -88,25 +86,56 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
 
-      - name: Log in to ECR
-        id: ecr-login
-        uses: aws-actions/amazon-ecr-login@v2
-
       - name: Resolve deploy SHA
         id: sha
         run: |
           SHA=$(git rev-parse HEAD)
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "Deploying Production venue-app at $SHA"
           EXPECTED="${{ inputs.expected_sha }}"
           if [ "$SHA" != "$EXPECTED" ]; then
             echo "::error::Checked-out SHA $SHA does not equal approved expected_sha $EXPECTED"
             exit 1
           fi
           if [ "${{ inputs.migrations }}" != "none" ]; then
-            echo "::error::This venue-only workflow does not apply migrations. migrations must be 'none' (got '${{ inputs.migrations }}'). Authorize migrations separately."
+            echo "::error::This venue-only workflow does not apply migrations. migrations must be 'none'."
             exit 1
           fi
+
+      - name: Require existing image at exact digest (no rebuild)
+        id: image
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+        run: |
+          set -euo pipefail
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="${ACCOUNT}.dkr.ecr.us-east-1.amazonaws.com"
+          IMAGE_URI="${REGISTRY}/htc-production-venue-app:${SHA}"
+          DIGEST_URI="${REGISTRY}/htc-production-venue-app@${EXPECTED_DIGEST}"
+
+          DIGEST=$(aws ecr describe-images --repository-name htc-production-venue-app \
+            --image-ids "imageTag=${SHA}" \
+            --query 'imageDetails[0].imageDigest' --output text 2>/tmp/desc.err || true)
+          if [ -z "$DIGEST" ] || [ "$DIGEST" = "None" ]; then
+            echo "::error::No Prod ECR image for tag $SHA. Run Build Production Venue Image first; do not rebuild here."
+            cat /tmp/desc.err >&2 || true
+            exit 1
+          fi
+          if [ "$DIGEST" != "$EXPECTED_DIGEST" ]; then
+            echo "::error::Tag $SHA digest is $DIGEST but approved expected_digest is $EXPECTED_DIGEST. Refusing deploy (no rebuild)."
+            exit 1
+          fi
+          DIGEST_ONLY=$(aws ecr describe-images --repository-name htc-production-venue-app \
+            --image-ids "imageDigest=${EXPECTED_DIGEST}" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          if [ "$DIGEST_ONLY" != "$EXPECTED_DIGEST" ]; then
+            echo "::error::expected_digest not independently resolvable in Prod ECR"
+            exit 1
+          fi
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+          echo "digest_uri=$DIGEST_URI" >> "$GITHUB_OUTPUT"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Verified existing image $IMAGE_URI @ $DIGEST"
 
       - name: Production deploy preflight (baseline, flags, rollback, regression)
         env:
@@ -129,6 +158,15 @@ jobs:
             --confirm "$CONFIRM" \
             --migrations "$MIGRATIONS" \
             --out /tmp/preflight-input.json
+          # Confirm rollback digest exists; candidate digest already verified above
+          RB=$(aws ecr describe-images --repository-name htc-production-venue-app \
+            --image-ids "imageDigest=${ROLLBACK_DIGEST}" \
+            --query 'imageDetails[0].imageDigest' --output text 2>/tmp/rb.err || true)
+          if [ -z "$RB" ] || [ "$RB" = "None" ]; then
+            echo "::error::rollback_digest $ROLLBACK_DIGEST not found in Prod ECR"
+            cat /tmp/rb.err >&2 || true
+            exit 1
+          fi
           node scripts/ci/production-deploy-preflight.mjs --fixture /tmp/preflight-input.json
 
       - name: Guard — refuse Sandbox Facebook ARN in Production
@@ -143,140 +181,6 @@ jobs:
             exit 1
           fi
 
-      - name: Detect existing workspace image
-        id: image
-        env:
-          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-production-venue-app:${{ steps.sha.outputs.sha }}
-          SHA: ${{ steps.sha.outputs.sha }}
-        run: |
-          set -euo pipefail
-          set +e
-          OUT=$(aws ecr batch-get-image \
-            --repository-name htc-production-venue-app \
-            --image-ids "imageTag=${SHA}" \
-            --query 'images[0].imageId.imageDigest' \
-            --output text 2>/tmp/ws-image-detect.err)
-          RC=$?
-          set -e
-          if [ "$RC" -ne 0 ]; then
-            echo "::error::ECR batch-get-image failed while detecting existing tag $SHA"
-            cat /tmp/ws-image-detect.err >&2 || true
-            exit "$RC"
-          fi
-          if [ -n "$OUT" ] && [ "$OUT" != "None" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "digest=$OUT" >> "$GITHUB_OUTPUT"
-            echo "Reusing existing $IMAGE_URI ($OUT)"
-            exit 0
-          fi
-          echo "exists=false" >> "$GITHUB_OUTPUT"
-          echo "No existing image for tag $SHA — will build and push"
-
-      - name: Prefetch base images (private ECR, then Public ECR)
-        if: steps.image.outputs.exists != 'true'
-        run: |
-          set -euo pipefail
-          REGISTRY="${{ steps.ecr-login.outputs.registry }}"
-          retry_pull() {
-            local image="$1"
-            local local_tag="$2"
-            local attempt=1
-            local delay=5
-            while [ "$attempt" -le 5 ]; do
-              echo "Pull attempt $attempt/5: $image"
-              if docker pull "$image"; then
-                docker tag "$image" "$local_tag"
-                return 0
-              fi
-              sleep "$delay"
-              attempt=$((attempt + 1))
-              delay=$((delay * 2))
-            done
-            return 1
-          }
-          pull_base() {
-            local private_tag="$1"
-            local public_image="$2"
-            local local_tag="$public_image"
-            if docker pull "${REGISTRY}/htc-ci-bases:${private_tag}"; then
-              docker tag "${REGISTRY}/htc-ci-bases:${private_tag}" "$local_tag"
-              return 0
-            fi
-            if retry_pull "$public_image" "$local_tag"; then
-              docker tag "$local_tag" "${REGISTRY}/htc-ci-bases:${private_tag}"
-              docker push "${REGISTRY}/htc-ci-bases:${private_tag}" || true
-              return 0
-            fi
-            echo "::error::Failed to pull ${local_tag}"
-            return 1
-          }
-          pull_base node-22-alpine public.ecr.aws/docker/library/node:22-alpine
-          pull_base alpine-3.20 public.ecr.aws/docker/library/alpine:3.20
-
-      - name: Build venue-app image
-        if: steps.image.outputs.exists != 'true'
-        env:
-          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-production-venue-app:${{ steps.sha.outputs.sha }}
-          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-        run: |
-          set -euo pipefail
-          REWRITTEN="$(mktemp)"
-          ./scripts/ci/rewrite-sandbox-dockerfile-bases.sh \
-            Dockerfile \
-            "$REWRITTEN" \
-            "$ECR_REGISTRY"
-          if grep -E '^FROM[[:space:]]+public\.ecr\.aws/docker/library/' "$REWRITTEN"; then
-            echo "::error::rewritten Dockerfile still references public.ecr.aws/docker/library"
-            exit 1
-          fi
-          [ -z "${{ vars.NEXT_PUBLIC_SUPABASE_URL }}" ] && { echo "::error::NEXT_PUBLIC_SUPABASE_URL missing"; exit 1; }
-          [ -z "${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" ] && { echo "::error::NEXT_PUBLIC_SUPABASE_ANON_KEY missing"; exit 1; }
-          attempt=1
-          delay=10
-          while [ "$attempt" -le 3 ]; do
-            echo "Build attempt $attempt/3 for Production venue-app"
-            if docker build --pull=false -f "$REWRITTEN" \
-              --build-arg "NEXT_PUBLIC_APP_URL=https://app.hellotocheers.com" \
-              --build-arg "NEXT_PUBLIC_MARKETING_URL=https://hellotocheers.com" \
-              --build-arg "NEXT_PUBLIC_PRODUCT_APP_URL=https://app.hellotocheers.com" \
-              --build-arg "NEXT_PUBLIC_SITE_URL=https://hellotocheers.com" \
-              --build-arg "NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL }}" \
-              --build-arg "NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" \
-              --build-arg "NEXT_DEPLOYMENT_ID=${{ steps.sha.outputs.sha }}" \
-              -t "$IMAGE_URI" .; then
-              rm -f "$REWRITTEN"
-              exit 0
-            fi
-            sleep "$delay"
-            attempt=$((attempt + 1))
-            delay=$((delay * 2))
-          done
-          rm -f "$REWRITTEN"
-          echo "::error::docker build failed for Production venue-app after 3 attempts"
-          exit 1
-
-      - name: Push venue-app image
-        if: steps.image.outputs.exists != 'true'
-        env:
-          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-production-venue-app:${{ steps.sha.outputs.sha }}
-        run: docker push "$IMAGE_URI"
-
-      - name: Assert ECR digest matches approved expected_digest
-        env:
-          SHA: ${{ steps.sha.outputs.sha }}
-          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
-        run: |
-          set -euo pipefail
-          ACTUAL=$(aws ecr describe-images --repository-name htc-production-venue-app \
-            --image-ids "imageTag=${SHA}" \
-            --query 'imageDetails[0].imageDigest' --output text)
-          echo "actual_digest=$ACTUAL"
-          echo "expected_digest=$EXPECTED_DIGEST"
-          if [ "$ACTUAL" != "$EXPECTED_DIGEST" ]; then
-            echo "::error::ECR digest for tag $SHA is $ACTUAL but approved expected_digest is $EXPECTED_DIGEST. No ECS roll performed after this failure if this step is before UpdateService — currently fails before roll only when placed before roll."
-            exit 1
-          fi
-
       - name: Snapshot non-venue task definitions (pre-deploy)
         run: |
           set -euo pipefail
@@ -286,26 +190,23 @@ jobs:
             > /tmp/pre-non-venue-tds.json
           cat /tmp/pre-non-venue-tds.json
 
-      # CFN Processed-template reapply with service-only image params was proven
-      # unsafe on Production (change set proposed Remove of HttpsListener +
-      # VenueApp/Workspace HTTPS rules). Marketing-only deploys therefore roll
-      # the ECS workspace task definition/image directly and never touch ALB/HTTPS.
       - name: Roll venue-app ECS task definition image only
         env:
-          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-production-venue-app:${{ steps.sha.outputs.sha }}
+          DIGEST_URI: ${{ steps.image.outputs.digest_uri }}
           SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
         run: |
           set -euo pipefail
           CURR=$(aws ecs describe-services --cluster htc-production \
             --services htc-production-venue-app \
             --query 'services[0].taskDefinition' --output text)
           echo "current_td=$CURR"
-          echo "target_image=$IMAGE_URI"
+          echo "target_image=$DIGEST_URI"
           aws ecs describe-task-definition --task-definition "$CURR" \
             --query 'taskDefinition' --output json > /tmp/venue-td.json
           python3 <<'PY'
           import json, os
-          image = os.environ["IMAGE_URI"]
+          image = os.environ["DIGEST_URI"]
           td = json.load(open("/tmp/venue-td.json"))
           for k in (
               "taskDefinitionArn", "revision", "status", "requiresAttributes",
@@ -329,27 +230,24 @@ jobs:
             --task-definition "$NEW_ARN" \
             --force-new-deployment \
             --query 'service.{td:taskDefinition,desired:desiredCount}' --output json
-          echo "NEW_TD_ARN=$NEW_ARN" >> "$GITHUB_ENV"
 
       - name: Wait for venue-app service stable
         env:
           SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
         run: |
           set -euo pipefail
           aws ecs wait services-stable \
             --cluster htc-production \
             --services htc-production-venue-app
-          RUN_IMG=$(aws ecs describe-services --cluster htc-production \
+          RUN_TD=$(aws ecs describe-services --cluster htc-production \
             --services htc-production-venue-app \
             --query 'services[0].taskDefinition' --output text)
-          echo "RUNNING_TD=$RUN_IMG"
-          CONTAINER_IMG=$(aws ecs describe-task-definition --task-definition "$RUN_IMG" \
+          CONTAINER_IMG=$(aws ecs describe-task-definition --task-definition "$RUN_TD" \
             --query 'taskDefinition.containerDefinitions[0].image' --output text)
           echo "RUNNING_IMAGE=$CONTAINER_IMG"
-          echo "$CONTAINER_IMG" | grep -q "$SHA" \
-            || { echo "::error::Running venue-app image does not contain expected SHA $SHA"; exit 1; }
-          # Note: CFN WorkspaceImage parameter may lag until a full Production
-          # stack sync; runtime SoR for dark workspace is the ECS task image.
+          echo "$CONTAINER_IMG" | grep -q "$EXPECTED_DIGEST" \
+            || { echo "::error::Running venue-app image is not digest-pinned to $EXPECTED_DIGEST"; exit 1; }
 
       - name: Verify Batch A commercial flags remain true
         run: |
@@ -368,17 +266,11 @@ jobs:
               --resolve "app.hellotocheers.com:443:${ALB_IP}" \
               "https://app.hellotocheers.com${path}" || echo 000)
             echo "$path -> $code"
-            # Workspace may redirect unauthenticated users to login (302/307/308) or 200.
             if ! echo "$code" | grep -Eq '^(200|302|307|308)$'; then
               echo "::error::$path returned $code"
               fail=1
             fi
           done
-          # Soft-check Business acquisition empty-state copy is reachable when HTML returned.
-          if [ -s /tmp/venue-body ]; then
-            echo "venue body bytes=$(wc -c </tmp/venue-body)"
-          fi
-
           python3 <<'PY'
           import json, subprocess, sys
           pre = {r["name"]: r["td"] for r in json.load(open("/tmp/pre-non-venue-tds.json"))}
@@ -401,8 +293,10 @@ jobs:
 
       - name: Summary
         run: |
-          echo "## Production venue-only deploy" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Production venue-only deploy (existing digest)" >> "$GITHUB_STEP_SUMMARY"
           echo "- confirm: DEPLOY_PRODUCTION_VENUE_ONLY" >> "$GITHUB_STEP_SUMMARY"
           echo "- image SHA: ${{ steps.sha.outputs.sha }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- digest: ${{ inputs.expected_digest }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- workspace/marketing/scheduler: unchanged (verified)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- no image rebuild in this workflow" >> "$GITHUB_STEP_SUMMARY"
           echo "- public DNS: not modified by this workflow" >> "$GITHUB_STEP_SUMMARY"

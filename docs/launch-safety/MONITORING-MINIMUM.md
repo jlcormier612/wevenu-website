@@ -11,15 +11,15 @@ Minimum: scheduled read-only check script (GitHub Action daily, no Lambda) compa
 
 ## 3. Slow interactive requests
 
-Application emits `slow_request ms=… path=… status=… class=interactive|scheduler` (pathname only).  
+Application emits `slow_request ms=… path=… status=… class=interactive|scheduler` via Node `diagnostics_channel` (`http.server.request.start` / `http.server.response.finish`). Paths strip query/hash and redact UUID/token-like segments.  
 CloudWatch Logs metric filter:
 
 - Pattern: `slow_request class=interactive` (space-delimited tokens)
 - Metric: `HTC/Production` / `SlowInteractiveRequest`
-- Alarm: `htc-production-slow-interactive-requests` ≥ 5 in 15 minutes → `htc-production-ops-alerts`
+- Alarm: `htc-production-slow-interactive-requests` ≥ 5 in 15 minutes → `htc-production-ops-alerts` (**ALARM only**; OKActions cleared 2026-12-01 after create-time OK email)
 
-Also enabled: EventBridge rule `htc-production-ecs-deployment-failed` → same SNS.
+Also enabled: EventBridge rule `htc-production-ecs-deployment-failed` → same SNS (`jennifer@hellotocheers.com`, confirmed).
 
-Hourly GitHub workflow `Monitor Production Commercial Flags` fails on flag regression.
+Hourly GitHub workflow `Monitor Production Commercial Flags` (on safety branch / after merge) fails on flag regression.
 
 Scheduler class spikes are informational (already attributed) — no page-urgency alarm.

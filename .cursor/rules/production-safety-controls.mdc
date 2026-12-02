@@ -41,13 +41,15 @@ Only an explicit founder directive that names the allowed action class may autho
 
 ## Required preflight before Production app deploy
 
-- Exact approved candidate SHA and image digest
+- **Build/push and deploy are separate workflows.** `Build Production Venue Image` pushes only and prints the immutable digest. `Deploy Production Venue Only` never rebuilds; it rolls an existing `repository@digest` after founder authorizes that exact digest.
+- Exact approved candidate SHA and image digest (digest must already exist in Prod ECR)
 - Explicit service scope (untouched services verified)
 - Live baseline TD/digest captured
 - Feature-flag / config preservation check
 - Migration authorization (`none` or named list)
 - Rollback image digest present in ECR
 - Reject unexpected image regressions unless `allow_rollback=true`
+- Reject mutable-tag-only deploys and second uncontrolled rebuilds as substitutes for the authorized digest
 
 ## Required preflight before any CFN execute
 

@@ -8,11 +8,13 @@
 
 ### Exact recommended mechanism (smallest reliable)
 
-1. **Pin repository** `htc-release-pins` (Sandbox + Production, or one shared) with **no lifecycle policy**.  
-2. After every successful deploy, **copy manifests** of active + rollback digests into the pin repo (same digest IDs via `batch-get-image` + `put-image`).  
+1. **Pin repository** `htc-release-pins` / Sandbox twin `htc-sandbox-release-pins` with **no lifecycle policy**.  
+2. After every successful deploy, **copy the full image** (index + platform manifests + **layers**) of active + rollback digests into the pin repo.  
 3. Optionally still apply role tags + keep-40 on working repos for cost control — **pins are source of truth for recovery**.
 
-This survives unlimited subsequent builds and multi-tag churn on working repos.
+**Do not use `batch-get-image` → `put-image` alone across repositories.** Sandbox proof (2026-12-01) showed index-only and child-manifest-only puts fail with `ReferencedImagesNotFoundException` / `LayersNotFoundException`. Use `crane copy` (or equivalent pull/tag/push) so layers exist independently in the pin repo. Evidence: `scripts/ci/ecr-pin-sandbox-restore-proof.md`.
+
+This survives unlimited subsequent builds and multi-tag churn on working repos — **because the pin repo holds its own layer blobs**, not merely a manifest pointer into the working repo.
 
 ## Inventory (current)
 
@@ -38,14 +40,15 @@ Pinning 4–8 venue/marketing/workspace/scheduler digests ≈ few hundred MB to 
 
 ## Recovery
 
-1. Confirm pin repo still has required digest.  
-2. `batch-get-image` from pins → `put-image` to working repo with release SHA tag.  
-3. ECS service-only roll to that image (existing venue-only workflow with `allow_rollback=true` if older).
+1. Confirm pin repo still has required digest (`crane digest` / `describe-images`).  
+2. `crane copy` pin → working repo with release SHA tag (layers already in pin).  
+3. ECS service-only roll to that image via **Deploy Production Venue Only** with `expected_digest` + `allow_rollback=true` if older.
 
 ## Proof executed
 
-`node scripts/ci/ecr-pin-protection-proof.mjs` — keep-30 fails under 200 newer tags; role-prefix keeps active/rollback while tagged; pin repo survives after role tags removed.
+1. **Lifecycle math (simulation):** `node scripts/ci/ecr-pin-protection-proof.mjs` — keep-30 fails under 200 newer tags; role-prefix keeps active/rollback while tagged; pin set survives after role tags removed.  
+2. **AWS Sandbox restoration (non-destructive):** created `htc-sandbox-release-pins`; `crane copy` of `sha256:0c89eb4…` → `pin-validation-96d77dfd`; restored to `htc-sandbox-venue-app:restore-proof-96d77dfd-20261201`; digest + `linux/amd64` verified; source tag retained; no deletes / no lifecycle / no Production. See `scripts/ci/ecr-pin-sandbox-restore-proof.md`.
 
-## Do not apply yet
+## Do not apply yet (Production)
 
-No `put-lifecycle-policy`, retag, or pin-repo create until founder approves this mechanism.
+No Production pin-repo populate, `put-lifecycle-policy`, or working-repo lifecycle change until founder approves. Sandbox pin repo already exists for validated recovery copies.

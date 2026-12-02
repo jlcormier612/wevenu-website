@@ -1,6 +1,7 @@
 /**
  * Slow-request diagnostic — structured stderr log for requests slower than threshold.
- * Path is pathname-only (no query). Never logs bodies, tokens, or Authorization values.
+ * Paths are sanitized (no query; UUID/hex/token-like segments redacted).
+ * Never logs bodies, Authorization values, or client PII.
  */
 
 export const SLOW_REQUEST_THRESHOLD_MS = 2_000;
@@ -19,18 +20,35 @@ const SCHEDULER_PATH_PREFIXES = [
   "/api/cron/",
 ] as const;
 
+/** Path segment looks like a bearer/order/session token or UUID. */
+const SENSITIVE_SEGMENT =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[A-Za-z0-9_-]{24,}|[0-9a-f]{32,})$/i;
+
 export type SlowRequestClass = "scheduler" | "interactive";
 
 export function sanitizeApplicationPath(rawUrl: string): string {
+  let pathname = rawUrl;
   try {
     if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
-      return new URL(rawUrl).pathname || "/";
+      pathname = new URL(rawUrl).pathname || "/";
+    } else {
+      pathname = rawUrl.split("?")[0]?.split("#")[0] || "/";
     }
   } catch {
-    // fall through
+    pathname = rawUrl.split("?")[0]?.split("#")[0] || "/";
   }
-  const pathOnly = rawUrl.split("?")[0]?.split("#")[0] || "/";
-  return pathOnly.startsWith("/") ? pathOnly : `/${pathOnly}`;
+  if (!pathname.startsWith("/")) pathname = `/${pathname}`;
+
+  const parts = pathname.split("/");
+  const redacted = parts.map((seg, idx) => {
+    if (idx === 0) return seg; // leading empty from split
+    if (!seg) return seg;
+    // Keep short stable route labels; redact token-like segments embedded in paths
+    // (e.g. /order/<token>, /portal/<uuid>).
+    if (SENSITIVE_SEGMENT.test(seg)) return ":redacted";
+    return seg;
+  });
+  return redacted.join("/") || "/";
 }
 
 export function classifyRequestTraffic(opts: {
@@ -62,7 +80,6 @@ export function formatSlowRequestLog(input: {
   const path = sanitizeApplicationPath(input.path);
   const ms = Math.round(input.durationMs);
   const status = Number.isFinite(input.statusCode) ? input.statusCode : 0;
-  // Space-delimited tokens (no brackets) so CloudWatch Logs metric filters can match.
   return `slow_request ms=${ms} path=${path} status=${status} class=${input.trafficClass}`;
 }
 
@@ -74,5 +91,6 @@ export function emitSlowRequestLog(input: {
   thresholdMs?: number;
 }): void {
   if (!shouldLogSlowRequest(input.durationMs, input.thresholdMs)) return;
+  // Keep console.info cheap — diagnostics subscribers must not throw or block.
   console.info(formatSlowRequestLog(input));
 }

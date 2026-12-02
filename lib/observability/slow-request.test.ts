@@ -19,6 +19,22 @@ describe("sanitizeApplicationPath", () => {
       "/api/digest",
     );
   });
+
+  it("redacts token-like path segments", () => {
+    assert.equal(
+      sanitizeApplicationPath(
+        "/order/2ee671f0355775c4203765dd36514fd692fdb7cca05626451fc22c497d9d3aaa",
+      ),
+      "/order/:redacted",
+    );
+  });
+
+  it("redacts UUID path segments", () => {
+    assert.equal(
+      sanitizeApplicationPath("/events/8d48aed4-ebe4-4f64-9f6a-5e4fda46342f/day-sheet"),
+      "/events/:redacted/day-sheet",
+    );
+  });
 });
 
 describe("classifyRequestTraffic", () => {
@@ -54,14 +70,15 @@ describe("shouldLogSlowRequest + format", () => {
     assert.equal(shouldLogSlowRequest(2000), true);
   });
 
-  it("formats without secrets", () => {
+  it("formats without secrets in query or path", () => {
     const line = formatSlowRequestLog({
       durationMs: 4217.2,
-      path: "/events/abc?access_token=nope",
+      path: "/order/2ee671f0355775c4203765dd36514fd692fdb7cca05626451fc22c497d9d3aaa?access_token=nope",
       statusCode: 200,
       trafficClass: "interactive",
     });
-    assert.equal(line, "slow_request ms=4217 path=/events/abc status=200 class=interactive");
+    assert.equal(line, "slow_request ms=4217 path=/order/:redacted status=200 class=interactive");
     assert.equal(line.includes("access_token"), false);
+    assert.equal(line.includes("2ee671f0"), false);
   });
 });
