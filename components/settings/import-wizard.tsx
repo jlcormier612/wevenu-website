@@ -39,12 +39,56 @@ import {
 
 type CsvRow = Record<string, string>;
 
-const ENTITY_META: Record<EntityType, { label: string; resultPath: string; description: string }> = {
-  couples:   { label: "Clients",   resultPath: "/clients", description: "Import booked customers together with their events. Upcoming bookings follow your calendar. Past events stay Clients. A preferred date without a booking belongs on Leads." },
-  leads:     { label: "Leads",     resultPath: "/leads",            description: "Import inquiries who have not booked. Preferred dates, partners, follow-up, and notes stay on the Lead. They do not create a booking or reserve the calendar. Historical imports stay quiet (no automations, new-lead alerts, or scheduled outreach)." },
-  vendors:   { label: "Vendors",   resultPath: "/vendors",          description: "Import your existing vendor contacts and relationships." },
-  inventory: { label: "Inventory Templates", resultPath: "/library/inventory", description: "Import your tables, chairs, decor, and other physical inventory." },
-  packages:  { label: "Package Templates",   resultPath: "/packages",  description: "Import package name, description, category, base price, and optional included line items (description|qty|unit). Inventory links are not imported." },
+const ENTITY_META: Record<
+  EntityType,
+  {
+    label: string;
+    /** Short phrase after “Importing …” on the upload step */
+    importingLabel: string;
+    /** Phrase after “Download a template CSV for …” */
+    templateLabel: string;
+    resultPath: string;
+    description: string;
+  }
+> = {
+  couples: {
+    label: "Clients",
+    importingLabel: "clients and their events",
+    templateLabel: "clients and their events",
+    resultPath: "/clients",
+    description:
+      "Import existing clients together with their associated events. This is not the same as standalone events (event records without importing a client relationship here). Upcoming bookings follow your calendar. Past events stay with Clients. A preferred date without a booking belongs on Leads. Import booked-event invoices and signed agreements after the client and event exist.",
+  },
+  leads: {
+    label: "Leads",
+    importingLabel: "leads",
+    templateLabel: "leads",
+    resultPath: "/leads",
+    description:
+      "Import inquiries who have not booked. Preferred dates, partners, follow-up, and notes stay on the Lead. They do not create a booking or reserve the calendar. Historical imports stay quiet (no automations, new-lead alerts, or scheduled outreach).",
+  },
+  vendors: {
+    label: "Vendors",
+    importingLabel: "vendors",
+    templateLabel: "vendors",
+    resultPath: "/vendors",
+    description: "Import your existing vendor contacts and relationships.",
+  },
+  inventory: {
+    label: "Inventory Templates",
+    importingLabel: "inventory templates",
+    templateLabel: "inventory templates",
+    resultPath: "/library/inventory",
+    description: "Import your tables, chairs, decor, and other physical inventory.",
+  },
+  packages: {
+    label: "Package Templates",
+    importingLabel: "package templates",
+    templateLabel: "package templates",
+    resultPath: "/packages",
+    description:
+      "Import package name, description, category, base price, and optional included line items (description|qty|unit). Inventory links are not imported.",
+  },
 };
 
 const NEXT_STEP: Record<EntityType, { cta: string; href: string; detail: string }> = {
@@ -256,9 +300,13 @@ function StepUpload({
             </>
           ) : (
             <>
-              Importing <span className="font-medium text-foreground">{ENTITY_META[entity].label}</span>. CSV,
-              Excel, Word, PDF, or just paste a list — column names don&apos;t need to match ours,
-              you&apos;ll map (or confirm) them on the next step.
+              Importing{" "}
+              <span className="font-medium text-foreground" data-testid="byb-importing-category">
+                {ENTITY_META[entity].importingLabel}
+              </span>
+              . CSV, Excel, Word, PDF, or just paste a list — column names don&apos;t need to match ours,
+              you&apos;ll map (or confirm) them on the next step. Nothing is created until you map and
+              review.
             </>
           )}
         </p>
@@ -266,8 +314,9 @@ function StepUpload({
           type="button"
           onClick={handleDownloadTemplate}
           className="mt-2 text-xs font-medium text-primary hover:underline"
+          data-testid="byb-download-template"
         >
-          Download a template CSV for {ENTITY_META[entity].label.toLowerCase()}
+          Download a template CSV for {ENTITY_META[entity].templateLabel}
         </button>
       </div>
 
@@ -1302,6 +1351,25 @@ export function ImportWizard({
   const [matchActions, setMatchActions] = React.useState<Array<PersonMatchAction | null>>([]);
   const [matchReviewReady, setMatchReviewReady] = React.useState(true);
   const [matchPreviewKey, setMatchPreviewKey] = React.useState<string | null>(null);
+
+  // Keep category copy in sync when the guided BYB stage changes without remounting.
+  React.useEffect(() => {
+    if (initialEntity === undefined) return;
+    if (entity === initialEntity && step >= 1) return;
+    setEntity(initialEntity);
+    setStep(1);
+    setRawHeaders([]);
+    setRawRows([]);
+    setHasHeaderRow(true);
+    setFilename("");
+    setMapping({});
+    setAssisted(false);
+    setResult(null);
+    setMatchRows([]);
+    setMatchActions([]);
+    setMatchPreviewKey(null);
+    setMatchReviewReady(true);
+  }, [initialEntity]); // eslint-disable-line react-hooks/exhaustive-deps -- sync from parent stage only
 
   // White Glove: operator clicked "Use in Import Wizard" on a received material.
   // Fetch via authorized signed URL and feed the existing parse path — no second upload.

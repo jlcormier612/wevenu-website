@@ -136,12 +136,14 @@ export default async function BringYourBusinessGuidePage({
         {relationshipEntity(stage) ? (
           <div className="space-y-4" data-testid={`byb-${stage}-tools`}>
             <ImportWizard
+              key={`byb-import-${relationshipEntity(stage)}`}
               initialEntity={relationshipEntity(stage)!}
               allowedEntities={[relationshipEntity(stage)!]}
               cutover={cutover}
             />
             {stage === "clients" ? (
               <MigrationCenter
+                key="byb-migration-clients"
                 sourceProfiles={sourceProfiles}
                 cutover={cutover}
                 venueId={venue.id}

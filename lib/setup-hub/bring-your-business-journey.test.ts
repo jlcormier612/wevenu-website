@@ -8,6 +8,8 @@ import {
   BYB_ENTRY_CHOICES,
   BYB_ENTRY_HEADLINE,
   BYB_ENTRY_SUPPORTING,
+  BYB_PREPARE_INTRO_IMPORT,
+  BYB_PREPARE_OVERVIEW_NOTE,
   BYB_REVIEW_ATTENTION,
   BYB_REVIEW_BROUGHT_OVER,
   BYB_REVIEW_SKIPPED,
@@ -16,6 +18,7 @@ import {
   BYB_STARTING_FRESH,
   BYB_WORKFLOW_STAGES,
   buildBringYourBusinessReview,
+  bybContinueLabelForStage,
   continueBringYourBusinessStage,
   hasBringYourBusinessWork,
   legacyImportRedirectHref,
@@ -80,8 +83,20 @@ describe("Bring Your Business unified journey copy", () => {
     assert.equal(BYB_STAGE_NAV_LABELS.planning, "Planning");
     assert.equal(BYB_STAGE_NAV_LABELS.review, "Review");
     assert.equal(BYB_STAGE_COPY.prepare.title, "Let's bring your business together");
+    assert.match(BYB_STAGE_COPY.prepare.summary, /optional overview/i);
+    assert.match(BYB_PREPARE_INTRO_IMPORT, /not a place to select categories yet/i);
+    assert.match(BYB_PREPARE_INTRO_IMPORT, /Nothing is created until you map and review/i);
+    assert.match(BYB_PREPARE_OVERVIEW_NOTE, /informational/i);
+    assert.equal(bybContinueLabelForStage("prepare"), "Continue to Leads");
+    assert.equal(bybContinueLabelForStage("leads"), "Continue to Clients");
+    assert.equal(bybContinueLabelForStage("clients"), "Continue to Vendors");
+    assert.equal(bybContinueLabelForStage("vendors"), "Continue to Contracts & Finances");
+    assert.equal(bybContinueLabelForStage("money"), "Continue to Planning");
+    assert.equal(bybContinueLabelForStage("planning"), "Continue to Review");
     assert.equal(BYB_STAGE_COPY.leads.title, "Bring over your leads");
     assert.equal(BYB_STAGE_COPY.clients.title, "Bring over your clients and their events");
+    assert.match(BYB_STAGE_COPY.clients.summary, /Standalone events/i);
+    assert.match(BYB_STAGE_COPY.clients.summary, /after the client and event exist/i);
     assert.equal(BYB_STAGE_COPY.vendors.title, "Bring over your vendors");
     assert.equal(BYB_STAGE_COPY.money.title, "Bring over your contracts and financial records");
     assert.equal(BYB_STAGE_COPY.planning.title, "Bring over your planning resources");
@@ -89,6 +104,18 @@ describe("Bring Your Business unified journey copy", () => {
     assert.match(BYB_STAGE_COPY.money.summary, /review your invoices, payments and remaining balances/i);
     assert.doesNotMatch(BYB_STAGE_COPY.money.summary, /Totals that do not match are blocked/);
     assert.match(BYB_STAGE_COPY.planning.summary, /existing floor plans/i);
+  });
+
+  it("keeps prepare checklist informational and Continue label wired in the experience shell", () => {
+    const experience = readFileSync(
+      join(process.cwd(), "components/setup-hub/bring-your-business-experience.tsx"),
+      "utf8",
+    );
+    assert.match(experience, /bybContinueLabelForStage/);
+    assert.match(experience, /BYB_PREPARE_OVERVIEW_NOTE/);
+    assert.match(experience, /data-testid="byb-prepare-checklist"/);
+    assert.match(experience, /data-interactive="false"/);
+    assert.doesNotMatch(experience, />\s*Continue\s*<ChevronRight/);
   });
 
   it("keeps floor plans off Contracts & Finances in the BYB page wiring", () => {

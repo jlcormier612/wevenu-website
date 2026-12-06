@@ -61,12 +61,15 @@ export const BYB_STAGE_NAV_LABELS: Record<Exclude<BringYourBusinessStage, "entry
 };
 
 export const BYB_PREPARE_INTRO_IMPORT =
-  "Bring over as much or as little as you need. Export your information from your current software, upload it here, and we'll help you organize and match everything before it's added.";
+  "This is an overview of what you can bring over — not a place to select categories yet. Importing is optional: bring over as much or as little as you want. Each category is handled in the guided steps that follow. Nothing is created until you map and review an import.";
 
 export const BYB_PREPARE_INTRO_FILES =
-  "Use the lists, bookings, agreements, and planning files you already keep. CSV, Excel, Word, and PDF are supported where noted.";
+  "This is an overview of the kinds of files you can bring over — not a place to select categories yet. Importing is optional: use as much or as little as you want. Each category is handled in the guided steps that follow. CSV, Excel, Word, and PDF are supported where noted. Nothing is created until you map and review an import.";
 
-/** Overview cards — presentation only. Step-level importers keep validation and limits. */
+export const BYB_PREPARE_OVERVIEW_NOTE =
+  "The list below is informational. Use Continue to begin with Leads, then move through each category in order.";
+
+/** Overview cards — presentation only (not interactive). Step-level importers keep validation and limits. */
 export const BYB_PREPARE_CHECKLIST: {
   label: string;
   detail: string;
@@ -77,7 +80,7 @@ export const BYB_PREPARE_CHECKLIST: {
   },
   {
     label: "Clients and their events",
-    detail: "Upcoming bookings and past events.",
+    detail: "Existing clients together with their associated events (upcoming and past).",
   },
   {
     label: "Vendors",
@@ -101,6 +104,18 @@ export const BYB_PREPARE_CHECKLIST: {
   },
 ];
 
+/** Primary continue CTA label for a stage (points at the next guided step). */
+export function bybContinueLabelForStage(
+  stage: Exclude<BringYourBusinessStage, "entry" | "review">,
+): string {
+  const next = nextBringYourBusinessStage(stage);
+  // nextBringYourBusinessStage's return type includes "entry", but that successor
+  // is not produced for guided-stage inputs, and BYB_STAGE_NAV_LABELS omits "entry".
+  if (next === "review") return "Continue to Review";
+  if (next === "entry") return "Continue to Prepare";
+  return `Continue to ${BYB_STAGE_NAV_LABELS[next]}`;
+}
+
 /** Kept for step-level guidance references; not shown on the prepare overview. */
 export const BYB_CANNOT_IMPORT = [
   "Automations from another system",
@@ -115,7 +130,8 @@ export const BYB_STAGE_COPY: Record<
 > = {
   prepare: {
     title: "Let's bring your business together",
-    summary: BYB_PREPARE_INTRO_IMPORT,
+    summary:
+      "An optional overview of what you can bring into Hello to Cheers. You'll handle each category in the steps that follow — nothing is created until you map and review.",
   },
   leads: {
     title: "Bring over your leads",
@@ -125,7 +141,7 @@ export const BYB_STAGE_COPY: Record<
   clients: {
     title: "Bring over your clients and their events",
     summary:
-      "Import booked customers together with their events, plus tours, date holds, and calendar blocks. Upcoming bookings follow your calendar. Past events stay Clients. A preferred date without a booking belongs on Leads.",
+      "Import existing clients together with their associated events, plus tours, date holds, and calendar blocks when you have them. Clients and their events stay together in this step. Standalone events (without importing a client relationship here) are a separate import type. Upcoming bookings follow your calendar. Past events stay with Clients. A preferred date without a booking belongs on Leads. Import booked-event invoices and signed agreements after the client and event exist.",
   },
   vendors: {
     title: "Bring over your vendors",
@@ -134,17 +150,17 @@ export const BYB_STAGE_COPY: Record<
   people: {
     title: "Bring over your clients and their events",
     summary:
-      "Import booked customers together with their events. Upcoming bookings follow your calendar. Past events stay Clients.",
+      "Import existing clients together with their associated events. Upcoming bookings follow your calendar. Past events stay with Clients.",
   },
   dates: {
     title: "Bring over your clients and their events",
     summary:
-      "Import booked customers together with their events, plus tours, date holds, and calendar blocks. Upcoming bookings follow your calendar. Past events stay Clients.",
+      "Import existing clients together with their associated events, plus tours, date holds, and calendar blocks. Standalone events remain a separate import type. Upcoming bookings follow your calendar. Past events stay with Clients.",
   },
   money: {
     title: "Bring over your contracts and financial records",
     summary:
-      "We'll help you review your invoices, payments and remaining balances so everything adds up before you bring it over. Attach signed agreements to booked events that already exist.",
+      "We'll help you review your invoices, payments and remaining balances so everything adds up before you bring it over. Import booked-event invoices and signed agreements after the client and event already exist in Hello to Cheers.",
   },
   planning: {
     title: "Bring over your planning resources",
