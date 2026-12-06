@@ -109,7 +109,10 @@ export function bybContinueLabelForStage(
   stage: Exclude<BringYourBusinessStage, "entry" | "review">,
 ): string {
   const next = nextBringYourBusinessStage(stage);
+  // nextBringYourBusinessStage's return type includes "entry", but that successor
+  // is not produced for guided-stage inputs, and BYB_STAGE_NAV_LABELS omits "entry".
   if (next === "review") return "Continue to Review";
+  if (next === "entry") return "Continue to Prepare";
   return `Continue to ${BYB_STAGE_NAV_LABELS[next]}`;
 }
 
