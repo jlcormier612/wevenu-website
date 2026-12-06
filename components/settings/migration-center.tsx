@@ -87,10 +87,10 @@ import { BRING_YOUR_BUSINESS_ROUTES } from "@/lib/setup-hub/bring-your-business"
 type CsvRow = Record<string, string>;
 
 const ENTITY_LABEL: Record<MigrationEntityType, string> = {
-  client: "Clients (booked couples)",
+  client: "Clients and their events",
   lead: "Leads (open inquiries)",
   vendor: "Vendors",
-  event: "Events (standalone)",
+  event: "Standalone events",
   payment: "Payments (use Booked-event finances below)",
   document: "Documents (contracts & files on Events/Clients)",
   calendar_block: "Calendar blocks (incl. recurring)",
@@ -104,6 +104,16 @@ const ENTITY_LABEL: Record<MigrationEntityType, string> = {
   timeline_entry: "Timeline entries (near-event / finalized day-of)",
   floor_plan: "Floor plans (Space masters, event layouts, reference files)",
   planning_material: "Planning materials (tasks, timelines, questionnaires, selections)",
+};
+
+/** Short descriptions for import types that need extra clarity in the picker. */
+const ENTITY_IMPORT_HINT: Partial<Record<MigrationEntityType, string>> = {
+  client:
+    "Import existing clients together with their associated events.",
+  event:
+    "Import event records without importing a client relationship as part of this import. Use the Clients import above when you want clients and their events together. Import booked-event invoices and signed agreements after the client and event exist.",
+  active_commitment:
+    "Import booked-event invoices and signed agreements after the client and event already exist.",
 };
 const COMMITTABLE_ENTITIES: MigrationEntityType[] = [
   "calendar_block", "date_hold", "client", "lead", "vendor", "package", "event", "tour",
@@ -1080,6 +1090,11 @@ export function MigrationCenter({
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{selectableEntities.map((e) => <SelectItem key={e} value={e}>{ENTITY_LABEL[e]}</SelectItem>)}</SelectContent>
             </Select>
+            {ENTITY_IMPORT_HINT[entityType] ? (
+              <p className="text-xs text-muted-foreground leading-relaxed" data-testid="byb-entity-import-hint">
+                {ENTITY_IMPORT_HINT[entityType]}
+              </p>
+            ) : null}
           </div>
 
           {entityType === "active_commitment" ? (

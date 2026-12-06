@@ -23,6 +23,7 @@ import {
   BYB_PREPARE_CHECKLIST,
   BYB_PREPARE_INTRO_FILES,
   BYB_PREPARE_INTRO_IMPORT,
+  BYB_PREPARE_OVERVIEW_NOTE,
   BYB_STAGE_COPY,
   BYB_CONTINUE_WITHOUT_MORE_IMPORTS,
   BYB_REVIEW_ATTENTION,
@@ -33,6 +34,7 @@ import {
   BYB_STARTING_FRESH,
   BYB_WORKFLOW_STAGES,
   buildBringYourBusinessReview,
+  bybContinueLabelForStage,
   continueBringYourBusinessStage,
   nextBringYourBusinessStage,
   previousBringYourBusinessStage,
@@ -84,7 +86,7 @@ function StageNav({
             className="htc-setup-quiet-action inline-flex items-center gap-1 rounded-md border border-[color:var(--htc-eucalyptus)] bg-[var(--htc-eucalyptus-surface)] px-2.5 py-1.5 text-xs font-medium text-heading"
             data-testid="byb-continue-stage"
           >
-            Continue
+            {bybContinueLabelForStage(stage as Exclude<BringYourBusinessStage, "entry" | "review">)}
             <ChevronRight className="h-3 w-3" />
           </Link>
         ) : (
@@ -342,8 +344,11 @@ export function BringYourBusinessExperience({
 
           {stage === "prepare" ? (
             <div className="space-y-4" data-testid="byb-prepare">
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-muted-foreground" data-testid="byb-prepare-intro">
                 {entryLane === "files" ? BYB_PREPARE_INTRO_FILES : BYB_PREPARE_INTRO_IMPORT}
+              </p>
+              <p className="text-sm text-muted-foreground" data-testid="byb-prepare-overview-note">
+                {BYB_PREPARE_OVERVIEW_NOTE}
               </p>
               {cutover.message ? (
                 <p className="text-sm text-amber-800 dark:text-amber-200" data-testid="byb-cutover-hint">
@@ -357,9 +362,17 @@ export function BringYourBusinessExperience({
                   {", then return here."}
                 </p>
               ) : null}
-              <ul className="space-y-2">
+              <ul
+                className="space-y-2"
+                data-testid="byb-prepare-checklist"
+                aria-label="Categories you can bring over later in this guide"
+              >
                 {BYB_PREPARE_CHECKLIST.map((row) => (
-                  <li key={row.label} className="htc-surface-guidance space-y-1 p-3">
+                  <li
+                    key={row.label}
+                    className="htc-surface-guidance space-y-1 p-3"
+                    data-interactive="false"
+                  >
                     <p className="text-sm font-medium text-heading">{row.label}</p>
                     <p className="text-xs text-muted-foreground">{row.detail}</p>
                   </li>
