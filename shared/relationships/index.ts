@@ -198,6 +198,28 @@ export {
   type RecordInboundEmailResult,
 } from "./inbound-email";
 export {
+  PROSPECT_IMPORT_MAX_ROWS,
+  PROSPECT_IMPORT_MAX_BYTES,
+  emailsCompatible,
+  suggestProspectMapping,
+  parseProspectCsv,
+  previewProspectRows,
+  previewProspectImportFromStore,
+  commitProspectImport,
+  importedFingerprintsFromStore,
+  isPlausibleEmail,
+  prospectFingerprint,
+  ProspectImportError,
+  type ProspectField,
+  type ProspectMapping,
+  type ProspectDecision,
+  type ProspectPreview,
+  type ProspectCommitRow,
+  type ProspectCommitSummary,
+  type ClassifiedProspectRow,
+  type ExistingProspect,
+} from "./prospect-import";
+export {
   findRelationshipByTimelineSourceId,
   ingestContactForm,
   ingestWalkthroughRequest,

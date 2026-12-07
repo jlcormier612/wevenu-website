@@ -581,6 +581,46 @@ function createRelationship(input: FindOrCreateInput, now: string): Relationship
   };
 }
 
+/**
+ * Append one Sales inquiry. Does not search for or merge an existing relationship,
+ * and does not write notifications, communications, or tasks.
+ * Prospect import calls this only after server-side identity review says create.
+ */
+export function insertProspectRelationship(
+  store: LiveRelationshipStore,
+  input: FindOrCreateInput & {
+    notes?: string | null;
+    importFingerprint?: string | null;
+  },
+  now: string,
+  actorId?: string,
+): Relationship {
+  const venueName = input.venueName?.trim() || "";
+  if (!venueName) {
+    throw new Error("insertProspectRelationship requires a venue name.");
+  }
+  const relationship = createRelationship({ ...input, venueName }, now);
+  const notes = input.notes?.trim();
+  if (notes) relationship.notes = notes;
+  markAutoArrival(relationship, "inquiry", "sales", now);
+  store.relationships.push(relationship);
+  const event: TimelineEvent = {
+    id: `evt_${randomUUID().replace(/-/g, "").slice(0, 12)}`,
+    relationshipId: relationship.id,
+    type: "inquiry_received",
+    title: "Imported to Sales",
+    body: notes || "Imported from a prospect list. No outreach was sent.",
+    occurredAt: now,
+    actorId,
+    meta: {
+      source: "prospect_import",
+      importFingerprint: input.importFingerprint?.trim() || null,
+    },
+  };
+  store.timelineEvents.push(event);
+  return relationship;
+}
+
 function noteSharedContactEmail(
   store: LiveRelationshipStore,
   relationship: Relationship,
