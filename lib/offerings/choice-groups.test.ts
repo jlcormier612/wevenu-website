@@ -275,7 +275,7 @@ describe("builder catalog include path", () => {
       "utf8",
     );
     assert.match(panel, /includeCatalogChoiceGroupAction/);
-    assert.match(panel, /Add a category from Offerings/);
+    assert.match(panel, /Add an option group from Offerings/);
     assert.doesNotMatch(panel, /New selection group name/);
     assert.doesNotMatch(panel, /eo-new-child-group-name-/);
   });
@@ -329,15 +329,16 @@ describe("Offerings three-level catalog (Major → Category → items)", () => {
     );
   });
 
-  it("Offerings list exposes Category rows with + Category / + Item in this category / Make this a category", () => {
+  it("Offerings list exposes Option group rows with + Add option group / + Add option / Make this an option group", () => {
     const lib = readFileSync(join(process.cwd(), "components/offerings/offerings-library-section.tsx"), "utf8");
-    // PR #240 usability: Category badge uses htc-badge-active; actions renamed to Add category / Add option.
-    assert.match(lib, /<Badge className="htc-badge-active">Category<\/Badge>/);
+    assert.match(lib, /<Badge className="htc-badge-active">Option group<\/Badge>/);
+    assert.doesNotMatch(lib, /<Badge className="htc-badge-active">Category<\/Badge>/);
     assert.doesNotMatch(lib, /<Badge variant="outline">Choice group<\/Badge>/);
-    assert.match(lib, /\+ Add category/);
+    assert.match(lib, /\+ Add option group/);
+    assert.doesNotMatch(lib, /\+ Add category/);
     assert.match(lib, /offering-category-add-item-/);
     assert.match(lib, /\+ Add option/);
-    assert.match(lib, /Make this a category/);
+    assert.match(lib, /Make this an option group/);
     assert.match(lib, /addOfferingChoiceGroupMemberAction/);
     assert.match(lib, /offering-convert-category-/);
     assert.match(lib, /looksLikeCategoryLabel\(o\.name\)/);
@@ -347,13 +348,69 @@ describe("Offerings three-level catalog (Major → Category → items)", () => {
 
   it("Edit/create item form can place Chicken under Entrees (category under major)", () => {
     const lib = readFileSync(join(process.cwd(), "components/offerings/offerings-library-section.tsx"), "utf8");
-    // PR #240 usability renamed the placement label; category-under-group capability remains.
-    assert.match(lib, /Category within the group \(optional\)/);
+    assert.match(lib, /Option group within the parent \(optional\)/);
     assert.doesNotMatch(lib, /List under category/);
     assert.match(lib, /offering-list-under-categories/);
     assert.match(lib, /groupsUnderParents/);
     assert.match(lib, /convertibleCategoryCandidates/);
     assert.match(lib, /removeOfferingChoiceGroupMemberAction/);
     assert.match(lib, /showAllMajors/);
+  });
+});
+
+describe("option group terminology", () => {
+  const editor = readFileSync(
+    join(process.cwd(), "components/offerings/offering-choice-groups-editor.tsx"),
+    "utf8",
+  );
+  const library = readFileSync(
+    join(process.cwd(), "components/offerings/offerings-library-section.tsx"),
+    "utf8",
+  );
+  const panel = readFileSync(
+    join(process.cwd(), "components/event-order-templates/package-choices-panel.tsx"),
+    "utf8",
+  );
+  const service = readFileSync(
+    join(process.cwd(), "lib/offerings/choice-groups-service.ts"),
+    "utf8",
+  );
+  const editorLevel = readFileSync(
+    join(process.cwd(), "lib/event-order-templates/editor-presentation.ts"),
+    "utf8",
+  );
+
+  it("uses Option groups in the offering editor, manager, and Event Order builder", () => {
+    assert.match(editor, /Option groups organize the choices under/);
+    assert.match(editor, /No option groups yet/);
+    assert.match(editor, /placeholder="Option group name"/);
+    assert.match(editor, /Enter an option group name/);
+    assert.match(library, /Option groups\{managingGroupsFor/);
+    assert.match(library, /Option group under \{parentName\}/);
+    assert.match(library, /No option groups under the selected parents yet/);
+    assert.match(panel, /Enter an option group name/);
+    assert.match(panel, /The couple picks between these top choices/);
+    assert.match(panel, /Add an option group, then set how many choices the couple picks/);
+    assert.match(panel, /placeholder="Option group name"/);
+    assert.match(panel, /Add an option group from Offerings/);
+    assert.match(panel, /Or create a new option group/);
+    assert.match(service, /An option group with that name already exists under this offering/);
+    assert.match(editor, /No items in this option group yet/);
+    assert.doesNotMatch(editor, /in this category/);
+    assert.match(
+      editorLevel,
+      /Configure the option groups available when \$\{input\.offeringName\} is selected/,
+    );
+    assert.doesNotMatch(editorLevel, /Configure the categories available/);
+  });
+
+  it("keeps the catalog Category field and drops catering examples from shared guidance", () => {
+    assert.match(library, /<Label className="text-xs">Category<\/Label>/);
+    assert.match(library, /\+ Create a category/);
+    for (const source of [editor, library, panel]) {
+      assert.doesNotMatch(source, /Entrées|Entrees|Chicken, Beef, Fish|this dish/);
+      assert.doesNotMatch(source, /Plated Dinner or Buffet/);
+      assert.doesNotMatch(source, /e\.g\. Grilled chicken|e\.g\. Champagne toast|e\.g\. Plated dinner/);
+    }
   });
 });

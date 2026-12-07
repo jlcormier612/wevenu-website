@@ -67,7 +67,7 @@ describe("three-level template builder", () => {
 
   it("builder labels top choices vs categories and can create a category in place", () => {
     assert.match(panel, /Add another top choice/);
-    assert.match(panel, /categories the couple picks from/);
+    assert.match(panel, /option groups the couple picks from/);
     assert.match(panel, /eo-create-category-/);
     assert.match(
       panel,

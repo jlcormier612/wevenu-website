@@ -340,16 +340,16 @@ export function PackageChoicesPanel({
     rawName: string,
   ): string | null {
     const name = rawName.trim();
-    if (!name) return "Enter a category name (for example Entrées).";
+    if (!name) return "Enter an option group name.";
     if (!parentOption.offeringId) {
-      return "This choice is not linked to a catalog Offering, so categories cannot be added under it.";
+      return "This choice is not linked to a catalog Offering, so option groups cannot be added under it.";
     }
     const parentOfferingId = parentOption.offeringId;
     startTransition(async () => {
       onPersist("saving");
       const created = await createOfferingChoiceGroupAction(parentOfferingId, name);
       if (!created.ok || !created.group) {
-        onPersist("error", created.ok ? "Could not create category." : created.message);
+        onPersist("error", created.ok ? "Could not create the option group." : created.message);
         return;
       }
       const r = await includeCatalogChoiceGroupAction({
@@ -358,7 +358,7 @@ export function PackageChoicesPanel({
         parentOptionId: parentOption.id,
         catalogGroupId: created.group.id,
       });
-      if (!r.ok) onPersist("error", r.message ?? "Category created in Offerings, but it could not be added here.");
+      if (!r.ok) onPersist("error", r.message ?? "Option group created in Offerings, but it could not be added here.");
       else {
         onPersist("saved");
         refresh();
@@ -430,7 +430,7 @@ export function PackageChoicesPanel({
     startTransition(async () => {
       onPersist("saving");
       const r = await reorderEventOrderTemplateGroupsAction(template.id, next);
-      if (!r.ok) onPersist("error", r.message ?? "Could not reorder categories.");
+      if (!r.ok) onPersist("error", r.message ?? "Could not reorder option groups.");
       else {
         onPersist("saved");
         refresh();
@@ -466,7 +466,7 @@ export function PackageChoicesPanel({
         onIncludeCatalogGroup={includeCatalogGroup}
         onCreateCategory={createCategoryUnderParent}
         onRemoveChildGroup={(groupId) => {
-          if (!confirm("Remove this category from the template?")) return;
+          if (!confirm("Remove this option group from the template?")) return;
           removeChildGroup(groupId);
         }}
         onAddCatalogOption={addCatalogOptionToGroup}
@@ -481,13 +481,13 @@ export function PackageChoicesPanel({
     <div className="space-y-6" data-testid="eo-package-choices-panel">
       <p className="text-xs text-muted-foreground">
         Offerings the couple picks between, and how many they must choose. Use{" "}
-        <span className="font-medium text-heading">Couples must choose</span> with presets
-        (for example <span className="font-medium text-heading">2</span> for arch / runner /
-        petals) and Required for exactly that many, or leave Required unchecked for up
-        to that many or skip. Keep primary packages in one choice set; put Champagne toast–
-        style extras in a separate <span className="font-medium text-heading">optional add-ons</span>{" "}
-        set so they can be selected together with a package. When a choice has follow-ups,
-        use <span className="font-medium text-heading">Try this path</span> to open only that branch.
+        <span className="font-medium text-heading">Couples must choose</span> with a number
+        and Required for exactly that many, or leave Required unchecked for up
+        to that many or skip. Keep the main choices in one choice set. Put extras the
+        couple can add alongside those choices in a separate{" "}
+        <span className="font-medium text-heading">optional add-ons</span> set. When a
+        choice has follow-ups, use <span className="font-medium text-heading">Try this path</span>{" "}
+        to open only that branch.
       </p>
 
       {choiceSets.length === 0 ? (
@@ -715,7 +715,7 @@ function ProgressiveChoices({
         />
         {view.dependentGroups.length === 0 ? (
           <p className="text-sm text-muted-foreground" data-testid={`eo-no-child-groups-${focusedOption.id}`}>
-            Add a category for clients to choose from when they select {focusedOption.label}.
+            Add an option group for clients to choose from when they select {focusedOption.label}.
           </p>
         ) : (
           <ul className="space-y-2">
@@ -884,7 +884,7 @@ function ProgressiveChoices({
                 id={`eo-choice-question-${focusedSet.group.id}`}
                 value={questionDraft}
                 disabled={pending}
-                placeholder="Which dinner service would you prefer?"
+                placeholder="Question the couple will see."
                 data-testid="eo-level-1-question"
                 onChange={(e) => setQuestionDraft(e.target.value)}
                 onBlur={() => {
@@ -1087,7 +1087,7 @@ function ChoiceSetCard({
           className="min-h-[4.5rem] w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
           value={instructionsDraft}
           disabled={pending}
-          placeholder="Example: Choose one dinner style: Plated Dinner or Buffet Style Dinner."
+          placeholder="Instructions the couple will see."
           data-testid={`eo-choice-instructions-${setIndex}`}
           onChange={(e) => setInstructionsDraft(e.target.value)}
           onBlur={() => {
@@ -1104,7 +1104,6 @@ function ChoiceSetCard({
         required={required}
         pending={pending}
         countError={countError}
-        exampleHint="2 of Arch, Runner, Petals"
         ids={{
           rules: `eo-choice-set-rules-${setIndex}`,
           count: `eo-choice-select-count-${setIndex}`,
@@ -1136,7 +1135,7 @@ function ChoiceSetCard({
         >
           <p className="text-xs font-medium text-heading">Try a couple path to edit follow-ups</p>
           <p className="text-xs text-muted-foreground">
-            Only the selected path&apos;s categories stay open — other branches stay collapsed.
+            Only the selected path&apos;s option groups stay open — other branches stay collapsed.
           </p>
           <div className="flex flex-wrap gap-2">
             {optionsWithDependents.map((opt) => {
@@ -1219,8 +1218,8 @@ function ChoiceSetCard({
                   data-testid={`eo-choice-path-collapsed-${opt.id}`}
                   onClick={() => setPathPreviewOptionId(opt.id)}
                 >
-                  {view.dependentGroups.length} follow-up categor
-                  {view.dependentGroups.length === 1 ? "y" : "ies"} — try this path to edit
+                  {view.dependentGroups.length} follow-up option group
+                  {view.dependentGroups.length === 1 ? "" : "s"} — try this path to edit
                 </button>
               ) : (
                 <DependentGroupsUnderParent
@@ -1250,8 +1249,7 @@ function ChoiceSetCard({
         </Label>
         {set.options.length > 0 ? (
           <p className="text-xs text-muted-foreground" data-testid={`eo-choice-set-add-hint-${setIndex}`}>
-            The couple picks between top choices (for example Plated Dinner or Buffet Style Dinner).
-            To add what goes under a choice, use the category box under that choice.
+            The couple picks between these top choices. To add what goes under one choice, use the option group under that choice.
           </p>
         ) : null}
         <CategorizedOfferingSelect
@@ -1328,11 +1326,10 @@ function DependentGroupsUnderParent({
       {hideNestedEditors ? null : (
         <div>
           <p className="text-xs font-medium text-heading">
-            Under {parentOption.label}: categories the couple picks from
+            Under {parentOption.label}: option groups the couple picks from
           </p>
           <p className="text-xs text-muted-foreground">
-            Shown only when the couple chooses {parentOption.label}. Add a category (for example
-            Entrées or Desserts), then set how many items the couple picks from it.
+            Shown only when the couple chooses {parentOption.label}. Add an option group, then set how many choices the couple picks.
           </p>
         </div>
       )}
@@ -1340,8 +1337,8 @@ function DependentGroupsUnderParent({
       {!hideNestedEditors && dependentGroups.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid={`eo-no-child-groups-${parentOption.id}`}>
           {configuredUnderParent.length === 0
-            ? `Add a category for ${parentOption.label}.`
-            : "No categories added yet. Choose one below."}
+            ? `Add an option group for ${parentOption.label}.`
+            : "No option groups added yet. Choose one below."}
         </p>
       ) : null}
 
@@ -1384,7 +1381,7 @@ function DependentGroupsUnderParent({
         {availableCatalogGroups.length > 0 ? (
           <>
             <div className="min-w-[10rem] flex-1 space-y-1">
-              <Label className="text-xs text-muted-foreground">Add a category from Offerings</Label>
+              <Label className="text-xs text-muted-foreground">Add an option group from Offerings</Label>
               <select
                 className="h-8 w-full rounded-md border border-border bg-background px-2 text-sm"
                 value={pickGroupId}
@@ -1395,7 +1392,7 @@ function DependentGroupsUnderParent({
                   setIncludeError(null);
                 }}
               >
-                <option value="">Choose a category…</option>
+                <option value="">Choose an option group…</option>
                 {availableCatalogGroups.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}
@@ -1430,28 +1427,28 @@ function DependentGroupsUnderParent({
               }}
             >
               <Plus className="mr-1 h-3.5 w-3.5" />
-              Add category
+              Add option group
             </Button>
           </>
         ) : configuredUnderParent.length === 0 ? (
           <p className="w-full text-xs text-muted-foreground" data-testid={`eo-catalog-groups-missing-${parentOption.id}`}>
             {parentOption.offeringId
-              ? "Create a category below, or add one in Offerings first."
-              : "Add a category so clients have options when they choose this."}
+              ? "Create an option group below, or add one in Offerings first."
+              : "Add an option group so clients have options when they choose this."}
           </p>
         ) : (
           <p className="w-full text-xs text-muted-foreground">
-            Every category for {parentOption.label} is already added.
+            Every option group for {parentOption.label} is already added.
           </p>
         )}
         {parentOption.offeringId ? (
           <div className="flex w-full flex-wrap items-end gap-2">
             <div className="min-w-[10rem] flex-1 space-y-1">
-              <Label className="text-xs text-muted-foreground">Or create a new category</Label>
+              <Label className="text-xs text-muted-foreground">Or create a new option group</Label>
               <Input
                 value={newCategoryName}
                 disabled={pending}
-                placeholder="e.g. Entrées"
+                placeholder="Option group name"
                 data-testid={`eo-new-category-name-${parentOption.id}`}
                 onChange={(e) => {
                   setNewCategoryName(e.target.value);
@@ -1478,7 +1475,7 @@ function DependentGroupsUnderParent({
               }}
             >
               <Plus className="mr-1 h-3.5 w-3.5" />
-              Create category
+              Create option group
             </Button>
           </div>
         ) : null}
@@ -1745,7 +1742,7 @@ function ChildGroupEditor({
           <summary className="cursor-pointer text-sm font-medium text-heading">How clients choose</summary>
           <div className="mt-3 space-y-3">
             <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">Category</Label>
+              <Label className="text-xs text-muted-foreground">Option group</Label>
               <Input
                 value={name}
                 disabled={pending || Boolean(group.offeringChoiceGroupId)}
@@ -1791,7 +1788,7 @@ function ChildGroupEditor({
               data-testid={`eo-remove-child-group-${group.id}`}
               onClick={onRemoveGroup}
             >
-              Remove category
+              Remove option group
             </Button>
           </div>
         </details>
@@ -1808,9 +1805,9 @@ function ChildGroupEditor({
         <div className="min-w-[10rem] flex-1 space-y-1">
           <Label className="text-xs text-muted-foreground">
             {progressive
-              ? "Category"
+              ? "Option group"
               : group.offeringChoiceGroupId
-                ? "Category"
+                ? "Option group"
                 : "Group name (legacy)"}
           </Label>
           <Input
@@ -1829,7 +1826,7 @@ function ChildGroupEditor({
           />
           {progressive ? null : group.offeringChoiceGroupId ? (
             <p className="text-[0.7rem] text-muted-foreground">
-              From Offerings. Rename categories in Offerings; this template keeps the name it
+              From Offerings. Rename option groups in Offerings; this template keeps the name it
               had when added.
             </p>
           ) : (

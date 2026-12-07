@@ -127,7 +127,7 @@ export function editorLevelCopy(input: {
   if (input.offeringName) {
     return {
       title: input.offeringName,
-      prompt: `Configure the categories available when ${input.offeringName} is selected.`,
+      prompt: `Configure the option groups available when ${input.offeringName} is selected.`,
       backLabel: "Back",
     };
   }
