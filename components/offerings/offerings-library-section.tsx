@@ -279,7 +279,7 @@ export const OfferingsLibrarySection = React.forwardRef<
                             setManagingGroupsFor(o);
                           }}
                         >
-                          + Add category
+                          + Add option group
                         </Button>
                         <Button
                           type="button"
@@ -309,7 +309,7 @@ export const OfferingsLibrarySection = React.forwardRef<
                           setConvertingItem(o);
                         }}
                       >
-                        Make this a category
+                        Make this an option group
                       </Button>
                     ) : null}
                     <Button type="button" variant="outline" size="sm" onClick={() => { setCreating(false); setCreateParentId(null); setCreateGroupId(null); setEditing(o); }}>
@@ -356,10 +356,10 @@ export const OfferingsLibrarySection = React.forwardRef<
                             <div className="flex flex-wrap items-center gap-2">
                               <Layers className="h-3.5 w-3.5 shrink-0 text-heading" aria-hidden />
                               <p className="text-sm font-semibold text-heading">{row.group.name}</p>
-                              <Badge className="htc-badge-active">Category</Badge>
+                              <Badge className="htc-badge-active">Option group</Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                              Category under {parentName} · {memberCount} item{memberCount === 1 ? "" : "s"} the couple can pick from
+                              Option group under {parentName} · {memberCount} item{memberCount === 1 ? "" : "s"} the couple can pick from
                             </p>
                           </div>
                           <div className="flex flex-wrap gap-2">
@@ -389,7 +389,7 @@ export const OfferingsLibrarySection = React.forwardRef<
                                   setManagingGroupsFor(parentOffering);
                                 }}
                               >
-                                Edit category
+                                Edit option group
                               </Button>
                             ) : null}
                           </div>
@@ -473,15 +473,11 @@ export const OfferingsLibrarySection = React.forwardRef<
         <SheetContent className="overflow-y-auto sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>
-              Categories{managingGroupsFor ? ` · ${managingGroupsFor.name}` : ""}
+              Option groups{managingGroupsFor ? ` · ${managingGroupsFor.name}` : ""}
             </SheetTitle>
           </SheetHeader>
           {managingGroupsFor ? (
             <div className="mt-4 space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Add categories under {managingGroupsFor.name} (for example Entrées, Sides, Desserts),
-                then put the items the couple picks from into each one (for example Chicken, Beef, Fish).
-              </p>
               <OfferingChoiceGroupsEditor
                 parentOffering={managingGroupsFor}
                 allOfferings={offerings}
@@ -534,7 +530,7 @@ function ConvertToCategorySheet({
         if (!groupId) {
           const created = await createOfferingChoiceGroupAction(target.parentOfferingId, item.name);
           if (!created.ok || !created.group) {
-            toast.error(created.ok ? "Could not create the category." : created.message);
+            toast.error(created.ok ? "Could not create the option group." : created.message);
             return;
           }
           groupId = created.group.id;
@@ -556,11 +552,11 @@ function ConvertToCategorySheet({
       }
       const archived = await setOfferingArchivedAction(item.id, true);
       if (!archived.ok) {
-        toast.error(archived.message ?? "Category created, but the old item could not be archived.");
+        toast.error(archived.message ?? "Option group created, but the old item could not be archived.");
         onConverted({ groups, archivedId: "" });
         return;
       }
-      toast.success(`“${item.name}” is now a category.`);
+      toast.success(`“${item.name}” is now an option group.`);
       onConverted({ groups, archivedId: item.id });
     });
   }
@@ -569,12 +565,12 @@ function ConvertToCategorySheet({
     <Sheet open={!!item} onOpenChange={(v) => { if (!v) onClose(); }}>
       <SheetContent className="overflow-y-auto sm:max-w-lg" data-testid="offering-convert-sheet">
         <SheetHeader>
-          <SheetTitle>Make “{item?.name}” a category</SheetTitle>
+          <SheetTitle>Make “{item?.name}” an option group</SheetTitle>
         </SheetHeader>
         {item ? (
           <div className="mt-4 space-y-4">
             <p className="text-sm text-muted-foreground">
-              “{item.name}” becomes a category under{" "}
+              “{item.name}” becomes an option group under{" "}
               {plan.map((t) => nameById.get(t.parentOfferingId) ?? "its major").join(" and ")}. Check the
               items that belong in it. The old “{item.name}” item is archived, so you can restore it later.
             </p>
@@ -609,7 +605,7 @@ function ConvertToCategorySheet({
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" disabled={pending} onClick={onClose}>Cancel</Button>
               <Button type="button" disabled={pending || plan.length === 0} onClick={convert} data-testid="offering-convert-confirm">
-                {pending ? "Converting…" : "Make category"}
+                {pending ? "Converting…" : "Make option group"}
               </Button>
             </div>
           </div>
@@ -883,7 +879,7 @@ function OfferingFormSheet({
         if (!groupId) {
           const created = await createOfferingChoiceGroupAction(target.parentOfferingId, item.name);
           if (!created.ok || !created.group) {
-            toast.error(created.ok ? "Could not create the category." : created.message);
+            toast.error(created.ok ? "Could not create the option group." : created.message);
             return false;
           }
           groupId = created.group.id;
@@ -893,7 +889,7 @@ function OfferingFormSheet({
       }
       const archived = await setOfferingArchivedAction(item.id, true);
       if (!archived.ok) {
-        toast.error(archived.message ?? "Could not convert the folder item into a category.");
+        toast.error(archived.message ?? "Could not convert the item into an option group.");
         return false;
       }
       nextOfferings = nextOfferings.map((o) =>
@@ -915,13 +911,13 @@ function OfferingFormSheet({
         }
         const created = await createOfferingChoiceGroupAction(parentId, newName);
         if (!created.ok || !created.group) {
-          toast.error(created.ok ? "Could not create the category." : created.message);
+          toast.error(created.ok ? "Could not create the option group." : created.message);
           return false;
         }
         groups = [...groups, created.group];
         nextSelected.push(created.group.id);
       }
-      // If a peer "Entrees" item still exists, archive it so the category owns that name.
+      // If a peer item with the same name still exists, archive it so the option group owns that name.
       const peer = nextOfferings.find(
         (o) =>
           !o.isArchived &&
@@ -948,7 +944,7 @@ function OfferingFormSheet({
       if (should && !isIn) {
         const r = await addOfferingChoiceGroupMemberAction(g.id, offeringId);
         if (!r.ok) {
-          toast.error(r.message ?? "Could not add this item to the category.");
+          toast.error(r.message ?? "Could not add this item to the option group.");
           return false;
         }
         groups = groups.map((x) =>
@@ -957,7 +953,7 @@ function OfferingFormSheet({
       } else if (!should && isIn) {
         const r = await removeOfferingChoiceGroupMemberAction(g.id, offeringId);
         if (!r.ok) {
-          toast.error(r.message ?? "Could not remove this item from the category.");
+          toast.error(r.message ?? "Could not remove this item from the option group.");
           return false;
         }
         groups = groups.map((x) =>
@@ -1068,9 +1064,9 @@ function OfferingFormSheet({
             <fieldset className="space-y-2" data-testid="offering-create-kind">
               <legend className="text-xs font-medium text-heading">What would you like to add?</legend>
               {([
-                { value: "individual" as const, title: "An individual option", hint: "Something clients can select, such as an arbor, champagne toast or extra hour." },
-                { value: "group" as const, title: "A group of choices", hint: "Something with several options, such as dinner selections or linen colors." },
-                { value: "option" as const, title: "An option within an existing group", hint: "For example, adding chicken to your dinner selections." },
+                { value: "individual" as const, title: "An individual option", hint: "A standalone item or service clients can add to their Event Order." },
+                { value: "group" as const, title: "A group of choices", hint: "A parent offering that presents a set of choices." },
+                { value: "option" as const, title: "An option within an existing group", hint: "One choice within an existing offering group." },
               ] as const).map((opt) => (
                 <label key={opt.value} className="flex cursor-pointer gap-3 rounded-lg border border-border px-3 py-2.5 hover:bg-muted/30 has-[:checked]:border-primary/40">
                   <input
@@ -1104,10 +1100,8 @@ function OfferingFormSheet({
               data-testid="offering-name"
               placeholder={
                 createKind === "group"
-                  ? "e.g. Plated dinner"
-                  : createKind === "option"
-                    ? "e.g. Grilled chicken"
-                    : "e.g. Champagne toast"
+                  ? "Offering name"
+                  : "Option name"
               }
             />
           </div>
@@ -1217,7 +1211,7 @@ function OfferingFormSheet({
           ) : null}
           {!editingIsMajorWithChildren && parentOfferingIds.length > 0 ? (
             <div>
-              <Label className="text-xs">Category within the group (optional)</Label>
+              <Label className="text-xs">Option group within the parent (optional)</Label>
               <div
                 className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-md border border-border bg-background p-2"
                 data-testid="offering-list-under-categories"
@@ -1226,8 +1220,7 @@ function OfferingFormSheet({
               >
                 {listCategories.length === 0 && convertibleFolders.length === 0 ? (
                   <p className="px-1 py-1 text-xs text-muted-foreground">
-                    No categories under these selected groups yet. Create one below (for example Entrees), or use
-                    “+ Add category” / “Make this a category” on the list.
+                    No option groups under the selected parents yet.
                   </p>
                 ) : null}
                 {listCategories.map((g) => {
@@ -1272,7 +1265,7 @@ function OfferingFormSheet({
                         {folder.name}
                         <span className="text-muted-foreground">
                           {" "}
-                          · still an item — check to turn into a category and place this dish under it
+                          · still an item — check to turn it into an option group and place this option under it
                         </span>
                       </span>
                     </label>
@@ -1281,7 +1274,7 @@ function OfferingFormSheet({
               </div>
               <div className="mt-2 flex gap-2">
                 <Input
-                  placeholder="New category (e.g. Entrees)"
+                  placeholder="New option group"
                   value={newListCategory}
                   onChange={(e) => setNewListCategory(e.target.value)}
                   className="h-9 text-sm"
@@ -1289,7 +1282,7 @@ function OfferingFormSheet({
                 />
               </div>
               <p className="mt-1 text-[0.7rem] text-muted-foreground">
-                Optional categories help organize options within a group, such as Entrées or Desserts.
+                Optional. Use an option group when clients pick among several choices, such as colors or styles.
               </p>
             </div>
           ) : null}

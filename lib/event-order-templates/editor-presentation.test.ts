@@ -319,7 +319,7 @@ describe("Event Order editor presentation helpers", () => {
         choiceName: "Dinner Service",
         offeringName: "Plated Dinner",
       }).prompt,
-      "Configure the categories available when Plated Dinner is selected.",
+      "Configure the option groups available when Plated Dinner is selected.",
     );
     assert.equal(
       editorLevelCopy({

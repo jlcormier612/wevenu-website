@@ -114,13 +114,14 @@ describe("EO choice logic — parent / group / option model", () => {
     );
     assert.match(panel, /Add item/);
     assert.match(panel, /Add write-in option/);
-    assert.match(panel, /Add a category from Offerings/);
+    assert.match(panel, /Add an option group from Offerings/);
     assert.doesNotMatch(panel, /New selection group name/);
     assert.doesNotMatch(panel, /How many from this group\?/);
     assert.doesNotMatch(panel, /Add another selection group under/);
     assert.match(panel, /SelectionRuleControls/);
     assert.match(panel, /Couples must choose/);
-    assert.match(panel, /2 of Arch, Runner, Petals/);
+    assert.doesNotMatch(panel, /Arch, Runner, Petals/);
+    assert.doesNotMatch(panel, /Champagne toast/);
     assert.match(panel, /eo-choice-path-preview/);
     assert.match(panel, /eo-parent-dependent-groups-/);
   });

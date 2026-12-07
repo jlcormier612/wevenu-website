@@ -101,7 +101,7 @@ describe("EO template builder — guided setup UX seams", () => {
     assert.match(section, /Items provided as part of the event/);
     assert.match(section, /What clients can choose/);
     assert.match(panel, /eo-couple-choice-offering-select/);
-    assert.match(panel, /categories the couple picks from/);
+    assert.match(panel, /option groups the couple picks from/);
     assert.match(panel, /SelectionRuleControls/);
     assert.match(panel, /SimpleSelectionRuleControls/);
     assert.match(panel, /eo-level-1-choice/);
@@ -110,7 +110,7 @@ describe("EO template builder — guided setup UX seams", () => {
     assert.match(panel, /Add write-in option/);
     assert.match(panel, /Add item/);
     assert.match(panel, /Add an offering/);
-    assert.match(panel, /Add a category from Offerings|Create category/);
+    assert.match(panel, /Add an option group from Offerings|Create option group/);
     assert.doesNotMatch(panel, /How many from this group\?/);
     assert.match(panel, /eo-add-choice-set/);
     assert.match(panel, /CatalogPickerDisclosure/);

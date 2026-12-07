@@ -309,7 +309,7 @@ describe("Offerings hierarchy migration + UI seams", () => {
   it("catalog UI exposes multi-group association without duplicating dependency model", () => {
     // Copy aligned to #240/#241: groups wording (not obsolete "majors" / "List under category").
     assert.match(library, /Which groups should this option appear in/);
-    assert.match(library, /Category within the group/);
+    assert.match(library, /Option group within the parent/);
     assert.match(library, /offerings-parents|offering-parents/);
     assert.match(library, /type="checkbox"/);
     assert.match(library, /selected groups/);
