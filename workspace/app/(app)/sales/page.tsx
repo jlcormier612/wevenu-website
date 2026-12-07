@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { AddRelationshipForm } from "@/components/relationships/add-relationship-form";
+import { ImportProspectsButton } from "@/components/relationships/import-prospects";
 import { AutoArrivalBadge } from "@/components/relationships/auto-arrival-badge";
 import { SalesPipelineBoard } from "@/components/relationships/sales-pipeline-board";
 import {
@@ -97,7 +98,14 @@ export default async function SalesPage({
         eyebrow="Sales"
         title="Every venue, one record"
         description="From first inquiry to subscribed customer."
-        action={canEdit ? <AddRelationshipForm /> : undefined}
+        action={
+          canEdit ? (
+            <div className="flex flex-wrap items-start gap-2">
+              <ImportProspectsButton />
+              <AddRelationshipForm />
+            </div>
+          ) : undefined
+        }
       />
 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
