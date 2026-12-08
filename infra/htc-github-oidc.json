@@ -252,7 +252,8 @@
                 "Resource": [
                   { "Fn::Sub": "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:cluster/htc-sandbox" },
                   { "Fn::Sub": "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/htc-sandbox/*" },
-                  { "Fn::Sub": "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task/htc-sandbox/*" }
+                  { "Fn::Sub": "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task/htc-sandbox/*" },
+                  { "Fn::Sub": "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:container-instance/htc-sandbox/*" }
                 ]
               },
               {
