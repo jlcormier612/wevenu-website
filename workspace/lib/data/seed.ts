@@ -8,10 +8,10 @@ import type { WorkspaceData } from "@/lib/types";
 const TEAM = {
   jen: {
     id: "tm_jen",
-    name: "Jennifer Marshall",
+    name: "Jennifer Cormier",
     email: "jennifer@hellotocheers.com",
     role: "Founder & Owner",
-    initials: "JM",
+    initials: "JC",
   },
   maya: {
     id: "tm_maya",

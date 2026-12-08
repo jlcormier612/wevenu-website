@@ -17,6 +17,8 @@ import {
   SalesOfferForbiddenError,
   SalesOfferNotFoundError,
   SalesOfferValidationError,
+  SALES_OFFER_DELETION_BLOCKED_MESSAGE,
+  salesOfferBlocksPermanentDeletion,
   type SalesOfferStore,
 } from "./sales-offer-store";
 import { newSalesOfferPublicToken } from "./sales-offer-stage2";
@@ -270,6 +272,31 @@ export function createPostgresSalesOfferStore(
         .order("updated_at", { ascending: false });
       if (error) throw new Error(`list sales offers failed: ${error.message}`);
       return ((data ?? []) as OfferRow[]).map(mapRow);
+    },
+
+    async removeUnsentDraftsForRelationship(relationshipId) {
+      const offers = await this.listByRelationship(relationshipId);
+      if (offers.some((offer) => salesOfferBlocksPermanentDeletion(offer))) {
+        return { ok: false, message: SALES_OFFER_DELETION_BLOCKED_MESSAGE };
+      }
+      if (offers.length === 0) return { ok: true, removed: 0 };
+      const { error: clearError } = await client
+        .from("saas_sales_offers")
+        .update({ supersedes_offer_id: null, superseded_by_offer_id: null })
+        .eq("relationship_id", relationshipId)
+        .in("status", ["draft", "discarded"]);
+      if (clearError) {
+        throw new Error(`clear sales offer links failed: ${clearError.message}`);
+      }
+      const { error: deleteError } = await client
+        .from("saas_sales_offers")
+        .delete()
+        .eq("relationship_id", relationshipId)
+        .in("status", ["draft", "discarded"]);
+      if (deleteError) {
+        throw new Error(`delete sales offer drafts failed: ${deleteError.message}`);
+      }
+      return { ok: true, removed: offers.length };
     },
 
     async getById(offerId) {

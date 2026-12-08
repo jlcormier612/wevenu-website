@@ -40,6 +40,20 @@ describe("program4 empty operational bootstrap", () => {
     assert.equal(scrubbed.length, 1);
     assert.equal(scrubbed[0]?.id, "tm_jen");
     assert.equal(scrubbed[0]?.role, "owner");
+    assert.equal(scrubbed[0]?.name, "Jennifer Cormier");
+    assert.equal(scrubbed[0]?.initials, "JC");
+
+    const custom = operationalTeamBootstrap([
+      {
+        ...BOOTSTRAP_OWNER_PROFILE,
+        name: "Ada Owner",
+        initials: "AO",
+        email: "jennifer@hellotocheers.com",
+      },
+    ]);
+    assert.equal(custom[0]?.name, "Ada Owner");
+    assert.equal(custom[0]?.initials, "AO");
+    assert.equal(custom[0]?.id, "tm_jen");
 
     const ledger = operationalLedgerBootstrap([
       {
@@ -164,5 +178,36 @@ describe("program4 empty operational bootstrap", () => {
     assert.equal(getTeamProfilesSync().length, 1);
     assert.equal(getTeamProfilesSync()[0]?.id, "tm_jen");
     assert.equal(getCommissionLedgerSync().length, 0);
+  });
+
+  it("replaces the legacy Jennifer Marshall owner name and keeps id, email, and role", async () => {
+    const { writeJsonAtomic, writeJsonlAtomic, filePath } = await import(
+      "@/lib/program3/jsonl"
+    );
+    const { PROGRAM4_FILES } = await import("./paths");
+    const { BOOTSTRAP_OWNER_PROFILE, SEED_COMMISSION_PLANS } = await import("./seed");
+
+    await writeJsonlAtomic(filePath(PROGRAM4_FILES.teamMembers), [
+      {
+        ...BOOTSTRAP_OWNER_PROFILE,
+        name: "Jennifer Marshall",
+        initials: "JM",
+      },
+    ]);
+    await writeJsonlAtomic(filePath(PROGRAM4_FILES.commissionPlans), SEED_COMMISSION_PLANS);
+    await writeJsonlAtomic(filePath(PROGRAM4_FILES.commissionLedger), []);
+    await writeJsonAtomic(filePath(PROGRAM4_FILES.seedMarker), {
+      seededAt: "2026-01-01T00:00:00.000Z",
+      bootstrapVersion: 2,
+    });
+
+    const { ensureProgram4Data, getTeamProfilesSync } = await import("./store");
+    await ensureProgram4Data();
+    const owner = getTeamProfilesSync()[0];
+    assert.equal(owner?.id, "tm_jen");
+    assert.equal(owner?.email, "jennifer@hellotocheers.com");
+    assert.equal(owner?.role, "owner");
+    assert.equal(owner?.name, "Jennifer Cormier");
+    assert.equal(owner?.initials, "JC");
   });
 });

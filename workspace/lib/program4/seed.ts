@@ -71,11 +71,14 @@ export const SEED_COMMISSION_PLANS: CommissionPlan[] = [
  * Never seed fictional staff or sample commission ledger rows.
  * Owner display profile aligns with the real Supabase Auth / htc_internal_staff Owner.
  */
+/** Former seed display name. Replaced on bootstrap; never written as the live owner name. */
+export const LEGACY_OWNER_DISPLAY_NAME = "Jennifer Marshall";
+
 export const BOOTSTRAP_OWNER_PROFILE: TeamMemberProfile = {
   id: "tm_jen",
-  name: "Jennifer Marshall",
+  name: "Jennifer Cormier",
   email: "jennifer@hellotocheers.com",
-  initials: "JM",
+  initials: "JC",
   role: "owner",
   title: "Founder & Owner",
   department: "leadership",
@@ -108,7 +111,7 @@ export const LEGACY_FICTIONAL_TEAM_MEMBER_IDS = [
 export const SEED_COMMISSION_LEDGER: CommissionLedgerEntry[] = [];
 
 /** Marker schema for Program4 bootstrap (bump to force one-time scrub on deploy). */
-export const PROGRAM4_BOOTSTRAP_VERSION = 2;
+export const PROGRAM4_BOOTSTRAP_VERSION = 3;
 
 export const COMMISSION_EVENT_LABELS: Record<CommissionEventType, string> = {
   walkthrough_booked: "Walkthrough booked",

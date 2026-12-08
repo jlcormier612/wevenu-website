@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
+import { isArchivedRelationship } from "@shared/relationships";
+
 import { ImpersonateButton } from "@/components/team/impersonate-controls";
 import { PageHeader, Panel, StatusPill } from "@/components/shared/ui";
 import { getData, getRelationships } from "@/lib/data/store";
@@ -64,7 +66,9 @@ export default async function TeamMemberPage({
   const { firstName, lastName } = splitDisplayName(member.name);
   const plans = getCommissionPlansSync();
   const ledger = getCommissionLedgerSync({ teamMemberId: member.id }).slice(0, 8);
-  const venues = getRelationships().filter((r) => r.assignedTeamMemberId === member.id);
+  const venues = getRelationships().filter(
+    (r) => r.assignedTeamMemberId === member.id && !isArchivedRelationship(r),
+  );
   const periodTotal = getCommissionLedgerSync({
     teamMemberId: member.id,
     periodKey: "2026-07",

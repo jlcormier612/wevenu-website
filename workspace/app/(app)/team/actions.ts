@@ -105,4 +105,7 @@ export async function updateTeamMemberAction(formData: FormData) {
   revalidatePath("/settings");
   revalidatePath("/business");
   revalidatePath("/today");
+  revalidatePath("/sales");
+  revalidatePath("/customer-success");
+  revalidatePath("/relationships", "layout");
 }

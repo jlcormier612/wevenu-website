@@ -5,6 +5,7 @@ import {
   getFounderProgramCapacity,
   getLiveStoreMemoryEpoch,
   hasLiveRelationshipsSync,
+  isArchivedRelationship,
   isOperationalRelationship,
   isSandboxDemoVenueId,
   loadLiveStoreSync,
@@ -23,7 +24,7 @@ import {
   getLocalTimelineSync,
   getRelationshipPatchesSync,
 } from "@/lib/program3/store";
-import { getTeamProfilesSync } from "@/lib/program4/store";
+import { getTeamProfileEpoch, getTeamProfilesSync } from "@/lib/program4/store";
 import { deriveSalesStage, relationshipHasOpenSupport } from "@/lib/sales-cs";
 import type {
   Communication,
@@ -74,7 +75,9 @@ function todayPrefix(now = new Date()): string {
 
 function computeFounderProgram(relationships: Relationship[]): FounderProgramStats {
   // Founder capacity / remaining must ignore demo + disposable fixtures.
-  const ops = relationships.filter((r) => isOperationalRelationship(r));
+  const ops = relationships.filter(
+    (r) => isOperationalRelationship(r) && !isArchivedRelationship(r),
+  );
   const founding = ops.filter((r) => r.foundingMember);
   const welcomeBack = ops.filter((r) => r.welcomeBackRequested);
   const capacity = getFounderProgramCapacity();
@@ -301,6 +304,7 @@ function buildWorkspaceData(): WorkspaceData {
 
 type WorkspaceSnapshot = {
   epoch: number;
+  teamEpoch: number;
   data: WorkspaceData;
   timelineByRelationship: Map<string, TimelineEvent[]>;
   relationshipsSorted: Relationship[];
@@ -333,12 +337,14 @@ function buildTimelineIndex(data: WorkspaceData): Map<string, TimelineEvent[]> {
 
 function getWorkspaceSnapshotUncached(): WorkspaceSnapshot {
   const epoch = getLiveStoreMemoryEpoch();
-  if (snapshotMemo && snapshotMemo.epoch === epoch) {
+  const teamEpoch = getTeamProfileEpoch();
+  if (snapshotMemo && snapshotMemo.epoch === epoch && snapshotMemo.teamEpoch === teamEpoch) {
     return snapshotMemo;
   }
   const data = buildWorkspaceData();
   snapshotMemo = {
     epoch,
+    teamEpoch,
     data,
     timelineByRelationship: buildTimelineIndex(data),
     relationshipsSorted: [...data.relationships].sort(
@@ -348,10 +354,14 @@ function getWorkspaceSnapshotUncached(): WorkspaceSnapshot {
   return snapshotMemo;
 }
 
-const getWorkspaceSnapshotCached = cache(getWorkspaceSnapshotUncached);
+const getWorkspaceSnapshotCached = cache((crmEpoch: number, teamEpoch: number) => {
+  void crmEpoch;
+  void teamEpoch;
+  return getWorkspaceSnapshotUncached();
+});
 
 function getWorkspaceSnapshot(): WorkspaceSnapshot {
-  return getWorkspaceSnapshotCached();
+  return getWorkspaceSnapshotCached(getLiveStoreMemoryEpoch(), getTeamProfileEpoch());
 }
 
 export function getData(): WorkspaceData {
@@ -376,13 +386,18 @@ export function getRelationships(): Relationship[] {
 }
 
 /** Sales / CS boards — hide sandbox_demo registry rows; keep disposable fixtures. */
-export function getBoardRelationships(): Relationship[] {
-  return getRelationships().filter(isBoardVisibleRelationship);
+export function getBoardRelationships(opts?: { archived?: boolean }): Relationship[] {
+  const wantArchived = Boolean(opts?.archived);
+  return getRelationships()
+    .filter(isBoardVisibleRelationship)
+    .filter((r) => isArchivedRelationship(r) === wantArchived);
 }
 
-/** Metrics / Today — customer role only. */
+/** Metrics / Today — customer role only, excluding archived prospects. */
 export function getOperationalRelationships(): Relationship[] {
-  return getRelationships().filter((r) => isOperationalRelationship(r));
+  return getRelationships().filter(
+    (r) => isOperationalRelationship(r) && !isArchivedRelationship(r),
+  );
 }
 
 export function getRelationship(id: string): Relationship | undefined {
@@ -399,9 +414,16 @@ export function getTasks(opts?: {
   relationshipId?: string;
   openOnly?: boolean;
 }): Task[] {
+  const archivedIds = new Set(
+    getData().relationships.filter(isArchivedRelationship).map((r) => r.id),
+  );
   return getData()
     .tasks.filter((t) => {
-      if (opts?.relationshipId && t.relationshipId !== opts.relationshipId) return false;
+      if (opts?.relationshipId) {
+        if (t.relationshipId !== opts.relationshipId) return false;
+      } else if (archivedIds.has(t.relationshipId)) {
+        return false;
+      }
       if (opts?.openOnly && (t.status === "completed" || t.status === "cancelled")) return false;
       return true;
     })
@@ -436,12 +458,15 @@ export function getOnboardingMilestones(relationshipId?: string): OnboardingMile
 }
 
 export function getWhiteGloveRelationships(): Relationship[] {
-  return getRelationships().filter((r) => r.onboardingType === "white_glove");
+  return getRelationships().filter(
+    (r) => r.onboardingType === "white_glove" && !isArchivedRelationship(r),
+  );
 }
 
 export function getNotifications(opts?: { unreadOnly?: boolean }): Notification[] {
   const data = getData();
-  return filterOperationalNotifications(data.notifications, data.relationships)
+  const active = data.relationships.filter((r) => !isArchivedRelationship(r));
+  return filterOperationalNotifications(data.notifications, active)
     .filter((n) => !opts?.unreadOnly || !n.read)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }

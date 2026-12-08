@@ -15,6 +15,7 @@ import {
   BOOTSTRAP_OWNER_PROFILE,
   DEFAULT_ACTOR_ID,
   LEGACY_FICTIONAL_TEAM_MEMBER_IDS,
+  LEGACY_OWNER_DISPLAY_NAME,
   PROGRAM4_BOOTSTRAP_VERSION,
   SEED_COMMISSION_LEDGER,
   SEED_COMMISSION_PLANS,
@@ -47,6 +48,17 @@ type Program4SeedMarker = {
 
 const LEGACY_FICTIONAL_ID_SET = new Set<string>(LEGACY_FICTIONAL_TEAM_MEMBER_IDS);
 
+let teamProfileEpoch = 0;
+
+/** Bumps when the team roster file changes so CRM pages drop a stale name snapshot. */
+export function getTeamProfileEpoch(): number {
+  return teamProfileEpoch;
+}
+
+function bumpTeamProfileEpoch(): void {
+  teamProfileEpoch += 1;
+}
+
 function readSeedMarker(): Program4SeedMarker | null {
   if (!existsSync(seedMarkerPath())) return null;
   return readJsonFileSync<Program4SeedMarker | null>(seedMarkerPath(), null);
@@ -74,9 +86,15 @@ export function operationalTeamBootstrap(
         ...BOOTSTRAP_OWNER_PROFILE,
         // Preserve invite/joined timestamps if already present; never invent staff.
         joinedAt: priorOwner.joinedAt || BOOTSTRAP_OWNER_PROFILE.joinedAt,
-        name: priorOwner.name?.trim() || BOOTSTRAP_OWNER_PROFILE.name,
+        name:
+          priorOwner.name?.trim() === LEGACY_OWNER_DISPLAY_NAME
+            ? BOOTSTRAP_OWNER_PROFILE.name
+            : priorOwner.name?.trim() || BOOTSTRAP_OWNER_PROFILE.name,
         email: priorOwner.email?.trim() || BOOTSTRAP_OWNER_PROFILE.email,
-        initials: priorOwner.initials?.trim() || BOOTSTRAP_OWNER_PROFILE.initials,
+        initials:
+          priorOwner.name?.trim() === LEGACY_OWNER_DISPLAY_NAME
+            ? BOOTSTRAP_OWNER_PROFILE.initials
+            : priorOwner.initials?.trim() || BOOTSTRAP_OWNER_PROFILE.initials,
         active: true,
         role: "owner",
       }
@@ -130,6 +148,7 @@ export async function ensureProgram4Data(): Promise<void> {
           migratedAt: new Date().toISOString(),
           note: "Owner-only team; empty synthetic commission ledger; plans preserved.",
         } satisfies Program4SeedMarker & { migratedAt: string });
+        bumpTeamProfileEpoch();
       }).finally(() => {
         seedPromise = null;
       });
@@ -221,6 +240,7 @@ export async function upsertTeamProfile(
     if (idx >= 0) next[idx] = member;
     else next.push(member);
     await writeJsonlAtomic(teamPath(), next);
+    bumpTeamProfileEpoch();
     return member;
   });
 }

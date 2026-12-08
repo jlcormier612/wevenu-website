@@ -106,6 +106,8 @@ export type TimelineEventType =
   | "email_sent"
   | "email_received"
   | "status_changed"
+  | "relationship_archived"
+  | "relationship_restored"
   | "document_uploaded"
   | "invoice_sent"
   | "payment_received"
@@ -392,6 +394,8 @@ export type Relationship = {
   nextMilestoneAt?: string;
   createdAt: string;
   updatedAt: string;
+  /** ISO timestamp when archived. Absent or null means active. Not a sales stage. */
+  archivedAt?: string | null;
   notes?: string;
   implementationNotes?: string;
   implementationAssets?: {

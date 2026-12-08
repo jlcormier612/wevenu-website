@@ -58,7 +58,7 @@ function isSalesStageFilter(value: string | undefined): value is SalesStage {
 export default async function SalesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ stage?: string; view?: string }>;
+  searchParams: Promise<{ stage?: string; view?: string; archived?: string }>;
 }) {
   await ensureProgram4Data();
   await ensureProgram3Data();
@@ -66,8 +66,9 @@ export default async function SalesPage({
 
   const canEdit = await actorCan("edit_relationships");
   const params = await searchParams;
+  const archivedView = params.archived === "1";
   const stageFilter = isSalesStageFilter(params.stage) ? params.stage : "all";
-  const view = params.view === "list" ? "list" : "pipeline";
+  const view = archivedView || params.view === "list" ? "list" : "pipeline";
 
   // Acknowledge filter chip / column stage so the highlight clears.
   if (
@@ -78,7 +79,10 @@ export default async function SalesPage({
     await acknowledgeStageAutoArrivals("sales", stageFilter).catch(() => null);
   }
 
-  const all = getBoardRelationships().filter(isInSalesView);
+  const all = getBoardRelationships({ archived: archivedView }).filter(isInSalesView);
+  const archivedCount = archivedView
+    ? all.length
+    : getBoardRelationships({ archived: true }).filter(isInSalesView).length;
 
   const relationships =
     stageFilter === "all"
@@ -112,8 +116,11 @@ export default async function SalesPage({
         <div className="flex max-w-full flex-wrap gap-2 overflow-x-auto pb-1">
           {STAGE_FILTERS.map((f) => {
             const active = stageFilter === f.value;
-            const base =
-              f.value === "all"
+            const base = archivedView
+              ? f.value === "all"
+                ? "/sales?archived=1"
+                : `/sales?archived=1&stage=${f.value}`
+              : f.value === "all"
                 ? view === "list"
                   ? "/sales?view=list"
                   : "/sales"
@@ -143,20 +150,32 @@ export default async function SalesPage({
         <div className="flex gap-2">
           <Link
             href={pipelineHref}
-            className={view === "pipeline" ? "ws-chip-active" : "ws-chip"}
+            className={!archivedView && view === "pipeline" ? "ws-chip-active" : "ws-chip"}
           >
             Pipeline
           </Link>
           <Link
             href={listHref}
-            className={view === "list" ? "ws-chip-active" : "ws-chip"}
+            className={!archivedView && view === "list" ? "ws-chip-active" : "ws-chip"}
           >
             List
+          </Link>
+          <Link
+            href="/sales?archived=1"
+            className={archivedView ? "ws-chip-active" : "ws-chip"}
+          >
+            Archived{archivedCount > 0 ? ` (${archivedCount})` : ""}
           </Link>
         </div>
       </div>
 
-      {view === "pipeline" ? (
+      {archivedView ? (
+        <p className="mb-4 text-sm ws-muted">
+          Archived prospects are out of the active pipeline. Open one to read its history or restore it.
+        </p>
+      ) : null}
+
+      {!archivedView && view === "pipeline" ? (
         <SalesPipelineBoard relationships={relationships} />
       ) : (
         <Panel>
@@ -169,8 +188,12 @@ export default async function SalesPage({
                 "Next Action",
                 "Updated",
               ]}
-              emptyMessage="No relationships yet"
-              emptyHint="Rows appear when the first inquiry arrives. Columns stay ready."
+              emptyMessage={archivedView ? "No archived prospects" : "No relationships yet"}
+              emptyHint={
+                archivedView
+                  ? "Archived prospects show up here and keep their history."
+                  : "Rows appear when the first inquiry arrives. Columns stay ready."
+              }
               rows={relationships.map((r) => {
                 const assignee = getTeamMember(r.assignedTeamMemberId);
                 const tasks = getOpenTaskCount(r.id);
@@ -202,10 +225,12 @@ export default async function SalesPage({
             {relationships.length === 0 ? (
               <div className="py-8 text-center">
                 <p className="font-medium text-[var(--htc-text)]">
-                  No relationships yet
+                  {archivedView ? "No archived prospects" : "No relationships yet"}
                 </p>
                 <p className="mt-1 text-sm ws-muted">
-                  Rows appear when the first inquiry arrives. Columns stay ready.
+                  {archivedView
+                    ? "Archived prospects show up here and keep their history."
+                    : "Rows appear when the first inquiry arrives. Columns stay ready."}
                 </p>
               </div>
             ) : (

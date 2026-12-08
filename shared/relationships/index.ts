@@ -151,6 +151,14 @@ export {
 } from "./store";
 export { usePostgresCrmStore, crmSupabaseConfigured } from "./pg-client";
 export {
+  isArchivedRelationship,
+  relationshipDeletionBlockers,
+  archiveRelationship,
+  restoreRelationship,
+  permanentlyDeleteRelationship,
+  type RetentionResult,
+} from "./retention";
+export {
   findOrCreateRelationship,
   updateRelationshipFields,
   updateStandardDiscountEligibility,

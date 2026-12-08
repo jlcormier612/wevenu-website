@@ -23,6 +23,7 @@ import {
   fetchLegalComplianceViaProduct,
   legalHistoryHrefForRelationship,
 } from "@/lib/legal/product-legal";
+import { RelationshipRetentionActions } from "@/components/relationships/relationship-retention-actions";
 import { StatusMoveControl } from "@/components/relationships/status-move-control";
 import { SupportResolveControl } from "@/components/relationships/support-resolve-control";
 import { ResolvedSupportHistory } from "@/components/relationships/resolved-support-history";
@@ -66,6 +67,7 @@ import { formatDateTime } from "@/lib/utils";
 import {
   clearRelationshipAutoArrival,
   hasLiveRelationshipsSync,
+  isArchivedRelationship,
   productConfigureWorkspaceUrl,
   refreshRelationshipHealth,
   tickRenewalStageForRelationship,
@@ -219,12 +221,17 @@ export default async function RelationshipDetailPage({
   const pipelineBucket = isInCustomerSuccessView(relationship)
     ? ("customers" as const)
     : ("prospects" as const);
-  const backHref = isInCustomerSuccessView(relationship)
-    ? "/customer-success"
-    : "/sales";
-  const backLabel = isInCustomerSuccessView(relationship)
-    ? "← Customer Success"
-    : "← Sales";
+  const archived = isArchivedRelationship(relationship);
+  const backHref = archived
+    ? "/sales?archived=1"
+    : isInCustomerSuccessView(relationship)
+      ? "/customer-success"
+      : "/sales";
+  const backLabel = archived
+    ? "← Archived"
+    : isInCustomerSuccessView(relationship)
+      ? "← Customer Success"
+      : "← Sales";
   /** Same hard switch as snapshot: subscribed wins; Sales / !subscribed hides customer-only controls. */
   const showCustomerActions =
     resolveSnapshotMode(relationship, preferredView) === "cs";
@@ -239,7 +246,7 @@ export default async function RelationshipDetailPage({
         >
           {backLabel}
         </Link>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-3">
           {canManageWalkthroughs && !showCustomerActions ? (
             <LogWalkthroughForm
               relationships={[]}
@@ -252,6 +259,12 @@ export default async function RelationshipDetailPage({
             <LuvMark size={11} />
             Luv advising
           </span>
+          <RelationshipRetentionActions
+            relationshipId={id}
+            relationshipName={relationship.venue.name?.trim() || "this relationship"}
+            archived={archived}
+            canEdit={canEditRelationships}
+          />
         </div>
       </div>
 

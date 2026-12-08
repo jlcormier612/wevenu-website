@@ -54,9 +54,35 @@ export class SalesOfferForbiddenError extends Error {
   }
 }
 
+/** Drafts and discarded drafts are CRM-only. Anything sent or linked is protected. */
+export function salesOfferBlocksPermanentDeletion(offer: {
+  status: string;
+  venueId?: string | null;
+  checkoutSessionId?: string | null;
+  sentAt?: string | null;
+  acceptedAt?: string | null;
+  paidAt?: string | null;
+}): boolean {
+  if (offer.status !== "draft" && offer.status !== "discarded") return true;
+  if (offer.venueId?.trim()) return true;
+  if (offer.checkoutSessionId?.trim()) return true;
+  if (offer.sentAt?.trim() || offer.acceptedAt?.trim() || offer.paidAt?.trim()) return true;
+  return false;
+}
+
+export const SALES_OFFER_DELETION_BLOCKED_MESSAGE =
+  "This relationship has a sales offer that was sent, accepted, or linked to a venue or checkout. Permanent deletion is blocked so that commercial record stays intact.";
+
 export type SalesOfferStore = {
   durable: boolean;
   listByRelationship(relationshipId: string): Promise<SalesOfferRecord[]>;
+  /**
+   * Removes draft and discarded offers owned only by this relationship.
+   * Does not delete sent, accepted, paid, or venue-linked offers.
+   */
+  removeUnsentDraftsForRelationship(
+    relationshipId: string,
+  ): Promise<{ ok: true; removed: number } | { ok: false; message: string }>;
   getById(offerId: string): Promise<SalesOfferRecord | null>;
   getByPublicToken(token: string): Promise<SalesOfferRecord | null>;
   listRevisions(offerId: string): Promise<SalesOfferRevisionRecord[]>;
@@ -186,6 +212,18 @@ export function createMemorySalesOfferStore(): SalesOfferStore {
       return [...offers.values()]
         .filter((o) => o.relationshipId === relationshipId)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    },
+
+    async removeUnsentDraftsForRelationship(relationshipId) {
+      const mine = [...offers.values()].filter((o) => o.relationshipId === relationshipId);
+      if (mine.some((offer) => salesOfferBlocksPermanentDeletion(offer))) {
+        return { ok: false, message: SALES_OFFER_DELETION_BLOCKED_MESSAGE };
+      }
+      for (const offer of mine) {
+        offers.delete(offer.id);
+        revisions.delete(offer.id);
+      }
+      return { ok: true, removed: mine.length };
     },
 
     async getById(offerId) {

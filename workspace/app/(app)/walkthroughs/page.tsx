@@ -14,6 +14,7 @@ import {
   getTeamMembers,
   getWalkthroughs,
 } from "@/lib/data/store";
+import { isArchivedRelationship } from "@shared/relationships";
 import { actorCan } from "@/lib/program4/session";
 import { ensureProgram4Data } from "@/lib/program4/store";
 import { formatDateTime, WALKTHROUGH_STATUS_LABELS } from "@/lib/utils";
@@ -24,12 +25,19 @@ export default async function WalkthroughsPage() {
   await ensureProgram4Data();
   const canManage = await actorCan("manage_walkthroughs");
 
-  const upcoming = getWalkthroughs({ status: "upcoming" });
+  const activeIds = new Set(
+    getRelationships().filter((r) => !isArchivedRelationship(r)).map((r) => r.id),
+  );
+  const upcoming = getWalkthroughs({ status: "upcoming" }).filter((w) =>
+    activeIds.has(w.relationshipId),
+  );
   const past = getWalkthroughs({
     status: ["completed", "rescheduled", "cancelled"],
-  });
+  }).filter((w) => activeIds.has(w.relationshipId));
 
-  const relationshipOptions = getRelationships().map((r) => ({
+  const relationshipOptions = getRelationships()
+    .filter((r) => !isArchivedRelationship(r))
+    .map((r) => ({
     id: r.id,
     label: `${r.venue.name} · ${r.owner.email || "no email"}`,
     email: r.owner.email,

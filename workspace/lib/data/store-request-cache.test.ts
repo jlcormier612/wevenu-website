@@ -34,6 +34,7 @@ describe("R1B Today/CS/Tasks data-path performance contracts", () => {
   it("memoizes workspace snapshots by CRM memory epoch + React cache()", () => {
     assert.match(storeSrc, /import \{ cache \} from "react"/);
     assert.match(storeSrc, /getLiveStoreMemoryEpoch/);
+    assert.match(storeSrc, /getTeamProfileEpoch/);
     assert.match(storeSrc, /const getWorkspaceSnapshotCached = cache\(/);
     assert.match(storeSrc, /timelineByRelationship/);
     assert.match(
