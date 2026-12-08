@@ -13,7 +13,7 @@ Production Venue-only deploys use direct ECS (`RegisterTaskDefinition` + `Update
 | Action | Needed? | Scope | Justification |
 |---|---|---|---|
 | `ecs:UpdateService` | **Yes** | `service/htc-sandbox/htc-sandbox-venue-app` only | Activate a new Venue task definition revision. Must not cover Marketing/Workspace/Scheduler. |
-| `ecs:RegisterTaskDefinition` | **Yes** | `*` (AWS does not support resource-level ARNs for this action) | Clone current Venue TD and change only the image to `repo@digest`. Same limitation as Production / CFN execution role. |
+| `ecs:RegisterTaskDefinition` | **Yes** | `arn:…:task-definition/htc-sandbox-venue-app:*` | SAR lists `task-definition` as a required resource type for `RegisterTaskDefinition`. Scope to the Sandbox Venue family only (all revisions via `:*`). |
 | `ecs:DescribeTaskDefinition` | Already present | `*` | Read live TD before register; verify after deploy. |
 | `ecs:DescribeServices` / `DescribeTasks` / `ListTasks` | Already present | Sandbox cluster/service/task | Stability and sibling-unchanged checks. |
 | `iam:PassRole` (ECS task roles) | **Yes** | `htc-sandbox-ecs-task-execution`, `htc-sandbox-ecs-task` only; condition `iam:PassedToService=ecs-tasks.amazonaws.com` | Required when registering a task definition that references those roles. Does **not** broaden PassRole to the CFN execution role path. |
