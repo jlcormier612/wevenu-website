@@ -91,6 +91,24 @@ const base = {
 {
   const r = evaluatePreflight({
     ...base,
+    confirm: "DEPLOY_SANDBOX_VENUE_ONLY",
+    expectedConfirm: "DEPLOY_SANDBOX_VENUE_ONLY",
+  });
+  assert.equal(r.ok, true, r.errors.join("; "));
+}
+
+{
+  const r = evaluatePreflight({
+    ...base,
+    confirm: "DEPLOY_SANDBOX_VENUE_ONLY",
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.errors.join(" "), /DEPLOY_PRODUCTION_VENUE_ONLY/);
+}
+
+{
+  const r = evaluatePreflight({
+    ...base,
     service: "workspace",
     confirm: "DEPLOY_PRODUCTION_WORKSPACE_ONLY",
   });

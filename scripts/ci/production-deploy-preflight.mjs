@@ -121,12 +121,14 @@ export function evaluatePreflight(input) {
   }
 
   if (input.confirm) {
-    const expected = {
-      venue: "DEPLOY_PRODUCTION_VENUE_ONLY",
-      marketing: "DEPLOY_PRODUCTION_MARKETING_ONLY",
-      workspace: "DEPLOY_PRODUCTION_WORKSPACE_ONLY",
-      scheduler: "DEPLOY_PRODUCTION_SCHEDULER_ONLY",
-    }[service];
+    const expected =
+      input.expectedConfirm ||
+      {
+        venue: "DEPLOY_PRODUCTION_VENUE_ONLY",
+        marketing: "DEPLOY_PRODUCTION_MARKETING_ONLY",
+        workspace: "DEPLOY_PRODUCTION_WORKSPACE_ONLY",
+        scheduler: "DEPLOY_PRODUCTION_SCHEDULER_ONLY",
+      }[service];
     if (expected && input.confirm !== expected) {
       errors.push(`confirm must equal ${expected}`);
     }

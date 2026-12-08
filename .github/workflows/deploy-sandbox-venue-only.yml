@@ -1,0 +1,343 @@
+# Deploy an ALREADY-BUILT Sandbox venue-app image by immutable digest.
+# Does NOT build or push. Use "Build Sandbox Venue Image" first, capture the
+# digest, then founder-authorize this workflow with that exact digest.
+#
+# - workflow_dispatch only
+# - confirm must equal DEPLOY_SANDBOX_VENUE_ONLY
+# - GitHub Environment "sandbox"
+# - Direct ECS task-definition roll (no CloudFormation)
+# - Updates only htc-sandbox-venue-app
+# - Rejects digest mismatch, missing image, missing rollback, migrations ≠ none
+# - Rolls by repository@digest (not mutable tag alone)
+# - Rollback = re-run this workflow with the captured prior digest + allow_rollback=true
+
+name: Deploy Sandbox Venue Only
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type DEPLOY_SANDBOX_VENUE_ONLY to authorize"
+        required: true
+        type: string
+      ref:
+        description: "Git SHA or ref (must match expected_sha; used for checkout/preflight scripts)"
+        required: true
+        type: string
+      expected_sha:
+        description: "Exact 40-char approved candidate SHA (image tag provenance)"
+        required: true
+        type: string
+      expected_digest:
+        description: "Exact approved immutable image digest sha256:... (must already exist in Sandbox ECR)"
+        required: true
+        type: string
+      migrations:
+        description: "Migration authorization: must be 'none' for this workflow"
+        required: true
+        type: string
+        default: "none"
+      rollback_digest:
+        description: "Required rollback image digest sha256:... that must exist in Sandbox ECR"
+        required: true
+        type: string
+      allow_rollback:
+        description: "Set true only for an explicitly authorized rollback to an older image"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-sandbox-venue-only
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  authorize:
+    name: Require explicit Sandbox venue confirmation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gate
+        run: |
+          if [ "${{ inputs.confirm }}" != "DEPLOY_SANDBOX_VENUE_ONLY" ]; then
+            echo "::error::confirm must be exactly 'DEPLOY_SANDBOX_VENUE_ONLY'. Nothing was deployed."
+            exit 1
+          fi
+          echo "Sandbox venue-only deploy confirmation accepted."
+
+  deploy-existing:
+    name: Deploy existing Sandbox venue-app image
+    needs: authorize
+    runs-on: ubuntu-latest
+    environment: sandbox
+    steps:
+      - name: Checkout requested ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Resolve deploy SHA
+        id: sha
+        run: |
+          SHA=$(git rev-parse HEAD)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          EXPECTED="${{ inputs.expected_sha }}"
+          if [ "$SHA" != "$EXPECTED" ]; then
+            echo "::error::Checked-out SHA $SHA does not equal approved expected_sha $EXPECTED"
+            exit 1
+          fi
+          if [ "${{ inputs.migrations }}" != "none" ]; then
+            echo "::error::This venue-only workflow does not apply migrations. migrations must be 'none'."
+            exit 1
+          fi
+
+      - name: Require existing image at exact digest (no rebuild)
+        id: image
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+        run: |
+          set -euo pipefail
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          REGISTRY="${ACCOUNT}.dkr.ecr.us-east-1.amazonaws.com"
+          IMAGE_URI="${REGISTRY}/htc-sandbox-venue-app:${SHA}"
+          DIGEST_URI="${REGISTRY}/htc-sandbox-venue-app@${EXPECTED_DIGEST}"
+
+          DIGEST=$(aws ecr describe-images --repository-name htc-sandbox-venue-app \
+            --image-ids "imageTag=${SHA}" \
+            --query 'imageDetails[0].imageDigest' --output text 2>/tmp/desc.err || true)
+          if [ -z "$DIGEST" ] || [ "$DIGEST" = "None" ]; then
+            echo "::error::No Sandbox ECR image for tag $SHA. Run Build Sandbox Venue Image first; do not rebuild here."
+            cat /tmp/desc.err >&2 || true
+            exit 1
+          fi
+          if [ "$DIGEST" != "$EXPECTED_DIGEST" ]; then
+            echo "::error::Tag $SHA digest is $DIGEST but approved expected_digest is $EXPECTED_DIGEST. Refusing deploy (no rebuild)."
+            exit 1
+          fi
+          DIGEST_ONLY=$(aws ecr describe-images --repository-name htc-sandbox-venue-app \
+            --image-ids "imageDigest=${EXPECTED_DIGEST}" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          if [ "$DIGEST_ONLY" != "$EXPECTED_DIGEST" ]; then
+            echo "::error::expected_digest not independently resolvable in Sandbox ECR"
+            exit 1
+          fi
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+          echo "digest_uri=$DIGEST_URI" >> "$GITHUB_OUTPUT"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Verified existing image $IMAGE_URI @ $DIGEST"
+
+      - name: Capture Venue rollback target (live TD + digest)
+        id: rollback
+        run: |
+          set -euo pipefail
+          LIVE_TD=$(aws ecs describe-services --cluster htc-sandbox --services htc-sandbox-venue-app --query 'services[0].taskDefinition' --output text)
+          aws ecs describe-task-definition --task-definition "$LIVE_TD" --query 'taskDefinition' --output json > /tmp/live-venue-td.json
+          LIVE_IMAGE=$(python3 -c "import json; print(json.load(open('/tmp/live-venue-td.json'))['containerDefinitions'][0]['image'])")
+          echo "live_td=$LIVE_TD" >> "$GITHUB_OUTPUT"
+          echo "live_image=$LIVE_IMAGE" >> "$GITHUB_OUTPUT"
+          echo "Captured live Venue TD $LIVE_TD image=$LIVE_IMAGE"
+
+      - name: Sandbox deploy preflight (baseline, flags, rollback, regression)
+        env:
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+          ROLLBACK_DIGEST: ${{ inputs.rollback_digest }}
+          ALLOW_ROLLBACK: ${{ inputs.allow_rollback }}
+          CONFIRM: ${{ inputs.confirm }}
+          SHA: ${{ steps.sha.outputs.sha }}
+          MIGRATIONS: ${{ inputs.migrations }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/build-venue-preflight-input.py \
+            --live-td /tmp/live-venue-td.json \
+            --sha "$SHA" \
+            --digest "$EXPECTED_DIGEST" \
+            --rollback-digest "$ROLLBACK_DIGEST" \
+            --allow-rollback "$ALLOW_ROLLBACK" \
+            --confirm "$CONFIRM" \
+            --migrations "$MIGRATIONS" \
+            --repository htc-sandbox-venue-app \
+            --expected-confirm DEPLOY_SANDBOX_VENUE_ONLY \
+            --out /tmp/preflight-input.json
+          RB=$(aws ecr describe-images --repository-name htc-sandbox-venue-app \
+            --image-ids "imageDigest=${ROLLBACK_DIGEST}" \
+            --query 'imageDetails[0].imageDigest' --output text 2>/tmp/rb.err || true)
+          if [ -z "$RB" ] || [ "$RB" = "None" ]; then
+            echo "::error::rollback_digest $ROLLBACK_DIGEST not found in Sandbox ECR"
+            cat /tmp/rb.err >&2 || true
+            exit 1
+          fi
+          node scripts/ci/production-deploy-preflight.mjs --fixture /tmp/preflight-input.json
+
+      - name: Snapshot non-venue task definitions (pre-deploy)
+        run: |
+          set -euo pipefail
+          aws ecs describe-services --cluster htc-sandbox \
+            --services htc-sandbox-workspace htc-sandbox-marketing htc-sandbox-scheduler \
+            --query 'services[].{name:serviceName,td:taskDefinition}' --output json \
+            > /tmp/pre-non-venue-tds.json
+          cat /tmp/pre-non-venue-tds.json
+          python3 <<'PY'
+          import json
+          rows = json.load(open("/tmp/pre-non-venue-tds.json"))
+          for r in rows:
+              td = r["td"]
+              out = __import__("subprocess").check_output([
+                  "aws","ecs","describe-task-definition","--task-definition",td,
+                  "--query","taskDefinition.containerDefinitions[0].image","--output","text"
+              ], text=True).strip()
+              print(f"sibling {r['name']} td={td.split('/')[-1]} image={out}")
+          PY
+
+      - name: Roll venue-app ECS task definition image only
+        env:
+          DIGEST_URI: ${{ steps.image.outputs.digest_uri }}
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+        run: |
+          set -euo pipefail
+          CURR=$(aws ecs describe-services --cluster htc-sandbox \
+            --services htc-sandbox-venue-app \
+            --query 'services[0].taskDefinition' --output text)
+          echo "current_td=$CURR"
+          echo "target_image=$DIGEST_URI"
+          echo "rollback_td=${{ steps.rollback.outputs.live_td }}"
+          aws ecs describe-task-definition --task-definition "$CURR" \
+            --query 'taskDefinition' --output json > /tmp/venue-td.json
+          python3 <<'PY'
+          import json, os
+          image = os.environ["DIGEST_URI"]
+          td = json.load(open("/tmp/venue-td.json"))
+          for k in (
+              "taskDefinitionArn", "revision", "status", "requiresAttributes",
+              "compatibilities", "registeredAt", "registeredBy", "deregisteredAt",
+          ):
+              td.pop(k, None)
+          if not td.get("containerDefinitions"):
+              raise SystemExit("venue task definition has no containers")
+          family = td.get("family") or ""
+          if family != "htc-sandbox-venue-app":
+              raise SystemExit(f"refusing to register unexpected family {family!r}")
+          for c in td["containerDefinitions"]:
+              c["image"] = image
+              print(f"set image on {c.get('name')} -> {image}")
+          json.dump(td, open("/tmp/venue-td-new.json", "w"))
+          PY
+          NEW_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file:///tmp/venue-td-new.json \
+            --query 'taskDefinition.taskDefinitionArn' --output text)
+          echo "new_td=$NEW_ARN"
+          # Hard-coded service name — never interpolate sibling services
+          aws ecs update-service \
+            --cluster htc-sandbox \
+            --service htc-sandbox-venue-app \
+            --task-definition "$NEW_ARN" \
+            --force-new-deployment \
+            --query 'service.{td:taskDefinition,desired:desiredCount}' --output json
+
+      - name: Wait for venue-app service stable
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+        run: |
+          set -euo pipefail
+          aws ecs wait services-stable \
+            --cluster htc-sandbox \
+            --services htc-sandbox-venue-app
+          RUN_TD=$(aws ecs describe-services --cluster htc-sandbox \
+            --services htc-sandbox-venue-app \
+            --query 'services[0].taskDefinition' --output text)
+          CONTAINER_IMG=$(aws ecs describe-task-definition --task-definition "$RUN_TD" \
+            --query 'taskDefinition.containerDefinitions[0].image' --output text)
+          echo "RUNNING_IMAGE=$CONTAINER_IMG"
+          echo "$CONTAINER_IMG" | grep -q "$EXPECTED_DIGEST" \
+            || { echo "::error::Running venue-app image is not digest-pinned to $EXPECTED_DIGEST"; exit 1; }
+          DESIRED=$(aws ecs describe-services --cluster htc-sandbox --services htc-sandbox-venue-app --query 'services[0].desiredCount' --output text)
+          RUNNING=$(aws ecs describe-services --cluster htc-sandbox --services htc-sandbox-venue-app --query 'services[0].runningCount' --output text)
+          PENDING=$(aws ecs describe-services --cluster htc-sandbox --services htc-sandbox-venue-app --query 'services[0].pendingCount' --output text)
+          echo "counts desired=$DESIRED running=$RUNNING pending=$PENDING"
+          [ "$DESIRED" = "$RUNNING" ] && [ "$PENDING" = "0" ] \
+            || { echo "::error::Venue task counts unhealthy"; exit 1; }
+
+      - name: Verify commercial flags remain true
+        run: |
+          set -euo pipefail
+          chmod +x scripts/verify-commercial-flags-ecs.sh
+          scripts/verify-commercial-flags-ecs.sh htc-sandbox htc-sandbox-venue-app
+
+      - name: Verify serving SHA, health, TG, and non-venue TDs unchanged
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+        run: |
+          set -euo pipefail
+          ALB=$(aws elbv2 describe-load-balancers --names htc-sandbox-alb --query 'LoadBalancers[0].DNSName' --output text)
+          ALB_IP=$(getent ahostsv4 "$ALB" | awk '{print $1; exit}')
+          fail=0
+          for path in /login /api/health; do
+            code=$(curl -skS -o /tmp/venue-body -w '%{http_code}' --max-time 30 \
+              --resolve "app.sandbox.hellotocheers.com:443:${ALB_IP}" \
+              "https://app.sandbox.hellotocheers.com${path}" || echo 000)
+            echo "$path -> $code"
+            if ! echo "$code" | grep -Eq '^200$'; then
+              echo "::error::$path returned $code"
+              fail=1
+            fi
+          done
+          if ! grep -q "data-dpl-id=\"${SHA}\"" /tmp/venue-body && ! grep -q "$SHA" /tmp/venue-body; then
+            # /api/health body may not include dpl; re-check /login
+            curl -skS -o /tmp/login-body --max-time 30 \
+              --resolve "app.sandbox.hellotocheers.com:443:${ALB_IP}" \
+              "https://app.sandbox.hellotocheers.com/login" || true
+            if ! grep -q "data-dpl-id=\"${SHA}\"" /tmp/login-body; then
+              echo "::error::Serving dpl marker does not match expected SHA $SHA"
+              fail=1
+            fi
+          fi
+          TG=$(aws elbv2 describe-target-groups --names htc-sandbox-venue-app --query 'TargetGroups[0].TargetGroupArn' --output text)
+          aws elbv2 describe-target-health --target-group-arn "$TG" \
+            --query 'TargetHealthDescriptions[].TargetHealth.State' --output text | tee /tmp/tg-states.txt
+          grep -qv healthy /tmp/tg-states.txt && { echo "::error::Venue target group not healthy"; fail=1; } || true
+          python3 <<'PY'
+          import json, subprocess, sys
+          pre = {r["name"]: r["td"] for r in json.load(open("/tmp/pre-non-venue-tds.json"))}
+          out = subprocess.check_output([
+            "aws","ecs","describe-services","--cluster","htc-sandbox",
+            "--services","htc-sandbox-workspace","htc-sandbox-marketing","htc-sandbox-scheduler",
+            "--query","services[].{name:serviceName,td:taskDefinition}","--output","json"
+          ], text=True)
+          post = {r["name"]: r["td"] for r in json.loads(out)}
+          changed = False
+          for name, td in pre.items():
+              now = post.get(name)
+              print(f"untouched_check {name} pre={td} post={now}")
+              if now != td:
+                  print(f"::error::{name} task definition changed during venue-only deploy")
+                  changed = True
+          sys.exit(1 if changed else 0)
+          PY
+          exit "$fail"
+
+      - name: Summary
+        run: |
+          echo "## Sandbox venue-only deploy (direct ECS, existing digest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- confirm: DEPLOY_SANDBOX_VENUE_ONLY" >> "$GITHUB_STEP_SUMMARY"
+          echo "- image SHA: ${{ steps.sha.outputs.sha }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- digest: ${{ inputs.expected_digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- prior Venue TD (rollback target): ${{ steps.rollback.outputs.live_td }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- rollback_digest (preflight-verified): ${{ inputs.rollback_digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- workspace/marketing/scheduler: unchanged (verified)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- direct ECS only (no stack update); no image rebuild in this workflow" >> "$GITHUB_STEP_SUMMARY"
+          echo "- rollback: re-run this workflow with expected_digest=<prior digest>, allow_rollback=true" >> "$GITHUB_STEP_SUMMARY"
