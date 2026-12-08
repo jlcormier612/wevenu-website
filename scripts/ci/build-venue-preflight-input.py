@@ -78,6 +78,12 @@ def main() -> int:
         default="",
         help="Override ECR repository (defaults from --service)",
     )
+    p.add_argument(
+        "--expected-confirm",
+        default="",
+        help="Override confirm string checked by production-deploy-preflight.mjs "
+        "(e.g. DEPLOY_SANDBOX_VENUE_ONLY). Default: Production venue/marketing/workspace map.",
+    )
     args = p.parse_args()
 
     repository = args.repository or SERVICE_REPOS[args.service]
@@ -114,6 +120,8 @@ def main() -> int:
         "untouchedServicesChanged": False,
         "requireFlags": True,
     }
+    if args.expected_confirm:
+        payload["expectedConfirm"] = args.expected_confirm
     with open(args.out, "w") as f:
         json.dump(payload, f, indent=2)
     print(
