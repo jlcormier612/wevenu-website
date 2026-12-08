@@ -188,6 +188,7 @@ function EventHeroCard({
     phone: string | null;
     email: string | null;
     partnerEmail: string | null;
+    originalInquirySource?: string | null;
   } | null;
 }) {
   const countdownAnchor = resolvePrimaryEventDate({
@@ -547,6 +548,7 @@ export function EventDetail({
     email: string | null;
     partnerEmail: string | null;
     source: string | null;
+    originalInquirySource?: string | null;
     inquiryMessage: string | null;
     inquiryMessageOrigin?: string | null;
   } | null;
@@ -943,8 +945,11 @@ export function EventDetail({
             >
               {clientHeadingName}
             </h1>
-            {originatingLeadId ? (
-              <div className="text-sm text-muted-foreground">
+            <div className="space-y-0.5 text-sm text-muted-foreground">
+              <p data-testid="original-inquiry-source">
+                Original inquiry source · {relationshipContact?.originalInquirySource ?? "Not recorded"}
+              </p>
+              {originatingLeadId ? (
                 <Link
                   href={`/leads/${originatingLeadId}`}
                   className="htc-record-link"
@@ -952,8 +957,8 @@ export function EventDetail({
                 >
                   View original lead
                 </Link>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
           </div>
         </div>
       </div>

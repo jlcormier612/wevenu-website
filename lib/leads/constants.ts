@@ -147,7 +147,7 @@ export function sourceLabel(value: string | null): string {
  */
 export function resolveLeadSourceKey(rawValue: string | null | undefined): { key: string; originalLabel: string | null } {
   const trimmed = rawValue?.trim();
-  if (!trimmed) return { key: "other", originalLabel: null };
+  if (!trimmed) return { key: "", originalLabel: null };
   const normalized = trimmed.toLowerCase().replace(/[\s-]+/g, "_");
   const aliased = SOURCE_KEY_ALIASES[normalized] ?? normalized;
   const match = LEAD_SOURCES.find(

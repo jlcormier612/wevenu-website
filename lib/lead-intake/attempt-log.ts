@@ -41,7 +41,7 @@ export async function logIntakeAttempt(
   const { data, error } = (await (supabase.from("lead_intake_attempts") as any)
     .insert({
       venue_id: params.venueId,
-      source: params.source,
+      source: params.source.trim() || null,
       trust_tier: params.trustTier,
       raw_payload: params.rawPayload ?? null,
       normalized_payload: params.normalizedPayload,

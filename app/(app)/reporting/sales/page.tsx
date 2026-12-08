@@ -142,7 +142,7 @@ export default async function SalesReportPage({ searchParams }: Props) {
 
           <p className="text-xs text-muted-foreground">
             {leadCoverage.percent}% of these leads have a known source
-            ({leadCoverage.known} of {leadCoverage.total}). Missing source is listed as Not recorded.
+            ({leadCoverage.known} of {leadCoverage.total}). Missing source is listed as Not recorded. Explicit Other is listed as Other.
           </p>
 
           <details className="rounded-sm border border-border bg-muted/20 px-3 py-2" data-sales-leads-method="">
@@ -450,7 +450,7 @@ export default async function SalesReportPage({ searchParams }: Props) {
             </div>
             <div>
               <p className="mb-2 text-sm font-medium text-heading">Invoiced value by source</p>
-              <p className="mb-2 text-[11px] text-muted-foreground">Invoiced value by issue date. Missing source is Not recorded.</p>
+              <p className="mb-2 text-[11px] text-muted-foreground">Invoiced value by issue date. Missing source is Not recorded. Explicit Other is listed as Other.</p>
               {revenueBySource.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No invoiced value in this period.</p>
               ) : (

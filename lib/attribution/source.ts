@@ -7,33 +7,49 @@
  *
  * Never invent Organic/Direct from blank UTM/referrer.
  * tour_scheduling rolls up to Website for display/grouping only — raw keys stay intact.
+ * Explicit `other` is Other. Null / empty / unknown is Not recorded.
  */
 
 import { sourceLabel } from "@/lib/leads/constants";
 
-/** Aggregation key + UI for missing / untrusted attribution. */
+/** Aggregation key + UI for missing attribution. */
 export const UNKNOWN_SOURCE_KEY = "unknown";
 export const UNKNOWN_SOURCE_LABEL = "Not recorded";
+export const OTHER_SOURCE_KEY = "other";
+export const OTHER_SOURCE_LABEL = "Other";
+
+/** Reporting labels for frozen acquisition keys. Operational dropdown labels may differ. */
+const REPORTING_SOURCE_LABELS: Record<string, string> = {
+  website: "Website",
+  referral: "Referral",
+  google: "Google",
+  instagram: "Instagram",
+  the_knot: "The Knot",
+  wedding_wire: "WeddingWire",
+  phone: "Phone",
+  email: "Email",
+  [OTHER_SOURCE_KEY]: OTHER_SOURCE_LABEL,
+};
 
 /**
- * Known for coverage: non-empty vocabulary key that is not the generic
- * `other` / unknown bucket. Explicit `other` is visible as its own row in
- * some operational UIs but does not count as known attribution coverage.
+ * Known for coverage: a stored attribution value that is not missing.
+ * Explicit `other` counts as known. Null / empty / unknown do not.
  */
 export function isKnownAcquisitionSource(raw: string | null | undefined): boolean {
   const t = raw?.trim();
   if (!t) return false;
-  if (t === "other" || t === UNKNOWN_SOURCE_KEY) return false;
+  if (t === UNKNOWN_SOURCE_KEY) return false;
   return true;
 }
 
 /**
  * Reporting group key. Merges website + tour_scheduling → website.
- * Null / empty / other → unknown. Does not rewrite stored DB values.
+ * Null / empty / unknown → unknown. Explicit other stays other.
+ * Does not rewrite stored DB values.
  */
 export function reportingSourceGroupKey(raw: string | null | undefined): string {
   const t = raw?.trim();
-  if (!t || t === "other" || t === UNKNOWN_SOURCE_KEY) return UNKNOWN_SOURCE_KEY;
+  if (!t || t === UNKNOWN_SOURCE_KEY) return UNKNOWN_SOURCE_KEY;
   if (t === "tour_scheduling") return "website";
   return t;
 }
@@ -42,8 +58,12 @@ export function reportingSourceGroupKey(raw: string | null | undefined): string 
 export function reportingSourceDisplayLabel(raw: string | null | undefined): string {
   const key = reportingSourceGroupKey(raw);
   if (key === UNKNOWN_SOURCE_KEY) return UNKNOWN_SOURCE_LABEL;
-  if (key === "website") return "Website";
-  return sourceLabel(key) || key;
+  return REPORTING_SOURCE_LABELS[key] ?? (sourceLabel(key) || key);
+}
+
+/** Read-only Original inquiry source on Client records — same labels as reporting. */
+export function originalInquirySourceDisplay(raw: string | null | undefined): string {
+  return reportingSourceDisplayLabel(raw);
 }
 
 export type SourceCoverage = {

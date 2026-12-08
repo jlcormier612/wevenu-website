@@ -14,6 +14,14 @@ const leadDetail = readFileSync(resolve("components/leads/lead-detail.tsx"), "ut
 
 
 describe("client page compact booking + staffing layout", () => {
+  it("shows Original inquiry source from the originating lead and keeps View original lead", () => {
+    assert.match(detail, /data-testid="original-inquiry-source"/);
+    assert.match(detail, /Original inquiry source/);
+    const booked = readFileSync(resolve("app/(app)/clients/[id]/booked-workspace-detail.tsx"), "utf8");
+    assert.match(booked, /originalInquirySourceDisplay\(leadRow\?\.acquisition_source\)/);
+    assert.match(booked, /originatingLeadId=\{client\.leadId\}/);
+  });
+
   it("keeps a View original lead link to clients.lead_id in the booked header", () => {
     // Layout may wire originating lead via client.leadId or event.leadId — assert the control.
     assert.match(detail, /data-testid="view-original-lead"/);

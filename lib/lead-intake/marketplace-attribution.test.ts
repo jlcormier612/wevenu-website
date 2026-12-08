@@ -49,6 +49,11 @@ describe("resolveLeadSourceKey marketplace aliases", () => {
       originalLabel: null,
     });
   });
+
+  it("does not invent other for a blank import source", () => {
+    assert.deepEqual(resolveLeadSourceKey(""), { key: "", originalLabel: null });
+    assert.deepEqual(resolveLeadSourceKey(null), { key: "", originalLabel: null });
+  });
 });
 
 describe("classifyMarketplaceAttribution", () => {

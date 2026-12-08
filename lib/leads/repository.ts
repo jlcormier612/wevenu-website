@@ -1058,7 +1058,7 @@ export async function insertLead(
       endDate: input.endDate,
       guestCount: input.guestCount,
       estimatedBudget: input.estimatedBudget,
-      source: input.source,
+      source: input.source.trim() || null,
       inquiryMessage: input.inquiryMessage.trim(),
       inquiryMessageOrigin: input.inquiryMessageOrigin ?? "unknown",
       inquiryDate: input.inquiryDate,

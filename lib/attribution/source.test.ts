@@ -17,12 +17,13 @@ import {
 } from "@/lib/attribution/source";
 
 describe("attribution source helpers", () => {
-  it("treats other and empty as not known for coverage", () => {
+  it("treats empty as not known and explicit other as known for coverage", () => {
     assert.equal(isKnownAcquisitionSource("website"), true);
     assert.equal(isKnownAcquisitionSource("tour_scheduling"), true);
-    assert.equal(isKnownAcquisitionSource("other"), false);
+    assert.equal(isKnownAcquisitionSource("other"), true);
     assert.equal(isKnownAcquisitionSource(null), false);
     assert.equal(isKnownAcquisitionSource(""), false);
+    assert.equal(isKnownAcquisitionSource("unknown"), false);
   });
 
   it("rolls tour_scheduling into Website for reporting without inventing Organic", () => {
@@ -32,7 +33,10 @@ describe("attribution source helpers", () => {
     assert.equal(reportingSourceDisplayLabel("website"), "Website");
     assert.equal(reportingSourceGroupKey(null), UNKNOWN_SOURCE_KEY);
     assert.equal(reportingSourceDisplayLabel(null), UNKNOWN_SOURCE_LABEL);
-    assert.equal(reportingSourceGroupKey("other"), UNKNOWN_SOURCE_KEY);
+    assert.equal(reportingSourceGroupKey("other"), "other");
+    assert.equal(reportingSourceDisplayLabel("other"), "Other");
+    assert.equal(reportingSourceDisplayLabel("email"), "Email");
+    assert.equal(reportingSourceDisplayLabel("phone"), "Phone");
   });
 
   it("groups website + tour_scheduling together and keeps Unknown visible", () => {
@@ -48,11 +52,11 @@ describe("attribution source helpers", () => {
     assert.equal(byKey[UNKNOWN_SOURCE_KEY], 1);
   });
 
-  it("computes source coverage with Unknown in the denominator", () => {
+  it("computes source coverage with Unknown in the denominator and Other as known", () => {
     const cov = computeSourceCoverage(["website", null, "other", "instagram"]);
     assert.equal(cov.total, 4);
-    assert.equal(cov.known, 2);
-    assert.equal(cov.percent, 50);
+    assert.equal(cov.known, 3);
+    assert.equal(cov.percent, 75);
   });
 
   it("time-to-book is lead created → first lifecycle booking in whole days", () => {
