@@ -1,25 +1,51 @@
-# Workspace-only Sandbox deploy.
-# Builds/pushes htc-sandbox-workspace for an explicit commit SHA that must
-# already be on origin/main, then updates ONLY WorkspaceImage via CloudFormation
-# (UsePreviousValue for venue/marketing/scheduler images and all other params).
+# Deploy an ALREADY-BUILT Sandbox workspace image by immutable digest.
+# Does NOT build or push. Use "Build Sandbox Workspace Image" first.
 #
-# Why CFN (not ecs:RegisterTaskDefinition):
-# The live GHA role can update services via the CFN execution role, but does
-# NOT include ecs:DescribeTaskDefinition / ecs:RegisterTaskDefinition
-# (same constraint as deploy-sandbox-marketing-only.yml).
-#
-# Does not touch Production. Does not build venue-app / marketing / scheduler.
-# Manual workflow_dispatch only — no push/PR automatic triggers.
+# - workflow_dispatch only
+# - confirm must equal DEPLOY_SANDBOX_WORKSPACE_ONLY
+# - GitHub Environment "sandbox"
+# - Direct ECS task-definition roll (no application-stack CloudFormation)
+# - Updates only htc-sandbox-workspace
+# - Requires rollback_digest to match the actual currently serving Workspace digest
+# - On post-update health failure: restore exact pre-deployment task definition ARN
+# - Do not use CloudFormation for the application stack.
+
 
 name: Deploy Sandbox Workspace Only
 
 on:
   workflow_dispatch:
     inputs:
-      sha:
-        description: "Full git commit SHA already on origin/main (immutable)"
+      confirm:
+        description: "Type DEPLOY_SANDBOX_WORKSPACE_ONLY to authorize"
         required: true
         type: string
+      ref:
+        description: "Git SHA or ref (must match expected_sha; used for checkout/preflight scripts)"
+        required: true
+        type: string
+      expected_sha:
+        description: "Exact 40-char approved candidate SHA (image tag provenance)"
+        required: true
+        type: string
+      expected_digest:
+        description: "Exact approved immutable image digest sha256:... (must already exist in Sandbox ECR)"
+        required: true
+        type: string
+      migrations:
+        description: "Migration authorization: must be 'none' for this workflow"
+        required: true
+        type: string
+        default: "none"
+      rollback_digest:
+        description: "Immediate rollback digest — must equal the currently serving Sandbox Workspace digest"
+        required: true
+        type: string
+      allow_rollback:
+        description: "Set true only for an explicitly authorized rollback to an older image"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-sandbox-workspace-only
@@ -33,48 +59,51 @@ env:
   AWS_REGION: us-east-1
 
 jobs:
-  build-and-deploy:
-    name: Build & deploy workspace
+  authorize:
+    name: Require explicit Sandbox workspace confirmation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gate
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+          ROLLBACK_DIGEST: ${{ inputs.rollback_digest }}
+          MIGRATIONS: ${{ inputs.migrations }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "DEPLOY_SANDBOX_WORKSPACE_ONLY" ]; then
+            echo "::error::confirm must be exactly 'DEPLOY_SANDBOX_WORKSPACE_ONLY'. Nothing was deployed."
+            exit 1
+          fi
+          if ! printf '%s' "$EXPECTED_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::expected_sha must be exactly 40 hex characters"
+            exit 1
+          fi
+          if ! printf '%s' "$EXPECTED_DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+            echo "::error::expected_digest must match sha256:<64 hex>"
+            exit 1
+          fi
+          if ! printf '%s' "$ROLLBACK_DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+            echo "::error::rollback_digest must match sha256:<64 hex>"
+            exit 1
+          fi
+          if [ "$MIGRATIONS" != "none" ]; then
+            echo "::error::migrations must be exactly 'none'"
+            exit 1
+          fi
+          echo "Sandbox workspace-only deploy confirmation accepted."
+
+  deploy-existing:
+    name: Deploy existing Sandbox workspace image
+    needs: authorize
     runs-on: ubuntu-latest
     environment: sandbox
     steps:
-      - name: Validate SHA input format
-        id: input
-        env:
-          RAW: ${{ inputs.sha }}
-        run: |
-          set -euo pipefail
-          SHA=$(echo "$RAW" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
-          if ! echo "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
-            echo "::error::sha must be a full 40-character lowercase hex commit (got length ${#SHA})"
-            exit 1
-          fi
-          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "Validated SHA input $SHA"
-
-      - name: Checkout requested SHA
+      - name: Checkout requested ref
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.input.outputs.sha }}
-          fetch-depth: 0
-
-      - name: Require SHA is already on origin/main
-        env:
-          SHA: ${{ steps.input.outputs.sha }}
-        run: |
-          set -euo pipefail
-          git fetch --no-tags origin main
-          MAIN=$(git rev-parse origin/main)
-          HEAD=$(git rev-parse HEAD)
-          if [ "$HEAD" != "$SHA" ]; then
-            echo "::error::Checked-out HEAD $HEAD does not match requested SHA $SHA"
-            exit 1
-          fi
-          if ! git merge-base --is-ancestor "$SHA" origin/main; then
-            echo "::error::SHA $SHA is not an ancestor of origin/main ($MAIN). Unmerged feature tips are rejected."
-            exit 1
-          fi
-          echo "SHA $SHA is on origin/main (main tip $MAIN)"
+          ref: ${{ inputs.ref }}
 
       - name: Configure AWS credentials (OIDC)
         uses: aws-actions/configure-aws-credentials@v4
@@ -82,366 +111,277 @@ jobs:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: us-east-1
 
-      - name: Assert Sandbox targets only
+      - name: Resolve deploy SHA
+        id: sha
         env:
-          STACK: ${{ vars.CFN_STACK_NAME }}
-          ROLE: ${{ vars.CFN_EXECUTION_ROLE_ARN }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          MIGRATIONS: ${{ inputs.migrations }}
         run: |
           set -euo pipefail
-          echo "CFN_STACK_NAME=$STACK"
-          echo "AWS_ROLE_ARN length=${#ROLE}"
-          case "$STACK" in
-            htc-sandbox|htc-sandbox-*) ;;
-            *)
-              echo "::error::Refusing non-sandbox stack name: $STACK"
-              exit 1
-              ;;
-          esac
-          if echo "$STACK" | grep -Eqi 'prod|production'; then
-            echo "::error::Refusing production-looking stack name: $STACK"
+          SHA=$(git rev-parse HEAD)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if ! printf '%s' "$EXPECTED_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::expected_sha must be exactly 40 hex characters"
+            exit 1
+          fi
+          if [ "$SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::Checked-out SHA $SHA does not equal approved expected_sha $EXPECTED_SHA"
+            exit 1
+          fi
+          if [ "$MIGRATIONS" != "none" ]; then
+            echo "::error::This workspace-only workflow does not apply migrations. migrations must be 'none'."
+            exit 1
+          fi
+
+      - name: Require existing image at exact digest (no rebuild)
+        id: image
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$EXPECTED_DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+            echo "::error::expected_digest must match sha256:<64 hex>"
             exit 1
           fi
           ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-          echo "AWS_ACCOUNT=$ACCOUNT"
-          # Documented Sandbox account for HTC (htc-sandbox).
-          if [ "$ACCOUNT" != "405254329873" ]; then
-            echo "::error::Refusing unexpected AWS account $ACCOUNT (expected Sandbox 405254329873)"
-            exit 1
-          fi
-          REGION=$(aws configure get region || echo "${AWS_REGION}")
-          echo "AWS_REGION_EFFECTIVE=$REGION"
-          if [ "$REGION" != "us-east-1" ]; then
-            echo "::error::Refusing unexpected region $REGION"
-            exit 1
-          fi
+          REGISTRY="${ACCOUNT}.dkr.ecr.us-east-1.amazonaws.com"
+          IMAGE_URI="${REGISTRY}/htc-sandbox-workspace:${SHA}"
+          DIGEST_URI="${REGISTRY}/htc-sandbox-workspace@${EXPECTED_DIGEST}"
 
-      - name: Log in to ECR
-        id: ecr-login
-        uses: aws-actions/amazon-ecr-login@v2
-
-      # Same-image verification / redeploys: reuse the ECR tag when it already
-      # exists so we do not bake a different digest under the same SHA tag.
-      - name: Detect existing workspace image
-        id: image
-        env:
-          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-sandbox-workspace:${{ steps.input.outputs.sha }}
-          SHA: ${{ steps.input.outputs.sha }}
-        run: |
-          set -euo pipefail
-          set +e
-          OUT=$(aws ecr batch-get-image \
-            --repository-name htc-sandbox-workspace \
+          DIGEST=$(aws ecr describe-images --repository-name htc-sandbox-workspace \
             --image-ids "imageTag=${SHA}" \
-            --query 'images[0].imageId.imageDigest' \
-            --output text 2>/tmp/ws-image-detect.err)
-          RC=$?
-          set -e
-          if [ "$RC" -ne 0 ]; then
-            echo "::error::ECR batch-get-image failed while detecting existing tag $SHA"
-            cat /tmp/ws-image-detect.err >&2 || true
-            exit "$RC"
-          fi
-          if [ -n "$OUT" ] && [ "$OUT" != "None" ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "digest=$OUT" >> "$GITHUB_OUTPUT"
-            echo "Reusing existing $IMAGE_URI ($OUT)"
-            exit 0
-          fi
-          echo "exists=false" >> "$GITHUB_OUTPUT"
-          echo "No existing image for tag $SHA — will build and push"
-
-      - name: Prefetch base images (private ECR, then Public ECR)
-        if: steps.image.outputs.exists != 'true'
-        run: |
-          set -euo pipefail
-          REGISTRY="${{ steps.ecr-login.outputs.registry }}"
-          retry_pull() {
-            local image="$1"
-            local local_tag="$2"
-            local attempt=1
-            local delay=5
-            while [ "$attempt" -le 5 ]; do
-              echo "Pull attempt $attempt/5: $image"
-              if docker pull "$image"; then
-                docker tag "$image" "$local_tag"
-                return 0
-              fi
-              sleep "$delay"
-              attempt=$((attempt + 1))
-              delay=$((delay * 2))
-            done
-            return 1
-          }
-          pull_base() {
-            local private_tag="$1"
-            local public_image="$2"
-            local local_tag="$public_image"
-            if docker pull "${REGISTRY}/htc-ci-bases:${private_tag}"; then
-              docker tag "${REGISTRY}/htc-ci-bases:${private_tag}" "$local_tag"
-              return 0
-            fi
-            if retry_pull "$public_image" "$local_tag"; then
-              docker tag "$local_tag" "${REGISTRY}/htc-ci-bases:${private_tag}"
-              docker push "${REGISTRY}/htc-ci-bases:${private_tag}" || true
-              return 0
-            fi
-            echo "::error::Failed to pull ${local_tag}"
-            return 1
-          }
-          pull_base node-22-alpine public.ecr.aws/docker/library/node:22-alpine
-          pull_base alpine-3.20 public.ecr.aws/docker/library/alpine:3.20
-
-      - name: Build workspace image
-        if: steps.image.outputs.exists != 'true'
-        env:
-          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-sandbox-workspace:${{ steps.input.outputs.sha }}
-          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-        run: |
-          set -euo pipefail
-          REWRITTEN="$(mktemp)"
-          ./scripts/ci/rewrite-sandbox-dockerfile-bases.sh \
-            workspace/Dockerfile \
-            "$REWRITTEN" \
-            "$ECR_REGISTRY"
-          if grep -E '^FROM[[:space:]]+public\.ecr\.aws/docker/library/' "$REWRITTEN"; then
-            echo "::error::rewritten Dockerfile still references public.ecr.aws/docker/library"
-            exit 1
-          fi
-          attempt=1
-          delay=10
-          while [ "$attempt" -le 3 ]; do
-            echo "Build attempt $attempt/3 for workspace"
-            if docker build --pull=false -f "$REWRITTEN" \
-              --build-arg "NEXT_PUBLIC_APP_URL=https://app.sandbox.hellotocheers.com" \
-              --build-arg "NEXT_PUBLIC_MARKETING_URL=https://sandbox.hellotocheers.com" \
-              --build-arg "NEXT_PUBLIC_PRODUCT_APP_URL=https://app.sandbox.hellotocheers.com" \
-              --build-arg "NEXT_PUBLIC_SITE_URL=https://sandbox.hellotocheers.com" \
-              --build-arg "NEXT_PUBLIC_WORKSPACE_URL=https://workspace.sandbox.hellotocheers.com" \
-              -t "$IMAGE_URI" .; then
-              rm -f "$REWRITTEN"
-              exit 0
-            fi
-            sleep "$delay"
-            attempt=$((attempt + 1))
-            delay=$((delay * 2))
-          done
-          rm -f "$REWRITTEN"
-          echo "::error::docker build failed for workspace after 3 attempts"
-          exit 1
-
-      - name: Push workspace image
-        if: steps.image.outputs.exists != 'true'
-        env:
-          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-sandbox-workspace:${{ steps.input.outputs.sha }}
-        run: docker push "$IMAGE_URI"
-
-      - name: Resolve pushed image digest
-        id: digest
-        env:
-          SHA: ${{ steps.input.outputs.sha }}
-          EXISTING: ${{ steps.image.outputs.digest }}
-          EXISTS: ${{ steps.image.outputs.exists }}
-        run: |
-          set -euo pipefail
-          if [ "$EXISTS" = "true" ] && [ -n "$EXISTING" ] && [ "$EXISTING" != "None" ]; then
-            DIGEST="$EXISTING"
-          else
-            DIGEST=$(aws ecr batch-get-image \
-              --repository-name htc-sandbox-workspace \
-              --image-ids "imageTag=${SHA}" \
-              --query 'images[0].imageId.imageDigest' \
-              --output text)
-          fi
+            --query 'imageDetails[0].imageDigest' --output text 2>/tmp/desc.err || true)
           if [ -z "$DIGEST" ] || [ "$DIGEST" = "None" ]; then
-            echo "::error::Unable to resolve workspace image digest for $SHA"
+            echo "::error::No Sandbox ECR image for tag $SHA. Run Build Sandbox Workspace Image first; do not rebuild here."
+            cat /tmp/desc.err >&2 || true
             exit 1
           fi
+          if [ "$DIGEST" != "$EXPECTED_DIGEST" ]; then
+            echo "::error::Tag $SHA digest is $DIGEST but approved expected_digest is $EXPECTED_DIGEST. Refusing deploy (no rebuild)."
+            exit 1
+          fi
+          DIGEST_ONLY=$(aws ecr describe-images --repository-name htc-sandbox-workspace \
+            --image-ids "imageDigest=${EXPECTED_DIGEST}" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          if [ "$DIGEST_ONLY" != "$EXPECTED_DIGEST" ]; then
+            echo "::error::expected_digest not independently resolvable in Sandbox ECR"
+            exit 1
+          fi
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+          echo "digest_uri=$DIGEST_URI" >> "$GITHUB_OUTPUT"
           echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
-          echo "WORKSPACE_IMAGE_DIGEST=$DIGEST"
+          echo "Verified existing image $IMAGE_URI @ $DIGEST"
+
+      - name: Capture Venue rollback target and verify serving digest
+        id: rollback
+        env:
+          ROLLBACK_DIGEST: ${{ inputs.rollback_digest }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$ROLLBACK_DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+            echo "::error::rollback_digest must match sha256:<64 hex>"
+            exit 1
+          fi
+          LIVE_TD=$(aws ecs describe-services --cluster htc-sandbox --services htc-sandbox-workspace --query 'services[0].taskDefinition' --output text)
+          aws ecs describe-task-definition --task-definition "$LIVE_TD" --query 'taskDefinition' --output json > /tmp/live-workspace-td.json
+          aws ecs list-tasks --cluster htc-sandbox --service-name htc-sandbox-workspace --desired-status RUNNING --query 'taskArns' --output json > /tmp/task-arns.json
+          python3 <<'PY'
+          import json, os, subprocess, sys
+          rollback = os.environ["ROLLBACK_DIGEST"].strip().lower()
+          live_td_arn = subprocess.check_output([
+              "aws","ecs","describe-services","--cluster","htc-sandbox","--services","htc-sandbox-workspace",
+              "--query","services[0].taskDefinition","--output","text"
+          ], text=True).strip()
+          task_arns = json.load(open("/tmp/task-arns.json"))
+          if not task_arns:
+              print("::error::No RUNNING Workspace tasks — cannot establish serving digest for rollback")
+              sys.exit(1)
+          desc = json.loads(subprocess.check_output([
+              "aws","ecs","describe-tasks","--cluster","htc-sandbox","--tasks",*task_arns,"--output","json"
+          ], text=True))
+          digests = []
+          for t in desc.get("tasks") or []:
+              for c in t.get("containers") or []:
+                  d = (c.get("imageDigest") or "").strip().lower()
+                  if not d and "@sha256:" in (c.get("image") or ""):
+                      d = c["image"].split("@", 1)[1].strip().lower()
+                  if d:
+                      digests.append(d)
+          if not digests:
+              print("::error::Running Workspace tasks have no imageDigest — ambiguous Workspace rollback target")
+              sys.exit(1)
+          unique = sorted(set(digests))
+          if len(unique) != 1:
+              print(f"::error::Running Workspace tasks disagree on digest: {unique}")
+              sys.exit(1)
+          serving = unique[0]
+          if serving != rollback:
+              print(f"::error::rollback_digest {rollback} does not match actual serving digest {serving}")
+              sys.exit(1)
+          print(f"serving_digest_ok={serving}")
+          print(f"live_td={live_td_arn}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"live_td={live_td_arn}\n")
+              f.write(f"serving_digest={serving}\n")
+          PY
+          echo "Captured live Workspace TD=$(grep '^live_td=' \"$GITHUB_OUTPUT\" | tail -1) serving=$(grep '^serving_digest=' \"$GITHUB_OUTPUT\" | tail -1)"
+
+      - name: Sandbox deploy preflight (baseline, flags, rollback, regression)
+        env:
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+          ROLLBACK_DIGEST: ${{ inputs.rollback_digest }}
+          ALLOW_ROLLBACK: ${{ inputs.allow_rollback }}
+          CONFIRM: ${{ inputs.confirm }}
+          SHA: ${{ steps.sha.outputs.sha }}
+          MIGRATIONS: ${{ inputs.migrations }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/build-venue-preflight-input.py \
+            --live-td /tmp/live-workspace-td.json \
+            --sha "$SHA" \
+            --digest "$EXPECTED_DIGEST" \
+            --rollback-digest "$ROLLBACK_DIGEST" \
+            --allow-rollback "$ALLOW_ROLLBACK" \
+            --confirm "$CONFIRM" \
+            --migrations "$MIGRATIONS" \
+            --service workspace \
+            --repository htc-sandbox-workspace \
+            --expected-confirm DEPLOY_SANDBOX_WORKSPACE_ONLY \
+            --out /tmp/preflight-input.json
+          RB=$(aws ecr describe-images --repository-name htc-sandbox-workspace \
+            --image-ids "imageDigest=${ROLLBACK_DIGEST}" \
+            --query 'imageDetails[0].imageDigest' --output text 2>/tmp/rb.err || true)
+          if [ -z "$RB" ] || [ "$RB" = "None" ]; then
+            echo "::error::rollback_digest $ROLLBACK_DIGEST not found in Sandbox ECR"
+            cat /tmp/rb.err >&2 || true
+            exit 1
+          fi
+          node scripts/ci/production-deploy-preflight.mjs --fixture /tmp/preflight-input.json
 
       - name: Snapshot non-workspace task definitions (pre-deploy)
         run: |
           set -euo pipefail
           aws ecs describe-services --cluster htc-sandbox \
             --services htc-sandbox-venue-app htc-sandbox-marketing htc-sandbox-scheduler \
-            --query 'services[].{name:serviceName,td:taskDefinition,desired:desiredCount,running:runningCount}' \
-            --output json \
+            --query 'services[].{name:serviceName,td:taskDefinition}' --output json \
             > /tmp/pre-non-workspace-tds.json
           cat /tmp/pre-non-workspace-tds.json
-          aws ecs describe-services --cluster htc-sandbox \
-            --services htc-sandbox-workspace \
-            --query 'services[0].{name:serviceName,td:taskDefinition,desired:desiredCount,running:runningCount}' \
-            --output json \
-            > /tmp/pre-workspace-td.json
-          cat /tmp/pre-workspace-td.json
 
-      - name: Update WorkspaceImage only via CloudFormation
+      - name: Roll workspace ECS task definition image only
+        id: roll
         env:
-          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-sandbox-workspace:${{ steps.input.outputs.sha }}
-          SHA: ${{ steps.input.outputs.sha }}
-          STACK: ${{ vars.CFN_STACK_NAME }}
-          ROLE: ${{ vars.CFN_EXECUTION_ROLE_ARN }}
+          DIGEST_URI: ${{ steps.image.outputs.digest_uri }}
+          PREV_TD: ${{ steps.rollback.outputs.live_td }}
         run: |
           set -euo pipefail
-          CS="ws-only-${SHA:0:12}-$(date +%s)"
-          echo "Change set: $CS"
-          echo "WorkspaceImage=$IMAGE_URI"
-          # Only WorkspaceImage changes. Every other parameter keeps the live
-          # stack value so venue/marketing/scheduler images are untouched.
-          PARAMS=(
-            "ParameterKey=WorkspaceImage,ParameterValue=$IMAGE_URI"
-            "ParameterKey=EnvironmentName,UsePreviousValue=true"
-            "ParameterKey=VenueAppImage,UsePreviousValue=true"
-            "ParameterKey=MarketingImage,UsePreviousValue=true"
-            "ParameterKey=SchedulerImage,UsePreviousValue=true"
-            "ParameterKey=VenueAppHostname,UsePreviousValue=true"
-            "ParameterKey=MarketingHostname,UsePreviousValue=true"
-            "ParameterKey=WorkspaceHostname,UsePreviousValue=true"
-            "ParameterKey=CertificateArn,UsePreviousValue=true"
-            "ParameterKey=FromEmailAddress,UsePreviousValue=true"
-            "ParameterKey=EmailReplyTo,UsePreviousValue=true"
-            "ParameterKey=InquiryNotifyEmail,UsePreviousValue=true"
-            "ParameterKey=SupabaseUrl,UsePreviousValue=true"
-            "ParameterKey=SupabaseAnonKey,UsePreviousValue=true"
-            "ParameterKey=ResendInboundAddress,UsePreviousValue=true"
-            "ParameterKey=TextingSelfServiceEnabled,UsePreviousValue=true"
-            "ParameterKey=CronSecret,UsePreviousValue=true"
-            "ParameterKey=NotificationsSecret,UsePreviousValue=true"
-            "ParameterKey=CommunicationMode,UsePreviousValue=true"
-            "ParameterKey=StripePriceStarter,UsePreviousValue=true"
-            "ParameterKey=StripePriceGrowing,UsePreviousValue=true"
-            "ParameterKey=StripePriceGrowingFounder,UsePreviousValue=true"
-            "ParameterKey=StripePriceProfessional,UsePreviousValue=true"
-            "ParameterKey=StripePriceProfessionalFounder,UsePreviousValue=true"
-            "ParameterKey=StripePriceWhiteGlove,UsePreviousValue=true"
-            "ParameterKey=StripeFoundingCouponId,UsePreviousValue=true"
-            "ParameterKey=StripePriceGather199,UsePreviousValue=true"
-            "ParameterKey=StripeFoundingPercentCouponId,UsePreviousValue=true"
-            "ParameterKey=PricingLaunchV1,UsePreviousValue=true"
-            "ParameterKey=StripeWevenPercentCouponId,UsePreviousValue=true"
-            "ParameterKey=StripePriceWhiteGloveWeven,UsePreviousValue=true"
-            "ParameterKey=PricingWevenV1,UsePreviousValue=true"
-            "ParameterKey=StripeGroupPercentCouponId,UsePreviousValue=true"
-            "ParameterKey=PricingGroupV1,UsePreviousValue=true"
-            "ParameterKey=StripeSaasProductId,UsePreviousValue=true"
-            "ParameterKey=PricingFounderV1,UsePreviousValue=true"
-            "ParameterKey=ReferralProgramV1,UsePreviousValue=true"
-            "ParameterKey=ReferralRewardIssue,UsePreviousValue=true"
-            "ParameterKey=ReferralQualificationDays,UsePreviousValue=true"
-            "ParameterKey=PricingTierUpgradeStore,UsePreviousValue=true"
-            "ParameterKey=TierUpgradeApplyStripe,UsePreviousValue=true"
-            "ParameterKey=TierUpgradeSendNotice,UsePreviousValue=true"
-          )
-          # Use the LIVE stack template so deploying an older SHA cannot
-          # accidentally roll infra/template drift from that commit.
-          aws cloudformation get-template --stack-name "$STACK" --template-stage Processed \
-            --output json > /tmp/htc-ecs-stack-raw.json
-          python3 - <<'PY'
-          import json
-          raw = json.load(open("/tmp/htc-ecs-stack-raw.json"))
-          body = raw["TemplateBody"]
-          if isinstance(body, dict):
-              json.dump(body, open("/tmp/htc-ecs-stack-live.json", "w"))
-          else:
-              open("/tmp/htc-ecs-stack-live.json", "w").write(body)
-          PY
-          aws cloudformation create-change-set \
-            --stack-name "$STACK" \
-            --change-set-name "$CS" \
-            --template-body file:///tmp/htc-ecs-stack-live.json \
-            --capabilities CAPABILITY_NAMED_IAM \
-            --role-arn "$ROLE" \
-            --change-set-type UPDATE \
-            --parameters "${PARAMS[@]}"
-
-          for _ in $(seq 1 40); do
-            st=$(aws cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$CS" --query Status --output text)
-            case "$st" in CREATE_COMPLETE|FAILED) break ;; esac
-            sleep 2
-          done
-
-          aws cloudformation describe-change-set --stack-name "$STACK" --change-set-name "$CS" --output json \
-            > /tmp/ws-only-changeset.json
-          python3 <<'PY'
-          import json, sys
-          d = json.load(open("/tmp/ws-only-changeset.json"))
-          status, reason = d.get("Status"), d.get("StatusReason") or ""
-          if status == "FAILED" and "didn't contain changes" in reason:
-              print("No stack changes (WorkspaceImage already current).")
-              open("/tmp/ws-only-empty", "w").write("1")
-              sys.exit(0)
-          if status != "CREATE_COMPLETE":
-              print(f"::error::Change set status {status}: {reason}")
-              sys.exit(1)
-          changes = d.get("Changes") or []
-          for c in changes:
-              rc = c["ResourceChange"]
-              print(f"  {rc.get('Action')} {rc.get('LogicalResourceId')} {rc.get('ResourceType')}")
-          # Refuse any Modify/Remove/Add that is not Workspace-related.
-          blocked = []
-          for c in changes:
-              rc = c["ResourceChange"]
-              action = rc.get("Action")
-              if action not in ("Modify", "Remove", "Add"):
-                  continue
-              lid = rc.get("LogicalResourceId") or ""
-              if "Workspace" in lid:
-                  continue
-              blocked.append(lid)
-          if blocked:
-              print("::error::Change set would touch non-workspace resources: " + ", ".join(blocked))
-              sys.exit(1)
-          PY
-          if [ -f /tmp/ws-only-empty ]; then
-            echo "CHANGE_SET_EMPTY=1" >> "$GITHUB_ENV"
-          else
-            echo "CHANGE_SET_NAME=$CS" >> "$GITHUB_ENV"
-            aws cloudformation execute-change-set --stack-name "$STACK" --change-set-name "$CS"
-            aws cloudformation wait stack-update-complete --stack-name "$STACK"
+          echo "previous_td=$PREV_TD" >> "$GITHUB_OUTPUT"
+          CURR=$(aws ecs describe-services --cluster htc-sandbox \
+            --services htc-sandbox-workspace \
+            --query 'services[0].taskDefinition' --output text)
+          if [ "$CURR" != "$PREV_TD" ]; then
+            echo "::error::Live TD changed since rollback capture ($CURR vs $PREV_TD). Refusing deploy."
+            exit 1
           fi
+          echo "current_td=$CURR"
+          echo "target_image=$DIGEST_URI"
+          aws ecs describe-task-definition --task-definition "$CURR" \
+            --query 'taskDefinition' --output json > /tmp/workspace-td.json
+          python3 <<'PY'
+          import json, os
+          image = os.environ["DIGEST_URI"]
+          td = json.load(open("/tmp/workspace-td.json"))
+          for k in (
+              "taskDefinitionArn", "revision", "status", "requiresAttributes",
+              "compatibilities", "registeredAt", "registeredBy", "deregisteredAt",
+          ):
+              td.pop(k, None)
+          if not td.get("containerDefinitions"):
+              raise SystemExit("workspace task definition has no containers")
+          family = td.get("family") or ""
+          if family != "htc-sandbox-workspace":
+              raise SystemExit(f"refusing to register unexpected family {family!r}")
+          for c in td["containerDefinitions"]:
+              c["image"] = image
+              print(f"set image on {c.get('name')} -> {image}")
+          json.dump(td, open("/tmp/workspace-td-new.json", "w"))
+          PY
+          NEW_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file:///tmp/workspace-td-new.json \
+            --query 'taskDefinition.taskDefinitionArn' --output text)
+          echo "new_td=$NEW_ARN" >> "$GITHUB_OUTPUT"
+          echo "new_td=$NEW_ARN"
+          aws ecs update-service \
+            --cluster htc-sandbox \
+            --service htc-sandbox-workspace \
+            --task-definition "$NEW_ARN" \
+            --force-new-deployment \
+            --query 'service.{td:taskDefinition,desired:desiredCount}' --output json
 
       - name: Wait for workspace service stable
+        id: stable
         env:
-          STACK: ${{ vars.CFN_STACK_NAME }}
-          SHA: ${{ steps.input.outputs.sha }}
-          DIGEST: ${{ steps.digest.outputs.digest }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+          NEW_TD: ${{ steps.roll.outputs.new_td }}
         run: |
           set -euo pipefail
           aws ecs wait services-stable \
             --cluster htc-sandbox \
             --services htc-sandbox-workspace
-          aws ecs describe-services \
-            --cluster htc-sandbox \
+          RUN_TD=$(aws ecs describe-services --cluster htc-sandbox \
             --services htc-sandbox-workspace \
-            --query 'services[0].{taskDefinition:taskDefinition,running:runningCount,desired:desiredCount,rollout:deployments[0].rolloutState}' \
-            --output json
-          CFN_IMG=$(aws cloudformation describe-stacks --stack-name "$STACK" \
-            --query "Stacks[0].Parameters[?ParameterKey=='WorkspaceImage'].ParameterValue" \
-            --output text)
-          echo "CFN_WORKSPACE_IMAGE=$CFN_IMG"
-          echo "$CFN_IMG" | grep -q "$SHA" \
-            || { echo "::error::Stack WorkspaceImage does not contain expected SHA $SHA"; exit 1; }
-          echo "EXPECTED_DIGEST=$DIGEST"
+            --query 'services[0].taskDefinition' --output text)
+          if [ "$RUN_TD" != "$NEW_TD" ]; then
+            echo "::error::Service TD $RUN_TD does not match newly registered $NEW_TD"
+            exit 1
+          fi
+          CONTAINER_IMG=$(aws ecs describe-task-definition --task-definition "$RUN_TD" \
+            --query 'taskDefinition.containerDefinitions[0].image' --output text)
+          echo "RUNNING_IMAGE=$CONTAINER_IMG"
+          echo "$CONTAINER_IMG" | grep -q "$EXPECTED_DIGEST" \
+            || { echo "::error::Running workspace image is not digest-pinned to $EXPECTED_DIGEST"; exit 1; }
+          python3 <<'PY'
+          import json, subprocess, sys
+          svc = json.loads(subprocess.check_output([
+              "aws","ecs","describe-services","--cluster","htc-sandbox","--services","htc-sandbox-workspace",
+              "--output","json"
+          ], text=True))["services"][0]
+          desired = svc["desiredCount"]; running = svc["runningCount"]; pending = svc["pendingCount"]
+          primary = next((d for d in svc.get("deployments") or [] if d.get("status") == "PRIMARY"), None)
+          print(f"counts desired={desired} running={running} pending={pending}")
+          print(f"primary={primary}")
+          ok = desired == running and pending == 0 and primary and primary.get("rolloutState") == "COMPLETED" and primary.get("failedTasks", 0) == 0
+          if not ok:
+              print("::error::Workspace ECS counts/rollout unhealthy after stable wait")
+              sys.exit(1)
+          PY
 
-      - name: Verify workspace routes and non-workspace TDs unchanged
+
+      - name: Verify workspace login, TG, digest, and non-workspace TDs unchanged
+        id: verify
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
         run: |
           set -euo pipefail
-          BASE=https://workspace.sandbox.hellotocheers.com
+          ALB=$(aws elbv2 describe-load-balancers --names htc-sandbox-alb --query 'LoadBalancers[0].DNSName' --output text)
+          ALB_IP=$(getent ahostsv4 "$ALB" | awk '{print $1; exit}')
           fail=0
-          # Login must render; protected pages redirect to login (3xx).
-          code=$(curl -sS -o /tmp/ws-login -w '%{http_code}' --max-time 30 "$BASE/login" || echo 000)
-          echo "/login -> $code"
-          if [ "$code" != "200" ]; then
-            echo "::error::/login returned $code"
-            fail=1
-          fi
-          # Demo credentials must not appear on login HTML.
+          BASE_HOST=workspace.sandbox.hellotocheers.com
+
+          code_login=$(curl -skS -o /tmp/ws-login -w '%{http_code}' --max-time 30 \
+            --resolve "${BASE_HOST}:443:${ALB_IP}" \
+            "https://${BASE_HOST}/login" || echo 000)
+          echo "/login -> $code_login"
+          [ "$code_login" = "200" ] || { echo "::error::/login returned $code_login"; fail=1; }
           if grep -Eqi 'cheers-demo|Demo:' /tmp/ws-login; then
             echo "::error::Login page still exposes demo credentials"
             fail=1
           fi
           for path in /business /relationships /support; do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$BASE$path" || echo 000)
+            code=$(curl -skS -o /dev/null -w '%{http_code}' --max-time 30 \
+              --resolve "${BASE_HOST}:443:${ALB_IP}" \
+              "https://${BASE_HOST}${path}" || echo 000)
             echo "$path -> $code (expect 3xx to login)"
             case "$code" in
               301|302|303|307|308) ;;
@@ -451,6 +391,70 @@ jobs:
                 ;;
             esac
           done
+
+          TASK_ARNS=$(aws ecs list-tasks --cluster htc-sandbox --service-name htc-sandbox-workspace --desired-status RUNNING --query 'taskArns' --output json)
+          echo "$TASK_ARNS" > /tmp/post-task-arns.json
+          python3 <<'PY'
+          import json, os, subprocess, sys
+          expected = os.environ["EXPECTED_DIGEST"].strip().lower()
+          arns = json.load(open("/tmp/post-task-arns.json"))
+          if not arns:
+              print("::error::No RUNNING Workspace tasks after deploy")
+              sys.exit(1)
+          desc = json.loads(subprocess.check_output([
+              "aws","ecs","describe-tasks","--cluster","htc-sandbox","--tasks",*arns,"--output","json"
+          ], text=True))
+          digests=[]
+          for t in desc.get("tasks") or []:
+              for c in t.get("containers") or []:
+                  d=(c.get("imageDigest") or "").strip().lower()
+                  if d: digests.append(d)
+          if not digests or sorted(set(digests)) != [expected]:
+              print(f"::error::Post-deploy running digests {digests} != {expected}")
+              sys.exit(1)
+          print("post_deploy_digest_ok", expected)
+          PY
+
+          python3 <<'PY'
+          import json, subprocess, sys, time
+          tg = subprocess.check_output([
+              "aws","elbv2","describe-target-groups","--names","htc-sandbox-workspace",
+              "--query","TargetGroups[0].TargetGroupArn","--output","text"
+          ], text=True).strip()
+          deadline = time.time() + 300
+          last = None
+          while time.time() < deadline:
+              raw = subprocess.check_output([
+                  "aws","elbv2","describe-target-health","--target-group-arn",tg,"--output","json"
+              ], text=True)
+              open("/tmp/tg-health.json","w").write(raw)
+              data = json.loads(raw)
+              targets = data.get("TargetHealthDescriptions") or []
+              if not targets:
+                  print("::error::Workspace target group returned empty target list")
+                  sys.exit(1)
+              states = []
+              for t in targets:
+                  state = (t.get("TargetHealth") or {}).get("State")
+                  tid = (t.get("Target") or {}).get("Id")
+                  states.append((tid, state))
+                  print(f"tg_target id={tid} state={state}")
+              unhealthy = [(i,s) for i,s in states if s in ("unhealthy","unavailable","initial")]
+              draining = [(i,s) for i,s in states if s == "draining"]
+              healthy = [(i,s) for i,s in states if s == "healthy"]
+              last = states
+              if unhealthy:
+                  print(f"::error::Unhealthy or unavailable TG targets: {unhealthy}")
+                  sys.exit(1)
+              if healthy and not draining and all(s == "healthy" for _, s in states):
+                  print(f"tg_health_ok healthy={len(healthy)}")
+                  break
+              print(f"tg_waiting healthy={len(healthy)} draining={len(draining)}")
+              time.sleep(15)
+          else:
+              print(f"::error::Timed out waiting for Workspace TG to contain only healthy targets; last={last}")
+              sys.exit(1)
+          PY
 
           python3 <<'PY'
           import json, subprocess, sys
@@ -471,3 +475,52 @@ jobs:
           sys.exit(1 if changed else 0)
           PY
           exit "$fail"
+
+
+      - name: Restore previous Workspace task definition on verification failure
+        if: failure() && steps.roll.outcome == 'success'
+        env:
+          PREV_TD: ${{ steps.roll.outputs.previous_td }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PREV_TD}" ]; then
+            echo "::error::No previous TD captured — cannot restore. STOP."
+            exit 1
+          fi
+          echo "Restoring Sandbox Workspace to exact pre-deployment TD $PREV_TD"
+          aws ecs update-service \
+            --cluster htc-sandbox \
+            --service htc-sandbox-workspace \
+            --task-definition "$PREV_TD" \
+            --force-new-deployment \
+            --query 'service.{td:taskDefinition,desired:desiredCount}' --output json
+          aws ecs wait services-stable --cluster htc-sandbox --services htc-sandbox-workspace
+          NOW=$(aws ecs describe-services --cluster htc-sandbox --services htc-sandbox-workspace --query 'services[0].taskDefinition' --output text)
+          if [ "$NOW" != "$PREV_TD" ]; then
+            echo "::error::Recovery failed: live TD is $NOW, expected $PREV_TD. STOP — do not improvise."
+            exit 1
+          fi
+          echo "Recovery verified: live TD restored to $NOW"
+
+      - name: Summary
+        if: success()
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+          ROLLBACK_DIGEST: ${{ inputs.rollback_digest }}
+          PREV_TD: ${{ steps.roll.outputs.previous_td }}
+          NEW_TD: ${{ steps.roll.outputs.new_td }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Sandbox workspace-only deploy (direct ECS, existing digest)"
+            echo "- confirm: DEPLOY_SANDBOX_WORKSPACE_ONLY"
+            echo "- image SHA: $SHA"
+            echo "- digest: $EXPECTED_DIGEST"
+            echo "- prior Workspace TD (immediate rollback): $PREV_TD"
+            echo "- new Workspace TD: $NEW_TD"
+            echo "- rollback_digest matched serving: $ROLLBACK_DIGEST"
+            echo "- venue-app/marketing/scheduler: unchanged (verified)"
+            echo "- direct ECS only (no application stack update); no image rebuild"
+            echo "- direct ECS only (no application-stack CloudFormation); no image rebuild"
+          } >> "$GITHUB_STEP_SUMMARY"
