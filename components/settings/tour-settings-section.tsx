@@ -22,12 +22,16 @@ function localIsoDate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function SlotPreview({ refreshKey }: { refreshKey: number }) {
+export function TourSlotPreview({ refreshKey }: { refreshKey: number }) {
   const [slots, setSlots] = React.useState<{ start: string; time: string; date: string }[]>([]);
   const [loading, setLoading] = React.useState(true);
+  const [activeKey, setActiveKey] = React.useState(refreshKey);
+  if (activeKey !== refreshKey) {
+    setActiveKey(refreshKey);
+    setLoading(true);
+  }
   React.useEffect(() => {
     let cancelled = false;
-    setLoading(true);
     const today = new Date();
     const start = localIsoDate(today);
     const end = localIsoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 14));
@@ -67,15 +71,24 @@ function SlotPreview({ refreshKey }: { refreshKey: number }) {
 
 type Props = {
   initialSettings: TourSettings;
+  /**
+   * "inline" keeps the slot preview in this form (Setup Hub).
+   * "external" lets Availability & Capacity render it after weekly hours.
+   */
+  slotPreview?: "inline" | "external";
+  /** Bumps when weekly hours or blocked dates are saved on the same page. */
+  availabilityRevision?: number;
+  onSaved?: () => void;
 };
 
-// Weekly Availability / Blocked Dates moved to Settings > Availability &
-// Capacity (TourAvailabilityEditor, rendered standalone there) — this
-// section stays focused on the booking-page settings themselves. Slot
-// preview below still reflects whatever availability is configured there;
-// it just won't live-refresh across the page boundary until this page's
-// own save or a reload, since the two are no longer sharing React state.
-export function TourSettingsSection({ initialSettings }: Props) {
+// Booking-page fields save through updateTourSettingsAction. Weekly hours
+// and blocked dates stay on TourAvailabilityEditor and their own actions.
+export function TourSettingsSection({
+  initialSettings,
+  slotPreview = "inline",
+  availabilityRevision = 0,
+  onSaved,
+}: Props) {
   const router = useRouter();
   const [s, setS] = React.useState(initialSettings);
   const [saving, startSave] = React.useTransition();
@@ -100,6 +113,7 @@ export function TourSettingsSection({ initialSettings }: Props) {
       if (result.ok) {
         toast.success("Tour settings saved.");
         setPreviewRefreshKey((n) => n + 1);
+        onSaved?.();
         router.refresh();
       } else {
         toast.error("Could not save settings.");
@@ -107,8 +121,17 @@ export function TourSettingsSection({ initialSettings }: Props) {
     });
   }
 
+  const previewKey = previewRefreshKey + availabilityRevision;
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
+      <section className="space-y-4" data-testid="online-tour-booking">
+        <div>
+          <h3 className="text-sm font-semibold text-heading">Online tour booking</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Turn the public booking page on or off, and set the headline clients see. The booking link does not change.
+          </p>
+        </div>
       {/* Enable toggle — Off means Not offered, a complete business choice */}
       <div className="space-y-1.5">
         <div className="flex items-center gap-3">
@@ -160,8 +183,19 @@ export function TourSettingsSection({ initialSettings }: Props) {
               <Textarea rows={2} value={s.tourPageDescription ?? ""} onChange={(e) => set("tourPageDescription", e.target.value)} placeholder="Tours run Tuesday–Saturday, 10am–4pm. We'd love to show you around." />
             </div>
           </div>
+        </>
+      )}
+      </section>
 
-          {/* Scheduling rules */}
+      {s.tourSchedulingEnabled && (
+        <>
+          <section className="space-y-3" data-testid="tour-booking-rules">
+            <div>
+              <h3 className="text-sm font-semibold text-heading">Tour booking rules</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                How long a tour lasts, the gap between tours, and how soon or how far ahead a client can book.
+              </p>
+            </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label className="text-xs">Tour duration (minutes)</Label>
@@ -186,9 +220,10 @@ export function TourSettingsSection({ initialSettings }: Props) {
                 onChange={(e) => set("tourMaxAdvanceDays", parseInt(e.target.value) || 90)} />
             </div>
           </div>
+          </section>
 
-          <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-3">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Before a tour is booked</p>
+          <section className="rounded-xl border border-border bg-muted/20 p-4 space-y-3" data-testid="before-a-tour-is-booked">
+            <h3 className="text-sm font-semibold text-heading">Before a tour is booked</h3>
             <p className="text-xs text-muted-foreground">
               Online visitors can book a tour immediately, or you can ask them to save a card or pay a tour fee first. A tour is never held until that step succeeds.
             </p>
@@ -253,15 +288,17 @@ export function TourSettingsSection({ initialSettings }: Props) {
                 />
               </div>
             )}
-          </div>
+          </section>
 
-          {/* Available slot preview — always the output of the availability
-              configured under Availability & Capacity, never a separate
-              source of truth. */}
-          <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Available Slot Preview</p>
-            <SlotPreview refreshKey={previewRefreshKey} />
-          </div>
+          {slotPreview === "inline" ? (
+            <div className="rounded-xl border border-border bg-muted/20 p-4 space-y-2" data-testid="available-slot-preview">
+              <h3 className="text-sm font-semibold text-heading">Available slot preview</h3>
+              <p className="text-xs text-muted-foreground">
+                These times come from the saved booking rules, weekly hours, and blocked dates. This list is not a separate schedule.
+              </p>
+              <TourSlotPreview refreshKey={previewKey} />
+            </div>
+          ) : null}
         </>
       )}
 

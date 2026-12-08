@@ -88,6 +88,32 @@ export function withSetupHubReturn(
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+function firstSearchParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * When a settings page was opened from Setup Hub, carry from / setupSection /
+ * setupReturn / setupReturnLabel onto the next destination. Ordinary visits keep
+ * a plain href. Custom return paths still go through isSafeSetupHubReturnPath.
+ */
+export function withPreservedSetupHubReturn(
+  href: string,
+  searchParams: Record<string, string | string[] | undefined>,
+): string {
+  if (!isSetupHubReturn(firstSearchParam(searchParams.from))) return href;
+
+  const sectionRaw = firstSearchParam(searchParams.setupSection);
+  const section = isSetupHubSection(sectionRaw) ? sectionRaw : undefined;
+  const returnPath = firstSearchParam(searchParams.setupReturn);
+  const returnLabel = firstSearchParam(searchParams.setupReturnLabel);
+
+  return withSetupHubReturn(href, section, {
+    returnPath: isSafeSetupHubReturnPath(returnPath) ? returnPath : undefined,
+    returnLabel: isSafeSetupHubReturnPath(returnPath) ? returnLabel : undefined,
+  });
+}
+
 export function experiencePreparePath(eventType: string): string {
   return `${PHASE_B1_M02_ROUTES.eventExperiences}/${encodeURIComponent(eventType)}`;
 }

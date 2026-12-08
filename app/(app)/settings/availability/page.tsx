@@ -7,8 +7,7 @@ import { SetupGuideLink } from "@/components/help/setup-guide-link";
 import { PageHeader } from "@/components/shell/module-placeholder";
 import { ScheduledAppointmentTypesSection } from "@/components/settings/scheduled-appointment-types-section";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
-import { TourAvailabilityEditor } from "@/components/settings/tour-availability-editor";
-import { ToursOfferedControl } from "@/components/settings/tours-offered-control";
+import { TourSchedulingSettings } from "@/components/settings/tour-scheduling-settings";
 import { HoldAvailabilityControl } from "@/components/settings/hold-availability-control";
 import { SimultaneousPublicAvailabilityControl } from "@/components/settings/simultaneous-public-availability-control";
 import { TourEventOverlapControl } from "@/components/settings/tour-event-overlap-control";
@@ -228,7 +227,7 @@ export default async function AvailabilityCapacitySettingsPage({
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Availability & Capacity"
-          description="Tour hours, blocked dates, spaces, and operating limits."
+          description="Online tour booking, weekly hours, blocked dates, spaces, and operating limits."
         />
       </div>
       <SettingsTabs />
@@ -244,17 +243,18 @@ export default async function AvailabilityCapacitySettingsPage({
 
       <Card id="tour-availability" className="scroll-mt-20">
         <CardHeader>
-          <CardTitle className="text-base">Weekly Availability &amp; Blocked Dates</CardTitle>
+          <CardTitle className="text-base">Tour scheduling</CardTitle>
           <CardDescription>
-            When tours can be booked, and any dates you need to block off. This is Tour Availability
-            — separate from your general Business Hours in Settings → Business.
+            Online tour booking, the public page, tour rules, weekly hours, and dates clients cannot book.
+            Booking page settings and weekly hours save separately, so changing one does not reset the other.
+            This is separate from your general Business Hours in Settings → Business.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <ToursOfferedControl initialEnabled={tourSettings?.tourSchedulingEnabled ?? false} />
-          <TourAvailabilityEditor
-            initialWindows={windows}
-            initialExceptions={exceptions}
+          <TourSchedulingSettings
+            settings={tourSettings}
+            windows={windows}
+            exceptions={exceptions}
             loadError={loadError}
           />
           <SetupGuideLink

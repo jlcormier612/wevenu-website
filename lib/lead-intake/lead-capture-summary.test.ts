@@ -79,6 +79,8 @@ describe("Lead Capture venue summary", () => {
     assert.match(stage, /Manual entry/);
     assert.match(stage, /\/leads\/new/);
     assert.match(stage, /Tour requests/);
+    assert.match(stage, /\/settings\/availability#tour-availability/);
+    assert.doesNotMatch(stage, /TourSettingsSection/);
     assert.match(forms, /EmailIntakeSection/);
   });
 

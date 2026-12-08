@@ -5,8 +5,7 @@ import { LeadCaptureStage } from "@/components/setup-hub/lead-capture-stage";
 import { getEmailIntakeStatus } from "@/lib/lead-intake/email-status";
 import { getQrCampaignAnalytics, getQrCampaigns } from "@/lib/qr-campaigns/service";
 import { getLeadCaptureStageStatus } from "@/lib/setup-hub/service";
-import { editorHydrationFromAvailability } from "@/lib/tours/availability-read";
-import { getTourAvailability, getTourSettings } from "@/lib/tours/service";
+import { getTourSettings } from "@/lib/tours/service";
 import { getCurrentUserRole, getCurrentVenue } from "@/lib/venue/service";
 import { getInquiryFormSettings } from "@/lib/inquiry-form/service";
 
@@ -15,14 +14,13 @@ export const dynamic = "force-dynamic";
 
 export default async function LeadCaptureSetupPage() {
   const [
-    venue, emailIntakeStatus, tourSettings, tourAvailability,
+    venue, emailIntakeStatus, tourSettings,
     qrCampaigns, qrAnalytics, stageStatus,
     inquiryFormSettings, role,
   ] = await Promise.all([
     getCurrentVenue(),
     getEmailIntakeStatus(),
     getTourSettings(),
-    getTourAvailability(),
     getQrCampaigns(),
     getQrCampaignAnalytics(),
     getLeadCaptureStageStatus(),
@@ -31,9 +29,6 @@ export default async function LeadCaptureSetupPage() {
   ]);
 
   if (!venue) return null;
-
-  const { windows: tourWindows, exceptions: tourExceptions, loadError: tourAvailabilityLoadError } =
-    editorHydrationFromAvailability(tourAvailability);
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const leadEmailAddress = process.env.RESEND_INBOUND_ADDRESS
@@ -55,9 +50,6 @@ export default async function LeadCaptureSetupPage() {
         leadEmailAddress={leadEmailAddress}
         emailIntakeStatus={emailIntakeStatus}
         tourSettings={tourSettings}
-        tourWindows={tourWindows}
-        tourExceptions={tourExceptions}
-        tourAvailabilityLoadError={tourAvailabilityLoadError}
         qrCampaigns={qrCampaigns}
         qrAnalytics={qrAnalytics}
         stageStatus={stageStatus}
