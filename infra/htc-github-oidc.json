@@ -266,7 +266,10 @@
                 "Sid": "EcrDescribeImagesForVerification",
                 "Effect": "Allow",
                 "Action": ["ecr:DescribeImages"],
-                "Resource": { "Fn::Sub": "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/htc-sandbox-venue-app" }
+                "Resource": [
+                  { "Fn::Sub": "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/htc-sandbox-venue-app" },
+                  { "Fn::Sub": "arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/htc-sandbox-workspace" }
+                ]
               },
               {
                 "Sid": "EcsVenueOnlyUpdateService",
@@ -282,6 +285,22 @@
                 "Action": ["ecs:RegisterTaskDefinition"],
                 "Resource": [
                   { "Fn::Sub": "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/htc-sandbox-venue-app:*" }
+                ]
+              },
+              {
+                "Sid": "EcsWorkspaceOnlyUpdateService",
+                "Effect": "Allow",
+                "Action": ["ecs:UpdateService"],
+                "Resource": [
+                  { "Fn::Sub": "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:service/htc-sandbox/htc-sandbox-workspace" }
+                ]
+              },
+              {
+                "Sid": "EcsRegisterTaskDefinitionForWorkspaceRolls",
+                "Effect": "Allow",
+                "Action": ["ecs:RegisterTaskDefinition"],
+                "Resource": [
+                  { "Fn::Sub": "arn:aws:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/htc-sandbox-workspace:*" }
                 ]
               },
               {
