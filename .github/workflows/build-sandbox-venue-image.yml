@@ -1,0 +1,302 @@
+# Build/push Sandbox venue-app image ONLY — no ECS or CloudFormation update.
+# Captures the immutable ECR digest for founder authorization before deploy.
+#
+# After success: founder authorizes Deploy Sandbox Venue Only with the
+# printed expected_sha + expected_digest. Do not treat mutable tags as approval.
+#
+# Build source is the explicit checkout of inputs.ref / expected_sha — never the
+# workflow file's default-branch tip alone. After this workflow lands on main,
+# a later acceptance build of an older application SHA (e.g. 2b678a04…) must
+# still pass that exact SHA as ref + expected_sha.
+
+name: Build Sandbox Venue Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type BUILD_SANDBOX_VENUE_IMAGE to authorize build/push only"
+        required: true
+        type: string
+      ref:
+        description: "Git SHA or ref to check out and build (venue-app image tag)"
+        required: true
+        type: string
+      expected_sha:
+        description: "Exact 40-char source commit SHA (must match checked-out HEAD)"
+        required: true
+        type: string
+
+concurrency:
+  group: build-sandbox-venue-image
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+
+jobs:
+  authorize:
+    name: Require build-only confirmation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gate
+        run: |
+          if [ "${{ inputs.confirm }}" != "BUILD_SANDBOX_VENUE_IMAGE" ]; then
+            echo "::error::confirm must be exactly 'BUILD_SANDBOX_VENUE_IMAGE'. Nothing was built."
+            exit 1
+          fi
+          echo "Sandbox venue image build/push confirmation accepted (no ECS/CFN update)."
+
+  build-and-push:
+    name: Build & push Sandbox venue-app image
+    needs: authorize
+    runs-on: ubuntu-latest
+    environment: sandbox
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+      digest: ${{ steps.digest.outputs.digest }}
+    steps:
+      - name: Validate expected_sha format
+        id: expected
+        env:
+          RAW: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          SHA=$(echo "$RAW" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+          if ! echo "$SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::expected_sha must be a full 40-character lowercase hex commit"
+            exit 1
+          fi
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout requested ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Assert Sandbox account and environment
+        env:
+          STACK: ${{ vars.CFN_STACK_NAME }}
+        run: |
+          set -euo pipefail
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          if [ "$ACCOUNT" != "405254329873" ]; then
+            echo "::error::Refusing unexpected AWS account $ACCOUNT (expected Sandbox 405254329873)"
+            exit 1
+          fi
+          case "$STACK" in
+            htc-sandbox|htc-sandbox-*) ;;
+            *)
+              echo "::error::Refusing non-sandbox stack name: $STACK"
+              exit 1
+              ;;
+          esac
+          if echo "$STACK" | grep -Eqi 'prod|production'; then
+            echo "::error::Refusing production-looking stack name: $STACK"
+            exit 1
+          fi
+
+      - name: Log in to ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Resolve build SHA and require main ancestry
+        id: sha
+        env:
+          EXPECTED: ${{ steps.expected.outputs.sha }}
+        run: |
+          set -euo pipefail
+          SHA=$(git rev-parse HEAD)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          if [ "$SHA" != "$EXPECTED" ]; then
+            echo "::error::Checked-out SHA $SHA does not equal approved expected_sha $EXPECTED"
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          MAIN=$(git rev-parse origin/main)
+          if ! git merge-base --is-ancestor "$SHA" origin/main; then
+            echo "::error::SHA $SHA is not an ancestor of origin/main ($MAIN). Unmerged tips are rejected."
+            exit 1
+          fi
+          echo "Building application source SHA $SHA (origin/main tip $MAIN; workflow definition tip may differ)"
+
+      - name: Guard — refuse Production Facebook ARN / Prod ECR names
+        run: |
+          set -euo pipefail
+          FB='${{ vars.FACEBOOK_SECRET_ARN }}'
+          if [ -n "$FB" ] && echo "$FB" | grep -Eqi 'htc/production/facebook|htc/prod/facebook'; then
+            echo "::error::FACEBOOK_SECRET_ARN points at Production. Refusing Sandbox venue image build."
+            exit 1
+          fi
+          if echo '${{ steps.ecr-login.outputs.registry }}/htc-sandbox-venue-app' | grep -qi 'htc-production'; then
+            echo "::error::Production ECR repository referenced. Refusing."
+            exit 1
+          fi
+
+      - name: Detect existing image for SHA
+        id: image
+        env:
+          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-sandbox-venue-app:${{ steps.sha.outputs.sha }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          set -euo pipefail
+          set +e
+          OUT=$(aws ecr batch-get-image \
+            --repository-name htc-sandbox-venue-app \
+            --image-ids "imageTag=${SHA}" \
+            --query 'images[0].imageId.imageDigest' \
+            --output text 2>/tmp/image-detect.err)
+          RC=$?
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::ECR batch-get-image failed while detecting existing tag $SHA"
+            cat /tmp/image-detect.err >&2 || true
+            exit "$RC"
+          fi
+          if [ -n "$OUT" ] && [ "$OUT" != "None" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "digest=$OUT" >> "$GITHUB_OUTPUT"
+            echo "Reusing existing $IMAGE_URI ($OUT) — no rebuild"
+            exit 0
+          fi
+          echo "exists=false" >> "$GITHUB_OUTPUT"
+          echo "No existing image for tag $SHA — will build and push once"
+
+      - name: Prefetch base images (private ECR, then Public ECR)
+        if: steps.image.outputs.exists != 'true'
+        run: |
+          set -euo pipefail
+          REGISTRY="${{ steps.ecr-login.outputs.registry }}"
+          retry_pull() {
+            local image="$1"
+            local local_tag="$2"
+            local attempt=1
+            local delay=5
+            while [ "$attempt" -le 5 ]; do
+              echo "Pull attempt $attempt/5: $image"
+              if docker pull "$image"; then
+                docker tag "$image" "$local_tag"
+                return 0
+              fi
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+            return 1
+          }
+          pull_base() {
+            local private_tag="$1"
+            local public_image="$2"
+            local local_tag="$public_image"
+            if docker pull "${REGISTRY}/htc-ci-bases:${private_tag}"; then
+              docker tag "${REGISTRY}/htc-ci-bases:${private_tag}" "$local_tag"
+              return 0
+            fi
+            if retry_pull "$public_image" "$local_tag"; then
+              docker tag "$local_tag" "${REGISTRY}/htc-ci-bases:${private_tag}"
+              docker push "${REGISTRY}/htc-ci-bases:${private_tag}" || true
+              return 0
+            fi
+            echo "::error::Failed to pull ${local_tag}"
+            return 1
+          }
+          pull_base node-22-alpine public.ecr.aws/docker/library/node:22-alpine
+          pull_base alpine-3.20 public.ecr.aws/docker/library/alpine:3.20
+
+      - name: Build venue-app image
+        if: steps.image.outputs.exists != 'true'
+        env:
+          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-sandbox-venue-app:${{ steps.sha.outputs.sha }}
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          set -euo pipefail
+          REWRITTEN="$(mktemp)"
+          ./scripts/ci/rewrite-sandbox-dockerfile-bases.sh \
+            Dockerfile \
+            "$REWRITTEN" \
+            "$ECR_REGISTRY"
+          if grep -E '^FROM[[:space:]]+public\.ecr\.aws/docker/library/' "$REWRITTEN"; then
+            echo "::error::rewritten Dockerfile still references public.ecr.aws/docker/library"
+            exit 1
+          fi
+          [ -z "${{ vars.NEXT_PUBLIC_SUPABASE_URL }}" ] && { echo "::error::NEXT_PUBLIC_SUPABASE_URL missing"; exit 1; }
+          [ -z "${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" ] && { echo "::error::NEXT_PUBLIC_SUPABASE_ANON_KEY missing"; exit 1; }
+          attempt=1
+          delay=10
+          while [ "$attempt" -le 3 ]; do
+            echo "Build attempt $attempt/3 for Sandbox venue-app"
+            if docker build --pull=false -f "$REWRITTEN" \
+              --build-arg "NEXT_PUBLIC_APP_URL=https://app.sandbox.hellotocheers.com" \
+              --build-arg "NEXT_PUBLIC_MARKETING_URL=https://sandbox.hellotocheers.com" \
+              --build-arg "NEXT_PUBLIC_PRODUCT_APP_URL=https://app.sandbox.hellotocheers.com" \
+              --build-arg "NEXT_PUBLIC_SITE_URL=https://sandbox.hellotocheers.com" \
+              --build-arg "NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL }}" \
+              --build-arg "NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" \
+              --build-arg "NEXT_PUBLIC_STRIPE_CLIENT_ID=${{ vars.NEXT_PUBLIC_STRIPE_CLIENT_ID }}" \
+              --build-arg "NEXT_PUBLIC_FACEBOOK_APP_ID=${{ vars.NEXT_PUBLIC_FACEBOOK_APP_ID }}" \
+              --build-arg "NEXT_PUBLIC_QUICKBOOKS_CLIENT_ID=${{ vars.NEXT_PUBLIC_QUICKBOOKS_CLIENT_ID }}" \
+              --build-arg "NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}" \
+              --build-arg "NEXT_PUBLIC_NOTIFICATIONS_SECRET=${{ vars.NEXT_PUBLIC_NOTIFICATIONS_SECRET }}" \
+              --build-arg "NEXT_PUBLIC_WEVENU_ADMIN=${{ vars.NEXT_PUBLIC_WEVENU_ADMIN }}" \
+              --build-arg "NEXT_DEPLOYMENT_ID=${SHA}" \
+              -t "$IMAGE_URI" .; then
+              rm -f "$REWRITTEN"
+              exit 0
+            fi
+            sleep "$delay"
+            attempt=$((attempt + 1))
+            delay=$((delay * 2))
+          done
+          rm -f "$REWRITTEN"
+          echo "::error::docker build failed for Sandbox venue-app after 3 attempts"
+          exit 1
+
+      - name: Push venue-app image
+        if: steps.image.outputs.exists != 'true'
+        env:
+          IMAGE_URI: ${{ steps.ecr-login.outputs.registry }}/htc-sandbox-venue-app:${{ steps.sha.outputs.sha }}
+        run: docker push "$IMAGE_URI"
+
+      - name: Capture immutable digest
+        id: digest
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+          EXISTING: ${{ steps.image.outputs.digest }}
+          EXISTS: ${{ steps.image.outputs.exists }}
+        run: |
+          set -euo pipefail
+          if [ "$EXISTS" = "true" ] && [ -n "$EXISTING" ] && [ "$EXISTING" != "None" ]; then
+            DIGEST="$EXISTING"
+          else
+            DIGEST=$(aws ecr describe-images --repository-name htc-sandbox-venue-app \
+              --image-ids "imageTag=${SHA}" \
+              --query 'imageDetails[0].imageDigest' --output text)
+          fi
+          ARCH=$(aws ecr describe-images --repository-name htc-sandbox-venue-app \
+            --image-ids "imageTag=${SHA}" \
+            --query 'imageDetails[0].imageManifestMediaType' --output text)
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "## Sandbox venue image ready (NO ECS / CFN UPDATE)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- application source sha: \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- image tag: \`htc-sandbox-venue-app:$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- immutable digest: \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- mediaType: \`$ARCH\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- migrations: none (build-only)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- next: founder authorizes **Deploy Sandbox Venue Only** with these exact values" >> "$GITHUB_STEP_SUMMARY"
+          echo "CAPTURED_DIGEST=$DIGEST"
+          # Prove this workflow did not mutate venue service TD
+          TD=$(aws ecs describe-services --cluster htc-sandbox --services htc-sandbox-venue-app \
+            --query 'services[0].taskDefinition' --output text)
+          echo "venue TD unchanged by this workflow: $TD"
