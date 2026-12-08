@@ -414,23 +414,46 @@ jobs:
           PY
 
           TG=$(aws elbv2 describe-target-groups --names htc-sandbox-venue-app --query 'TargetGroups[0].TargetGroupArn' --output text)
-          aws elbv2 describe-target-health --target-group-arn "$TG" --output json > /tmp/tg-health.json
+          # Wait out ALB deregistration: draining old targets must clear so only healthy remain.
+          # Empty lists and any unhealthy/unavailable states fail closed.
           python3 <<'PY'
-          import json, sys
-          data = json.load(open("/tmp/tg-health.json"))
-          targets = data.get("TargetHealthDescriptions") or []
-          if not targets:
-              print("::error::Venue target group returned empty target list")
-              sys.exit(1)
-          bad = []
-          for t in targets:
-              state = (t.get("TargetHealth") or {}).get("State")
-              tid = (t.get("Target") or {}).get("Id")
-              print(f"tg_target id={tid} state={state}")
-              if state != "healthy":
-                  bad.append((tid, state))
-          if bad:
-              print(f"::error::Unhealthy or unexpected TG targets: {bad}")
+          import json, subprocess, sys, time
+          tg = subprocess.check_output([
+              "aws","elbv2","describe-target-groups","--names","htc-sandbox-venue-app",
+              "--query","TargetGroups[0].TargetGroupArn","--output","text"
+          ], text=True).strip()
+          deadline = time.time() + 300
+          last = None
+          while time.time() < deadline:
+              raw = subprocess.check_output([
+                  "aws","elbv2","describe-target-health","--target-group-arn",tg,"--output","json"
+              ], text=True)
+              open("/tmp/tg-health.json","w").write(raw)
+              data = json.loads(raw)
+              targets = data.get("TargetHealthDescriptions") or []
+              if not targets:
+                  print("::error::Venue target group returned empty target list")
+                  sys.exit(1)
+              states = []
+              for t in targets:
+                  state = (t.get("TargetHealth") or {}).get("State")
+                  tid = (t.get("Target") or {}).get("Id")
+                  states.append((tid, state))
+                  print(f"tg_target id={tid} state={state}")
+              unhealthy = [(i,s) for i,s in states if s in ("unhealthy","unavailable","initial")]
+              draining = [(i,s) for i,s in states if s == "draining"]
+              healthy = [(i,s) for i,s in states if s == "healthy"]
+              last = states
+              if unhealthy:
+                  print(f"::error::Unhealthy or unavailable TG targets: {unhealthy}")
+                  sys.exit(1)
+              if healthy and not draining and all(s == "healthy" for _, s in states):
+                  print(f"tg_health_ok healthy={len(healthy)}")
+                  break
+              print(f"tg_waiting healthy={len(healthy)} draining={len(draining)}")
+              time.sleep(15)
+          else:
+              print(f"::error::Timed out waiting for Venue TG to contain only healthy targets; last={last}")
               sys.exit(1)
           PY
 

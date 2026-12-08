@@ -91,6 +91,8 @@ test("deploy uses direct ECS only against htc-sandbox-venue-app", () => {
 test("deploy verifies TG structured health and recovers previous TD on failure", () => {
   assert.match(deployOps, /TargetHealthDescriptions/);
   assert.match(deployOps, /empty target list/);
+  assert.match(deployOps, /tg_waiting/);
+  assert.match(deployOps, /Timed out waiting for Venue TG/);
   assert.match(deployOps, /Restore previous Venue task definition/);
   assert.match(deployOps, /PREV_TD/);
   assert.match(deployOps, /Recovery failed/);
