@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   isSafeSetupHubReturnPath,
   SETUP_HUB_MILESTONE_RETURN,
+  withPreservedSetupHubReturn,
   withSetupHubReturn,
 } from "@/lib/setup-hub/phase-b1-routes";
 
@@ -56,5 +57,34 @@ describe("setup-hub return paths", () => {
     assert.match(href, /from=setup-hub/);
     assert.match(href, /setupSection=booking-process/);
     assert.doesNotMatch(href, /setupReturn=/);
+  });
+
+  it("preserves Setup Hub return context from Leads & Booking onto Availability", () => {
+    const direct = "/settings/availability#tour-availability";
+    assert.equal(withPreservedSetupHubReturn(direct, {}), direct);
+    assert.equal(withPreservedSetupHubReturn(direct, { from: "somewhere-else" }), direct);
+
+    const preserved = withPreservedSetupHubReturn(direct, {
+      from: "setup-hub",
+      setupSection: "booking-process",
+      setupReturn: "/setup-hub/make-htc-yours/booking-process",
+      setupReturnLabel: "Back to your booking process",
+    });
+    assert.match(preserved, /from=setup-hub/);
+    assert.match(preserved, /setupSection=booking-process/);
+    assert.match(preserved, /setupReturn=%2Fsetup-hub%2Fmake-htc-yours%2Fbooking-process/);
+    assert.match(preserved, /setupReturnLabel=Back\+to\+your\+booking\+process/);
+    assert.match(preserved, /#tour-availability$/);
+
+    const unsafeDropped = withPreservedSetupHubReturn(direct, {
+      from: "setup-hub",
+      setupSection: "communications",
+      setupReturn: "/settings/leads",
+      setupReturnLabel: "Back",
+    });
+    assert.match(unsafeDropped, /from=setup-hub/);
+    assert.match(unsafeDropped, /setupSection=communications/);
+    assert.doesNotMatch(unsafeDropped, /setupReturn=/);
+    assert.doesNotMatch(unsafeDropped, /setupReturnLabel=/);
   });
 });

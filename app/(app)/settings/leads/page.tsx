@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { DEFAULT_COMMERCIAL_BOOKING_PREFS } from "@/lib/booking-journey/venue-prefs";
 import { capabilitiesFromVenue } from "@/lib/playbooks/capabilities";
+import { withPreservedSetupHubReturn } from "@/lib/setup-hub/phase-b1-routes";
 import { getCurrentUserRole, getCurrentVenue } from "@/lib/venue/service";
 import { getEmailIntakeHealth } from "@/lib/lead-intake/email-intake-health";
 import { getEmailIntakeStatus } from "@/lib/lead-intake/email-status";
@@ -25,6 +26,7 @@ import { getInquiryFormSettings, getPublicInquiryFormConfig } from "@/lib/inquir
 import { createAdminClient } from "@/integrations/supabase/admin";
 
 export const metadata: Metadata = { title: "Leads & Booking — Settings" };
+
 
 function syntheticGmailFixture(modeRaw?: string | null): GmailVerificationCustomerView | null {
   // Local visual acceptance only. Requires BOTH flags — never set ALLOW_* in Sandbox/Production.
@@ -155,7 +157,7 @@ export default async function LeadsBookingSettingsPage({
       <p id="tours" className="scroll-mt-20 text-sm text-muted-foreground">
         Online tour booking, weekly hours, and blocked dates are set under{" "}
         <Link
-          href="/settings/availability#tour-availability"
+          href={withPreservedSetupHubReturn("/settings/availability#tour-availability", sp)}
           className="font-medium text-foreground underline underline-offset-2"
         >
           Availability &amp; Capacity

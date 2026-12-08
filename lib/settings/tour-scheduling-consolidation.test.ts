@@ -44,10 +44,23 @@ describe("tour scheduling consolidation", () => {
     assert.match(composer, /data-testid="available-slot-preview"/);
   });
 
+  it("shows the public slot preview only when online tour booking is enabled", () => {
+    assert.match(composer, /settings\?\.tourSchedulingEnabled/);
+    assert.match(composer, /data-testid="slot-preview-booking-off"/);
+    assert.match(composer, /Online tour booking is off/);
+    assert.match(composer, /data-testid="slot-preview-settings-unavailable"/);
+    assert.match(composer, /public slot preview is unavailable/);
+    const previewBlock = composer.slice(composer.indexOf('data-testid="available-slot-preview"'));
+    assert.match(previewBlock, /TourSlotPreview/);
+    assert.match(previewBlock, /settings\?\.tourSchedulingEnabled \?/);
+    assert.match(composer, /<TourAvailabilityEditor/);
+  });
+
   it("removes the venue-wide form from Leads & Booking and keeps the lead link", () => {
     assert.doesNotMatch(leads, /TourSettingsSection/);
     assert.doesNotMatch(leads, /getTourSettings/);
     assert.match(leads, /id="tours"/);
+    assert.match(leads, /withPreservedSetupHubReturn/);
     assert.match(leads, /\/settings\/availability#tour-availability/);
     assert.match(leads, /Website Inquiry Form/);
     assert.match(leads, /CommercialBookingPrefsSection/);

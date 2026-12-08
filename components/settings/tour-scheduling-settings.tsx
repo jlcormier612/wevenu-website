@@ -13,7 +13,8 @@ import type {
 /**
  * Visual home for venue-wide tour configuration.
  * Booking-page fields and weekly hours keep their existing save actions.
- * The slot preview reads saved settings through getTourSlotPreviewAction.
+ * The slot preview reads saved settings through getTourSlotPreviewAction
+ * only when online tour booking is enabled.
  */
 export function TourSchedulingSettings({
   settings,
@@ -57,11 +58,23 @@ export function TourSchedulingSettings({
         data-testid="available-slot-preview"
       >
         <h3 className="text-sm font-semibold text-heading">Available slot preview</h3>
-        <p className="text-xs text-muted-foreground">
-          These times come from the saved booking rules, weekly hours, and blocked dates.
-          A change shows up here after that section is saved. This list is not a separate schedule.
-        </p>
-        <TourSlotPreview refreshKey={savedRevision} />
+        {settings?.tourSchedulingEnabled ? (
+          <>
+            <p className="text-xs text-muted-foreground">
+              These times come from the saved booking rules, weekly hours, and blocked dates.
+              A change shows up here after that section is saved. This list is not a separate schedule.
+            </p>
+            <TourSlotPreview refreshKey={savedRevision} />
+          </>
+        ) : settings ? (
+          <p className="text-sm text-muted-foreground" data-testid="slot-preview-booking-off">
+            Online tour booking is off. Turn it on above to show clients available slots.
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground" data-testid="slot-preview-settings-unavailable">
+            Tour booking settings could not be loaded, so a public slot preview is unavailable.
+          </p>
+        )}
       </div>
     </div>
   );
