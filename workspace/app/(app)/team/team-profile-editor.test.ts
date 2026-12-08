@@ -26,13 +26,15 @@ describe("CRM team member profile editor (founder-review)", () => {
     assert.doesNotMatch(actions, /auth\.admin|updateUserById|auth\.updateUser/);
   });
 
-  it("Jennifer Marshall remains the intentional bootstrap seed name", () => {
+  it("bootstrap owner name is Jennifer Cormier and Marshall is only the legacy scrub value", () => {
     const seed = readFileSync(
       path.join(root, "../../../lib/program4/seed.ts"),
       "utf8",
     );
     assert.match(seed, /id: "tm_jen"/);
-    assert.match(seed, /name: "Jennifer Marshall"/);
+    assert.match(seed, /name: "Jennifer Cormier"/);
+    assert.match(seed, /initials: "JC"/);
+    assert.match(seed, /LEGACY_OWNER_DISPLAY_NAME = "Jennifer Marshall"/);
     assert.match(seed, /email: "jennifer@hellotocheers\.com"/);
   });
 });

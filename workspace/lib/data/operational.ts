@@ -7,6 +7,7 @@
 import {
   filterByOperationalRelationshipId,
   filterOperationalRelationships,
+  isArchivedRelationship,
   isOperationalRelationship,
   operationalRelationshipIdSet,
   resolveCrmRole,
@@ -34,8 +35,8 @@ export function isBoardVisibleRelationship(r: Relationship): boolean {
 }
 
 export function toOperationalWorkspaceData(data: WorkspaceData): WorkspaceData {
-  const relationships = filterOperationalRelationships(
-    data.relationships,
+  const relationships = filterOperationalRelationships(data.relationships).filter(
+    (r) => !isArchivedRelationship(r),
   ) as Relationship[];
   const ids = operationalRelationshipIdSet(data.relationships);
   const subscriptions = filterByOperationalRelationshipId(

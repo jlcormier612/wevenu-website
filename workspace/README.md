@@ -356,7 +356,7 @@ Business operations layer: **team, permissions, commissions, and Jennifer’s Bu
 - Roster at **`/team`** and detail/edit at **`/team/[id]`**.
 - Invite form + pending invites on `/team` (Project 8).
 - Settings → Team lists members; auth/session controls live in Settings (no View as).
-- Seed: Jennifer Marshall as **Owner**, plus Sales, CS, Implementation, Support, Finance, Marketing, and Administrator samples.
+- Seed: Jennifer Cormier as **Owner**, plus Sales, CS, Implementation, Support, Finance, Marketing, and Administrator samples.
 - Each member: role, department, commission plan, goals, availability, territory (stub).
 
 ### Permissions

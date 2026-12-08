@@ -140,6 +140,8 @@ export type TimelineEventType =
   | "email_sent"
   | "email_received"
   | "status_changed"
+  | "relationship_archived"
+  | "relationship_restored"
   | "document_uploaded"
   | "invoice_sent"
   | "payment_received"
@@ -465,6 +467,12 @@ export type Relationship = {
   nextMilestoneAt?: string;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Set when the prospect is archived. History stays on the record.
+   * Null or absent means the relationship is in active pipeline views.
+   * This is not a sales stage.
+   */
+  archivedAt?: string | null;
   notes?: string;
   /** Internal White Glove implementation notes (team-only) */
   implementationNotes?: string;

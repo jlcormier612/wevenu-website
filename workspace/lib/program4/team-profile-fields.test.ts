@@ -9,9 +9,9 @@ import {
 
 describe("team profile display name helpers", () => {
   it("splits and recomposes first/last without inventing a separate displayName field", () => {
-    assert.deepEqual(splitDisplayName("Jennifer Marshall"), {
+    assert.deepEqual(splitDisplayName("Jennifer Cormier"), {
       firstName: "Jennifer",
-      lastName: "Marshall",
+      lastName: "Cormier",
     });
     assert.equal(composeDisplayName("Jennifer", "Cormier"), "Jennifer Cormier");
     assert.equal(initialsFromDisplayName("Jennifer Cormier"), "JC");

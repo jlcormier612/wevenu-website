@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { isArchivedRelationship } from "@shared/relationships";
+
 import { InviteTeamForm } from "@/components/team/invite-team-form";
 import {
   DataTable,
@@ -91,7 +93,7 @@ export default async function TeamPage() {
               ? getCommissionPlanSync(m.commissionPlanId)
               : null;
             const assigned = data.relationships.filter(
-              (r) => r.assignedTeamMemberId === m.id,
+              (r) => r.assignedTeamMemberId === m.id && !isArchivedRelationship(r),
             ).length;
             return [
               <div key={m.id} className="flex items-center gap-3">

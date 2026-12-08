@@ -627,6 +627,32 @@ export async function bumpTemplateSent(templateId: string): Promise<void> {
   });
 }
 
+/**
+ * Remove workflow runs, sequence enrollments, patches, and local notes/tasks
+ * that belong only to this relationship. Shared workflow and sequence
+ * definitions stay.
+ */
+export async function removeProgram3RecordsForRelationship(
+  relationshipId: string,
+): Promise<void> {
+  const id = relationshipId.trim();
+  if (!id) return;
+  await withStoreMutation((doc) => {
+    doc.workflowRuns = doc.workflowRuns.filter((row) => row.relationshipId !== id);
+    doc.sequenceEnrollments = doc.sequenceEnrollments.filter(
+      (row) => row.relationshipId !== id,
+    );
+    doc.relationshipPatches = doc.relationshipPatches.filter(
+      (row) => row.relationshipId !== id,
+    );
+    doc.localTimeline = doc.localTimeline.filter((row) => row.relationshipId !== id);
+    doc.localCommunications = doc.localCommunications.filter(
+      (row) => row.relationshipId !== id,
+    );
+    doc.localTasks = doc.localTasks.filter((row) => row.relationshipId !== id);
+  });
+}
+
 export function newId(prefix: string): string {
   return `${prefix}_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 }
