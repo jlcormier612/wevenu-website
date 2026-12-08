@@ -29,8 +29,9 @@ function mergeResults(...results: ProcessResult[]): ProcessResult {
     sent: acc.sent + r.sent,
     failed: acc.failed + r.failed,
     skipped: acc.skipped + r.skipped,
+    deferred: acc.deferred + (r.deferred ?? 0),
     errors: [...acc.errors, ...r.errors],
-  }), { processed: 0, sent: 0, failed: 0, skipped: 0, errors: [] });
+  }), { processed: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, errors: [] });
 }
 
 /**
@@ -56,7 +57,9 @@ export async function GET(request: Request) {
   }
   try {
     const result = await runAllProcessors();
-    console.log(`[cron] notifications processed: ${result.sent} sent, ${result.failed} failed`);
+    console.log(
+      `[cron] notifications processed: ${result.sent} sent, ${result.failed} failed, ${result.skipped} skipped, ${result.deferred} deferred`,
+    );
     return NextResponse.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";

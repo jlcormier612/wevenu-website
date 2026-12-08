@@ -1,0 +1,75 @@
+/**
+ * Whether a payment line may receive a client payment reminder.
+ * Overdue reminders are created after the line flips to overdue; upcoming
+ * reminders only apply while the line is still pending/partial.
+ */
+
+export const PAYMENT_REMINDER_TERMINAL_STATUSES = [
+  "paid",
+  "cancelled",
+  "refunded",
+  "partially_refunded",
+] as const;
+
+export type PaymentReminderLine = {
+  status: string;
+  amount: number;
+  paid_amount?: number | null;
+  refunded_amount?: number | null;
+};
+
+export type PaymentReminderEligibility =
+  | { eligible: true }
+  | {
+      eligible: false;
+      reason: "missing" | "terminal" | "zero_balance" | "processing" | "wrong_phase";
+      terminalSkip: boolean;
+    };
+
+export function paymentLineOutstanding(item: PaymentReminderLine): number {
+  if (item.status === "cancelled") return 0;
+  if (item.status === "paid" && item.paid_amount == null) return 0;
+  if (item.status === "refunded") return 0;
+  const paid = Number(item.paid_amount ?? 0);
+  const refunded = Number(item.refunded_amount ?? 0);
+  return Math.max(0, Number(item.amount) - paid + refunded);
+}
+
+export function paymentLineStillOwes(item: PaymentReminderLine): boolean {
+  if (PAYMENT_REMINDER_TERMINAL_STATUSES.includes(item.status as (typeof PAYMENT_REMINDER_TERMINAL_STATUSES)[number])) {
+    return false;
+  }
+  return paymentLineOutstanding(item) > 0;
+}
+
+export function isPaymentLineEligibleForReminder(
+  item: PaymentReminderLine | null | undefined,
+  reminderType: string,
+): PaymentReminderEligibility {
+  if (!item) {
+    return { eligible: false, reason: "missing", terminalSkip: true };
+  }
+  if (item.status === "processing") {
+    return { eligible: false, reason: "processing", terminalSkip: false };
+  }
+  if (PAYMENT_REMINDER_TERMINAL_STATUSES.includes(item.status as (typeof PAYMENT_REMINDER_TERMINAL_STATUSES)[number])) {
+    return { eligible: false, reason: "terminal", terminalSkip: true };
+  }
+  if (paymentLineOutstanding(item) <= 0) {
+    return { eligible: false, reason: "zero_balance", terminalSkip: true };
+  }
+
+  const isOverdueReminder = reminderType === "overdue";
+  if (isOverdueReminder) {
+    if (item.status === "overdue" || item.status === "pending" || item.status === "partially_paid") {
+      return { eligible: true };
+    }
+    return { eligible: false, reason: "wrong_phase", terminalSkip: true };
+  }
+
+  // Upcoming / before-due: the overdue detector owns the line after the flip.
+  if (item.status === "pending" || item.status === "partially_paid") {
+    return { eligible: true };
+  }
+  return { eligible: false, reason: "wrong_phase", terminalSkip: true };
+}

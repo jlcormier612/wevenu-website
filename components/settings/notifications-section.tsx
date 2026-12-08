@@ -11,7 +11,9 @@ import {
   formatLastReminderSent,
   formatNextScheduledReminder,
 } from "@/lib/notifications/schedule-times";
+import { sendNowFeedback } from "@/lib/notifications/send-now-feedback";
 import type { NotificationStats } from "@/lib/notifications/stats";
+import type { ProcessResult } from "@/lib/notifications/types";
 
 function StatCard({
   label,
@@ -79,6 +81,7 @@ export function NotificationsSection({
         toast.error(data.error ?? "Couldn't check for reminders right now.");
         return;
       }
+      const result = data as ProcessResult;
       const refresh = await fetch("/api/notifications/stats").catch(() => null);
       if (refresh?.ok) {
         const next = (await refresh.json()) as NotificationStats;
@@ -86,17 +89,19 @@ export function NotificationsSection({
       } else {
         setStats((p) => ({
           ...p,
-          dueNow: Math.max(0, p.dueNow - (data.sent ?? 0) - (data.skipped ?? 0)),
-          pendingReminders: Math.max(0, p.pendingReminders - (data.sent ?? 0) - (data.skipped ?? 0)),
-          sentLast24h: p.sentLast24h + (data.sent ?? 0),
-          failedLast24h: p.failedLast24h + (data.failed ?? 0),
-          lastSentAt: new Date().toISOString(),
+          dueNow: Math.max(0, p.dueNow - (result.sent ?? 0) - (result.skipped ?? 0)),
+          pendingReminders: Math.max(0, p.pendingReminders - (result.sent ?? 0) - (result.skipped ?? 0)),
+          sentLast24h: p.sentLast24h + (result.sent ?? 0),
+          failedLast24h: p.failedLast24h + (result.failed ?? 0),
+          lastSentAt: (result.sent ?? 0) > 0 ? new Date().toISOString() : p.lastSentAt,
         }));
       }
-      if (data.sent > 0) toast.success(`${data.sent} reminder${data.sent !== 1 ? "s" : ""} sent.`);
-      else toast.success("Nothing was due to send.");
-      if (data.failed > 0) {
-        toast.error(`${data.failed} reminder${data.failed !== 1 ? "s" : ""} failed to send.`);
+      const feedback = sendNowFeedback(result);
+      if (feedback.kind === "sent") toast.success(feedback.message);
+      else if (feedback.kind === "failed_only") toast.error(feedback.message);
+      else toast.success(feedback.message);
+      if ((result.failed ?? 0) > 0 && feedback.kind !== "failed_only") {
+        toast.error(`${result.failed} reminder${result.failed !== 1 ? "s" : ""} failed to send.`);
       }
     } catch {
       toast.error("Couldn't check for reminders right now.");
@@ -167,6 +172,9 @@ export function NotificationsSection({
           {stats.failedLast24h > 0 && (
             <StatCard label="failed" count={stats.failedLast24h} tone="failed" />
           )}
+          {(stats.deferredNow ?? 0) > 0 && (
+            <StatCard label="waiting to retry" count={stats.deferredNow} tone="neutral" />
+          )}
         </div>
         <div className="space-y-1 text-xs text-muted-foreground">
           {stats.dueNow > 0 ? (
@@ -177,7 +185,12 @@ export function NotificationsSection({
           {nextLabel ? (
             <p>{`Next scheduled reminder: ${nextLabel}`}</p>
           ) : null}
-          {stats.waitingFuture === 0 && stats.dueNow === 0 ? (
+          {(stats.deferredNow ?? 0) > 0 ? (
+            <p>
+              {`${stats.deferredNow} ${stats.deferredNow === 1 ? "reminder is" : "reminders are"} waiting to retry after a recent check.`}
+            </p>
+          ) : null}
+          {stats.waitingFuture === 0 && stats.dueNow === 0 && (stats.deferredNow ?? 0) === 0 ? (
             <p>No reminders are scheduled. New ones appear when tasks or client obligations need a follow-up.</p>
           ) : null}
         </div>
