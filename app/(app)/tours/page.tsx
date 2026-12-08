@@ -46,7 +46,7 @@ async function ToursBodyIsland() {
     <>
       {tourSettings?.tourSchedulingEnabled ? (
         <div className="-mt-2 mb-2">
-          <Button size="sm" variant="outline" render={<Link href="/settings/leads#tours" />}>
+          <Button size="sm" variant="outline" render={<Link href="/settings/availability#tour-availability" />}>
             <MapPin className="mr-1.5 h-3.5 w-3.5" /> Booking Settings
           </Button>
         </div>
@@ -79,7 +79,7 @@ async function ToursBodyIsland() {
             here.
           </p>
           {!tourSettings?.tourSchedulingEnabled && (
-            <Button size="sm" variant="outline" render={<Link href="/settings/leads" />}>
+            <Button size="sm" variant="outline" render={<Link href="/settings/availability#tour-availability" />}>
               Enable Tour Scheduling →
             </Button>
           )}

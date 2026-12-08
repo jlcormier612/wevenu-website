@@ -5,7 +5,6 @@ import { SetupHubReturnLink } from "@/components/setup-hub/phase-b1/setup-hub-re
 import { PageHeader } from "@/components/shell/module-placeholder";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { WebsiteFormsSection } from "@/components/settings/website-forms-section";
-import { TourSettingsSection } from "@/components/settings/tour-settings-section";
 import { CommercialBookingPrefsSection } from "@/components/settings/commercial-booking-prefs-section";
 import { PlanningCapabilitiesSection } from "@/components/settings/planning-capabilities-section";
 import {
@@ -23,7 +22,6 @@ import { getEmailIntakeStatus } from "@/lib/lead-intake/email-status";
 import type { GmailVerificationCustomerView } from "@/lib/lead-intake/gmail-forwarding-verification";
 import { getActiveGmailVerificationForVenue } from "@/lib/lead-intake/gmail-forwarding-verification-store";
 import { getInquiryFormSettings, getPublicInquiryFormConfig } from "@/lib/inquiry-form/service";
-import { getTourSettings } from "@/lib/tours/service";
 import { createAdminClient } from "@/integrations/supabase/admin";
 
 export const metadata: Metadata = { title: "Leads & Booking — Settings" };
@@ -55,8 +53,8 @@ export default async function LeadsBookingSettingsPage({
 }) {
   const sp = searchParams ? await searchParams : {};
   const fixtureMode = typeof sp.gmail_fixture === "string" ? sp.gmail_fixture : null;
-  const [venue, emailIntakeStatus, intakeHealth, tourSettings, inquiryFormSettings, role] = await Promise.all([
-    getCurrentVenue(), getEmailIntakeStatus(), getEmailIntakeHealth(), getTourSettings(), getInquiryFormSettings(), getCurrentUserRole(),
+  const [venue, emailIntakeStatus, intakeHealth, inquiryFormSettings, role] = await Promise.all([
+    getCurrentVenue(), getEmailIntakeStatus(), getEmailIntakeHealth(), getInquiryFormSettings(), getCurrentUserRole(),
   ]);
   const previewBaseConfig = venue?.embedKey
     ? await getPublicInquiryFormConfig(venue.embedKey)
@@ -79,7 +77,7 @@ export default async function LeadsBookingSettingsPage({
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Leads & Booking"
-          description="Inquiry forms, lead sources, tour booking, and how you book couples."
+          description="Inquiry forms, lead sources, and how you book couples."
         />
       </div>
       <SettingsTabs />
@@ -154,22 +152,16 @@ export default async function LeadsBookingSettingsPage({
         </Card>
       )}
 
-      {tourSettings && (
-        <Card id="tours" className="scroll-mt-20">
-          <CardHeader>
-            <CardTitle className="text-base">Tour Scheduling</CardTitle>
-            <CardDescription>
-              Let clients schedule a tour directly from your website. Every booking creates a lead in Hello to Cheers automatically.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <TourSettingsSection initialSettings={tourSettings} />
-            <p className="mt-4 text-xs text-muted-foreground">
-              Weekly hours and blocked dates are managed under Availability &amp; Capacity.
-            </p>
-          </CardContent>
-        </Card>
-      )}
+      <p id="tours" className="scroll-mt-20 text-sm text-muted-foreground">
+        Online tour booking, weekly hours, and blocked dates are set under{" "}
+        <Link
+          href="/settings/availability#tour-availability"
+          className="font-medium text-foreground underline underline-offset-2"
+        >
+          Availability &amp; Capacity
+        </Link>
+        . A scheduling link for one lead still lives on that lead.
+      </p>
     </div>
   );
 }

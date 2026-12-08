@@ -53,8 +53,9 @@ describe("Calendar Slice 2A.2.1 — Settings placement & copy", () => {
 
   it("keeps Tour Availability, Capacity, and Event Spaces unchanged and distinct", () => {
     assert.match(pageSrc, /id="tour-availability"/);
-    assert.match(pageSrc, /Weekly Availability &amp; Blocked Dates/);
-    assert.match(pageSrc, /TourAvailabilityEditor/);
+    assert.match(pageSrc, /Online tour booking/);
+    assert.match(pageSrc, /TourSchedulingSettings/);
+    assert.doesNotMatch(pageSrc, /ToursOfferedControl/);
     assert.match(pageSrc, /id="capacity"/);
     assert.match(pageSrc, /Scheduling Capacity/);
     assert.match(pageSrc, /id="spaces"/);

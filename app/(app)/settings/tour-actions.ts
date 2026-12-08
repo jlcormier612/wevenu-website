@@ -10,10 +10,9 @@ import {
 } from "@/lib/tours/service";
 import type { TourAvailabilityExceptionInput, TourAvailabilityWindowInput, TourSettings, TourSlot } from "@/lib/tours/types";
 
-// Shared by both the tour-settings save (now Settings > Leads & Booking)
-// and the three availability-editor actions below (now Settings >
-// Availability & Capacity) — revalidating both routes from one place is
-// simpler and no less correct than splitting this helper in two.
+// Booking-page settings and weekly availability both live on Availability
+// & Capacity, and Setup Hub still embeds the booking form. Revalidate both
+// settings routes plus Setup Hub so a save is visible wherever it is shown.
 function revalidateTourAvailabilitySurfaces() {
   revalidatePath("/settings/leads");
   revalidatePath("/settings/availability");

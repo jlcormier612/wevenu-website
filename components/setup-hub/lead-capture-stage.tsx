@@ -8,7 +8,6 @@ import { CheckCircle2, Globe, Mail, QrCode, Send, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { markChannelConfiguredAction, markChannelVerifiedAction, setLeadCapturePathAction } from "@/app/(app)/setup-hub/actions";
-import { TourSettingsSection } from "@/components/settings/tour-settings-section";
 import { WebsiteFormsSection } from "@/components/settings/website-forms-section";
 import { QrCampaignList } from "@/components/qr-campaigns/qr-campaign-list";
 import { Badge } from "@/components/ui/badge";
@@ -17,9 +16,10 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { EmailIntakeStatus } from "@/lib/lead-intake/email-status";
 import type { QrCampaign, QrCampaignAnalytics } from "@/lib/qr-campaigns/types";
 import type { InquiryFormSettings } from "@/lib/inquiry-form/types";
+import { withSetupHubReturn } from "@/lib/setup-hub/phase-b1-routes";
 import type { LeadCaptureChannelKey, LeadCaptureStageStatus } from "@/lib/setup-hub/types";
 import { publicTourSchedulingPath } from "@/lib/tours/public-link";
-import type { TourAvailabilityException, TourAvailabilityWindow, TourSettings } from "@/lib/tours/types";
+import type { TourSettings } from "@/lib/tours/types";
 
 function ChannelBadge({ configuredAt, verifiedAt, hasVerification }: { configuredAt: string | null; verifiedAt: string | null; hasVerification: boolean }) {
   if (!configuredAt) return <Badge variant="muted">Not yet configured</Badge>;
@@ -80,7 +80,7 @@ function ChannelActions({
 
 export function LeadCaptureStage({
   embedKey, appUrl, leadEmailAddress, emailIntakeStatus,
-  tourSettings, tourWindows, tourExceptions, tourAvailabilityLoadError,
+  tourSettings,
   qrCampaigns, qrAnalytics, stageStatus,
   inquiryFormSettings = null, canEditInquiryForm = true,
 }: {
@@ -89,9 +89,6 @@ export function LeadCaptureStage({
   leadEmailAddress: string | null;
   emailIntakeStatus: EmailIntakeStatus | null;
   tourSettings: TourSettings | null;
-  tourWindows: TourAvailabilityWindow[];
-  tourExceptions: TourAvailabilityException[];
-  tourAvailabilityLoadError?: string | null;
   qrCampaigns: QrCampaign[];
   qrAnalytics: QrCampaignAnalytics[];
   stageStatus: LeadCaptureStageStatus | null;
@@ -191,7 +188,7 @@ export function LeadCaptureStage({
             </CardContent>
           </Card>
 
-          {/* Tour requests */}
+          {/* Tour requests — global schedule lives under Availability & Capacity */}
           {tourSettings && (
             <Card>
               <CardHeader className="flex-row items-center justify-between gap-2">
@@ -202,12 +199,31 @@ export function LeadCaptureStage({
                 <ChannelBadge configuredAt={tour.configuredAt} verifiedAt={tour.verifiedAt} hasVerification />
               </CardHeader>
               <CardContent className="space-y-4">
-                <TourSettingsSection initialSettings={tourSettings} />
-                {tourAvailabilityLoadError ? (
-                  <p className="text-xs text-destructive">Could not load tour availability. Refresh the page to try again.</p>
-                ) : (
-                  <p className="text-xs text-muted-foreground">{tourWindows.length} availability window{tourWindows.length === 1 ? "" : "s"}, {tourExceptions.length} exception{tourExceptions.length === 1 ? "" : "s"} — manage full availability from Settings.</p>
-                )}
+                <p className="text-sm text-muted-foreground">
+                  Decide whether visitors can book a tour online, set the public booking page,
+                  tour rules, weekly hours, and blocked dates. All of that lives in one place under
+                  Availability &amp; Capacity.
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {tourSettings.tourSchedulingEnabled
+                    ? "Online tour booking is currently on."
+                    : "Online tour booking is currently off."}
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  render={
+                    <Link
+                      href={withSetupHubReturn("/settings/availability#tour-availability", undefined, {
+                        returnPath: "/setup-hub/lead-capture",
+                        returnLabel: "Back to Lead Capture",
+                      })}
+                    />
+                  }
+                >
+                  Open Availability &amp; Capacity
+                </Button>
                 <ChannelActions channel="tour_booking" configuredAt={tour.configuredAt} verifiedAt={tour.verifiedAt} hasVerification
                   testHref={(() => {
                     const path = publicTourSchedulingPath(tourSettings.tourEmbedKey);

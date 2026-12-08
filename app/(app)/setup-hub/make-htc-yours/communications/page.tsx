@@ -161,7 +161,7 @@ export default async function CommunicationsSetupPage() {
           action={
             <Button
               type="button"
-              render={<Link href={withSetupHubReturn("/settings/leads#tours", "communications")} />}
+              render={<Link href={withSetupHubReturn("/settings/availability#tour-availability", "communications")} />}
             >
               Review setup
             </Button>

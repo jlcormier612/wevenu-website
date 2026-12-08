@@ -182,10 +182,10 @@ export function TourAvailabilityEditor({
   return (
     <div className="space-y-6">
       {/* Weekly recurring availability */}
-      <div className="space-y-3">
+      <div className="space-y-3" data-testid="weekly-tour-availability">
         <div>
-          <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Weekly Availability</Label>
-          <p className="text-xs text-muted-foreground">Set the days and hours tours can be booked. Add more than one window per day if you want a midday gap. Removing a window or turning a day off stays on this form until you click Save changes.</p>
+          <h3 className="text-sm font-semibold text-heading">Weekly tour availability</h3>
+          <p className="mt-1 text-xs text-muted-foreground">These hours are when clients can book, once online tour booking is on. Turning a day off here does not turn off the booking page. Add more than one window per day if you want a midday gap. Removing a window or turning a day off stays on this form until you click Save changes.</p>
         </div>
         <div className="space-y-2">
           {MONDAY_FIRST_DAYS.map((day) => {
@@ -199,15 +199,17 @@ export function TourAvailabilityEditor({
                   {!enabled && <span className="text-sm text-muted-foreground">Closed</span>}
                 </div>
                 {enabled && (
-                  <div className="mt-2 space-y-2 pl-[52px]">
+                  <div className="mt-2 space-y-2 sm:pl-[52px]">
                     {dayWindows.map((w) => (
-                      <div key={w.key} className="flex items-center gap-2">
-                        <Input type="time" value={w.startTime} onChange={(e) => updateWindow(w.key, { startTime: e.target.value })} className="w-32" aria-label={`${day.label} window start`} />
+                      <div key={w.key} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <Input type="time" value={w.startTime} onChange={(e) => updateWindow(w.key, { startTime: e.target.value })} className="w-full sm:w-32" aria-label={`${day.label} window start`} />
                         <span className="text-sm text-muted-foreground">to</span>
-                        <Input type="time" value={w.endTime} onChange={(e) => updateWindow(w.key, { endTime: e.target.value })} className="w-32" aria-label={`${day.label} window end`} />
+                        <div className="flex items-center gap-2">
+                        <Input type="time" value={w.endTime} onChange={(e) => updateWindow(w.key, { endTime: e.target.value })} className="w-full sm:w-32" aria-label={`${day.label} window end`} />
                         <button type="button" onClick={() => removeWindow(w.key)} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive" aria-label="Remove window from this form — Save changes to apply" title="Removes this window from the form. Click Save changes to apply.">
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
+                        </div>
                       </div>
                     ))}
                     <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => addWindow(day.value)}>
@@ -232,10 +234,10 @@ export function TourAvailabilityEditor({
       </div>
 
       {/* Exceptions */}
-      <div className="space-y-3">
+      <div className="space-y-3" data-testid="blocked-dates">
         <div>
-          <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Blocked Dates</Label>
-          <p className="text-xs text-muted-foreground">Holidays, venue closures, or any date range tours shouldn&apos;t be offered — regardless of your weekly schedule above. Removing a blocked date is saved immediately.</p>
+          <h3 className="text-sm font-semibold text-heading">Blocked dates & exceptions</h3>
+          <p className="mt-1 text-xs text-muted-foreground">Holidays, venue closures, or any date range tours shouldn&apos;t be offered — regardless of the weekly hours above. A one-time block can cover one day or a range. Every year repeats the same dates. Removing a blocked date is saved immediately.</p>
         </div>
         {exceptions.length === 0 && (
           <p className="text-xs text-muted-foreground italic">No blocked dates yet.</p>
