@@ -94,7 +94,7 @@ export function buildBookingsBySourceBreakdownFromCounts(
 
 /** Concise copy for the reporting period basis. */
 export const BOOKINGS_BY_SOURCE_PERIOD_BASIS =
-  "Bookings first marked booked during the selected period, by the frozen source recorded when the lead arrived. Missing source is Not recorded.";
+  "Bookings first marked booked during the selected period, by the frozen source recorded when the lead arrived. Missing source is Not recorded. Explicit Other is listed as Other.";
 
 export const BOOKINGS_BY_SOURCE_COHORT_BASIS =
-  "Booked events from leads created during the selected period, by the frozen source recorded when each lead arrived. A lead that books after these dates still counts here. Missing source is Not recorded.";
+  "Booked events from leads created during the selected period, by the frozen source recorded when each lead arrived. A lead that books after these dates still counts here. Missing source is Not recorded. Explicit Other is listed as Other.";

@@ -42,13 +42,21 @@ describe("Bookings by Source breakdown", () => {
     assert.equal(b.slices[0]!.key, "website");
   });
 
-  it("attributes leadless / missing / other as Not recorded", () => {
-    const b = buildBookingsBySourceBreakdown([null, undefined, "", "other"]);
-    assert.equal(b.total, 4);
-    assert.equal(b.slices.length, 1);
-    assert.equal(b.slices[0]!.key, UNKNOWN_SOURCE_KEY);
-    assert.equal(b.slices[0]!.label, UNKNOWN_SOURCE_LABEL);
-    assert.equal(b.slices[0]!.percent, 100);
+  it("attributes leadless / missing as Not recorded and explicit other as Other", () => {
+    const missing = buildBookingsBySourceBreakdown([null, undefined, ""]);
+    assert.equal(missing.total, 3);
+    assert.equal(missing.slices.length, 1);
+    assert.equal(missing.slices[0]!.key, UNKNOWN_SOURCE_KEY);
+    assert.equal(missing.slices[0]!.label, UNKNOWN_SOURCE_LABEL);
+    assert.equal(missing.slices[0]!.percent, 100);
+
+    const other = buildBookingsBySourceBreakdown(["other", "other", null]);
+    assert.equal(other.total, 3);
+    const byKey = Object.fromEntries(other.slices.map((s) => [s.key, s]));
+    assert.equal(byKey.other?.count, 2);
+    assert.equal(byKey.other?.label, "Other");
+    assert.equal(byKey[UNKNOWN_SOURCE_KEY]?.count, 1);
+    assert.equal(byKey[UNKNOWN_SOURCE_KEY]?.label, UNKNOWN_SOURCE_LABEL);
   });
 
   it("keeps email_parsed_generic as its own vocabulary key (existing attribution rule)", () => {

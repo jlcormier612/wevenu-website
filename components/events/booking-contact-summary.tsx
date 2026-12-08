@@ -15,7 +15,10 @@ export function BookingContactSummary({
   contact,
   editHref,
 }: {
-  contact: BookingRelationshipContact & { clientId: string };
+  contact: BookingRelationshipContact & {
+    clientId: string;
+    originalInquirySource?: string | null;
+  };
   editHref?: string;
 }) {
   const people = bookingContactPeople(contact);
@@ -72,6 +75,10 @@ export function BookingContactSummary({
           ))}
         </div>
       )}
+      <p className="text-sm text-foreground" data-testid="original-inquiry-source">
+        <span className="text-muted-foreground">Original inquiry source · </span>
+        {contact.originalInquirySource ?? "Not recorded"}
+      </p>
     </div>
   );
 }

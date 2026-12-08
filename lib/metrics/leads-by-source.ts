@@ -14,7 +14,7 @@ import { getCurrentVenue } from "@/lib/venue/service";
 export type DateWindow = { from: string; to: string };
 
 export const LEADS_BY_SOURCE_BASIS =
-  "New leads received in this period, grouped by acquisition source captured at entry. Missing source is Not recorded.";
+  "New leads received in this period, grouped by acquisition source captured at entry. Missing source is Not recorded. Explicit Other is listed as Other.";
 
 export type LeadsBySourceReport = BookingsBySourceBreakdown & {
   basis: string;

@@ -27,11 +27,14 @@ export const STANDARD_SOURCE_COLORS: Readonly<Record<string, string>> = {
   website: "#F0DFA6", // buttery yellow
   instagram: "#A9C9DA", // powder blue
   the_knot: "#D8A7AA", // dusty rose
+  wedding_wire: "#8E6B8E", // contract-expiration purple
   referral: "#5D6F5D", // heritage sage
   facebook: "#7B5EA0", // calendar purple
   google: "#A7C2AF", // eucalyptus
   phone: "#63819A", // calm slate blue
   phone_call: "#63819A", // alias — same identity as phone
+  email: "#9C7A5B", // document-expiration
+  other: "#9C9690", // explicit Other — distinct from overflow rollup
 };
 
 /**

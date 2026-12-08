@@ -55,7 +55,7 @@ import {
   getEntryAttachmentsForEvent, getEntryLinksForEvent, getImportedClientTimelineEntries, getRelatedLinksForEvent, getSections, getTimelineEntries,
 } from "@/lib/timeline/service";
 import { getTemplatesForLibrary as getTimelineTemplatesForLibrary } from "@/lib/timeline-templates/service";
-import { LEAD_SOURCES } from "@/lib/leads/constants";
+import { originalInquirySourceDisplay } from "@/lib/attribution/source";
 import { createClient } from "@/integrations/supabase/server";
 import { getCurrentUserRole, getCurrentVenue } from "@/lib/venue/service";
 import { isLuvMasterEnabledForVenueId } from "@/lib/luv/settings";
@@ -250,10 +250,11 @@ async function renderBookedWorkspaceDetail({
         const [leadRes, noteRes, tourRes] = await Promise.all([
           supabase
             .from("leads")
-            .select("source, inquiry_message, inquiry_message_origin, created_at")
+            .select("source, acquisition_source, inquiry_message, inquiry_message_origin, created_at")
             .eq("id", client.leadId!)
             .maybeSingle<{
               source: string | null;
+              acquisition_source: string | null;
               inquiry_message: string | null;
               inquiry_message_origin: string | null;
               created_at: string;
@@ -420,15 +421,13 @@ async function renderBookedWorkspaceDetail({
     email: string | null;
     partnerEmail: string | null;
     source: string | null;
+    originalInquirySource: string;
     inquiryMessage: string | null;
     inquiryMessageOrigin?: string | null;
   } | null = null;
   let leadNotes: { id: string; body: string; createdAt: string; updatedAt?: string }[] = [];
   if (client.leadId) {
     const leadRow = leadExtras.leadRow;
-    const sourceLabel = leadRow?.source
-      ? (LEAD_SOURCES.find((s) => s.value === leadRow.source)?.label ?? leadRow.source)
-      : null;
     relationshipContact = {
       clientId: client.id,
       firstName: client.firstName,
@@ -438,7 +437,8 @@ async function renderBookedWorkspaceDetail({
       phone: client.phone || null,
       email: client.email || null,
       partnerEmail: client.partnerEmail || null,
-      source: sourceLabel,
+      source: null,
+      originalInquirySource: originalInquirySourceDisplay(leadRow?.acquisition_source),
       inquiryMessage: leadRow?.inquiry_message ?? null,
       inquiryMessageOrigin: leadRow?.inquiry_message_origin ?? "unknown",
     };
@@ -459,6 +459,7 @@ async function renderBookedWorkspaceDetail({
       email: client.email || null,
       partnerEmail: client.partnerEmail || null,
       source: null,
+      originalInquirySource: originalInquirySourceDisplay(null),
       inquiryMessage: null,
     };
   }

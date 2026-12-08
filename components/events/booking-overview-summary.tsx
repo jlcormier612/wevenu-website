@@ -101,6 +101,7 @@ export function BookingOverviewSummary({
     email: string | null;
     partnerEmail: string | null;
     source: string | null;
+    originalInquirySource?: string | null;
     inquiryMessage: string | null;
     inquiryMessageOrigin?: string | null;
   } | null;
@@ -185,7 +186,10 @@ export function BookingOverviewSummary({
               {[contact.partnerFirstName, contact.partnerLastName].filter(Boolean).join(" ") || "—"}
             </p>
             <p><span className="text-muted-foreground">Partner email · </span>{contact.partnerEmail || "—"}</p>
-            {contact.source && <p><span className="text-muted-foreground">Source · </span>{contact.source}</p>}
+            <p data-testid="original-inquiry-source">
+              <span className="text-muted-foreground">Original inquiry source · </span>
+              {contact.originalInquirySource ?? "Not recorded"}
+            </p>
             {contact.inquiryMessage && (
               <p className="whitespace-pre-wrap pt-1 text-foreground">
                 <span className="text-muted-foreground">{inquiryMessageDisplayLabel(contact.inquiryMessageOrigin)} · </span>

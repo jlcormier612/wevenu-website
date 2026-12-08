@@ -501,7 +501,7 @@ async function createLeadCore(
   const outcome = await ingestLead({
     supabase,
     venueId,
-    source: input.source || "other",
+    source: input.source.trim(),
     trustTier,
     historicalImport,
     rawPayload: input,

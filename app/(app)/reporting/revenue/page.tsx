@@ -186,7 +186,7 @@ export default async function RevenueReportPage({ searchParams }: Props) {
           <CardTitle className="text-base">Revenue by source</CardTitle>
           <CardDescription>
             Invoiced breakdown uses each invoice issue date, the same date as the Invoiced headline above — row amounts should sum to that headline for this range.
-            Collected is when money arrived (payment date). Missing source is listed as Not recorded. This is money, not a booking count.
+            Collected is when money arrived (payment date). Missing source is listed as Not recorded. Explicit Other is listed as Other. This is money, not a booking count.
             Outstanding is the unpaid balance on invoices issued in this period. It is not invoiced minus collected.
           </CardDescription>
         </CardHeader>
