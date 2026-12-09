@@ -16,6 +16,7 @@ import {
   parseFromEmail,
   promoteSalesStage,
   recordInboundEmailReply,
+  warmLiveStore,
   type InboundEmailPayload,
   type InboundMatchMethod,
   type SalesStage,
@@ -213,6 +214,11 @@ export async function processCrmInboundEmail(input: {
     if (!envGuard.ok) {
       return { status: 200, body: { ok: true, skipped: envGuard.reason } };
     }
+
+    // The webhook does not run the app layout, so the process-local CRM
+    // snapshot is empty until warmed. A cold task would otherwise treat
+    // every relationship+ address as unknown and drop the reply with 200.
+    await warmLiveStore();
 
     const subId = extractRelationshipIdFromAddresses(addresses);
     if (subId && !getRelationship(subId)) {
