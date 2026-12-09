@@ -32,7 +32,7 @@ import type {
   VendorConversationSummary,
   VendorRollupConversation,
 } from "@/lib/conversations/types";
-import { isSendableChannel } from "@/lib/conversations/channels";
+import { isOutboundChannel, isSendableChannel } from "@/lib/conversations/channels";
 import { resolveSelectedFirstMessageRetry } from "@/lib/conversations/new-conversation-first-message";
 import { acceptOutboundEmail, acceptOutboundSms } from "@/lib/conversations/delivery-result";
 import { getCommunicationMode } from "@/lib/communication/mode";
@@ -717,20 +717,33 @@ export async function createSelectedRelationshipConversation(input: {
 const FIRST_MESSAGE_RETRY_WINDOW_MS = 15 * 60 * 1000;
 
 /**
- * Creates a selected-participant conversation and its first portal message
- * through the existing send path. Only the submitted participants are added.
- * A failed send removes the new empty conversation. A retry of the same
- * recipients, label, and text does not create a second thread.
+ * Creates a selected-participant conversation and its first message through
+ * the existing send path for the chosen outbound channel (Portal, Email, or
+ * Text). Only the submitted participants are added. A failed send removes the
+ * new empty conversation. A retry of the same recipients, label, channel, and
+ * text does not create a second thread or duplicate the first message.
  */
 export async function startSelectedConversationWithFirstMessage(input: {
   relationshipId: string;
   title?: string | null;
   participants: Array<{ participantType: "lead_or_client" | "contact"; participantId: string }>;
   body: string;
+  channel?: string;
+  emailSubject?: string;
 }): Promise<{ ok: true; conversationId: string; messageId: string } | { ok: false; message: string }> {
   const trimmed = input.body.trim();
   if (!trimmed) return { ok: false, message: "Write a message before sending." };
   if (!input.participants.length) return { ok: false, message: "Select at least one recipient." };
+
+  const channelRaw = (input.channel ?? "portal").trim();
+  if (!isOutboundChannel(channelRaw)) {
+    return { ok: false, message: "Choose Portal, Email, or Text." };
+  }
+  const channel = channelRaw;
+  const emailSubject = input.emailSubject?.trim() || undefined;
+  if (channel === "email" && !emailSubject) {
+    return { ok: false, message: "An email needs a subject line." };
+  }
 
   const actor = await (await import("@/lib/conversations/staff-conversation-access-load")).loadStaffConversationActor();
   if (!actor?.hasMessagingSend) return { ok: false, message: "Not authorized." };
@@ -759,7 +772,7 @@ export async function startSelectedConversationWithFirstMessage(input: {
       .eq("conversation_id", row.id);
     const { data: messageRows } = await supabase
       .from("conversation_messages")
-      .select("id, body")
+      .select("id, body, channel")
       .eq("conversation_id", row.id);
     candidates.push({
       id: row.id,
@@ -767,9 +780,10 @@ export async function startSelectedConversationWithFirstMessage(input: {
       participantKeys: ((participantRows ?? []) as Array<{ participant_type: string; participant_id: string }>)
         .filter((participant) => participant.participant_type === "lead_or_client" || participant.participant_type === "contact")
         .map((participant) => `${participant.participant_type}:${participant.participant_id}`),
-      messages: ((messageRows ?? []) as Array<{ id: string; body: string }>).map((message) => ({
+      messages: ((messageRows ?? []) as Array<{ id: string; body: string; channel: string | null }>).map((message) => ({
         id: message.id,
         body: message.body,
+        channel: message.channel || "portal",
       })),
     });
   }
@@ -779,6 +793,7 @@ export async function startSelectedConversationWithFirstMessage(input: {
     title: input.title ?? "",
     participantKeys: input.participants.map((participant) => `${participant.participantType}:${participant.participantId}`),
     body: trimmed,
+    channel,
   });
 
   if (decision.kind === "already_sent") {
@@ -800,7 +815,7 @@ export async function startSelectedConversationWithFirstMessage(input: {
 
   let sent: SendMessageResult;
   try {
-    sent = await sendConversationMessage(conversationId, trimmed, "portal");
+    sent = await sendConversationMessage(conversationId, trimmed, channel, emailSubject);
   } catch {
     sent = { ok: false, message: "Could not send message." };
   }

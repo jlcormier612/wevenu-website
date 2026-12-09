@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { listRelationshipConversations } from "@/lib/conversations/service";
 import { ensurePartnerContactOption } from "@/lib/conversations/partner-participant-options";
 import { SELECTABLE_PARTICIPANT_CONTACT_STATUSES } from "@/lib/conversations/participant-contact-eligibility";
+import { getCommunicationMode } from "@/lib/communication/mode";
+import { isEmailConfigured } from "@/lib/email/send";
+import { isSmsConfigured } from "@/lib/sms/send";
 import { createClient } from "@/integrations/supabase/server";
 import { getCurrentVenue } from "@/lib/venue/service";
 
@@ -20,19 +23,21 @@ export async function GET(
     participantType: "lead_or_client" | "contact";
     participantId: string;
     label: string;
+    hasEmail: boolean;
   }> = [];
+  let hasPhone = false;
 
   if (venue) {
     const supabase = await createClient();
     const [{ data: clients }, { data: leads }] = await Promise.all([
       supabase
         .from("clients")
-        .select("id, first_name, last_name, email, partner_first_name, partner_last_name, partner_email")
+        .select("id, first_name, last_name, email, phone, partner_first_name, partner_last_name, partner_email")
         .eq("relationship_id", relationshipId)
         .eq("venue_id", venue.id),
       supabase
         .from("leads")
-        .select("id, first_name, last_name, email, partner_first_name, partner_last_name, partner_email")
+        .select("id, first_name, last_name, email, phone, partner_first_name, partner_last_name, partner_email")
         .eq("relationship_id", relationshipId)
         .eq("venue_id", venue.id),
     ]);
@@ -42,15 +47,18 @@ export async function GET(
       first_name: string | null;
       last_name: string | null;
       email: string | null;
+      phone: string | null;
       partner_first_name: string | null;
       partner_last_name: string | null;
       partner_email: string | null;
     }>) {
+      if (c.phone?.trim()) hasPhone = true;
       const name = [c.first_name, c.last_name].filter(Boolean).join(" ") || c.email || "Client";
       participantOptions.push({
         participantType: "lead_or_client",
         participantId: c.id,
         label: name,
+        hasEmail: Boolean(c.email?.includes("@")),
       });
       const { data: contacts } = await supabase
         .from("client_contacts")
@@ -73,6 +81,7 @@ export async function GET(
           participantType: "contact",
           participantId: ct.id,
           label,
+          hasEmail: Boolean(ct.email?.includes("@")),
         });
       }
 
@@ -84,7 +93,10 @@ export async function GET(
         partnerEmail: c.partner_email,
       });
       if (partner && !participantOptions.some((p) => p.participantId === partner.participantId)) {
-        participantOptions.push(partner);
+        participantOptions.push({
+          ...partner,
+          hasEmail: Boolean(c.partner_email?.includes("@")),
+        });
       }
     }
 
@@ -98,10 +110,12 @@ export async function GET(
       first_name: string | null;
       last_name: string | null;
       email: string | null;
+      phone: string | null;
       partner_first_name: string | null;
       partner_last_name: string | null;
       partner_email: string | null;
     }>) {
+      if (l.phone?.trim()) hasPhone = true;
       if (l.email && clientEmails.has(l.email.toLowerCase())) continue;
       if (participantOptions.some((p) => p.participantId === l.id)) continue;
       const name = [l.first_name, l.last_name].filter(Boolean).join(" ") || l.email || "Lead";
@@ -109,6 +123,7 @@ export async function GET(
         participantType: "lead_or_client",
         participantId: l.id,
         label: name,
+        hasEmail: Boolean(l.email?.includes("@")),
       });
     }
 
@@ -129,11 +144,23 @@ export async function GET(
           partnerEmail: l.partner_email,
         });
         if (partner && !participantOptions.some((p) => p.participantId === partner.participantId)) {
-          participantOptions.push(partner);
+          participantOptions.push({
+            ...partner,
+            hasEmail: Boolean(l.partner_email?.includes("@")),
+          });
         }
       }
     }
   }
 
-  return NextResponse.json({ ok: true, conversations, participantOptions });
+  const sendingDisabled = getCommunicationMode() === "disabled";
+  const smsConfigured = venue ? await isSmsConfigured(venue.id) : false;
+  const channelReadiness = {
+    emailConfigured: isEmailConfigured(),
+    smsProvisioned: !sendingDisabled && smsConfigured,
+    sendingDisabled,
+    hasPhone,
+  };
+
+  return NextResponse.json({ ok: true, conversations, participantOptions, channelReadiness });
 }
