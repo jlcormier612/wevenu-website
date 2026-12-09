@@ -339,20 +339,216 @@ jobs:
           echo "RUNNING_IMAGE=$CONTAINER_IMG"
           echo "$CONTAINER_IMG" | grep -q "$EXPECTED_DIGEST" \
             || { echo "::error::Running venue-app image is not digest-pinned to $EXPECTED_DIGEST"; exit 1; }
+          # services-stable succeeds on one steady deployment. rolloutState can stay
+          # IN_PROGRESS through the 300s target deregistration drain. Poll for
+          # COMPLETED for up to 360s. IN_PROGRESS is not success. A non-zero exit
+          # still lets the existing restore step return the previous task definition.
           python3 <<'PY'
-          import json, subprocess, sys
-          svc = json.loads(subprocess.check_output([
-              "aws","ecs","describe-services","--cluster","htc-sandbox","--services","htc-sandbox-venue-app",
-              "--output","json"
-          ], text=True))["services"][0]
-          desired = svc["desiredCount"]; running = svc["runningCount"]; pending = svc["pendingCount"]
-          primary = next((d for d in svc.get("deployments") or [] if d.get("status") == "PRIMARY"), None)
-          print(f"counts desired={desired} running={running} pending={pending}")
-          print(f"primary={primary}")
-          ok = desired == running and pending == 0 and primary and primary.get("rolloutState") == "COMPLETED" and primary.get("failedTasks", 0) == 0
-          if not ok:
-              print("::error::Venue ECS counts/rollout unhealthy after stable wait")
-              sys.exit(1)
+          import json, os, subprocess, time
+          from datetime import datetime, timezone
+
+          # BEGIN venue_rollout_poll
+          import json
+          from datetime import datetime, timezone
+
+          POLL_DEADLINE_SECONDS = 360
+          POLL_INTERVAL_SECONDS = 15
+          KNOWN_ROLLOUT_STATES = {"IN_PROGRESS", "COMPLETED", "FAILED"}
+
+          def format_rollout_poll(sample):
+              service = sample.get("service") or {}
+              deployments = service.get("deployments") or []
+              primary = next((d for d in deployments if d.get("status") == "PRIMARY"), None) or {}
+              timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+              return (
+                  f"rollout_poll ts={timestamp} "
+                  f"deployment={primary.get('id')} "
+                  f"task_definition={primary.get('taskDefinition') or service.get('taskDefinition')} "
+                  f"rollout={primary.get('rolloutState')} "
+                  f"reason={json.dumps(primary.get('rolloutStateReason'))} "
+                  f"desired={service.get('desiredCount')} "
+                  f"running={service.get('runningCount')} "
+                  f"pending={service.get('pendingCount')} "
+                  f"failed_tasks={primary.get('failedTasks', 0)}"
+              )
+
+          def assess_venue_rollout(service, task_images, running_digests, expected_td, expected_digest, candidate_deployment_id):
+              deployments = service.get("deployments") or []
+              primary = next((d for d in deployments if d.get("status") == "PRIMARY"), None)
+              deployment_id = primary.get("id") if primary else None
+              rollout = primary.get("rolloutState") if primary else None
+
+              def fail(message):
+                  return {"action": "fail", "message": message, "deployment_id": deployment_id}
+
+              expected = (expected_digest or "").strip()
+              if not expected.startswith("sha256:") or len(expected) != 71:
+                  return fail(f"::error::Expected candidate digest is missing or malformed: {expected!r}")
+              status = service.get("status")
+              if status != "ACTIVE":
+                  return fail(f"::error::Venue service status {status!r} is not ACTIVE")
+              if len(deployments) != 1 or primary is None:
+                  described = [
+                      {"id": d.get("id"), "status": d.get("status"), "rollout": d.get("rolloutState")}
+                      for d in deployments
+                  ]
+                  return fail(f"::error::Venue service entered an unexpected deployment state: {described}")
+              if rollout not in KNOWN_ROLLOUT_STATES:
+                  return fail(f"::error::Unexpected Venue rollout state {rollout!r}")
+              if candidate_deployment_id and deployment_id != candidate_deployment_id:
+                  return fail(
+                      f"::error::Primary deployment changed from {candidate_deployment_id} to {deployment_id}"
+                  )
+              service_td = service.get("taskDefinition")
+              primary_td = primary.get("taskDefinition")
+              if service_td != expected_td or primary_td != expected_td:
+                  return fail(
+                      f"::error::Primary task definition {primary_td} (service {service_td}) "
+                      f"does not match candidate {expected_td}"
+                  )
+              images = list(task_images or [])
+              if not images or any(expected not in (image or "") for image in images):
+                  return fail(f"::error::Running venue-app image is not digest-pinned to {expected}")
+              observed = [(digest or "").strip().lower() for digest in (running_digests or [])]
+              expected_norm = expected.lower()
+              if any(digest and digest != expected_norm for digest in observed):
+                  return fail(
+                      f"::error::Running venue-app image digest {observed} does not match {expected_norm}"
+                  )
+              failed_tasks = int(primary.get("failedTasks") or 0)
+              if rollout == "FAILED":
+                  return fail(f"::error::Venue rollout FAILED: {primary.get('rolloutStateReason')}")
+              if failed_tasks != 0:
+                  return fail(f"::error::Venue deployment failedTasks={failed_tasks}")
+              desired = service.get("desiredCount")
+              running = service.get("runningCount")
+              pending = service.get("pendingCount")
+              counts_ok = (
+                  desired == running
+                  and pending == 0
+                  and primary.get("desiredCount") == primary.get("runningCount")
+                  and primary.get("pendingCount") == 0
+                  and primary.get("desiredCount") == desired
+              )
+              if not counts_ok:
+                  return fail(
+                      "::error::Venue ECS counts left steady state "
+                      f"desired={desired} running={running} pending={pending} "
+                      f"deployment_desired={primary.get('desiredCount')} "
+                      f"deployment_running={primary.get('runningCount')} "
+                      f"deployment_pending={primary.get('pendingCount')}"
+                  )
+              if rollout == "COMPLETED":
+                  if not observed or any(digest != expected_norm for digest in observed):
+                      return fail(
+                          f"::error::Running venue-app image digest {observed} does not match {expected_norm}"
+                      )
+                  return {"action": "ok", "message": "rollout COMPLETED", "deployment_id": deployment_id}
+              return {"action": "wait", "message": "rollout IN_PROGRESS", "deployment_id": deployment_id}
+
+          def poll_venue_rollout(
+              fetch,
+              *,
+              sleep,
+              monotonic,
+              expected_td,
+              expected_digest,
+              deadline_seconds=POLL_DEADLINE_SECONDS,
+              interval_seconds=POLL_INTERVAL_SECONDS,
+              log=None,
+          ):
+              if log is None:
+                  log = print
+              started = monotonic()
+              deadline = started + deadline_seconds
+              candidate_deployment_id = None
+              while True:
+                  sample = fetch()
+                  log(format_rollout_poll(sample))
+                  decision = assess_venue_rollout(
+                      sample.get("service") or {},
+                      sample.get("task_images") or [],
+                      sample.get("running_digests") or [],
+                      expected_td,
+                      expected_digest,
+                      candidate_deployment_id,
+                  )
+                  action = decision["action"]
+                  if action == "ok":
+                      log(f"rollout_poll_ok deployment={decision.get('deployment_id')}")
+                      return decision
+                  if action != "wait":
+                      log(decision["message"])
+                      raise SystemExit(decision["message"])
+                  if candidate_deployment_id is None:
+                      candidate_deployment_id = decision.get("deployment_id")
+                  now = monotonic()
+                  if now >= deadline:
+                      message = (
+                          "::error::Venue rollout still IN_PROGRESS after "
+                          f"{int(deadline_seconds)}s "
+                          f"(deployment {decision.get('deployment_id')}, task definition {expected_td}). "
+                          "The health gate failed closed so the existing restore step can return the previous task definition."
+                      )
+                      log(message)
+                      raise SystemExit(message)
+                  sleep(min(interval_seconds, deadline - now))
+          # END venue_rollout_poll
+
+          def fetch_venue_sample():
+              described = json.loads(subprocess.check_output([
+                  "aws", "ecs", "describe-services",
+                  "--cluster", "htc-sandbox",
+                  "--services", "htc-sandbox-venue-app",
+                  "--output", "json",
+              ], text=True))
+              service = described["services"][0]
+              task_definition = service.get("taskDefinition") or ""
+              task_images = []
+              if task_definition:
+                  containers = json.loads(subprocess.check_output([
+                      "aws", "ecs", "describe-task-definition",
+                      "--task-definition", task_definition,
+                      "--query", "taskDefinition.containerDefinitions",
+                      "--output", "json",
+                  ], text=True))
+                  task_images = [(container.get("image") or "") for container in containers]
+              task_arns = json.loads(subprocess.check_output([
+                  "aws", "ecs", "list-tasks",
+                  "--cluster", "htc-sandbox",
+                  "--service-name", "htc-sandbox-venue-app",
+                  "--desired-status", "RUNNING",
+                  "--query", "taskArns",
+                  "--output", "json",
+              ], text=True))
+              running_digests = []
+              if task_arns:
+                  tasks = json.loads(subprocess.check_output([
+                      "aws", "ecs", "describe-tasks",
+                      "--cluster", "htc-sandbox",
+                      "--tasks", *task_arns,
+                      "--output", "json",
+                  ], text=True))
+                  for task in tasks.get("tasks") or []:
+                      containers = task.get("containers") or []
+                      if not containers:
+                          running_digests.append("")
+                          continue
+                      for container in containers:
+                          running_digests.append((container.get("imageDigest") or "").strip())
+              return {
+                  "service": service,
+                  "task_images": task_images,
+                  "running_digests": running_digests,
+              }
+
+          poll_venue_rollout(
+              fetch_venue_sample,
+              sleep=time.sleep,
+              monotonic=time.monotonic,
+              expected_td=os.environ["NEW_TD"],
+              expected_digest=os.environ["EXPECTED_DIGEST"],
+          )
           PY
 
       - name: Verify commercial flags remain true
