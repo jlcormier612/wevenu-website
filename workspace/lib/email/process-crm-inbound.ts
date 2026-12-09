@@ -21,10 +21,9 @@ import {
   type SalesStage,
 } from "@shared/relationships";
 import {
-  htmlToText,
   retrieveReceivedEmail,
   type ReceivedEmailRetrieval,
-} from "../../../lib/resend/inbound-webhook";
+} from "@shared/email/resend-receiving";
 
 import { authorizeInboundWebhook, type SvixHeaderSource } from "@/lib/email/inbound-webhook-auth";
 import { getRelationship } from "@/lib/data/store";
@@ -240,7 +239,7 @@ export async function processCrmInboundEmail(input: {
       to: addresses,
       cc: stringList(parsed.data.cc),
       subject: parsed.data.subject,
-      text: text || htmlToText(html),
+      text: text || html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
       html,
       headers: headersToList(retrieved.content.headers),
     };
