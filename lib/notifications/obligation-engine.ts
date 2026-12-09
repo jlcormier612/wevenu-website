@@ -411,9 +411,12 @@ async function processContractReminders(
 
 // ── Overdue / attention detection — fires the venue notification + first recurring reminder ──
 
-export async function processObligationTransitions(): Promise<ProcessResult> {
+export async function processObligationTransitions(
+  // Tests pass a stub. Cron and Settings omit it and keep the service client.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any = getServiceClient(),
+): Promise<ProcessResult> {
   const result: ProcessResult = emptyProcessResult();
-  const supabase = getServiceClient();
   const today = new Date().toISOString().slice(0, 10);
 
   // Pending lines flip to overdue. Partially paid lines keep that status and
