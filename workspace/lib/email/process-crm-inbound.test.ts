@@ -2,6 +2,7 @@
  * Workspace CRM inbound reply workflow. File stores only — no Supabase or Resend.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -311,5 +312,13 @@ describe("workspace CRM inbound email", () => {
     assert.equal(retrieved, 0);
     const stored = await loadLiveStore();
     assert.equal(stored.timelineEvents.some((event) => event.meta?.resend_email_id === "email_prod"), false);
+  });
+
+  it("warms the durable CRM store before treating a relationship address as unknown", () => {
+    const source = readFileSync(new URL("./process-crm-inbound.ts", import.meta.url), "utf8");
+    const warmAt = source.indexOf("await warmLiveStore()");
+    const lookupAt = source.indexOf("if (subId && !getRelationship(subId))");
+    assert.ok(warmAt > 0);
+    assert.ok(lookupAt > warmAt);
   });
 });
