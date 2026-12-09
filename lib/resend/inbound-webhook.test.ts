@@ -1,11 +1,13 @@
 import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 
 import {
   findHeaderValue,
   htmlToText,
   parseResendWebhookSecrets,
+  receivedEmailFailureIsRetryable,
+  retrieveReceivedEmail,
   verifyResendWebhookSecrets,
   verifySvixSignature,
   type SvixHeaders,
@@ -85,6 +87,45 @@ describe("findHeaderValue", () => {
 describe("htmlToText", () => {
   it("strips tags for the no-text-part fallback", () => {
     assert.equal(htmlToText("<p>Hello <strong>world</strong></p>"), "Hello world");
+  });
+});
+
+describe("retrieveReceivedEmail", () => {
+  const previousFetch = globalThis.fetch;
+  const previousKey = process.env.RESEND_API_KEY;
+
+  afterEach(() => {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = previousKey;
+  });
+
+  it("returns the text body from the receiving API", async () => {
+    process.env.RESEND_API_KEY = "re_test";
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ text: "We can meet Thursday.", html: "", headers: { "in-reply-to": "<a@b>" } }), {
+        status: 200,
+      })) as typeof fetch;
+    const result = await retrieveReceivedEmail("email_1");
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.content.text, "We can meet Thursday.");
+      assert.equal(result.content.headers["in-reply-to"], "<a@b>");
+    }
+  });
+
+  it("marks a 503 retrieval as retryable and a 404 as not", async () => {
+    process.env.RESEND_API_KEY = "re_test";
+    globalThis.fetch = (async () => new Response("nope", { status: 503 })) as typeof fetch;
+    const retryable = await retrieveReceivedEmail("email_1");
+    assert.equal(retryable.ok, false);
+    if (!retryable.ok) assert.equal(retryable.retryable, true);
+
+    globalThis.fetch = (async () => new Response("missing", { status: 404 })) as typeof fetch;
+    const missing = await retrieveReceivedEmail("email_1");
+    assert.equal(missing.ok, false);
+    if (!missing.ok) assert.equal(missing.retryable, false);
+    assert.equal(receivedEmailFailureIsRetryable(null), true);
   });
 });
 
