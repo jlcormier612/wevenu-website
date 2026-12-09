@@ -109,15 +109,20 @@ export function evaluatePreflight(input) {
     errors.push("untouched services changed vs pre-deploy baseline");
   }
 
-  if (input.flags) {
-    for (const key of REQUIRED_FLAGS) {
-      const v = String(input.flags[key] ?? "").toLowerCase();
-      if (v !== "true") errors.push(`live flag ${key} must be true (got ${input.flags[key]})`);
+  // Venue and marketing own the commercial flags. Workspace and scheduler
+  // task definitions do not carry them; requiring them blocks those deploys.
+  const requiresCommercialFlags = service === "venue" || service === "marketing";
+  if (requiresCommercialFlags) {
+    if (input.flags) {
+      for (const key of REQUIRED_FLAGS) {
+        const v = String(input.flags[key] ?? "").toLowerCase();
+        if (v !== "true") errors.push(`live flag ${key} must be true (got ${input.flags[key]})`);
+      }
+      const mode = String(input.flags.COMMUNICATION_MODE ?? "");
+      if (mode !== "real") errors.push(`COMMUNICATION_MODE must be real (got ${mode})`);
+    } else if (input.requireFlags !== false) {
+      errors.push("live feature-flag snapshot required");
     }
-    const mode = String(input.flags.COMMUNICATION_MODE ?? "");
-    if (mode !== "real") errors.push(`COMMUNICATION_MODE must be real (got ${mode})`);
-  } else if (input.requireFlags !== false) {
-    errors.push("live feature-flag snapshot required");
   }
 
   if (input.confirm) {
