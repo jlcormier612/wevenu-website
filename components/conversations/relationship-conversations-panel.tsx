@@ -8,6 +8,7 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 import { ConversationThread } from "@/components/conversations/conversation-thread";
+import { canSendFirstMessage } from "@/lib/conversations/new-conversation-first-message";
 import type { ConversationMessagePreview, ConversationSummary } from "@/lib/conversations/types";
 import type { StaffMember } from "@/lib/team/types";
 
@@ -96,6 +97,7 @@ export function RelationshipConversationsPanel({
   );
   const [composing, setComposing] = React.useState(false);
   const [title, setTitle] = React.useState("");
+  const [draft, setDraft] = React.useState("");
   const [selected, setSelected] = React.useState<Record<string, boolean>>({});
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -179,16 +181,21 @@ export function RelationshipConversationsPanel({
         }
       : undefined;
 
-  async function createSelected() {
+  async function sendFirstMessage() {
     const participants = participantOptions.filter(
       (p) => selected[`${p.participantType}:${p.participantId}`],
     );
-    if (!participants.length) {
-      setError("Select at least one participant.");
+    if (!canSendFirstMessage(participants.length, draft)) {
+      setError(
+        participants.length
+          ? "Write a message before sending."
+          : "Select at least one recipient.",
+      );
       return;
     }
     setBusy(true);
     setError(null);
+    const message = draft;
     try {
       const autoTitle =
         title.trim()
@@ -199,6 +206,7 @@ export function RelationshipConversationsPanel({
         body: JSON.stringify({
           relationshipId,
           title: autoTitle,
+          body: message,
           participants: participants.map((p) => ({
             participantType: p.participantType,
             participantId: p.participantId,
@@ -206,15 +214,15 @@ export function RelationshipConversationsPanel({
         }),
       });
       const json = (await res.json()) as { ok?: boolean; conversationId?: string; message?: string };
-      if (!json.ok || !json.conversationId) {
-        setError(json.message ?? "Could not create conversation.");
+      if (!res.ok || !json.ok || !json.conversationId) {
+        setError(json.message ?? "Could not send message.");
         return;
       }
       const row: RelationshipConversationRow = {
         id: json.conversationId,
         audienceMode: "selected_participants",
         title: autoTitle,
-        lastMessageAt: null,
+        lastMessageAt: new Date().toISOString(),
         venueUnread: 0,
       };
       setConversations((prev) => (
@@ -222,7 +230,10 @@ export function RelationshipConversationsPanel({
       ));
       selectConversation(json.conversationId);
       setTitle("");
+      setDraft("");
       setSelected({});
+    } catch {
+      setError("Could not send message. Your recipients and message are still here.");
     } finally {
       setBusy(false);
     }
@@ -336,6 +347,18 @@ export function RelationshipConversationsPanel({
                 {selectedPreview.join(", ")}
               </p>
             ) : null}
+            <label className="grid gap-1 text-sm">
+              <span className="font-medium">Message</span>
+              <textarea
+                data-htc-first-message="true"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                rows={5}
+                placeholder="Write the first message…"
+                disabled={busy}
+                className="min-h-28 rounded-sm border border-border bg-background px-3 py-2 text-sm"
+              />
+            </label>
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             <div className="mt-auto flex gap-2">
               <button
@@ -349,10 +372,10 @@ export function RelationshipConversationsPanel({
               <button
                 type="button"
                 className="rounded-sm bg-foreground px-3 py-1.5 text-sm text-background disabled:opacity-50"
-                onClick={() => void createSelected()}
-                disabled={busy || selectedCount === 0}
+                onClick={() => void sendFirstMessage()}
+                disabled={busy || !canSendFirstMessage(selectedCount, draft)}
               >
-                {busy ? "Creating…" : "Create conversation"}
+                {busy ? "Sending…" : "Send Message"}
               </button>
             </div>
           </div>
