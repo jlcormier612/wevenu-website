@@ -73,3 +73,22 @@ export function isPaymentLineEligibleForReminder(
   }
   return { eligible: false, reason: "wrong_phase", terminalSkip: true };
 }
+
+export type PastDueOverdueStart = "pending_flip" | "partial_keep_status" | "none";
+
+/**
+ * A line whose due date has already passed.
+ * pending still flips to overdue.
+ * partially_paid keeps that status so the recorded partial payment stays visible,
+ * and starts the overdue reminder series once.
+ */
+export function pastDueOverdueStart(
+  line: PaymentReminderLine,
+  hasExistingOverdueReminder: boolean,
+): PastDueOverdueStart {
+  if (line.status === "pending") return "pending_flip";
+  if (line.status !== "partially_paid") return "none";
+  if (!paymentLineStillOwes(line)) return "none";
+  if (hasExistingOverdueReminder) return "none";
+  return "partial_keep_status";
+}

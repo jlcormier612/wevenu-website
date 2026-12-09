@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
   isPaymentLineEligibleForReminder,
+  pastDueOverdueStart,
   paymentLineOutstanding,
   paymentLineStillOwes,
 } from "@/lib/notifications/payment-reminder-eligibility";
@@ -85,6 +87,42 @@ describe("payment reminder eligibility", () => {
       assert.equal(result.reason, "processing");
       assert.equal(result.terminalSkip, false);
     }
+  });
+
+  it("starts overdue reminders for a partially paid line without changing its status", () => {
+    const line = { status: "partially_paid", amount: 1000, paid_amount: 400 };
+    assert.equal(pastDueOverdueStart(line, false), "partial_keep_status");
+    assert.equal(pastDueOverdueStart(line, true), "none");
+  });
+
+  it("does not start overdue reminders when a partial line no longer owes money", () => {
+    assert.equal(
+      pastDueOverdueStart({ status: "partially_paid", amount: 1000, paid_amount: 1000 }, false),
+      "none",
+    );
+  });
+
+  it("still flips an unpaid pending line and ignores terminal lines", () => {
+    assert.equal(pastDueOverdueStart({ status: "pending", amount: 100, paid_amount: 0 }, false), "pending_flip");
+    assert.equal(pastDueOverdueStart({ status: "paid", amount: 100, paid_amount: 100 }, false), "none");
+    assert.equal(pastDueOverdueStart({ status: "overdue", amount: 100, paid_amount: 0 }, false), "none");
+    assert.equal(pastDueOverdueStart({ status: "cancelled", amount: 100, paid_amount: 0 }, false), "none");
+  });
+
+  it("transitions partially paid lines without rewriting their status", () => {
+    const src = readFileSync("lib/notifications/obligation-engine.ts", "utf8");
+    const fn = src.slice(
+      src.indexOf("export async function processObligationTransitions"),
+      src.indexOf("Contracts: sent + unsigned"),
+    );
+    assert.match(fn, /\.in\("status", \["pending", "partially_paid"\]\)/);
+    assert.match(fn, /pastDueOverdueStart/);
+    assert.match(fn, /if \(start === "pending_flip"\)/);
+    const pendingBranch = fn.slice(fn.indexOf('if (start === "pending_flip")'), fn.indexOf("} else {"));
+    assert.match(pendingBranch, /status: "overdue"/);
+    const partialBranch = fn.slice(fn.indexOf("} else {"), fn.indexOf("const scheduleEventId"));
+    assert.doesNotMatch(partialBranch, /status: "overdue"/);
+    assert.match(partialBranch, /"reminder_type", "upcoming"/);
   });
 
   it("treats a missing line as a terminal skip", () => {
