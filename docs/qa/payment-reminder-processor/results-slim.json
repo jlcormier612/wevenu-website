@@ -1,0 +1,380 @@
+{
+  "ok": true,
+  "stamp": "51286566",
+  "clientEmail": "pay-rem-51286566@mail.hellotocheers.test",
+  "venue": "Jen's Fancy Venue",
+  "willowGrove": {
+    "before": [
+      {
+        "id": "4da119e2-f387-4999-9bdb-f4c76f8c7933",
+        "status": "pending",
+        "next_attempt_at": "2026-12-08T17:32:01.852+00:00",
+        "reminder_type": "overdue",
+        "attempt_count": 0,
+        "scheduled_for": "2026-12-04T00:00:02.165+00:00",
+        "sent_at": null,
+        "payment_line_item_id": "0f16ed48-b700-4997-8800-1b80beb61dac"
+      },
+      {
+        "id": "7914b31c-57ba-4ab6-bb6b-f56937b42b2e",
+        "status": "pending",
+        "next_attempt_at": "2026-12-08T17:32:02.295+00:00",
+        "reminder_type": "overdue",
+        "attempt_count": 0,
+        "scheduled_for": "2026-12-05T00:00:02.912+00:00",
+        "sent_at": null,
+        "payment_line_item_id": "517c6876-9aba-4c23-aeed-289e9238e280"
+      }
+    ],
+    "after": [
+      {
+        "id": "4da119e2-f387-4999-9bdb-f4c76f8c7933",
+        "status": "pending",
+        "next_attempt_at": "2026-12-08T17:32:01.852+00:00",
+        "reminder_type": "overdue",
+        "attempt_count": 0,
+        "scheduled_for": "2026-12-04T00:00:02.165+00:00",
+        "sent_at": null,
+        "payment_line_item_id": "0f16ed48-b700-4997-8800-1b80beb61dac"
+      },
+      {
+        "id": "7914b31c-57ba-4ab6-bb6b-f56937b42b2e",
+        "status": "pending",
+        "next_attempt_at": "2026-12-08T17:32:02.295+00:00",
+        "reminder_type": "overdue",
+        "attempt_count": 0,
+        "scheduled_for": "2026-12-05T00:00:02.912+00:00",
+        "sent_at": null,
+        "payment_line_item_id": "517c6876-9aba-4c23-aeed-289e9238e280"
+      }
+    ]
+  },
+  "ownership": {
+    "taskTourResult": {
+      "processed": 1,
+      "sent": 1,
+      "failed": 0,
+      "skipped": 0,
+      "deferred": 0,
+      "errors": []
+    }
+  },
+  "overdueSend": {
+    "processorResult": {
+      "processed": 1,
+      "sent": 1,
+      "failed": 0,
+      "skipped": 0,
+      "deferred": 0,
+      "errors": []
+    },
+    "log": {
+      "id": "7455b24e-d59f-45fa-a579-23d0eba14a48",
+      "provider_message_id": "01a256b9-304a-76b3-942a-2f0aa0e1b121",
+      "recipient_email": "pay-rem-51286566@mail.hellotocheers.test",
+      "subject": "Payment overdue: Final balance \u2014 Jen's Fancy Venue",
+      "source_type": "task_reminder",
+      "status": "sent",
+      "body_preview": "Your payment of $900.00 for Final balance was due September 18, 2036 and hasn't been received yet. Please reach out to Jen's Fancy Venue to take care of this."
+    },
+    "providerId": "01a256b9-304a-76b3-942a-2f0aa0e1b121",
+    "resendAccepted": {
+      "object": "email",
+      "id": "01a256b9-304a-76b3-942a-2f0aa0e1b121",
+      "to": [
+        "pay-rem-51286566@mail.hellotocheers.test"
+      ],
+      "from": "Jen's Fancy Venue <messages@hellotocheers.com>",
+      "created_at": "2026-12-08 17:35:07.014000+00",
+      "subject": "Payment overdue: Final balance \u2014 Jen's Fancy Venue",
+      "bcc": null,
+      "cc": null,
+      "reply_to": [
+        "thread+889f2a68-abed-4bb9-bdd4-1163bd5f9533@replies.hellotocheers.com"
+      ],
+      "last_event": "sent",
+      "scheduled_at": null,
+      "message_id": "<010001a256b93165-903b9a39-623a-4b28-a79e-39c384fadbdd-000000@email.amazonses.com>"
+    },
+    "resendDelivery": {
+      "object": "email",
+      "id": "01a256b9-304a-76b3-942a-2f0aa0e1b121",
+      "to": [
+        "pay-rem-51286566@mail.hellotocheers.test"
+      ],
+      "from": "Jen's Fancy Venue <messages@hellotocheers.com>",
+      "created_at": "2026-12-08 17:35:07.014000+00",
+      "subject": "Payment overdue: Final balance \u2014 Jen's Fancy Venue",
+      "bcc": null,
+      "cc": null,
+      "reply_to": [
+        "thread+889f2a68-abed-4bb9-bdd4-1163bd5f9533@replies.hellotocheers.com"
+      ],
+      "last_event": "sent",
+      "scheduled_at": null,
+      "message_id": "<010001a256b93165-903b9a39-623a-4b28-a79e-39c384fadbdd-000000@email.amazonses.com>"
+    }
+  },
+  "duplicate": {
+    "processorResult": {
+      "processed": 0,
+      "sent": 0,
+      "failed": 0,
+      "skipped": 0,
+      "deferred": 0,
+      "errors": []
+    }
+  },
+  "skipPaid": {
+    "processorResult": {
+      "processed": 1,
+      "sent": 0,
+      "failed": 0,
+      "skipped": 1,
+      "deferred": 0,
+      "errors": []
+    }
+  },
+  "skipCancelled": {
+    "processorResult": {
+      "processed": 1,
+      "sent": 0,
+      "failed": 0,
+      "skipped": 1,
+      "deferred": 0,
+      "errors": []
+    }
+  },
+  "deferred": {
+    "processorResult": {
+      "processed": 0,
+      "sent": 0,
+      "failed": 0,
+      "skipped": 0,
+      "deferred": 1,
+      "errors": []
+    }
+  },
+  "tour": {
+    "log": {
+      "provider_message_id": "01a256b8-f7f4-723a-aed3-acfeb375a278",
+      "recipient_email": "pay-rem-51286566@mail.hellotocheers.test",
+      "subject": "Your tour at Jen's Fancy Venue is tomorrow \u2014 Thursday, January 9, 2042 at 9:06 AM",
+      "source_type": "task_reminder",
+      "status": "sent"
+    },
+    "resend": {
+      "object": "email",
+      "id": "01a256b8-f7f4-723a-aed3-acfeb375a278",
+      "to": [
+        "pay-rem-51286566@mail.hellotocheers.test"
+      ],
+      "from": "Hello to Cheers <jennifer@hellotocheers.com>",
+      "created_at": "2026-12-08 17:34:52.553000+00",
+      "subject": "Your tour at Jen's Fancy Venue is tomorrow \u2014 Thursday, January 9, 2042 at 9:06 AM",
+      "bcc": null,
+      "cc": null,
+      "reply_to": [
+        "thread+889f2a68-abed-4bb9-bdd4-1163bd5f9533@replies.hellotocheers.com"
+      ],
+      "last_event": "sent",
+      "scheduled_at": null,
+      "message_id": "<010001a256b8f8ec-03f99e3b-348b-4206-ab8a-5d5f3d9cb637-000000@email.amazonses.com>"
+    }
+  },
+  "contract": {
+    "processorResult": {
+      "processed": 1,
+      "sent": 1,
+      "failed": 0,
+      "skipped": 0,
+      "deferred": 0,
+      "errors": []
+    },
+    "log": {
+      "provider_message_id": "01a256b9-7113-7a6b-a888-6024f70b23c4",
+      "recipient_email": "pay-rem-51286566@mail.hellotocheers.test",
+      "subject": "Please sign: PayRem Contract 51286566 \u2014 Jen's Fancy Venue",
+      "source_type": "task_reminder"
+    },
+    "resend": {
+      "object": "email",
+      "id": "01a256b9-7113-7a6b-a888-6024f70b23c4",
+      "to": [
+        "pay-rem-51286566@mail.hellotocheers.test"
+      ],
+      "from": "Jen's Fancy Venue <messages@hellotocheers.com>",
+      "created_at": "2026-12-08 17:35:23.531000+00",
+      "subject": "Please sign: PayRem Contract 51286566 \u2014 Jen's Fancy Venue",
+      "bcc": null,
+      "cc": null,
+      "reply_to": [
+        "thread+889f2a68-abed-4bb9-bdd4-1163bd5f9533@replies.hellotocheers.com"
+      ],
+      "last_event": "queued",
+      "scheduled_at": null,
+      "message_id": null
+    }
+  },
+  "sendNow": {
+    "skipped": {
+      "kind": "skipped",
+      "message": "Checked due reminders \u2014 none could be sent. They were not eligible or were missing details."
+    },
+    "deferred": {
+      "kind": "deferred",
+      "message": "Nothing new was ready to send. Some reminders are waiting to retry."
+    },
+    "sent": {
+      "kind": "sent",
+      "message": "1 reminder sent."
+    },
+    "empty": {
+      "kind": "empty",
+      "message": "Nothing was due to send."
+    }
+  },
+  "checks": [
+    {
+      "name": "willow_grove_snapshot_before",
+      "pass": true,
+      "detail": "pending_payment_reminders=2"
+    },
+    {
+      "name": "fixtures_created",
+      "pass": true,
+      "detail": "overdue=da4af3d0-d36e-475c-910c-dd36406dc503 paid=3e1efa86-c737-4897-a073-5d5454ce9a13 cancelled=37b830f6-2f4b-4e0e-a68e-9fe931d29d39 deferred=8adf95cb-2f90-4f6e-8549-981c4dfed912 contract=e77c36ff-5761-485d-b6e3-99cdf7f7cfc2 tour=469fd0a5-b28a-45ff-a44a-27e0fe0f8acd"
+    },
+    {
+      "name": "task_processor_does_not_claim_payment",
+      "pass": true,
+      "detail": "status=pending next=2026-12-08T17:32:49.32+00:00"
+    },
+    {
+      "name": "task_processor_does_not_claim_contract",
+      "pass": true,
+      "detail": "status=pending next=2026-12-08T17:32:49.32+00:00"
+    },
+    {
+      "name": "task_processor_sends_tour",
+      "pass": true,
+      "detail": "result={\"processed\":1,\"sent\":1,\"failed\":0,\"skipped\":0,\"deferred\":0,\"errors\":[]} tour=sent"
+    },
+    {
+      "name": "tour_resend_accepted",
+      "pass": true,
+      "detail": "id=01a256b8-f7f4-723a-aed3-acfeb375a278 last_event=sent"
+    },
+    {
+      "name": "overdue_payment_sent",
+      "pass": true,
+      "detail": "result={\"processed\":1,\"sent\":1,\"failed\":0,\"skipped\":0,\"deferred\":0,\"errors\":[]} status=sent"
+    },
+    {
+      "name": "overdue_log_is_task_reminder",
+      "pass": true,
+      "detail": "source_type=task_reminder status=sent"
+    },
+    {
+      "name": "overdue_recipient_resolved",
+      "pass": true,
+      "detail": "to=pay-rem-51286566@mail.hellotocheers.test"
+    },
+    {
+      "name": "overdue_template",
+      "pass": true,
+      "detail": "subject=Payment overdue: Final balance \u2014 Jen's Fancy Venue"
+    },
+    {
+      "name": "overdue_resend_accepted",
+      "pass": true,
+      "detail": "id=01a256b9-304a-76b3-942a-2f0aa0e1b121 last_event=sent"
+    },
+    {
+      "name": "duplicate_does_not_resend",
+      "pass": true,
+      "detail": "second={\"processed\":0,\"sent\":0,\"failed\":0,\"skipped\":0,\"deferred\":0,\"errors\":[]} log_count=1"
+    },
+    {
+      "name": "paid_line_skipped_no_lease",
+      "pass": true,
+      "detail": "result={\"processed\":1,\"sent\":0,\"failed\":0,\"skipped\":1,\"deferred\":0,\"errors\":[]} status=skipped"
+    },
+    {
+      "name": "cancelled_line_skipped",
+      "pass": true,
+      "detail": "result={\"processed\":1,\"sent\":0,\"failed\":0,\"skipped\":1,\"deferred\":0,\"errors\":[]} status=skipped"
+    },
+    {
+      "name": "leased_reminder_deferred",
+      "pass": true,
+      "detail": "result={\"processed\":0,\"sent\":0,\"failed\":0,\"skipped\":0,\"deferred\":1,\"errors\":[]} status=pending next=2026-12-08T17:44:49.32+00:00"
+    },
+    {
+      "name": "contract_processor_sends",
+      "pass": true,
+      "detail": "result={\"processed\":1,\"sent\":1,\"failed\":0,\"skipped\":0,\"deferred\":0,\"errors\":[]} status=sent"
+    },
+    {
+      "name": "contract_resend_accepted",
+      "pass": true,
+      "detail": "id=01a256b9-7113-7a6b-a888-6024f70b23c4 last_event=queued"
+    },
+    {
+      "name": "send_now_skipped_not_empty",
+      "pass": true,
+      "detail": "Checked due reminders \u2014 none could be sent. They were not eligible or were missing details."
+    },
+    {
+      "name": "send_now_deferred_not_empty",
+      "pass": true,
+      "detail": "Nothing new was ready to send. Some reminders are waiting to retry."
+    },
+    {
+      "name": "send_now_sent",
+      "pass": true,
+      "detail": "1 reminder sent."
+    },
+    {
+      "name": "send_now_empty",
+      "pass": true,
+      "detail": "Nothing was due to send."
+    },
+    {
+      "name": "willow_grove_untouched",
+      "pass": true,
+      "detail": "before=2 after=2"
+    }
+  ],
+  "servingImage": "405254329873.dkr.ecr.us-east-1.amazonaws.com/htc-sandbox-venue-app@sha256:49063d0455c268e68799c720defb3f518731a529ee1e70c9e29ff5f077d9f8c1",
+  "communicationMode": "real",
+  "fromEmail": "Hello to Cheers <jennifer@hellotocheers.com>",
+  "checks_summary": {
+    "ok": true,
+    "passed": [
+      "willow_grove_snapshot_before",
+      "fixtures_created",
+      "task_processor_does_not_claim_payment",
+      "task_processor_does_not_claim_contract",
+      "task_processor_sends_tour",
+      "tour_resend_accepted",
+      "overdue_payment_sent",
+      "overdue_log_is_task_reminder",
+      "overdue_recipient_resolved",
+      "overdue_template",
+      "overdue_resend_accepted",
+      "duplicate_does_not_resend",
+      "paid_line_skipped_no_lease",
+      "cancelled_line_skipped",
+      "leased_reminder_deferred",
+      "contract_processor_sends",
+      "contract_resend_accepted",
+      "send_now_skipped_not_empty",
+      "send_now_deferred_not_empty",
+      "send_now_sent",
+      "send_now_empty",
+      "willow_grove_untouched"
+    ],
+    "failed": []
+  }
+}

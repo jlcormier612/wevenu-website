@@ -29,3 +29,35 @@ export function applyReminderScope(
   }
   return next;
 }
+
+export type ReminderOwnerFilter = "task_tour" | "payment" | "contract";
+
+/**
+ * Count due reminders that this processor owns but cannot claim yet
+ * because of an active lease or retry backoff. Counted before claiming
+ * so Send Now can distinguish "nothing due" from "waiting to retry".
+ */
+export async function countLeasedDueReminders(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  now: string,
+  owner: ReminderOwnerFilter,
+  scope?: ReminderScope,
+): Promise<number> {
+  let query = supabase
+    .from("task_reminders")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending")
+    .lte("scheduled_for", now)
+    .gt("next_attempt_at", now);
+  if (owner === "task_tour") {
+    query = query.is("payment_line_item_id", null).is("contract_id", null);
+  } else if (owner === "payment") {
+    query = query.not("payment_line_item_id", "is", null);
+  } else {
+    query = query.not("contract_id", "is", null);
+  }
+  query = applyReminderScope(query, scope);
+  const { count } = await query;
+  return count ?? 0;
+}
