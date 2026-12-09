@@ -6,9 +6,23 @@
  * Used by Lead/Client Conversation tabs and the main Inbox detail pane.
  */
 import * as React from "react";
+import Link from "next/link";
 import { Plus } from "lucide-react";
 import { ConversationThread } from "@/components/conversations/conversation-thread";
-import { canSendFirstMessage } from "@/lib/conversations/new-conversation-first-message";
+import {
+  OUTBOUND_CHANNEL_LABEL,
+  OUTBOUND_CHANNELS,
+  type OutboundChannel,
+} from "@/lib/conversations/channels";
+import {
+  newConversationChannelDisabled,
+  newConversationEmailReady,
+  type NewConversationChannelReadiness,
+} from "@/lib/conversations/new-conversation-channel-readiness";
+import {
+  canSendFirstMessage,
+  canSendFirstMessageOnChannel,
+} from "@/lib/conversations/new-conversation-first-message";
 import type { ConversationMessagePreview, ConversationSummary } from "@/lib/conversations/types";
 import type { StaffMember } from "@/lib/team/types";
 
@@ -24,6 +38,7 @@ export type ParticipantOption = {
   participantType: "lead_or_client" | "contact";
   participantId: string;
   label: string;
+  hasEmail?: boolean;
 };
 
 function badge(mode: string): string {
@@ -98,6 +113,14 @@ export function RelationshipConversationsPanel({
   const [composing, setComposing] = React.useState(false);
   const [title, setTitle] = React.useState("");
   const [draft, setDraft] = React.useState("");
+  const [emailSubject, setEmailSubject] = React.useState("");
+  const [outboundChannel, setOutboundChannel] = React.useState<OutboundChannel>("portal");
+  const [channelReadiness, setChannelReadiness] = React.useState<NewConversationChannelReadiness>({
+    emailConfigured: true,
+    smsProvisioned: true,
+    sendingDisabled: false,
+    hasPhone: true,
+  });
   const [selected, setSelected] = React.useState<Record<string, boolean>>({});
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -122,21 +145,26 @@ export function RelationshipConversationsPanel({
   }, [initialActiveId]);
 
   React.useEffect(() => {
-    if (initialConversations?.length) return;
     let cancelled = false;
     (async () => {
-      setLoading(true);
+      const needsConversationLoad = !initialConversations?.length;
+      if (needsConversationLoad) setLoading(true);
       try {
         const res = await fetch(`/api/conversations/relationship/${relationshipId}`);
         const json = (await res.json()) as {
           ok?: boolean;
           conversations?: RelationshipConversationRow[];
           participantOptions?: ParticipantOption[];
+          channelReadiness?: NewConversationChannelReadiness;
         };
         if (cancelled || !json.ok) return;
+        if (json.channelReadiness) setChannelReadiness(json.channelReadiness);
+        if (json.participantOptions?.length) {
+          setParticipantOptions(json.participantOptions);
+        }
+        if (!needsConversationLoad) return;
         const rows = json.conversations ?? [];
         setConversations(rows);
-        setParticipantOptions(json.participantOptions ?? []);
         // Prefer an already-selected local thread; otherwise parent Inbox id; else shared.
         setActiveId((current) => {
           if (current && rows.some((c) => c.id === current)) return current;
@@ -146,7 +174,7 @@ export function RelationshipConversationsPanel({
             || null;
         });
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && needsConversationLoad) setLoading(false);
       }
     })();
     return () => {
@@ -181,16 +209,54 @@ export function RelationshipConversationsPanel({
         }
       : undefined;
 
+  const selectedParticipants = participantOptions.filter(
+    (p) => selected[`${p.participantType}:${p.participantId}`],
+  );
+  const selectedCount = selectedParticipants.length;
+  const selectedHasEmail = selectedParticipants.some((p) => p.hasEmail);
+  const emailReady = newConversationEmailReady({
+    readiness: channelReadiness,
+    selectedHasEmail,
+  });
+  const channelDisabledReason =
+    outboundChannel === "email" && !emailReady
+      ? (channelReadiness.sendingDisabled
+        ? "Sending is turned off in this environment."
+        : !channelReadiness.emailConfigured
+          ? "Email isn't ready to send yet. Open Communication Health to see why."
+          : "No email address on file for the selected recipients — add one before sending.")
+      : outboundChannel === "sms" && !channelReadiness.smsProvisioned
+        ? (channelReadiness.sendingDisabled
+          ? "Sending is turned off in this environment."
+          : "Texting isn’t set up yet for your venue.")
+        : outboundChannel === "sms" && !channelReadiness.hasPhone
+          ? "There's no phone number on file for this contact."
+          : null;
+  const canSend = canSendFirstMessageOnChannel({
+    recipientCount: selectedCount,
+    body: draft,
+    channel: outboundChannel,
+    emailSubject,
+    emailReady,
+    smsProvisioned: channelReadiness.smsProvisioned,
+  }) && !channelDisabledReason;
+
   async function sendFirstMessage() {
-    const participants = participantOptions.filter(
-      (p) => selected[`${p.participantType}:${p.participantId}`],
-    );
+    const participants = selectedParticipants;
     if (!canSendFirstMessage(participants.length, draft)) {
       setError(
         participants.length
           ? "Write a message before sending."
           : "Select at least one recipient.",
       );
+      return;
+    }
+    if (outboundChannel === "email" && !emailSubject.trim()) {
+      setError("An email needs a subject line.");
+      return;
+    }
+    if (channelDisabledReason) {
+      setError(channelDisabledReason);
       return;
     }
     setBusy(true);
@@ -207,6 +273,8 @@ export function RelationshipConversationsPanel({
           relationshipId,
           title: autoTitle,
           body: message,
+          channel: outboundChannel,
+          emailSubject: outboundChannel === "email" ? emailSubject : undefined,
           participants: participants.map((p) => ({
             participantType: p.participantType,
             participantId: p.participantId,
@@ -231,6 +299,8 @@ export function RelationshipConversationsPanel({
       selectConversation(json.conversationId);
       setTitle("");
       setDraft("");
+      setEmailSubject("");
+      setOutboundChannel("portal");
       setSelected({});
     } catch {
       setError("Could not send message. Your recipients and message are still here.");
@@ -255,10 +325,7 @@ export function RelationshipConversationsPanel({
     );
   }
 
-  const selectedCount = Object.values(selected).filter(Boolean).length;
-  const selectedPreview = participantOptions
-    .filter((p) => selected[`${p.participantType}:${p.participantId}`])
-    .map((p) => p.label);
+  const selectedPreview = selectedParticipants.map((p) => p.label);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-card md:min-h-[min(70svh,44rem)] md:flex-row md:rounded-sm md:border md:border-border">
@@ -348,6 +415,67 @@ export function RelationshipConversationsPanel({
               </p>
             ) : null}
             <label className="grid gap-1 text-sm">
+              <span className="font-medium">Channel</span>
+              <select
+                aria-label="Channel"
+                data-htc-first-message-channel="true"
+                value={outboundChannel}
+                onChange={(e) => {
+                  setOutboundChannel(e.target.value as OutboundChannel);
+                  setError(null);
+                }}
+                disabled={busy}
+                className="h-9 rounded-sm border border-border bg-background px-2 text-sm"
+              >
+                {OUTBOUND_CHANNELS.map((channel) => {
+                  const disabled = newConversationChannelDisabled({
+                    channel,
+                    emailReady,
+                    smsProvisioned: channelReadiness.smsProvisioned,
+                  });
+                  const label = OUTBOUND_CHANNEL_LABEL[channel];
+                  return (
+                    <option key={channel} value={channel} disabled={disabled}>
+                      {disabled ? `${label} (not ready)` : label}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            {channelDisabledReason ? (
+              <p className="text-xs text-muted-foreground">
+                {channelDisabledReason}
+                {outboundChannel === "sms" && !channelReadiness.smsProvisioned && !channelReadiness.sendingDisabled ? (
+                  <>
+                    {" "}
+                    <Link href="/settings/communications#texting" className="underline hover:text-foreground">
+                      Enable text messaging
+                    </Link>
+                  </>
+                ) : outboundChannel === "email" && !channelReadiness.emailConfigured && !channelReadiness.sendingDisabled ? (
+                  <>
+                    {" "}
+                    <Link href="/messaging/health" className="underline hover:text-foreground">
+                      Communication Health
+                    </Link>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+            {outboundChannel === "email" ? (
+              <label className="grid gap-1 text-sm">
+                <span className="font-medium">Email subject</span>
+                <input
+                  data-htc-first-message-subject="true"
+                  value={emailSubject}
+                  onChange={(event) => setEmailSubject(event.target.value)}
+                  placeholder="Subject"
+                  disabled={busy}
+                  className="rounded-sm border border-border bg-background px-3 py-2 text-sm"
+                />
+              </label>
+            ) : null}
+            <label className="grid gap-1 text-sm">
               <span className="font-medium">Message</span>
               <textarea
                 data-htc-first-message="true"
@@ -373,9 +501,15 @@ export function RelationshipConversationsPanel({
                 type="button"
                 className="rounded-sm bg-foreground px-3 py-1.5 text-sm text-background disabled:opacity-50"
                 onClick={() => void sendFirstMessage()}
-                disabled={busy || !canSendFirstMessage(selectedCount, draft)}
+                disabled={busy || !canSend}
               >
-                {busy ? "Sending…" : "Send Message"}
+                {busy
+                  ? "Sending…"
+                  : outboundChannel === "email"
+                    ? "Send email now"
+                    : outboundChannel === "sms"
+                      ? "Send text now"
+                      : "Send portal message"}
               </button>
             </div>
           </div>
