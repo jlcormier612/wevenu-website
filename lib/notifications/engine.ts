@@ -25,14 +25,14 @@ import {
   EmailDeliveryFailure,
   emailDeliveryLeaseUntil,
 } from "@/lib/notifications/email-delivery-retry";
-import { applyReminderScope } from "@/lib/notifications/reminder-scope";
+import { applyReminderScope, countLeasedDueReminders } from "@/lib/notifications/reminder-scope";
 import { nextRecurringReminderAt } from "@/lib/notifications/schedule-times";
 import {
   buildTourReminderCoordinatorEmail,
   buildTourReminderCoupleEmail,
 } from "@/lib/notifications/tour-reminder-email";
 import { buildReminderEmail } from "@/lib/notifications/templates";
-import { determineChannel, type NotificationRole, type ProcessResult } from "@/lib/notifications/types";
+import { determineChannel, emptyProcessResult, type NotificationRole, type ProcessResult } from "@/lib/notifications/types";
 import { getVenueTimezone } from "@/lib/venue/timezone";
 
 const BATCH_SIZE = 50;  // reminders per run
@@ -64,7 +64,7 @@ export type ReminderProcessScope = {
 };
 
 export async function processReminders(scope?: ReminderProcessScope): Promise<ProcessResult> {
-  const result: ProcessResult = { processed: 0, sent: 0, failed: 0, skipped: 0, errors: [] };
+  const result: ProcessResult = emptyProcessResult();
   const supabase = getServiceClient();
   const now = new Date().toISOString();
 
@@ -85,6 +85,8 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
       )
     `)
     .eq("status", "pending")
+    .is("payment_line_item_id", null)
+    .is("contract_id", null)
     .lte("scheduled_for", now)
     .lte("next_attempt_at", now)
     .order("scheduled_for")
@@ -95,6 +97,7 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
   const { data: reminders, error } = await query;
 
   if (error) { result.errors.push(`Fetch error: ${error.message}`); return result; }
+  result.deferred += await countLeasedDueReminders(supabase, now, "task_tour", scope);
   if (!reminders?.length) return result;
 
   for (const reminder of reminders as unknown as ReminderRow[]) {
@@ -110,7 +113,7 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
       .select("id, attempt_count")
       .maybeSingle<{ id: string; attempt_count: number }>();
     if (!claimed) {
-      result.skipped++;
+      result.deferred++;
       continue;
     }
     const attemptCountBefore = claimed.attempt_count ?? 0;
@@ -139,7 +142,11 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
         continue;
       }
 
-      if (!isTourReminder && (!event || !task)) { result.skipped++; continue; }
+      if (!isTourReminder && (!event || !task)) {
+        await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+        result.skipped++;
+        continue;
+      }
 
       const role = reminder.notify_role as NotificationRole;
       const channel = determineChannel(role, "task_reminder");
@@ -162,7 +169,11 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
           recipientEmail = isTourReminder ? (tourAppt?.contact_email ?? null) : (client?.email ?? null);
         }
 
-        if (!recipientEmail) { result.skipped++; continue; }
+        if (!recipientEmail) {
+          await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+          result.skipped++;
+          continue;
+        }
 
         // Get portal token for couple links (task reminders only)
         let portalToken: string | undefined;
@@ -273,7 +284,9 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
           sendResult.method === "resend" ? sendResult.providerId ?? null : null;
         sent = true;
       } else {
-        // SMS / in_app / push — not yet implemented, skip gracefully
+        // SMS / in_app / push — not yet implemented. Release the lease so
+        // a later channel implementation can claim without waiting out a skip lease.
+        await supabase.from("task_reminders").update({ next_attempt_at: now }).eq("id", reminder.id);
         result.skipped++;
         continue;
       }
@@ -371,7 +384,7 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
  * escalated_at makes this idempotent: a task escalates exactly once.
  */
 export async function processEscalations(): Promise<ProcessResult> {
-  const result: ProcessResult = { processed: 0, sent: 0, failed: 0, skipped: 0, errors: [] };
+  const result: ProcessResult = emptyProcessResult();
   const supabase = getServiceClient();
   const today = new Date().toISOString().slice(0, 10);
 

@@ -26,8 +26,14 @@ export type ProcessResult = {
   sent: number;
   failed: number;
   skipped: number;
+  /** Due but not claimed this tick (active lease or retry backoff). */
+  deferred: number;
   errors: string[];
 };
+
+export function emptyProcessResult(): ProcessResult {
+  return { processed: 0, sent: 0, failed: 0, skipped: 0, deferred: 0, errors: [] };
+}
 
 /** Determines the delivery channel for a given role and notification type.
  *  Sprint 44: always email. Future: reads per-role preferences from DB.

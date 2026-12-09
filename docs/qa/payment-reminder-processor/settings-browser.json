@@ -1,0 +1,12 @@
+{
+  "venue": "Jen's Fancy Venue",
+  "shots": {
+    "stats": "/Users/jensmac/Desktop/HTC-PAYMENT-REMINDERS/fancy-automatic-reminders-stats.png",
+    "skipped": "/Users/jensmac/Desktop/HTC-PAYMENT-REMINDERS/fancy-send-now-skipped.png",
+    "empty": "/Users/jensmac/Desktop/HTC-PAYMENT-REMINDERS/fancy-send-now-empty.png",
+    "sent": "/Users/jensmac/Desktop/HTC-PAYMENT-REMINDERS/fancy-send-now-sent.png",
+    "deferred": "/Users/jensmac/Desktop/HTC-PAYMENT-REMINDERS/fancy-send-now-deferred.png"
+  },
+  "venueVisible": true,
+  "willowAbsent": true
+}

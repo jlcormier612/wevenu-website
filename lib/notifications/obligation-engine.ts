@@ -24,10 +24,15 @@ import {
   EmailDeliveryFailure,
   emailDeliveryLeaseUntil,
 } from "@/lib/notifications/email-delivery-retry";
-import { applyReminderScope } from "@/lib/notifications/reminder-scope";
+import { applyReminderScope, countLeasedDueReminders } from "@/lib/notifications/reminder-scope";
 import { nextRecurringReminderAt } from "@/lib/notifications/schedule-times";
 import { resolveMessageReceivedRecipients } from "@/lib/notifications/message-received-recipients";
-import type { ProcessResult } from "@/lib/notifications/types";
+import {
+  isPaymentLineEligibleForReminder,
+  pastDueOverdueStart,
+  paymentLineStillOwes,
+} from "@/lib/notifications/payment-reminder-eligibility";
+import { emptyProcessResult, type ProcessResult } from "@/lib/notifications/types";
 import { cadenceIntervalDays, type CadenceLabel } from "@/lib/notifications/obligations";
 import { getVenueTimezone } from "@/lib/venue/timezone";
 
@@ -78,6 +83,7 @@ type PaymentReminderRow = {
   attempt_count?: number;
   payment_line_items: {
     id: string; label: string; amount: number; due_date: string | null; status: string; schedule_id: string;
+    paid_amount?: number | null; refunded_amount?: number | null;
   } | null;
 };
 
@@ -101,7 +107,7 @@ export type ObligationReminderScope = {
 export async function processObligationReminders(
   scope?: ObligationReminderScope,
 ): Promise<ProcessResult> {
-  const result: ProcessResult = { processed: 0, sent: 0, failed: 0, skipped: 0, errors: [] };
+  const result: ProcessResult = emptyProcessResult();
   const supabase = getServiceClient();
   const now = new Date().toISOString();
 
@@ -123,7 +129,7 @@ async function processPaymentReminders(
     .select(`
       id, venue_id, payment_line_item_id, reminder_type, scheduled_for, after_due_recur_interval_days,
       attempt_count, next_attempt_at,
-      payment_line_items ( id, label, amount, due_date, status, schedule_id )
+      payment_line_items ( id, label, amount, due_date, status, schedule_id, paid_amount, refunded_amount )
     `)
     .eq("status", "pending")
     .not("payment_line_item_id", "is", null)
@@ -137,23 +143,31 @@ async function processPaymentReminders(
   const { data: reminders, error } = await query;
 
   if (error) { result.errors.push(`Payment reminder fetch error: ${error.message}`); return; }
+  result.deferred += await countLeasedDueReminders(supabase, now, "payment", scope);
   if (!reminders?.length) return;
 
   for (const reminder of reminders as PaymentReminderRow[]) {
     result.processed++;
     const claimed = await claimReminderForSend(supabase, reminder.id, now);
     if (!claimed) {
-      result.skipped++;
+      result.deferred++;
       continue;
     }
     const attemptCountBefore = claimed.attempt_count ?? 0;
     let recipientEmail: string | null = null;
     try {
       const item = reminder.payment_line_items;
-      if (!item || item.status !== "pending") {
-        // Paid, cancelled, or already flipped overdue by the same tick — either
-        // way this specific "upcoming" row's job is done; the overdue detector
-        // (not this function) owns what happens after the due date.
+      const eligibility = isPaymentLineEligibleForReminder(item, reminder.reminder_type);
+      if (!eligibility.eligible) {
+        if (eligibility.terminalSkip) {
+          await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+        } else {
+          await supabase.from("task_reminders").update({ next_attempt_at: now }).eq("id", reminder.id);
+        }
+        result.skipped++;
+        continue;
+      }
+      if (!item) {
         await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
         result.skipped++;
         continue;
@@ -161,11 +175,19 @@ async function processPaymentReminders(
 
       const { data: schedule } = await supabase.from("payment_schedules")
         .select("client_id, event_id").eq("id", item.schedule_id).maybeSingle();
-      if (!schedule?.client_id) { result.skipped++; continue; }
+      if (!schedule?.client_id) {
+        await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+        result.skipped++;
+        continue;
+      }
 
       const { data: client } = await supabase.from("clients")
         .select("first_name, partner_first_name, email").eq("id", schedule.client_id).maybeSingle();
-      if (!client?.email) { result.skipped++; continue; }
+      if (!client?.email) {
+        await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+        result.skipped++;
+        continue;
+      }
       recipientEmail = client.email;
 
       const { VENUE_EMAIL_BRAND_SELECT } = await import("@/lib/email/venue-brand");
@@ -229,8 +251,8 @@ async function processPaymentReminders(
       result.sent++;
 
       // Recurrence: only "overdue"-phase rows carry an interval, and only
-      // while the item is still genuinely unpaid.
-      if (reminder.after_due_recur_interval_days && item.status === "pending") {
+      // while the item is still genuinely unpaid (pending, overdue, or partial).
+      if (reminder.after_due_recur_interval_days && item && paymentLineStillOwes(item)) {
         const timezone = await getVenueTimezone(supabase, reminder.venue_id);
         await supabase.from("task_reminders").insert({
           venue_id: reminder.venue_id, payment_line_item_id: item.id,
@@ -285,13 +307,14 @@ async function processContractReminders(
   const { data: reminders, error } = await query;
 
   if (error) { result.errors.push(`Contract reminder fetch error: ${error.message}`); return; }
+  result.deferred += await countLeasedDueReminders(supabase, now, "contract", scope);
   if (!reminders?.length) return;
 
   for (const reminder of reminders as ContractReminderRow[]) {
     result.processed++;
     const claimed = await claimReminderForSend(supabase, reminder.id, now);
     if (!claimed) {
-      result.skipped++;
+      result.deferred++;
       continue;
     }
     const attemptCountBefore = claimed.attempt_count ?? 0;
@@ -304,10 +327,18 @@ async function processContractReminders(
         result.skipped++;
         continue;
       }
-      if (!contract.client_id) { result.skipped++; continue; }
+      if (!contract.client_id) {
+        await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+        result.skipped++;
+        continue;
+      }
 
       const { data: client } = await supabase.from("clients").select("email").eq("id", contract.client_id).maybeSingle();
-      if (!client?.email) { result.skipped++; continue; }
+      if (!client?.email) {
+        await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+        result.skipped++;
+        continue;
+      }
       recipientEmail = client.email;
 
       const { VENUE_EMAIL_BRAND_SELECT } = await import("@/lib/email/venue-brand");
@@ -380,29 +411,58 @@ async function processContractReminders(
 
 // ── Overdue / attention detection — fires the venue notification + first recurring reminder ──
 
-export async function processObligationTransitions(): Promise<ProcessResult> {
-  const result: ProcessResult = { processed: 0, sent: 0, failed: 0, skipped: 0, errors: [] };
-  const supabase = getServiceClient();
+export async function processObligationTransitions(
+  // Tests pass a stub. Cron and Settings omit it and keep the service client.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any = getServiceClient(),
+): Promise<ProcessResult> {
+  const result: ProcessResult = emptyProcessResult();
   const today = new Date().toISOString().slice(0, 10);
 
-  // Payments: pending -> overdue. The status flip itself is the idempotency
-  // guard — a row only matches this query once, the moment it crosses.
+  // Pending lines flip to overdue. Partially paid lines keep that status and
+  // start the same overdue reminder series once. The existing reminder row is
+  // the idempotency guard for a partial line; the status flip is the guard
+  // for a pending line.
   const { data: overdueItems, error: paymentError } = await supabase
     .from("payment_line_items")
-    .select("id, venue_id, schedule_id, label, amount, due_date, payment_schedules ( event_id )")
-    .eq("status", "pending")
+    .select("id, venue_id, schedule_id, label, amount, paid_amount, refunded_amount, due_date, status, payment_schedules ( event_id )")
+    .in("status", ["pending", "partially_paid"])
     .lt("due_date", today)
     .limit(BATCH_SIZE);
 
   if (paymentError) { result.errors.push(`Overdue payment fetch error: ${paymentError.message}`); }
 
   for (const item of (overdueItems ?? []) as unknown as {
-    id: string; venue_id: string; schedule_id: string; label: string; amount: number; due_date: string;
+    id: string; venue_id: string; schedule_id: string; label: string; amount: number;
+    paid_amount: number | null; refunded_amount: number | null; due_date: string; status: string;
     payment_schedules: { event_id: string | null }[] | { event_id: string | null } | null;
   }[]) {
+    let hasExistingOverdueReminder = false;
+    if (item.status === "partially_paid") {
+      const { data: existingOverdue } = await supabase
+        .from("task_reminders")
+        .select("id")
+        .eq("payment_line_item_id", item.id)
+        .eq("reminder_type", "overdue")
+        .limit(1);
+      hasExistingOverdueReminder = Boolean(existingOverdue?.length);
+    }
+    const start = pastDueOverdueStart(item, hasExistingOverdueReminder);
+    if (start === "none") continue;
+
     result.processed++;
     try {
-      await supabase.from("payment_line_items").update({ status: "overdue", updated_at: new Date().toISOString() }).eq("id", item.id);
+      if (start === "pending_flip") {
+        await supabase.from("payment_line_items").update({ status: "overdue", updated_at: new Date().toISOString() }).eq("id", item.id);
+      } else {
+        // Stale "upcoming" rows would still be eligible while status stays
+        // partially_paid. Cancel them so only the overdue series continues.
+        await supabase.from("task_reminders").update({ status: "cancelled" })
+          .eq("payment_line_item_id", item.id)
+          .eq("venue_id", item.venue_id)
+          .eq("reminder_type", "upcoming")
+          .eq("status", "pending");
+      }
 
       const scheduleEventId = Array.isArray(item.payment_schedules)
         ? item.payment_schedules[0]?.event_id ?? null
@@ -420,7 +480,7 @@ export async function processObligationTransitions(): Promise<ProcessResult> {
       if (notifyError) throw new Error(notifyError.message);
 
       // First recurring client reminder for the after-due phase, per the
-      // venue's cadence. If cadence is "none", no interval — no reminder.
+      // venue's cadence. If cadence is "none", no sendable reminder.
       const { data: cadenceRow } = await supabase.from("venue_reminder_cadence")
         .select("payment_after_due_cadence").eq("venue_id", item.venue_id).maybeSingle();
       const cadenceLabel = (cadenceRow?.payment_after_due_cadence ?? "daily") as CadenceLabel;
@@ -431,6 +491,15 @@ export async function processObligationTransitions(): Promise<ProcessResult> {
           reminder_type: "overdue", notify_role: "couple",
           scheduled_for: new Date().toISOString(),
           after_due_recur_interval_days: interval,
+        });
+      } else if (start === "partial_keep_status") {
+        // No client send. The row is only the once-only guard, because this
+        // line does not change status.
+        await supabase.from("task_reminders").insert({
+          venue_id: item.venue_id, payment_line_item_id: item.id,
+          reminder_type: "overdue", notify_role: "couple",
+          scheduled_for: new Date().toISOString(),
+          status: "cancelled",
         });
       }
       result.sent++;
@@ -598,7 +667,7 @@ export async function processVenueNotificationEmails(options?: {
   /** When set, only these notification types (e.g. message_received). */
   types?: string[];
 }): Promise<ProcessResult> {
-  const result: ProcessResult = { processed: 0, sent: 0, failed: 0, skipped: 0, errors: [] };
+  const result: ProcessResult = emptyProcessResult();
   const supabase = getServiceClient();
   const now = new Date().toISOString();
 
@@ -631,7 +700,7 @@ export async function processVenueNotificationEmails(options?: {
       .select("id, email_attempt_count")
       .maybeSingle<{ id: string; email_attempt_count: number }>();
     if (!claimed) {
-      result.skipped++;
+      result.deferred++;
       continue;
     }
     const attemptCountBefore = claimed.email_attempt_count ?? 0;
