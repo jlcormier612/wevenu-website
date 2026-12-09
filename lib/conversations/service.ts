@@ -33,6 +33,7 @@ import type {
   VendorRollupConversation,
 } from "@/lib/conversations/types";
 import { isSendableChannel } from "@/lib/conversations/channels";
+import { resolveSelectedFirstMessageRetry } from "@/lib/conversations/new-conversation-first-message";
 import { acceptOutboundEmail, acceptOutboundSms } from "@/lib/conversations/delivery-result";
 import { getCommunicationMode } from "@/lib/communication/mode";
 import { isTextingConversationKind, TEXTING_KIND_BLOCKED_MESSAGE } from "@/lib/conversations/texting";
@@ -711,6 +712,109 @@ export async function createSelectedRelationshipConversation(input: {
   });
   if (!id) return { ok: false, message: "Could not create conversation." };
   return { ok: true, conversationId: id };
+}
+
+const FIRST_MESSAGE_RETRY_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * Creates a selected-participant conversation and its first portal message
+ * through the existing send path. Only the submitted participants are added.
+ * A failed send removes the new empty conversation. A retry of the same
+ * recipients, label, and text does not create a second thread.
+ */
+export async function startSelectedConversationWithFirstMessage(input: {
+  relationshipId: string;
+  title?: string | null;
+  participants: Array<{ participantType: "lead_or_client" | "contact"; participantId: string }>;
+  body: string;
+}): Promise<{ ok: true; conversationId: string; messageId: string } | { ok: false; message: string }> {
+  const trimmed = input.body.trim();
+  if (!trimmed) return { ok: false, message: "Write a message before sending." };
+  if (!input.participants.length) return { ok: false, message: "Select at least one recipient." };
+
+  const actor = await (await import("@/lib/conversations/staff-conversation-access-load")).loadStaffConversationActor();
+  if (!actor?.hasMessagingSend) return { ok: false, message: "Not authorized." };
+
+  const venue = await getCurrentVenue();
+  if (!venue) return { ok: false, message: "Venue not found." };
+  const supabase = await createClient();
+  const since = new Date(Date.now() - FIRST_MESSAGE_RETRY_WINDOW_MS).toISOString();
+  const { data: recent } = await supabase
+    .from("conversations")
+    .select("id, title")
+    .eq("venue_id", venue.id)
+    .eq("relationship_id", input.relationshipId)
+    .eq("audience_mode", "selected_participants")
+    .eq("conversation_kind", "venue_couple")
+    .gte("created_at", since)
+    .order("created_at", { ascending: false })
+    .limit(15);
+
+  const rows = (recent ?? []) as Array<{ id: string; title: string | null }>;
+  const candidates = [];
+  for (const row of rows) {
+    const { data: participantRows } = await supabase
+      .from("conversation_participants")
+      .select("participant_type, participant_id")
+      .eq("conversation_id", row.id);
+    const { data: messageRows } = await supabase
+      .from("conversation_messages")
+      .select("id, body")
+      .eq("conversation_id", row.id);
+    candidates.push({
+      id: row.id,
+      title: row.title ?? "",
+      participantKeys: ((participantRows ?? []) as Array<{ participant_type: string; participant_id: string }>)
+        .filter((participant) => participant.participant_type === "lead_or_client" || participant.participant_type === "contact")
+        .map((participant) => `${participant.participant_type}:${participant.participant_id}`),
+      messages: ((messageRows ?? []) as Array<{ id: string; body: string }>).map((message) => ({
+        id: message.id,
+        body: message.body,
+      })),
+    });
+  }
+
+  const decision = resolveSelectedFirstMessageRetry({
+    candidates,
+    title: input.title ?? "",
+    participantKeys: input.participants.map((participant) => `${participant.participantType}:${participant.participantId}`),
+    body: trimmed,
+  });
+
+  if (decision.kind === "already_sent") {
+    return { ok: true, conversationId: decision.conversationId, messageId: decision.messageId };
+  }
+
+  let conversationId: string;
+  if (decision.kind === "send_into") {
+    conversationId = decision.conversationId;
+  } else {
+    const created = await createSelectedRelationshipConversation({
+      relationshipId: input.relationshipId,
+      title: input.title,
+      participants: input.participants,
+    });
+    if (!created.ok) return created;
+    conversationId = created.conversationId;
+  }
+
+  let sent: SendMessageResult;
+  try {
+    sent = await sendConversationMessage(conversationId, trimmed, "portal");
+  } catch {
+    sent = { ok: false, message: "Could not send message." };
+  }
+  if (!sent.ok) {
+    const { count } = await supabase
+      .from("conversation_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("conversation_id", conversationId);
+    if (!count) {
+      await supabase.from("conversations").delete().eq("id", conversationId).eq("venue_id", venue.id);
+    }
+    return { ok: false, message: sent.message };
+  }
+  return { ok: true, conversationId, messageId: sent.messageId! };
 }
 
 export async function addSelectedConversationParticipant(input: {
