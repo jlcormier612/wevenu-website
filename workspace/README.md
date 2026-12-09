@@ -211,11 +211,11 @@ curl -s -X POST 'http://localhost:3002/api/email/inbound' \
   -d "{\"from\":\"prospect@example.com\",\"to\":[\"relationship+REL_ID@replies.example.com\"],\"subject\":\"Re: Hello\",\"text\":\"Thanks — yes, I'd love a walkthrough.\"}"
 ```
 
-3. Dry-run first: add `"dryRun":true` or `?dry_run=1` (no writes)
+3. Dry-run first: add `"dryRun":true` or `?dry_run=1` (no writes). The request still needs a valid Svix signature. Query-string secrets and unsigned test bypasses are rejected.
 4. Confirm: Sales stage → **Responded** (no regression if already further), timeline `Inbound email received`, sequence enrollments exited, Luv briefing / Today **"Responded — F/U"** surface the venue
 5. Open Relationship → **Luv noticed** shows urgent “responded — follow up immediately” (draft only; never auto-sends)
 
-If `RESEND_WEBHOOK_SECRET` is set locally, append `?secret=YOUR_SECRET` or `?test=1` (dev only).
+A real Resend `email.received` delivery has no body. The route loads it from `GET /emails/receiving/{email_id}` and returns 503 when that retrieval can be retried.
 
 ## Project 7 — Luv (debut quality)
 
@@ -519,9 +519,9 @@ When a prospect replies to personal / sequence email:
 
 **Matching (in order)**
 
-1. Reply-To / To `relationship+{relationshipId}@inbound-domain` (set automatically on outbound when `RESEND_INBOUND_ADDRESS` is configured)
-2. `In-Reply-To` / `References` → stored Resend `provider_id` on outbound `email_sent` timeline meta
-3. From address → unique owner email match only (skipped if ambiguous)
+1. Reply-To / To `relationship+{relationshipId}@inbound-domain` (set automatically on outbound when `RESEND_INBOUND_ADDRESS` is configured). If that id is present and unknown, the reply is not attributed to another relationship.
+2. `In-Reply-To` / `References` → stored Resend `provider_id` on outbound `email_sent` timeline meta (only when the message has no `relationship+` address)
+3. From address → unique owner email match only (skipped if ambiguous, and only when the message has no `relationship+` address)
 
 **Env (workspace `.env.local`)**
 
@@ -529,13 +529,13 @@ When a prospect replies to personal / sequence email:
 |----------|---------|
 | `RESEND_API_KEY` / `EMAIL_FROM` | Outbound sends |
 | `RESEND_INBOUND_ADDRESS` | e.g. `inbox@replies.hellotocheers.com` — enables `relationship+{id}@…` Reply-To |
-| `RESEND_WEBHOOK_SECRET` | Query `?secret=` and/or Svix signature on inbound webhook (skip verify when unset for local) |
+| `RESEND_WEBHOOK_SECRET` | Svix signing secret for this Workspace webhook. Missing or empty rejects every request. |
 | `EMAIL_REPLY_TO` | Fallback Reply-To when inbound address unset |
 
 **Resend setup**
 
 1. Inbound domain + MX → Resend
-2. Inbound webhook URL → `https://<workspace-host>/api/email/inbound?secret=<RESEND_WEBHOOK_SECRET>`
+2. Webhook event `email.received` → `https://<workspace-host>/api/email/inbound` (Svix signature; the route loads the body from `GET /emails/receiving/{email_id}`)
 3. Same vars in workspace env as marketing for shared `@shared/email`
 
 Not wired to venue messaging — Relationship CRM only.

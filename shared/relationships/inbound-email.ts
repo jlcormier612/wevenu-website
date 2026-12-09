@@ -55,6 +55,8 @@ export type RecordInboundEmailResult = {
   salesStageChanged: boolean;
   stageEvent?: TimelineEvent;
   notificationId?: string;
+  /** True when this Resend email id was already recorded. No new reply or stage write. */
+  duplicate: boolean;
 };
 
 const RELATIONSHIP_PLUS_RE = /relationship\+([a-zA-Z0-9_+-]+)@/i;
@@ -140,7 +142,10 @@ export async function matchRelationshipForInboundReply(
   const { result } = await withLiveStore((store) => {
     if (subId) {
       const byId = store.relationships.find((r) => r.id === subId);
-      if (byId) return { relationshipId: byId.id, method: "subaddress" as const };
+      // A relationship+ address names one relationship. Do not fall through
+      // to owner-email or another thread when that id is absent.
+      if (!byId) return null;
+      return { relationshipId: byId.id, method: "subaddress" as const };
     }
 
     const replyIds = extractReplyMessageIds(payload.headers);
@@ -194,6 +199,8 @@ export async function recordInboundEmailReply(
   opts?: {
     matchMethod?: InboundMatchMethod;
     dryRun?: boolean;
+    /** Resend received-email id. Repeats of this id do not append another reply. */
+    providerMessageId?: string | null;
   },
 ): Promise<RecordInboundEmailResult | null> {
   const { email: fromEmail, name: fromName } = parseFromEmail(payload.from ?? "");
@@ -233,7 +240,45 @@ export async function recordInboundEmailReply(
         previousSalesStage,
         salesStage: nextSalesStage,
         salesStageChanged,
+        duplicate: false,
       } satisfies RecordInboundEmailResult;
+    }
+
+    const providerMessageId = opts?.providerMessageId?.trim() || "";
+    if (providerMessageId) {
+      const existing = store.timelineEvents.find(
+        (event) =>
+          event.relationshipId === relationshipId &&
+          event.type === "email_received" &&
+          event.meta?.resend_email_id === providerMessageId,
+      );
+      if (existing) {
+        const communicationId =
+          typeof existing.meta?.communication_id === "string"
+            ? existing.meta.communication_id
+            : "";
+        const communication =
+          store.communications.find((row) => row.id === communicationId) ??
+          ({
+            id: communicationId || existing.id,
+            relationshipId,
+            channel: "email" as const,
+            subject: payload.subject?.trim() || "(no subject)",
+            body,
+            direction: "inbound" as const,
+            occurredAt: existing.occurredAt,
+            authorName: fromName ?? fromEmail,
+          } satisfies Communication);
+        return {
+          relationship,
+          communication,
+          timelineEvent: existing,
+          previousSalesStage,
+          salesStage: previousSalesStage,
+          salesStageChanged: false,
+          duplicate: true,
+        } satisfies RecordInboundEmailResult;
+      }
     }
 
     relationship.salesStage = nextSalesStage;
@@ -269,6 +314,8 @@ export async function recordInboundEmailReply(
         match_method: opts?.matchMethod ?? null,
         sales_stage: nextSalesStage,
         previous_sales_stage: previousSalesStage,
+        communication_id: communication.id,
+        ...(providerMessageId ? { resend_email_id: providerMessageId } : {}),
       },
     };
     store.timelineEvents.push(timelineEvent);
@@ -312,6 +359,7 @@ export async function recordInboundEmailReply(
       salesStageChanged,
       stageEvent,
       notificationId: notification.id,
+      duplicate: false,
     } satisfies RecordInboundEmailResult;
   });
 

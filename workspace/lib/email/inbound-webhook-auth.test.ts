@@ -121,14 +121,21 @@ describe("workspace inbound webhook auth (fail-closed)", () => {
   it("route module uses authorizeInboundWebhook (no open-when-unset)", () => {
     const { readFileSync } = require("node:fs") as typeof import("node:fs");
     const { join } = require("node:path") as typeof import("node:path");
-    const src = readFileSync(
+    const route = readFileSync(
       join(process.cwd(), "workspace/app/api/email/inbound/route.ts"),
       "utf8",
     );
-    assert.match(src, /authorizeInboundWebhook/);
-    assert.equal(src.includes("secrets.length === 0) return true"), false);
-    assert.equal(src.includes("x-wevenu-inbound-test"), false);
-    assert.equal(src.includes("verifyQuerySecret"), false);
+    const processor = readFileSync(
+      join(process.cwd(), "workspace/lib/email/process-crm-inbound.ts"),
+      "utf8",
+    );
+    assert.match(route, /processCrmInboundEmail/);
+    assert.match(processor, /authorizeInboundWebhook/);
+    for (const src of [route, processor]) {
+      assert.equal(src.includes("secrets.length === 0) return true"), false);
+      assert.equal(src.includes("x-wevenu-inbound-test"), false);
+      assert.equal(src.includes("verifyQuerySecret"), false);
+    }
   });
 });
 
