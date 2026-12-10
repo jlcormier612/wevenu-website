@@ -59,7 +59,12 @@ export type WhiteGloveHandoffReadinessInput = {
   } | null;
   setupHubExists: boolean;
   ownerAuthUser: { id: string; email: string | null } | null;
-  ownerMembership: { user_id: string | null; email: string | null } | null;
+  ownerMembership?: { user_id: string | null; email: string | null } | null;
+  ownerMemberships?: Array<{
+    user_id: string | null;
+    email: string | null;
+    is_active?: boolean | null;
+  }> | null;
 };
 
 function emailsMatch(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -139,19 +144,49 @@ export function evaluateWhiteGloveHandoffReadiness(
     });
   }
 
-  if (input.ownerMembership) {
-    const membershipMatchesOwner =
-      Boolean(input.venue.owner_user_id) &&
-      input.ownerMembership.user_id === input.venue.owner_user_id &&
-      (!enrollment?.owner_email ||
-        !input.ownerMembership.email ||
-        emailsMatch(input.ownerMembership.email, enrollment.owner_email));
-    if (!membershipMatchesOwner) {
-      issues.push({
-        code: "owner_identity_mismatch",
-        message: "The provisioned owner account does not match the intended customer owner.",
-      });
+  const ownerMemberships = (
+    [
+      ...(input.ownerMemberships ?? []),
+      ...(input.ownerMembership ? [input.ownerMembership] : []),
+    ] as Array<{
+      user_id: string | null;
+      email: string | null;
+      is_active?: boolean | null;
+    }>
+  ).filter((membership) => membership.is_active !== false);
+
+  const identityMismatch = ownerMemberships.some((membership) => {
+    // A recorded owner that is not yet bound to an Auth user is not an identity mismatch.
+    if (!membership.user_id) return false;
+
+    const boundToDesignatedOwner =
+      Boolean(input.venue?.owner_user_id) &&
+      membership.user_id === input.venue?.owner_user_id;
+    if (
+      boundToDesignatedOwner &&
+      enrollment?.owner_email &&
+      membership.email &&
+      !emailsMatch(membership.email, enrollment.owner_email)
+    ) {
+      return true;
     }
+
+    const usesDesignatedEmail =
+      Boolean(enrollment?.owner_email) &&
+      Boolean(membership.email) &&
+      emailsMatch(membership.email, enrollment?.owner_email);
+    if (usesDesignatedEmail && membership.user_id !== input.venue?.owner_user_id) {
+      return true;
+    }
+
+    return false;
+  });
+
+  if (identityMismatch) {
+    issues.push({
+      code: "owner_identity_mismatch",
+      message: "The provisioned owner account does not match the intended customer owner.",
+    });
   }
 
   return issues;
@@ -204,12 +239,21 @@ export async function validateWhiteGloveHandoff(
     }
   }
 
-  const { data: ownerMembership } = await admin
+  const { data: ownerMemberships, error: ownerMembershipError } = await admin
     .from("venue_staff")
-    .select("user_id, email")
+    .select("user_id, email, is_active")
     .eq("venue_id", venueId)
-    .eq("is_owner", true)
-    .maybeSingle<{ user_id: string | null; email: string | null }>();
+    .eq("is_owner", true);
+
+  if (ownerMembershipError) {
+    return {
+      ok: false,
+      issues: [{
+        code: "owner_membership_unreadable",
+        message: "Owner membership could not be verified.",
+      }],
+    };
+  }
 
   const issues = evaluateWhiteGloveHandoffReadiness({
     venueId,
@@ -217,7 +261,7 @@ export async function validateWhiteGloveHandoff(
     enrollment: enrollment ?? null,
     setupHubExists: Boolean(hub),
     ownerAuthUser,
-    ownerMembership: ownerMembership ?? null,
+    ownerMemberships: ownerMemberships ?? [],
   });
 
   return issues.length === 0 ? { ok: true } : { ok: false, issues };

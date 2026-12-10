@@ -28,7 +28,7 @@ function provisioned(overrides: Partial<Parameters<typeof evaluateWhiteGloveHand
     },
     setupHubExists: true,
     ownerAuthUser: { id: OWNER_ID, email: "oehmeoasis@gmail.com" },
-    ownerMembership: null,
+    ownerMemberships: [],
     ...overrides,
   });
 }
@@ -96,20 +96,59 @@ describe("White Glove pre-handoff readiness", () => {
     assert.equal(issues.some((issue) => issue.code === "owner_identity_mismatch"), true);
   });
 
-  it("blocks an owner membership that belongs to a different user", () => {
+  it("blocks an owner membership that uses the customer email for a different user", () => {
     const issues = provisioned({
-      ownerMembership: {
+      ownerMemberships: [{
         user_id: "dac1ff14-a0d2-427a-b688-cf0eb17eb3c5",
-        email: "jennifer@hellotocheers.com",
-      },
+        email: "oehmeoasis@gmail.com",
+      }],
     });
     assert.equal(issues.some((issue) => issue.code === "owner_identity_mismatch"), true);
+  });
+
+  it("blocks a designated owner membership whose email does not match the enrollment", () => {
+    const issues = provisioned({
+      ownerMemberships: [{
+        user_id: OWNER_ID,
+        email: "someone-else@example.com",
+      }],
+    });
+    assert.equal(issues.some((issue) => issue.code === "owner_identity_mismatch"), true);
+  });
+
+  it("allows additional owners and a recorded owner that is not yet bound to an Auth user", () => {
+    const issues = provisioned({
+      ownerMemberships: [
+        { user_id: null, email: "oehmeoasis@gmail.com", is_active: true },
+        { user_id: null, email: "additional.owner@example.com", is_active: true },
+        {
+          user_id: "dac1ff14-a0d2-427a-b688-cf0eb17eb3c5",
+          email: "jennifer@hellotocheers.com",
+          is_active: true,
+        },
+        {
+          user_id: OWNER_ID,
+          email: "oehmeoasis@gmail.com",
+          is_active: true,
+        },
+      ],
+    });
+    assert.deepEqual(issues, []);
+  });
+
+  it("does not treat a null user id recorded owner as an identity mismatch", () => {
+    const issues = provisioned({
+      ownerMemberships: [{ user_id: null, email: "additional.owner@example.com" }],
+    });
+    assert.deepEqual(issues, []);
   });
 
   it("does not treat the expected pre-activation membership absence as a blocker", () => {
     const source = readFileSync("lib/onboarding/white-glove-handoff.ts", "utf8");
     assert.doesNotMatch(source, /Owner relationship\/membership is missing/);
-    assert.match(source, /ownerMembership: ownerMembership \?\? null/);
+    assert.match(source, /ownerMemberships: ownerMemberships \?\? \[\]/);
+    assert.match(source, /owner_membership_unreadable/);
+    assert.doesNotMatch(source, /\.maybeSingle<\{ user_id: string \| null; email: string \| null \}>\(\)/);
   });
 });
 
