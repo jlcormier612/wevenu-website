@@ -119,7 +119,7 @@ export async function startOperatorConfigureAction(venueId: string): Promise<voi
     throw new Error(result.error);
   }
   const { redirect } = await import("next/navigation");
-  redirect("/setup-hub");
+  redirect(`/setup-hub?hqVenue=${encodeURIComponent(venueId)}`);
 }
 
 export async function endOperatorConfigureAction(venueId: string): Promise<void> {
@@ -129,4 +129,6 @@ export async function endOperatorConfigureAction(venueId: string): Promise<void>
     throw new Error(result.error);
   }
   revalidate(venueId);
+  const { redirect } = await import("next/navigation");
+  redirect(`/admin/onboarding/${venueId}`);
 }

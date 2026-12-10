@@ -107,7 +107,18 @@ export const getCurrentVenue = cache(async (): Promise<Venue | null> => {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return null;
-  return repository.getVenueForCurrentUser(supabase);
+  const venue = await repository.getVenueForCurrentUser(supabase);
+  const { decideOperatorContext, getHqOperatorVenueContext, readOperatorVenueCookie } =
+    await import("@/lib/onboarding/operator-context");
+  const decision = decideOperatorContext({
+    cookieVenueId: await readOperatorVenueCookie(),
+    contextActive: (await getHqOperatorVenueContext()).active,
+    contextVenueId: (await getHqOperatorVenueContext()).venueId,
+    resolvedVenueId: venue?.id ?? null,
+  });
+  if (decision.status === "invalid") return null;
+  if (decision.status === "ready" && venue?.id !== decision.venueId) return null;
+  return venue;
 });
 
 /**

@@ -52,11 +52,10 @@ describe("accessTitleForLegacyRole", () => {
 });
 
 describe("venue_staff write paths supply the NOT NULL access columns", () => {
-  // Source-level guard: these two files create memberships from a role alone,
+  // Source-level guard: provisioning creates memberships from a role alone,
   // and a DB-free test cannot otherwise catch a missing NOT NULL column.
   const FILES = [
     "lib/provisioning/workspace.ts",
-    "lib/onboarding/operator-session.ts",
   ];
 
   for (const file of FILES) {
