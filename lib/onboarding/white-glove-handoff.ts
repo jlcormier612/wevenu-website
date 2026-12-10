@@ -47,33 +47,128 @@ export function resolveActivationTokenForHandoff(
   return { token: mint(), mintedNew: true };
 }
 
+export type WhiteGloveHandoffReadinessInput = {
+  venueId: string;
+  venue: { id: string; owner_user_id: string | null } | null;
+  enrollment: {
+    owner_email: string | null;
+    onboarding_type: string;
+    status: string;
+    white_glove_status: string | null;
+    venue_id: string | null;
+  } | null;
+  setupHubExists: boolean;
+  ownerAuthUser: { id: string; email: string | null } | null;
+  ownerMembership: { user_id: string | null; email: string | null } | null;
+};
+
+function emailsMatch(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/**
+ * Pre-handoff readiness. Owner membership is created later by customer
+ * activation, so its absence is the expected White Glove state.
+ */
+export function evaluateWhiteGloveHandoffReadiness(
+  input: WhiteGloveHandoffReadinessInput,
+): HandoffValidationIssue[] {
+  const issues: HandoffValidationIssue[] = [];
+
+  if (!input.venue) {
+    return [{ code: "venue_missing", message: "Venue does not exist." }];
+  }
+
+  const enrollment = input.enrollment;
+  if (!enrollment || enrollment.onboarding_type !== "white_glove") {
+    issues.push({
+      code: "enrollment_missing",
+      message: "Owner enrollment/account information is missing.",
+    });
+  } else {
+    if (enrollment.venue_id && enrollment.venue_id !== input.venueId) {
+      issues.push({
+        code: "enrollment_venue_mismatch",
+        message: "Owner enrollment is not linked to this venue.",
+      });
+    }
+    if (!enrollment.owner_email?.includes("@")) {
+      issues.push({
+        code: "owner_email_missing",
+        message: "Owner email is missing on the enrollment.",
+      });
+    }
+    if (
+      enrollment.white_glove_status === "setup_complete_access_pending" &&
+      enrollment.status !== "activated"
+    ) {
+      // Valid for retry of email send — not a blocker
+    } else if (enrollment.status === "activated") {
+      issues.push({
+        code: "already_activated",
+        message: "Customer has already activated access.",
+      });
+    }
+  }
+
+  if (!input.setupHubExists) {
+    issues.push({
+      code: "setup_hub_missing",
+      message: "Setup Hub state is missing.",
+    });
+  }
+
+  if (!input.venue.owner_user_id) {
+    issues.push({
+      code: "owner_provisioning_missing",
+      message: "Owner account provisioning is incomplete.",
+    });
+  } else if (!input.ownerAuthUser || input.ownerAuthUser.id !== input.venue.owner_user_id) {
+    issues.push({
+      code: "owner_identity_mismatch",
+      message: "The provisioned owner account does not match the intended customer owner.",
+    });
+  } else if (
+    enrollment?.owner_email?.includes("@") &&
+    !emailsMatch(input.ownerAuthUser.email, enrollment.owner_email)
+  ) {
+    issues.push({
+      code: "owner_identity_mismatch",
+      message: "The provisioned owner account does not match the intended customer owner.",
+    });
+  }
+
+  if (input.ownerMembership) {
+    const membershipMatchesOwner =
+      Boolean(input.venue.owner_user_id) &&
+      input.ownerMembership.user_id === input.venue.owner_user_id &&
+      (!enrollment?.owner_email ||
+        !input.ownerMembership.email ||
+        emailsMatch(input.ownerMembership.email, enrollment.owner_email));
+    if (!membershipMatchesOwner) {
+      issues.push({
+        code: "owner_identity_mismatch",
+        message: "The provisioned owner account does not match the intended customer owner.",
+      });
+    }
+  }
+
+  return issues;
+}
+
 export async function validateWhiteGloveHandoff(
   venueId: string,
 ): Promise<{ ok: true } | { ok: false; issues: HandoffValidationIssue[] }> {
   const admin = createAdminClient();
-  const issues: HandoffValidationIssue[] = [];
 
   const { data: venue } = await admin
     .from("venues")
     .select("id, name, owner_user_id")
     .eq("id", venueId)
-    .maybeSingle();
+    .maybeSingle<{ id: string; name: string | null; owner_user_id: string | null }>();
   if (!venue) {
-    issues.push({ code: "venue_missing", message: "Venue does not exist." });
-    return { ok: false, issues };
-  }
-
-  const { data: staff } = await admin
-    .from("venue_staff")
-    .select("id, user_id, email")
-    .eq("venue_id", venueId)
-    .eq("is_owner", true)
-    .maybeSingle();
-  if (!staff) {
-    issues.push({
-      code: "owner_membership_missing",
-      message: "Owner relationship/membership is missing.",
-    });
+    return { ok: false, issues: [{ code: "venue_missing", message: "Venue does not exist." }] };
   }
 
   const { data: enrollment } = await admin
@@ -83,51 +178,47 @@ export async function validateWhiteGloveHandoff(
     .eq("onboarding_type", "white_glove")
     .order("created_at", { ascending: false })
     .limit(1)
-    .maybeSingle();
-
-  if (!enrollment) {
-    issues.push({
-      code: "enrollment_missing",
-      message: "Owner enrollment/account information is missing.",
-    });
-  } else if (!enrollment.owner_email?.includes("@")) {
-    issues.push({
-      code: "owner_email_missing",
-      message: "Owner email is missing on the enrollment.",
-    });
-  }
-
-  if (
-    enrollment &&
-    enrollment.white_glove_status === "setup_complete_access_pending" &&
-    enrollment.status !== "activated"
-  ) {
-    // Valid for retry of email send — not a blocker
-  } else if (enrollment && enrollment.status === "activated") {
-    issues.push({
-      code: "already_activated",
-      message: "Customer has already activated access.",
-    });
-  }
+    .maybeSingle<{
+      id: string;
+      owner_email: string | null;
+      onboarding_type: string;
+      status: string;
+      white_glove_status: string | null;
+      venue_id: string | null;
+    }>();
 
   const { data: hub } = await admin
     .from("venue_setup_hub_state")
     .select("venue_id")
     .eq("venue_id", venueId)
     .maybeSingle();
-  if (!hub) {
-    issues.push({
-      code: "setup_hub_missing",
-      message: "Setup Hub state is missing.",
-    });
+
+  let ownerAuthUser: { id: string; email: string | null } | null = null;
+  if (venue.owner_user_id) {
+    const { data: authUser } = await admin.auth.admin.getUserById(venue.owner_user_id);
+    if (authUser?.user) {
+      ownerAuthUser = {
+        id: authUser.user.id,
+        email: authUser.user.email ?? null,
+      };
+    }
   }
 
-  if (!venue.owner_user_id) {
-    issues.push({
-      code: "auth_user_missing",
-      message: "Required authentication/activation information is missing.",
-    });
-  }
+  const { data: ownerMembership } = await admin
+    .from("venue_staff")
+    .select("user_id, email")
+    .eq("venue_id", venueId)
+    .eq("is_owner", true)
+    .maybeSingle<{ user_id: string | null; email: string | null }>();
+
+  const issues = evaluateWhiteGloveHandoffReadiness({
+    venueId,
+    venue,
+    enrollment: enrollment ?? null,
+    setupHubExists: Boolean(hub),
+    ownerAuthUser,
+    ownerMembership: ownerMembership ?? null,
+  });
 
   return issues.length === 0 ? { ok: true } : { ok: false, issues };
 }
