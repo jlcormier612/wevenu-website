@@ -116,17 +116,24 @@ describe("HQ operator owner-equivalent configuration permissions", () => {
     }
   });
 
-  it("does not treat ownership changes as configuration", () => {
-    assert.equal(isOperatorBlockedCapability("ownership.transfer"), true);
-    assert.equal(isOperatorBlockedCapability("ownership.add_owner"), true);
-    assert.equal(isOperatorBlockedCapability("ownership.remove_owner"), true);
-    assert.equal(isOperatorBlockedCapability("ownership.close_venue"), true);
+  it("does not add operator-only blocks to owner functionality", () => {
+    assert.equal(isOperatorBlockedCapability("ownership.transfer"), false);
+    assert.equal(isOperatorBlockedCapability("ownership.add_owner"), false);
+    assert.equal(isOperatorBlockedCapability("account.billing"), false);
+    assert.equal(isOperatorBlockedCapability("settings.integrations"), false);
     assert.equal(isOperatorBlockedCapability("settings.venue_profile"), false);
     assert.equal(isOperatorBlockedCapability("settings.availability"), false);
     assert.equal(isOperatorBlockedPath("/settings/billing"), false);
+    assert.equal(isOperatorBlockedPath("/settings/integrations"), false);
     assert.equal(isOperatorBlockedPath("/settings/business"), false);
     assert.equal(isOperatorBlockedPath("/setup-hub"), false);
-    assert.equal(isOperatorBlockedPath("/onboarding/ownership"), true);
+    assert.equal(isOperatorBlockedPath("/onboarding/ownership"), false);
+  });
+
+  it("grants the owner-only capabilities a venue owner has", () => {
+    assert.equal(hasCapability(membership, "ownership.add_owner"), true);
+    assert.equal(hasCapability(membership, "ownership.transfer"), true);
+    assert.equal(hasCapability(membership, "account.billing"), true);
   });
 
   it("does not block configuration mutations while the operator session is active", () => {
@@ -183,10 +190,21 @@ describe("HQ operator session source", () => {
     assert.match(sql, /return 'owner'/);
     assert.match(sql, /id = public\.hq_operator_active_venue_id\(\)/);
     assert.match(sql, /is_hq_admin\(\)/);
-    assert.doesNotMatch(sql, /insert into public\.venue_staff/i);
+    const operatorStart = sql.slice(
+      sql.indexOf("create or replace function public.hq_start_operator_venue_context"),
+      sql.indexOf("create or replace function public.hq_end_operator_venue_context"),
+    );
+    assert.doesNotMatch(operatorStart, /insert into public\.venue_staff/i);
+    assert.match(sql, /and is_owner = true\n      and user_id is distinct from uid;/);
     assert.match(sql, /hq_operator_owner_identity_locked/);
     assert.match(sql, /hq_operator_protect_staff_identity/);
     assert.match(sql, /new\.owner_user_id is distinct from old\.owner_user_id/);
+    assert.match(sql, /current_user_is_owner/);
+    assert.match(sql, /hq_operator_membership_not_created/);
+    assert.match(sql, /HQ operator configuration must not create a membership for the operator/);
+    assert.match(sql, /venue_export_allowed/);
+    assert.match(sql, /hq_operator_active_venue_id\(\) is distinct from p_venue_id/);
+    assert.doesNotMatch(sql, /coalesce\(is_owner, false\) = false/);
   });
 
   it("ends the operator session when returning to HQ", () => {
@@ -197,9 +215,30 @@ describe("HQ operator session source", () => {
     assert.match(exit, /\/admin\/onboarding\//);
   });
 
-  it("preserves customer ownership management for ordinary venue owners", () => {
+  it("renders the target-venue banner inside the workspace shell so it stays visible", () => {
+    const layout = readFileSync("app/(app)/layout.tsx", "utf8");
+    const shell = readFileSync("components/shell/workspace-shell.tsx", "utf8");
+    assert.match(layout, /banner=\{/);
+    assert.match(layout, /OperatorConfigureBanner/);
+    assert.match(shell, /\{banner\}/);
+    assert.match(shell, /flex-col/);
+  });
+
+  it("keeps owner management available to the operator session and ordinary owners", () => {
     const page = readFileSync("app/(app)/settings/business/page.tsx", "utf8");
-    assert.match(page, /operatorConfiguring/);
+    assert.doesNotMatch(page, /operatorConfiguring/);
     assert.match(page, /canSetupPurchaserEstablishOwners/);
+    const membership = readFileSync("lib/authorization/membership.ts", "utf8");
+    assert.doesNotMatch(membership, /Customer ownership cannot be changed during White Glove configuration/);
+    const team = readFileSync("lib/team/service.ts", "utf8");
+    assert.doesNotMatch(team, /Customer ownership cannot be changed during White Glove configuration/);
+  });
+
+  it("ends operator context without rewriting ordinary venue membership", () => {
+    const session = readFileSync("lib/onboarding/operator-session.ts", "utf8");
+    assert.match(session, /hq_end_operator_venue_context/);
+    assert.doesNotMatch(session, /set_active_venue/);
+    assert.doesNotMatch(session, /venue_staff_active_context/);
+    assert.doesNotMatch(session, /from\("venue_staff"\)/);
   });
 });

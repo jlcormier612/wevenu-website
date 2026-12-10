@@ -103,7 +103,6 @@ async function workspaceLayoutInner(children: React.ReactNode) {
   const {
     decideOperatorContext,
     getHqOperatorVenueContext,
-    isOperatorBlockedPath,
     readOperatorVenueCookie,
   } = await import("@/lib/onboarding/operator-context");
   const operatorCtx = await getHqOperatorVenueContext();
@@ -130,9 +129,6 @@ async function workspaceLayoutInner(children: React.ReactNode) {
       ? `/admin/onboarding/${encodeURIComponent(operatorDecision.venueId)}`
       : "/admin/onboarding";
     redirect(dest);
-  }
-  if (operatorDecision.status === "ready" && isOperatorBlockedPath(pathname)) {
-    redirect(`/setup-hub?hqVenue=${encodeURIComponent(operatorDecision.venueId)}`);
   }
   if (!venue) {
     // Context claimed ready but venue row missing — fail closed to picker/intake.
@@ -256,12 +252,6 @@ async function workspaceLayoutInner(children: React.ReactNode) {
   layoutFbExtra("layout_gate", "workspace_shell");
   return (
     <>
-      {operatorDecision.status === "ready" ? (
-        <OperatorConfigureBanner
-          venueId={operatorDecision.venueId}
-          venueName={venue.name}
-        />
-      ) : null}
       <SupportSessionBanner />
       <BillingAttentionBanner />
       <WorkspaceShell
@@ -282,6 +272,14 @@ async function workspaceLayoutInner(children: React.ReactNode) {
                 },
               ]
             : boot.memberships
+        }
+        banner={
+          operatorDecision.status === "ready" ? (
+            <OperatorConfigureBanner
+              venueId={operatorDecision.venueId}
+              venueName={venue.name}
+            />
+          ) : null
         }
       >
         {children}

@@ -265,12 +265,6 @@ export async function inviteStaffMember(input: StaffInviteInput): Promise<TeamAc
     if (!actor) return { ok: false, error: "Session expired." };
 
     const designateOwner = input.isOwner === true;
-    if (designateOwner) {
-      const { hqOperatorContextIsActive } = await import("@/lib/onboarding/operator-context");
-      if (await hqOperatorContextIsActive()) {
-        return { ok: false, error: "Customer ownership cannot be changed during White Glove configuration." };
-      }
-    }
     const membership = designateOwner ? await getActiveVenueMembership() : null;
     const enrollment = designateOwner
       ? await getEnrollmentOwnershipForVenue(venueId)

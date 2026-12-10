@@ -44,18 +44,15 @@ export default async function BusinessBrandSettingsPage({
   const enrollment = venue ? await getEnrollmentOwnershipForVenue(venue.id) : null;
   const actorIsOwner = membership?.isOwner === true;
   const actorIsActive = membership?.isActive === true;
-  const { hqOperatorContextIsActive } = await import("@/lib/onboarding/operator-context");
-  const operatorConfiguring = await hqOperatorContextIsActive();
   const actorCanManageOwners =
-    !operatorConfiguring &&
-    (actorIsOwner
-      || canSetupPurchaserEstablishOwners({
-        isOwner: actorIsOwner,
-        isActive: actorIsActive,
-        accessTitle: membership?.accessTitle ?? "staff",
-        actorEmail: membership?.email,
-        enrollment,
-      }));
+    actorIsOwner
+    || canSetupPurchaserEstablishOwners({
+      isOwner: actorIsOwner,
+      isActive: actorIsActive,
+      accessTitle: membership?.accessTitle ?? "staff",
+      actorEmail: membership?.email,
+      enrollment,
+    });
   const actorClarity = membership
     ? {
         staffId: membership.staffId,

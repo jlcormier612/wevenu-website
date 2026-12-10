@@ -125,17 +125,10 @@ export async function requireCapability(
   if (!isSupabaseConfigured) {
     return { ok: false, error: "Backend not configured.", status: 503 };
   }
-  const { getHqOperatorVenueContext, isOperatorBlockedCapability, operatorOwnerEquivalentMembership } =
+  const { getHqOperatorVenueContext, operatorOwnerEquivalentMembership } =
     await import("@/lib/onboarding/operator-context");
   const operatorCtx = await getHqOperatorVenueContext();
   if (operatorCtx.active && operatorCtx.venueId) {
-    if (isOperatorBlockedCapability(capability)) {
-      return {
-        ok: false,
-        error: "Customer ownership cannot be changed during White Glove configuration.",
-        status: 403,
-      };
-    }
     const membership = operatorOwnerEquivalentMembership(operatorCtx.venueId, null);
     if (!hasCapability(membership, capability)) {
       return { ok: false, error: deniedMessage, status: 403 };
@@ -160,14 +153,6 @@ export async function requireCapability(
 export async function requireOwner(
   deniedMessage = "Only an Owner can do that.",
 ): Promise<RequireCapabilityResult> {
-  const { hqOperatorContextIsActive } = await import("@/lib/onboarding/operator-context");
-  if (await hqOperatorContextIsActive()) {
-    return {
-      ok: false,
-      error: "Customer ownership cannot be changed during White Glove configuration.",
-      status: 403,
-    };
-  }
   const membership = await getActiveVenueMembership();
   if (!membership) {
     const supabase = await createClient();

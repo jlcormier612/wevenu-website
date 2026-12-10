@@ -12,14 +12,6 @@ import type { VenueMembershipRow } from "@/lib/authorization/membership";
 
 export const OPERATOR_VENUE_COOKIE = "htc_operator_venue";
 
-/** Ownership changes stay with the designated customer owner. */
-const OWNERSHIP_LOCKED_CAPABILITIES = new Set<string>([
-  "ownership.add_owner",
-  "ownership.remove_owner",
-  "ownership.transfer",
-  "ownership.close_venue",
-]);
-
 export type OperatorVenueContext = {
   active: boolean;
   venueId: string | null;
@@ -27,13 +19,15 @@ export type OperatorVenueContext = {
   expiresAt: string | null;
 };
 
+/** Owner functionality stays available during HQ operator configuration. */
 export function isOperatorBlockedCapability(capability: CapabilityKey | string): boolean {
-  return OWNERSHIP_LOCKED_CAPABILITIES.has(capability);
+  void capability;
+  return false;
 }
 
 export function isOperatorBlockedPath(pathname: string): boolean {
-  const path = pathname.split("?", 1)[0] ?? pathname;
-  return path === "/onboarding/ownership" || path.startsWith("/onboarding/ownership/");
+  void pathname;
+  return false;
 }
 
 export function operatorMutationBlocked(opts: {

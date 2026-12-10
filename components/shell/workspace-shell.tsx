@@ -43,6 +43,7 @@ export function WorkspaceShell({
   pathname,
   activeVenueId,
   memberships = [],
+  banner = null,
   children,
 }: {
   email: string;
@@ -52,13 +53,16 @@ export function WorkspaceShell({
   pathname: string;
   activeVenueId?: string;
   memberships?: VenueMembershipSummary[];
+  banner?: ReactNode;
   children: ReactNode;
 }) {
   const isInboxWorkspace = pathname === "/messaging";
 
   return (
     <NavigationPendingProvider>
-      <div className="htc-staff fixed inset-0 flex min-h-0 w-full overflow-hidden bg-background font-sans text-foreground">
+      <div className="htc-staff fixed inset-0 flex min-h-0 w-full flex-col overflow-hidden bg-background font-sans text-foreground">
+        {banner}
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <aside className="hidden h-full min-h-0 w-[15.5rem] shrink-0 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
           <div className="flex h-20 shrink-0 items-center border-b border-sidebar-border px-5">
             <Wordmark sizeClassName="h-[66.8px] w-auto" />
@@ -101,6 +105,7 @@ export function WorkspaceShell({
             <NavigationPendingMainOverlay />
           </main>
           <WorkspaceMainScrollBridge />
+        </div>
         </div>
       </div>
     </NavigationPendingProvider>
