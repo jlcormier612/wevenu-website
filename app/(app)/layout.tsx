@@ -147,7 +147,7 @@ async function workspaceLayoutInner(children: React.ReactNode) {
       Promise.all([
         admin
           .from("venue_enrollments")
-          .select("onboarding_type, status, white_glove_status, intake_token, owner_email, owner_first_name, owner_last_name, purchaser_is_owner")
+          .select("onboarding_type, status, white_glove_status, intake_token, owner_email, owner_first_name, owner_last_name, purchaser_is_owner, access_email_sent_at")
           .eq("venue_id", venue.id)
           .order("created_at", { ascending: false })
           .limit(1)
@@ -160,6 +160,7 @@ async function workspaceLayoutInner(children: React.ReactNode) {
             owner_first_name: string | null;
             owner_last_name: string | null;
             purchaser_is_owner: boolean | null;
+            access_email_sent_at: string | null;
           }>(),
         getActiveVenueMembership(),
         getCurrentUserRole(),
@@ -278,6 +279,11 @@ async function workspaceLayoutInner(children: React.ReactNode) {
             <OperatorConfigureBanner
               venueId={operatorDecision.venueId}
               venueName={venue.name}
+              managing={
+                enrollment?.status === "activated" ||
+                Boolean(enrollment?.access_email_sent_at) ||
+                enrollment?.white_glove_status === "complete"
+              }
             />
           ) : null
         }

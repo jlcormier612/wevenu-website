@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 export function OperatorConfigureBanner({
   venueId,
   venueName,
+  managing = false,
 }: {
   venueId: string;
   venueName: string;
+  managing?: boolean;
 }) {
   return (
     <div
@@ -19,13 +21,20 @@ export function OperatorConfigureBanner({
       role="status"
     >
       <p className="min-w-0 flex-1">
-        <span className="font-semibold">Configuring venue: {venueName}</span>
+        <span className="font-semibold">
+          {managing ? "Managing venue: " : "Configuring venue: "}
+          {venueName}
+        </span>
         <span className="mx-1.5 text-amber-800/70">·</span>
-        <span>White Glove setup for this customer venue</span>
+        <span>
+          {managing
+            ? "Hello to Cheers workspace for this customer venue"
+            : "White Glove setup for this customer venue"}
+        </span>
       </p>
       <form action={endOperatorConfigureAction.bind(null, venueId)}>
         <Button type="submit" variant="outline" size="sm" data-testid="hq-operator-configure-exit">
-          Return to White Glove workspace
+          {managing ? "Return to HQ" : "Return to White Glove workspace"}
         </Button>
       </form>
     </div>

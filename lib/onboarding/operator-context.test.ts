@@ -234,6 +234,32 @@ describe("HQ operator session source", () => {
     assert.doesNotMatch(team, /Customer ownership cannot be changed during White Glove configuration/);
   });
 
+  it("keeps venue workspace access available after White Glove handoff", () => {
+    const panel = readFileSync("components/hq/white-glove-operator-panel.tsx", "utf8");
+    assert.match(panel, /Open Venue Workspace/);
+    assert.match(panel, /Configure in Setup Hub/);
+    assert.match(panel, /startOperatorConfigureAction/);
+    assert.match(panel, /handedOff \? "Open Venue Workspace" : "Configure in Setup Hub"/);
+    assert.match(panel, /\{!handedOff && !confirmOpen \? \(/);
+    assert.match(panel, /Finish White Glove Setup/);
+    assert.doesNotMatch(panel, /\{!handedOff \? \(/);
+    assert.match(panel, /\{!handedOff && validationIssues\.length > 0 \? \(/);
+    assert.match(panel, /Customer access is active/);
+    assert.match(panel, /enrollmentStatus === "activated"/);
+  });
+
+  it("does not replace a designated customer owner when another owner accepts", () => {
+    const sql = readFileSync(
+      "supabase/migrations/20270412130000_hq_operator_owner_identity_preservation.sql",
+      "utf8",
+    );
+    assert.match(sql, /owner_user_id is null/);
+    assert.match(sql, /owner_user_id = v_staff\.user_id/);
+    assert.match(sql, /transfer_venue_ownership/);
+    assert.match(sql, /user_id is null/);
+    assert.match(sql, /v_enrollment\.owner_email/);
+  });
+
   it("ends operator context without rewriting ordinary venue membership", () => {
     const session = readFileSync("lib/onboarding/operator-session.ts", "utf8");
     assert.match(session, /hq_end_operator_venue_context/);

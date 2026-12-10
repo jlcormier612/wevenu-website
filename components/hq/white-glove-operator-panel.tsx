@@ -59,6 +59,7 @@ export function WhiteGloveOperatorPanel({
   venueName,
   whiteGloveStatus,
   accessEmailSentAt,
+  enrollmentStatus,
   stages,
   materials,
   intakeSummary,
@@ -68,6 +69,7 @@ export function WhiteGloveOperatorPanel({
   venueName: string;
   whiteGloveStatus: string | null;
   accessEmailSentAt: string | null;
+  enrollmentStatus?: string | null;
   stages: OperatorStageRow[];
   materials: OperatorMaterialRow[];
   intakeSummary: string | null;
@@ -134,8 +136,11 @@ export function WhiteGloveOperatorPanel({
           CRM checklist tasks track engagement only — they do not grant access.
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Status: {whiteGloveStatus ?? "unknown"} · Work on the real venue Setup Hub and
-          migration tools below.
+          Status:{" "}
+          {enrollmentStatus === "activated"
+            ? "Customer access is active"
+            : (whiteGloveStatus ?? "unknown")}{" "}
+          · Work on the real venue Setup Hub and migration tools below.
         </p>
         {pendingAccessEmail ? (
           <p className="mt-2 text-xs text-amber-800">
@@ -273,7 +278,7 @@ export function WhiteGloveOperatorPanel({
         ))}
       </div>
 
-      {validationIssues.length > 0 ? (
+      {!handedOff && validationIssues.length > 0 ? (
         <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           <p className="font-medium">Resolve before handoff</p>
           <ul className="mt-1 list-disc pl-5">
@@ -286,24 +291,26 @@ export function WhiteGloveOperatorPanel({
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-      {!handedOff ? (
-        <div className="flex flex-wrap gap-2">
-          <form action={startOperatorConfigureAction.bind(null, venueId)}>
-            <Button type="submit" variant="outline">
-              Configure in Setup Hub
-            </Button>
-          </form>
-          {!confirmOpen ? (
-            <Button type="button" onClick={() => setConfirmOpen(true)}>
-              Finish White Glove Setup
-            </Button>
-          ) : null}
-        </div>
-      ) : (
+      <div className="flex flex-wrap gap-2">
+        <form action={startOperatorConfigureAction.bind(null, venueId)}>
+          <Button type="submit" variant="outline" data-testid="hq-open-venue-workspace">
+            {handedOff ? "Open Venue Workspace" : "Configure in Setup Hub"}
+          </Button>
+        </form>
+        {!handedOff && !confirmOpen ? (
+          <Button type="button" onClick={() => setConfirmOpen(true)}>
+            Finish White Glove Setup
+          </Button>
+        ) : null}
+      </div>
+
+      {handedOff ? (
         <p className="text-sm font-medium text-emerald-700">
-          White Glove Setup Complete / Customer Access Pending
+          {enrollmentStatus === "activated"
+            ? "Customer access is active"
+            : "White Glove Setup Complete / Customer Access Pending"}
         </p>
-      )}
+      ) : null}
 
       {!handedOff && confirmOpen ? (
           <div className="space-y-3 rounded-md border p-4">

@@ -37,7 +37,7 @@ export async function getWhiteGloveOperatorView(venueId: string) {
     admin.from("venue_setup_hub_state").select("*").eq("venue_id", venueId).maybeSingle(),
     admin
       .from("venue_enrollments")
-      .select("white_glove_status, venue_name, owner_email, access_email_sent_at")
+      .select("white_glove_status, venue_name, owner_email, access_email_sent_at, status")
       .eq("venue_id", venueId)
       .eq("onboarding_type", "white_glove")
       .order("created_at", { ascending: false })
@@ -147,6 +147,7 @@ export async function getWhiteGloveOperatorView(venueId: string) {
   return {
     whiteGloveStatus: enrollmentRes.data?.white_glove_status ?? null,
     accessEmailSentAt: enrollmentRes.data?.access_email_sent_at ?? null,
+    enrollmentStatus: enrollmentRes.data?.status ?? null,
     stages,
     materials: (materialsRes.data ?? []).map(
       (m: {
