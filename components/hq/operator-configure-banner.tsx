@@ -8,10 +8,12 @@ export function OperatorConfigureBanner({
   venueId,
   venueName,
   managing = false,
+  ordinaryCustomer = false,
 }: {
   venueId: string;
   venueName: string;
   managing?: boolean;
+  ordinaryCustomer?: boolean;
 }) {
   return (
     <div
@@ -27,7 +29,7 @@ export function OperatorConfigureBanner({
         </span>
         <span className="mx-1.5 text-amber-800/70">·</span>
         <span>
-          {managing
+          {managing || ordinaryCustomer
             ? "Hello to Cheers workspace for this customer venue"
             : "White Glove setup for this customer venue"}
         </span>
@@ -35,7 +37,7 @@ export function OperatorConfigureBanner({
       <form action={endOperatorConfigureAction}>
         <input type="hidden" name="venueId" value={venueId} />
         <Button type="submit" variant="outline" size="sm" data-testid="hq-operator-configure-exit">
-          {managing ? "Return to HQ" : "Return to White Glove workspace"}
+          {managing || ordinaryCustomer ? "Return to HQ" : "Return to White Glove workspace"}
         </Button>
       </form>
     </div>

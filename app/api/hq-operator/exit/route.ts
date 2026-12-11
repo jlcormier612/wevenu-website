@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     ctx.venueId ||
     cookieVenue ||
     "";
+  const ordinaryCustomer = ctx.purpose === "customer_configure";
 
   if (venueId) {
     await endOperatorVenueSession(venueId);
@@ -30,7 +31,9 @@ export async function GET(request: Request) {
   }
 
   const dest = venueId
-    ? `/admin/onboarding/${encodeURIComponent(venueId)}`
+    ? ordinaryCustomer
+      ? `/admin/venues/${encodeURIComponent(venueId)}`
+      : `/admin/onboarding/${encodeURIComponent(venueId)}`
     : "/admin/onboarding";
   return NextResponse.redirect(new URL(dest, origin));
 }

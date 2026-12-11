@@ -8,7 +8,9 @@ import { EngagementSection } from "@/components/hq/venue-detail/engagement-secti
 import { LuvInsights } from "@/components/hq/venue-detail/luv-insights";
 import { OverviewSection } from "@/components/hq/venue-detail/overview-section";
 import { SupportSection } from "@/components/hq/venue-detail/support-section";
+import { OrdinaryCustomerOperatorButton } from "@/components/hq/venue-detail/ordinary-customer-operator-button";
 import { ViewAsButton } from "@/components/hq/venue-detail/view-as-button";
+import { ordinaryCustomerOperatorEntryAvailable } from "@/lib/onboarding/ordinary-customer-operator";
 import { getVenueHqDetail } from "@/lib/hq/venue-detail-service";
 import { getVenueCommunicationDiagnostics } from "@/lib/hq/communication-diagnostics-service";
 
@@ -18,9 +20,10 @@ type Props = { params: Promise<{ venueId: string }> };
 
 export default async function VenueHqDetailPage({ params }: Props) {
   const { venueId } = await params;
-  const [detail, diagnostics] = await Promise.all([
+  const [detail, diagnostics, ordinaryEntry] = await Promise.all([
     getVenueHqDetail(venueId),
     getVenueCommunicationDiagnostics(venueId),
+    ordinaryCustomerOperatorEntryAvailable(venueId),
   ]);
   if (!detail) notFound();
 
@@ -32,7 +35,10 @@ export default async function VenueHqDetailPage({ params }: Props) {
           <h1 className="text-2xl font-heading font-semibold text-heading mt-1">{detail.venue.name}</h1>
           <p className="text-xs text-muted-foreground">{detail.venue.email ?? "No email on file"} · venue since {new Date(detail.venue.createdAt).toLocaleDateString("en-US", { month: "short", year: "numeric" })}</p>
         </div>
-        <ViewAsButton venueId={venueId} />
+        <div className="flex flex-wrap items-center gap-2">
+          {ordinaryEntry ? <OrdinaryCustomerOperatorButton venueId={venueId} /> : null}
+          <ViewAsButton venueId={venueId} />
+        </div>
       </div>
 
       <OverviewSection activation={detail.activation} />

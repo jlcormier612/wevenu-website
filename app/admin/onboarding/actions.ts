@@ -123,8 +123,22 @@ export async function startOperatorConfigureAction(formData: FormData): Promise<
   redirect(`/setup-hub?hqVenue=${encodeURIComponent(venueId)}`);
 }
 
+export async function startOrdinaryCustomerConfigureAction(formData: FormData): Promise<void> {
+  const venueId = String(formData.get("venueId") ?? "").trim();
+  const { startOrdinaryCustomerOperatorSession } = await import("@/lib/onboarding/operator-session");
+  const result = await startOrdinaryCustomerOperatorSession(venueId);
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  const { redirect } = await import("next/navigation");
+  redirect(`/dashboard?hqVenue=${encodeURIComponent(venueId)}`);
+}
+
 export async function endOperatorConfigureAction(formData: FormData): Promise<void> {
   const venueId = String(formData.get("venueId") ?? "").trim();
+  const { getHqOperatorVenueContext } = await import("@/lib/onboarding/operator-context");
+  const current = await getHqOperatorVenueContext();
+  const ordinaryCustomer = current.purpose === "customer_configure";
   const { endOperatorVenueSession } = await import("@/lib/onboarding/operator-session");
   const result = await endOperatorVenueSession(venueId);
   if (!result.ok) {
@@ -132,5 +146,9 @@ export async function endOperatorConfigureAction(formData: FormData): Promise<vo
   }
   revalidate(venueId);
   const { redirect } = await import("next/navigation");
-  redirect(`/admin/onboarding/${venueId}`);
+  redirect(
+    ordinaryCustomer
+      ? `/admin/venues/${venueId}`
+      : `/admin/onboarding/${venueId}`,
+  );
 }

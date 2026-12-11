@@ -279,7 +279,9 @@ async function workspaceLayoutInner(children: React.ReactNode) {
             <OperatorConfigureBanner
               venueId={operatorDecision.venueId}
               venueName={venue.name}
+              ordinaryCustomer={operatorCtx.purpose === "customer_configure"}
               managing={
+                operatorCtx.purpose === "customer_configure" ||
                 enrollment?.status === "activated" ||
                 Boolean(enrollment?.access_email_sent_at) ||
                 enrollment?.white_glove_status === "complete"
