@@ -207,12 +207,20 @@ describe("HQ operator session source", () => {
     assert.doesNotMatch(sql, /coalesce\(is_owner, false\) = false/);
   });
 
-  it("ends the operator session when returning to HQ", () => {
+  it("ends the operator session only via explicit return, not every /admin GET", () => {
     const proxy = readFileSync("integrations/supabase/proxy.ts", "utf8");
-    assert.match(proxy, /\/api\/hq-operator\/exit/);
+    // Regression: auto-redirecting GET /admin → /api/hq-operator/exit killed live
+    // WG sessions (RSC revalidation / parallel HQ tabs) and left Setup Hub on the
+    // operator's ordinary venue.
+    assert.doesNotMatch(
+      proxy,
+      /pathname\.startsWith\("\/admin"\)[\s\S]{0,200}\/api\/hq-operator\/exit/,
+    );
     const exit = readFileSync("app/api/hq-operator/exit/route.ts", "utf8");
     assert.match(exit, /endOperatorVenueSession/);
     assert.match(exit, /\/admin\/onboarding\//);
+    const banner = readFileSync("components/hq/operator-configure-banner.tsx", "utf8");
+    assert.match(banner, /endOperatorConfigureAction/);
   });
 
   it("renders the target-venue banner inside the workspace shell so it stays visible", () => {

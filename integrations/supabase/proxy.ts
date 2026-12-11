@@ -223,20 +223,15 @@ export async function updateSession(
 
   // Carry the authorized operator venue on workspace navigations that drop the query.
   // Cookie is a hint; the server context remains authoritative and fails closed later.
+  //
+  // Do NOT auto-exit on GET /admin*. That used to redirect every HQ hit to
+  // /api/hq-operator/exit, which ended White Glove sessions within seconds via
+  // RSC revalidation / parallel HQ tabs / prefetch — then Setup Hub fell back
+  // to the operator's ordinary venue (e.g. Meadowbrook). Ending the session is
+  // explicit: Return to HQ (endOperatorConfigureAction) or /api/hq-operator/exit.
   {
     const operatorVenue = request.cookies.get("htc_operator_venue")?.value?.trim() || "";
     const requested = request.nextUrl.searchParams.get("hqVenue")?.trim() || "";
-    if (
-      request.method === "GET" &&
-      operatorVenue &&
-      pathname.startsWith("/admin")
-    ) {
-      const exit = request.nextUrl.clone();
-      exit.pathname = "/api/hq-operator/exit";
-      exit.search = "";
-      exit.searchParams.set("venueId", operatorVenue);
-      return NextResponse.redirect(exit);
-    }
     if (
       request.method === "GET" &&
       operatorVenue &&
