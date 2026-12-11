@@ -147,6 +147,208 @@ jobs:
           PY
           echo "Sandbox project identity verified."
 
+      - name: Run read-only HQ operator catalog verification
+        run: |
+          set -euo pipefail
+          set +x
+          if [ ! -f /tmp/sandbox-hq-operator-preflight/identity-result.txt ]; then
+            echo "::error::Sandbox project identity was not verified. Catalog verification was not run."
+            exit 1
+          fi
+          if ! grep -qx 'sandbox_project_identity=verified' /tmp/sandbox-hq-operator-preflight/identity-result.txt; then
+            echo "::error::Sandbox project identity was not verified. Catalog verification was not run."
+            exit 1
+          fi
+
+          {
+            echo "query_started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "verification=hq_operator_catalog"
+          } > /tmp/sandbox-hq-operator-preflight/operator-catalog-verification.txt
+
+          if ! psql "$SANDBOX_DB_URL" -X -v ON_ERROR_STOP=1 -P pager=off \
+            -o /tmp/sandbox-hq-operator-preflight/operator-catalog-query.txt \
+            >/tmp/sandbox-hq-operator-preflight/operator-catalog-query.stdout \
+            2>/tmp/sandbox-hq-operator-preflight/operator-catalog-query.err <<'SQL'
+          SET statement_timeout = '30s';
+          SET lock_timeout = '10s';
+          SET idle_in_transaction_session_timeout = '60s';
+          SET default_transaction_read_only = on;
+          BEGIN READ ONLY;
+
+          \echo === operator migration ledger ===
+          select expected.version,
+                 m.name,
+                 case when m.version is null then 'not_recorded' else 'recorded' end as status
+          from (values
+            ('20261412600000'),
+            ('20270412120000'),
+            ('20270412130000'),
+            ('20270412140000'),
+            ('20270412150000')
+          ) as expected(version)
+          left join supabase_migrations.schema_migrations m
+            on m.version = expected.version
+          order by expected.version;
+
+          \echo === operator table rls ===
+          select c.relname,
+                 c.relrowsecurity,
+                 c.relforcerowsecurity,
+                 pg_get_userbyid(c.relowner) as owner
+          from pg_class c
+          join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public'
+            and c.relname in ('hq_operator_venue_context', 'hq_operator_session_audit')
+          order by c.relname;
+
+          \echo === operator table columns ===
+          select table_name, column_name, data_type, is_nullable, column_default
+          from information_schema.columns
+          where table_schema = 'public'
+            and table_name in ('hq_operator_venue_context', 'hq_operator_session_audit')
+          order by table_name, ordinal_position;
+
+          \echo === operator policies ===
+          select tablename, policyname, permissive, roles::text as roles, cmd, qual, with_check
+          from pg_policies
+          where schemaname = 'public'
+            and (
+              tablename in ('hq_operator_venue_context', 'hq_operator_session_audit')
+              or policyname like 'hq_operator%'
+              or policyname like 'venues_hq_operator%'
+              or policyname like 'venue_staff_hq_operator%'
+            )
+          order by tablename, policyname;
+
+          \echo === operator table grants ===
+          select table_name, grantee, privilege_type, is_grantable
+          from information_schema.role_table_grants
+          where table_schema = 'public'
+            and table_name in ('hq_operator_venue_context', 'hq_operator_session_audit')
+          order by table_name, grantee, privilege_type;
+
+          \echo === operator table effective privileges ===
+          select t.table_name,
+                 r.rolname,
+                 has_table_privilege(r.rolname, format('public.%I', t.table_name), 'SELECT') as can_select,
+                 has_table_privilege(r.rolname, format('public.%I', t.table_name), 'INSERT') as can_insert,
+                 has_table_privilege(r.rolname, format('public.%I', t.table_name), 'UPDATE') as can_update,
+                 has_table_privilege(r.rolname, format('public.%I', t.table_name), 'DELETE') as can_delete,
+                 has_table_privilege(r.rolname, format('public.%I', t.table_name), 'TRUNCATE') as can_truncate
+          from (values
+            ('hq_operator_venue_context'),
+            ('hq_operator_session_audit')
+          ) as t(table_name)
+          cross join (values
+            ('anon'),
+            ('authenticated'),
+            ('service_role'),
+            ('postgres')
+          ) as r(rolname)
+          order by t.table_name, r.rolname;
+
+          \echo === operator function definitions ===
+          select p.proname,
+                 pg_get_function_identity_arguments(p.oid) as identity_arguments,
+                 pg_get_functiondef(p.oid) as definition
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public'
+            and p.proname in (
+              'hq_operator_active_venue_id',
+              'hq_start_operator_venue_context',
+              'hq_end_operator_venue_context',
+              'hq_get_operator_venue_context',
+              'hq_start_ordinary_customer_operator_context',
+              'hq_operator_record_session_end',
+              'hq_operator_close_observed_session',
+              'hq_operator_session_audit_append_only',
+              'hq_operator_protect_venue_identity',
+              'hq_operator_protect_staff_identity'
+            )
+          order by p.proname, identity_arguments;
+
+          \echo === function privileges ===
+          select p.proname,
+                 pg_get_function_identity_arguments(p.oid) as identity_arguments,
+                 p.proacl::text as proacl,
+                 has_function_privilege('anon', p.oid, 'EXECUTE') as anon_execute,
+                 has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_execute,
+                 has_function_privilege('service_role', p.oid, 'EXECUTE') as service_role_execute,
+                 has_function_privilege('postgres', p.oid, 'EXECUTE') as postgres_execute
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public'
+            and p.proname in (
+              'hq_operator_active_venue_id',
+              'hq_start_operator_venue_context',
+              'hq_end_operator_venue_context',
+              'hq_get_operator_venue_context',
+              'hq_start_ordinary_customer_operator_context',
+              'hq_operator_record_session_end',
+              'hq_operator_close_observed_session',
+              'hq_operator_session_audit_append_only',
+              'hq_operator_protect_venue_identity',
+              'hq_operator_protect_staff_identity',
+              'provision_enrollment_venue',
+              'activate_venue_enrollment',
+              'accept_team_invitation',
+              'complete_venue_setup',
+              'transfer_venue_ownership',
+              'current_user_venue_id',
+              'current_user_role',
+              'current_user_access_title',
+              'current_user_is_owner',
+              'merge_leads_v1',
+              'venue_export_allowed'
+            )
+          order by p.proname, identity_arguments;
+
+          \echo === operator triggers ===
+          select c.relname as table_name,
+                 t.tgname,
+                 t.tgenabled,
+                 pg_get_triggerdef(t.oid) as triggerdef
+          from pg_trigger t
+          join pg_class c on c.oid = t.tgrelid
+          join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public'
+            and not t.tgisinternal
+            and t.tgname like 'hq_operator%'
+          order by c.relname, t.tgname;
+
+          \echo === operator context constraints ===
+          select con.conname,
+                 con.contype,
+                 con.convalidated,
+                 pg_get_constraintdef(con.oid) as definition
+          from pg_constraint con
+          join pg_class c on c.oid = con.conrelid
+          join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'public'
+            and c.relname in ('hq_operator_venue_context', 'hq_operator_session_audit')
+          order by c.relname, con.conname;
+
+          ROLLBACK;
+          SQL
+          then
+            echo "::error::Read-only HQ operator catalog verification failed."
+            exit 1
+          fi
+
+          {
+            echo "query_completed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            cat /tmp/sandbox-hq-operator-preflight/operator-catalog-query.txt
+          } >> /tmp/sandbox-hq-operator-preflight/operator-catalog-verification.txt
+
+          if grep -Eiq 'postgres(ql)?://|SANDBOX_DB_URL=|eovxuojwmqqufactxtqq' \
+            /tmp/sandbox-hq-operator-preflight/operator-catalog-verification.txt; then
+            echo "::error::Catalog verification output contained a connection identifier. Artifact was not uploaded."
+            rm -f /tmp/sandbox-hq-operator-preflight/operator-catalog-verification.txt
+            exit 1
+          fi
+          echo "Read-only HQ operator catalog verification completed."
+
       - name: Run read-only activation replay ledger query
         run: |
           set -euo pipefail
@@ -337,6 +539,8 @@ jobs:
             cat /tmp/sandbox-hq-operator-preflight/ledger-20261412600000.txt
             echo "=== catalog ==="
             cat /tmp/sandbox-hq-operator-preflight/catalog.txt
+            echo "=== operator catalog verification ==="
+            cat /tmp/sandbox-hq-operator-preflight/operator-catalog-verification.txt
           } > /tmp/sandbox-hq-operator-preflight/live-sql-evidence.txt
 
           if grep -Eiq 'postgres(ql)?://|SANDBOX_DB_URL=|eovxuojwmqqufactxtqq' \
@@ -354,6 +558,7 @@ jobs:
           path: |
             /tmp/sandbox-hq-operator-preflight/live-sql-evidence.txt
             /tmp/sandbox-hq-operator-preflight/ledger-20261412600000.txt
+            /tmp/sandbox-hq-operator-preflight/operator-catalog-verification.txt
           retention-days: 7
           if-no-files-found: error
 
