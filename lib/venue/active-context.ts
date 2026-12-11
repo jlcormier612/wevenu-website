@@ -33,7 +33,8 @@ export type ActiveVenueBootstrap =
   | { status: "ready"; venueId: string; memberships: VenueMembershipSummary[] }
   | { status: "needs_selection"; memberships: VenueMembershipSummary[] }
   | { status: "no_memberships" }
-  | { status: "unauthenticated" };
+  | { status: "unauthenticated" }
+  | { status: "operator_context_invalid"; venueId: string | null };
 
 function mapMemberships(raw: unknown): VenueMembershipSummary[] {
   if (!Array.isArray(raw)) return [];
@@ -91,6 +92,46 @@ export const bootstrapActiveVenueContext = cache(async (): Promise<ActiveVenueBo
   if (!user) {
     await clearActiveVenueCookie();
     return { status: "unauthenticated" };
+  }
+
+  // HQ White Glove operator context takes precedence over membership and does
+  // not create venue_staff or rewrite the ordinary active venue.
+  const { decideOperatorContext, getHqOperatorVenueContext, readOperatorVenueCookie } =
+    await import("@/lib/onboarding/operator-context");
+  const operatorCookie = await readOperatorVenueCookie();
+  const operatorCtx = await getHqOperatorVenueContext();
+  const operatorDecision = decideOperatorContext({
+    cookieVenueId: operatorCookie,
+    contextActive: operatorCtx.active,
+    contextVenueId: operatorCtx.venueId,
+  });
+  if (operatorDecision.status === "invalid") {
+    layoutFbExtra("bootstrap_case", "operator_context_invalid");
+    return { status: "operator_context_invalid", venueId: operatorDecision.venueId };
+  }
+  if (operatorDecision.status === "ready") {
+    const { data: operatorVenue } = await supabase
+      .from("venues")
+      .select("id, name")
+      .eq("id", operatorDecision.venueId)
+      .maybeSingle<{ id: string; name: string | null }>();
+    if (!operatorVenue) {
+      layoutFbExtra("bootstrap_case", "operator_context_invalid");
+      return { status: "operator_context_invalid", venueId: operatorDecision.venueId };
+    }
+    layoutFbExtra("bootstrap_case", "operator_venue_context");
+    return {
+      status: "ready",
+      venueId: operatorVenue.id,
+      memberships: [
+        {
+          venueId: operatorVenue.id,
+          venueName: operatorVenue.name ?? "Venue",
+          role: "owner",
+          isOwner: true,
+        },
+      ],
+    };
   }
 
   // Stage 1F — active HTC support context (HQ admin) takes precedence over

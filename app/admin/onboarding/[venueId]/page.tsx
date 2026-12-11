@@ -49,6 +49,7 @@ export default async function OnboardingWorkspacePage({ params }: Props) {
         venueName={detail.venue.name}
         whiteGloveStatus={operatorView.whiteGloveStatus}
         accessEmailSentAt={operatorView.accessEmailSentAt}
+        enrollmentStatus={operatorView.enrollmentStatus}
         stages={operatorView.stages}
         materials={operatorView.materials}
         intakeSummary={operatorView.intakeSummary}

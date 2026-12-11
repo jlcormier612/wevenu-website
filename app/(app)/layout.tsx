@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { BillingAttentionBanner } from "@/components/billing/billing-attention-banner";
 import { SupportSessionBanner } from "@/components/htc-support/support-session-banner";
+import { OperatorConfigureBanner } from "@/components/hq/operator-configure-banner";
 import { WorkspaceShell } from "@/components/shell/workspace-shell";
 import { createClient } from "@/integrations/supabase/server";
 import { createAdminClient } from "@/integrations/supabase/admin";
@@ -74,6 +75,12 @@ async function workspaceLayoutInner(children: React.ReactNode) {
   if (boot.status === "unauthenticated") {
     redirect("/login");
   }
+  if (boot.status === "operator_context_invalid") {
+    const dest = boot.venueId
+      ? `/admin/onboarding/${encodeURIComponent(boot.venueId)}`
+      : "/admin/onboarding";
+    redirect(dest);
+  }
   if (boot.status === "no_memberships") {
     // Self-Setup entry for users with no venue yet. Do not redirect when already
     // on intake — that produced a 307 storm (pathname empty or self-target).
@@ -93,9 +100,42 @@ async function workspaceLayoutInner(children: React.ReactNode) {
   }
 
   const venue = await layoutFbTime("layout_get_current_venue", () => getCurrentVenue());
+  const {
+    decideOperatorContext,
+    getHqOperatorVenueContext,
+    readOperatorVenueCookie,
+  } = await import("@/lib/onboarding/operator-context");
+  const operatorCtx = await getHqOperatorVenueContext();
+  const requestedHqVenue = (() => {
+    const direct = headerList.get("x-hq-venue")?.trim() || "";
+    if (direct) return direct;
+    const referer = headerList.get("referer");
+    if (!referer) return "";
+    try {
+      return new URL(referer).searchParams.get("hqVenue")?.trim() || "";
+    } catch {
+      return "";
+    }
+  })();
+  const operatorDecision = decideOperatorContext({
+    cookieVenueId: await readOperatorVenueCookie(),
+    contextActive: operatorCtx.active,
+    contextVenueId: operatorCtx.venueId,
+    requestedVenueId: requestedHqVenue || null,
+    resolvedVenueId: venue?.id ?? null,
+  });
+  if (operatorDecision.status === "invalid") {
+    const dest = operatorDecision.venueId
+      ? `/admin/onboarding/${encodeURIComponent(operatorDecision.venueId)}`
+      : "/admin/onboarding";
+    redirect(dest);
+  }
   if (!venue) {
     // Context claimed ready but venue row missing — fail closed to picker/intake.
     redirect("/select-venue");
+  }
+  if (operatorDecision.status === "ready" && venue.id !== operatorDecision.venueId) {
+    redirect(`/admin/onboarding/${encodeURIComponent(operatorDecision.venueId)}`);
   }
   layoutFbSetVenue(venue.id);
 
@@ -107,7 +147,7 @@ async function workspaceLayoutInner(children: React.ReactNode) {
       Promise.all([
         admin
           .from("venue_enrollments")
-          .select("onboarding_type, status, white_glove_status, intake_token, owner_email, owner_first_name, owner_last_name, purchaser_is_owner")
+          .select("onboarding_type, status, white_glove_status, intake_token, owner_email, owner_first_name, owner_last_name, purchaser_is_owner, access_email_sent_at")
           .eq("venue_id", venue.id)
           .order("created_at", { ascending: false })
           .limit(1)
@@ -120,6 +160,7 @@ async function workspaceLayoutInner(children: React.ReactNode) {
             owner_first_name: string | null;
             owner_last_name: string | null;
             purchaser_is_owner: boolean | null;
+            access_email_sent_at: string | null;
           }>(),
         getActiveVenueMembership(),
         getCurrentUserRole(),
@@ -162,6 +203,7 @@ async function workspaceLayoutInner(children: React.ReactNode) {
     enrollment &&
     membership &&
     !inHtcSupportSession &&
+    operatorDecision.status !== "ready" &&
     !pathname.startsWith("/onboarding/ownership")
   ) {
     const { count: ownerCount } = await layoutFbTime("layout_owner_count", () =>
@@ -220,7 +262,31 @@ async function workspaceLayoutInner(children: React.ReactNode) {
         staffRole={staffRole}
         pathname={pathname}
         activeVenueId={boot.status === "ready" ? boot.venueId : venue.id}
-        memberships={boot.memberships}
+        memberships={
+          operatorDecision.status === "ready"
+            ? [
+                {
+                  venueId: venue.id,
+                  venueName: venue.name,
+                  role: "owner",
+                  isOwner: true,
+                },
+              ]
+            : boot.memberships
+        }
+        banner={
+          operatorDecision.status === "ready" ? (
+            <OperatorConfigureBanner
+              venueId={operatorDecision.venueId}
+              venueName={venue.name}
+              managing={
+                enrollment?.status === "activated" ||
+                Boolean(enrollment?.access_email_sent_at) ||
+                enrollment?.white_glove_status === "complete"
+              }
+            />
+          ) : null
+        }
       >
         {children}
       </WorkspaceShell>

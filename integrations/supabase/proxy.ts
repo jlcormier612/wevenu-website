@@ -221,6 +221,37 @@ export async function updateSession(
 ): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
 
+  // Carry the authorized operator venue on workspace navigations that drop the query.
+  // Cookie is a hint; the server context remains authoritative and fails closed later.
+  {
+    const operatorVenue = request.cookies.get("htc_operator_venue")?.value?.trim() || "";
+    const requested = request.nextUrl.searchParams.get("hqVenue")?.trim() || "";
+    if (
+      request.method === "GET" &&
+      operatorVenue &&
+      pathname.startsWith("/admin")
+    ) {
+      const exit = request.nextUrl.clone();
+      exit.pathname = "/api/hq-operator/exit";
+      exit.search = "";
+      exit.searchParams.set("venueId", operatorVenue);
+      return NextResponse.redirect(exit);
+    }
+    if (
+      request.method === "GET" &&
+      operatorVenue &&
+      !requested &&
+      !pathname.startsWith("/admin") &&
+      !pathname.startsWith("/api") &&
+      !pathname.startsWith("/login") &&
+      !pathname.startsWith("/auth")
+    ) {
+      const next = request.nextUrl.clone();
+      next.searchParams.set("hqVenue", operatorVenue);
+      return NextResponse.redirect(next);
+    }
+  }
+
   // Stage 1F — HTC support session mutation gate (cookie hint; DB mode is source of truth for data).
   {
     const { supportMutationBlocked } = await import(
@@ -235,6 +266,22 @@ export async function updateSession(
     if (gate.blocked) {
       return NextResponse.json(
         { error: gate.reason || "Forbidden in support session", code: "support_readonly" },
+        { status: 403 },
+      );
+    }
+  }
+
+  {
+    const { operatorMutationBlocked } = await import("@/lib/onboarding/operator-context");
+    const operatorCookie = request.cookies.get("htc_operator_venue")?.value?.trim() || null;
+    const gate = operatorMutationBlocked({
+      method: request.method,
+      pathname,
+      operatorCookie,
+    });
+    if (gate.blocked) {
+      return NextResponse.json(
+        { error: gate.reason || "Forbidden during White Glove configuration", code: "operator_blocked" },
         { status: 403 },
       );
     }
@@ -260,6 +307,9 @@ export async function updateSession(
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pathname", pathname);
+  const hqVenue = request.nextUrl.searchParams.get("hqVenue")?.trim();
+  if (hqVenue) requestHeaders.set("x-hq-venue", hqVenue);
+  else requestHeaders.delete("x-hq-venue");
 
   let supabaseResponse = NextResponse.next({
     request: { headers: requestHeaders },

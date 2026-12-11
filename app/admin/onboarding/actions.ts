@@ -112,21 +112,25 @@ export async function finishWhiteGloveSetupAction(
     : { ok: false, issues: result.issues, error: result.error };
 }
 
-export async function startOperatorConfigureAction(venueId: string): Promise<void> {
+export async function startOperatorConfigureAction(formData: FormData): Promise<void> {
+  const venueId = String(formData.get("venueId") ?? "").trim();
   const { startOperatorVenueSession } = await import("@/lib/onboarding/operator-session");
   const result = await startOperatorVenueSession(venueId);
   if (!result.ok) {
     throw new Error(result.error);
   }
   const { redirect } = await import("next/navigation");
-  redirect("/setup-hub");
+  redirect(`/setup-hub?hqVenue=${encodeURIComponent(venueId)}`);
 }
 
-export async function endOperatorConfigureAction(venueId: string): Promise<void> {
+export async function endOperatorConfigureAction(formData: FormData): Promise<void> {
+  const venueId = String(formData.get("venueId") ?? "").trim();
   const { endOperatorVenueSession } = await import("@/lib/onboarding/operator-session");
   const result = await endOperatorVenueSession(venueId);
   if (!result.ok) {
     throw new Error(result.error);
   }
   revalidate(venueId);
+  const { redirect } = await import("next/navigation");
+  redirect(`/admin/onboarding/${venueId}`);
 }

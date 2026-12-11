@@ -15,6 +15,13 @@ export default async function SelectVenuePage() {
 
   const boot = await bootstrapActiveVenueContext();
   if (boot.status === "unauthenticated") redirect("/login");
+  if (boot.status === "operator_context_invalid") {
+    redirect(
+      boot.venueId
+        ? `/admin/onboarding/${encodeURIComponent(boot.venueId)}`
+        : "/admin/onboarding",
+    );
+  }
   if (boot.status === "no_memberships") redirect("/onboarding/intake");
   if (boot.status === "ready") redirect("/dashboard");
 

@@ -52,45 +52,27 @@ describe("accessTitleForLegacyRole", () => {
 });
 
 describe("venue_staff write paths supply the NOT NULL access columns", () => {
-  // Source-level guard: these two files create memberships from a role alone,
-  // and a DB-free test cannot otherwise catch a missing NOT NULL column.
-  const FILES = [
-    "lib/provisioning/workspace.ts",
-    "lib/onboarding/operator-session.ts",
-  ];
-
-  for (const file of FILES) {
-    it(`${file} sets access_title and title_basis`, () => {
-      const source = readFileSync(file, "utf8");
-      assert.match(
-        source,
-        /access_title:/,
-        `${file} writes venue_staff without access_title, which is NOT NULL`,
-      );
-      assert.match(
-        source,
-        /title_basis:/,
-        `${file} writes venue_staff without title_basis, which is NOT NULL`,
-      );
-      assert.match(
-        source,
-        /accessTitleForLegacyRole/,
-        `${file} should derive the title from the shared mapping, not a literal`,
-      );
-    });
-  }
-
-  it("counts an access_title for every venue_staff insert/upsert in provisioning", () => {
-    // Two separate owner-membership writes live in this file; an earlier fix
-    // that only patched one of them would still break the other path.
-    const source = readFileSync("lib/provisioning/workspace.ts", "utf8");
-    const writes = source.match(/from\("venue_staff"\)\s*\.\s*(insert|upsert)/g) ?? [];
-    const titles = source.match(/access_title:/g) ?? [];
-    assert.ok(writes.length >= 2, `expected the owner upsert and insert, found ${writes.length}`);
-    assert.equal(
-      titles.length,
-      writes.length,
-      `${writes.length} venue_staff write(s) but ${titles.length} access_title assignment(s)`,
+  it("provisioning creates membership in SQL with access_title and title_basis", () => {
+    const workspace = readFileSync("lib/provisioning/workspace.ts", "utf8");
+    assert.match(workspace, /provision_enrollment_venue/);
+    assert.doesNotMatch(
+      workspace,
+      /from\("venue_staff"\)\s*\.\s*(insert|upsert)/,
+      "workspace provisioning no longer writes venue_staff directly",
     );
+
+    const provisionSql = readFileSync(
+      "supabase/migrations/20270412130000_hq_operator_owner_identity_preservation.sql",
+      "utf8",
+    );
+    const fn = provisionSql.slice(
+      provisionSql.indexOf("create or replace function public.provision_enrollment_venue"),
+      provisionSql.indexOf("revoke all on function public.provision_enrollment_venue"),
+    );
+    assert.match(fn, /insert into public\.venue_staff/);
+    assert.match(fn, /access_title, title_basis/);
+    assert.match(fn, /'administrator'/);
+    assert.match(fn, /legacy_role_for_access\('administrator', p_is_owner\)/);
+    assert.match(fn, /if p_is_owner is null or p_owner_user_id is null then/);
   });
 });
