@@ -32,7 +32,8 @@ export function OperatorConfigureBanner({
             : "White Glove setup for this customer venue"}
         </span>
       </p>
-      <form action={endOperatorConfigureAction.bind(null, venueId)}>
+      <form action={endOperatorConfigureAction}>
+        <input type="hidden" name="venueId" value={venueId} />
         <Button type="submit" variant="outline" size="sm" data-testid="hq-operator-configure-exit">
           {managing ? "Return to HQ" : "Return to White Glove workspace"}
         </Button>

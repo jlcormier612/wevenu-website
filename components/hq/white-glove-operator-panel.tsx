@@ -292,7 +292,8 @@ export function WhiteGloveOperatorPanel({
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
       <div className="flex flex-wrap gap-2">
-        <form action={startOperatorConfigureAction.bind(null, venueId)}>
+        <form action={startOperatorConfigureAction}>
+          <input type="hidden" name="venueId" value={venueId} />
           <Button type="submit" variant="outline" data-testid="hq-open-venue-workspace">
             {handedOff ? "Open Venue Workspace" : "Configure in Setup Hub"}
           </Button>

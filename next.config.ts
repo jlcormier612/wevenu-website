@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { installAtomicFontManifestWrites } from "./lib/dev/atomic-font-manifest";
+
 const configDir = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
@@ -27,6 +29,15 @@ const nextConfig: NextConfig = {
         pathname: "/**",
       },
     ],
+  },
+  webpack: (config, { dev }) => {
+    if (!dev) return config;
+    config.plugins.push({
+      apply(compiler: Parameters<typeof installAtomicFontManifestWrites>[0]) {
+        installAtomicFontManifestWrites(compiler);
+      },
+    });
+    return config;
   },
   async redirects() {
     return [
