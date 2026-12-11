@@ -17,6 +17,7 @@ export type OperatorVenueContext = {
   venueId: string | null;
   venueName: string | null;
   expiresAt: string | null;
+  purpose: string | null;
 };
 
 /** Owner functionality stays available during HQ operator configuration. */
@@ -155,7 +156,7 @@ export async function clearOperatorVenueCookie(): Promise<void> {
 
 export const getHqOperatorVenueContext = cache(async (): Promise<OperatorVenueContext> => {
   if (!isSupabaseConfigured) {
-    return { active: false, venueId: null, venueName: null, expiresAt: null };
+    return { active: false, venueId: null, venueName: null, expiresAt: null, purpose: null };
   }
   const supabase = await createClient();
   const { data } = await supabase.rpc("hq_get_operator_venue_context");
@@ -165,15 +166,17 @@ export const getHqOperatorVenueContext = cache(async (): Promise<OperatorVenueCo
     venue_id?: string | null;
     venue_name?: string | null;
     expires_at?: string | null;
+    purpose?: string | null;
   } | null;
   if (!payload?.ok || !payload.active || !payload.venue_id) {
-    return { active: false, venueId: null, venueName: null, expiresAt: null };
+    return { active: false, venueId: null, venueName: null, expiresAt: null, purpose: null };
   }
   return {
     active: true,
     venueId: String(payload.venue_id),
     venueName: payload.venue_name ? String(payload.venue_name) : null,
     expiresAt: payload.expires_at ? String(payload.expires_at) : null,
+    purpose: payload.purpose ? String(payload.purpose) : null,
   };
 });
 
