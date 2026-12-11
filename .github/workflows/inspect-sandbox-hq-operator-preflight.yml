@@ -102,6 +102,7 @@ jobs:
 
           if ! psql "$SANDBOX_DB_URL" -X -v ON_ERROR_STOP=1 -P pager=off \
             -o /tmp/sandbox-hq-operator-preflight/identity-session.txt \
+            >/tmp/sandbox-hq-operator-preflight/identity-session.stdout \
             2>/tmp/sandbox-hq-operator-preflight/identity-session.err <<'SQL'
           SET statement_timeout = '30s';
           SET lock_timeout = '10s';
@@ -146,12 +147,77 @@ jobs:
           PY
           echo "Sandbox project identity verified."
 
+      - name: Run read-only activation replay ledger query
+        run: |
+          set -euo pipefail
+          set +x
+          if [ ! -f /tmp/sandbox-hq-operator-preflight/identity-result.txt ]; then
+            echo "::error::Sandbox project identity was not verified. Ledger query was not run."
+            exit 1
+          fi
+          if ! grep -qx 'sandbox_project_identity=verified' /tmp/sandbox-hq-operator-preflight/identity-result.txt; then
+            echo "::error::Sandbox project identity was not verified. Ledger query was not run."
+            exit 1
+          fi
+
+          {
+            echo "query_started_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "requested_version=20261412600000"
+            echo "query=select version, name from supabase_migrations.schema_migrations where version = '20261412600000' order by version, name;"
+            echo "query=select count(*) as matching_rows from supabase_migrations.schema_migrations where version = '20261412600000';"
+            echo "query=select coalesce(max(version), '') as max_version, count(*) as tracked_rows from supabase_migrations.schema_migrations;"
+          } > /tmp/sandbox-hq-operator-preflight/ledger-20261412600000.txt
+
+          if ! psql "$SANDBOX_DB_URL" -X -v ON_ERROR_STOP=1 -P pager=off \
+            -o /tmp/sandbox-hq-operator-preflight/ledger-query.txt \
+            >/tmp/sandbox-hq-operator-preflight/ledger-query.stdout \
+            2>/tmp/sandbox-hq-operator-preflight/ledger-query.err <<'SQL'
+          SET statement_timeout = '30s';
+          SET lock_timeout = '10s';
+          SET idle_in_transaction_session_timeout = '60s';
+          SET default_transaction_read_only = on;
+          BEGIN READ ONLY;
+
+          select version, name
+          from supabase_migrations.schema_migrations
+          where version = '20261412600000'
+          order by version, name;
+
+          select count(*) as matching_rows
+          from supabase_migrations.schema_migrations
+          where version = '20261412600000';
+
+          select coalesce(max(version), '') as max_version,
+                 count(*) as tracked_rows
+          from supabase_migrations.schema_migrations;
+
+          ROLLBACK;
+          SQL
+          then
+            echo "::error::Read-only activation replay ledger query failed."
+            exit 1
+          fi
+
+          {
+            echo "query_completed_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            cat /tmp/sandbox-hq-operator-preflight/ledger-query.txt
+          } >> /tmp/sandbox-hq-operator-preflight/ledger-20261412600000.txt
+
+          if grep -Eiq 'postgres(ql)?://|SANDBOX_DB_URL=|eovxuojwmqqufactxtqq' \
+            /tmp/sandbox-hq-operator-preflight/ledger-20261412600000.txt; then
+            echo "::error::Ledger output contained a connection identifier. Artifact was not uploaded."
+            rm -f /tmp/sandbox-hq-operator-preflight/ledger-20261412600000.txt
+            exit 1
+          fi
+          echo "Read-only activation replay ledger query completed."
+
       - name: Run read-only catalog preflight
         run: |
           set -euo pipefail
           set +x
           if ! psql "$SANDBOX_DB_URL" -X -v ON_ERROR_STOP=1 -P pager=off \
             -o /tmp/sandbox-hq-operator-preflight/catalog.txt \
+            >/tmp/sandbox-hq-operator-preflight/catalog.stdout \
             2>/tmp/sandbox-hq-operator-preflight/catalog.err <<'SQL'
           SET statement_timeout = '30s';
           SET lock_timeout = '10s';
@@ -267,6 +333,8 @@ jobs:
             cat /tmp/sandbox-hq-operator-preflight/identity-connection.txt
             cat /tmp/sandbox-hq-operator-preflight/identity-result.txt
             cat /tmp/sandbox-hq-operator-preflight/identity-session.txt
+            echo "=== activation replay ledger ==="
+            cat /tmp/sandbox-hq-operator-preflight/ledger-20261412600000.txt
             echo "=== catalog ==="
             cat /tmp/sandbox-hq-operator-preflight/catalog.txt
           } > /tmp/sandbox-hq-operator-preflight/live-sql-evidence.txt
@@ -283,7 +351,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sandbox-hq-operator-preflight-${{ github.run_id }}
-          path: /tmp/sandbox-hq-operator-preflight/live-sql-evidence.txt
+          path: |
+            /tmp/sandbox-hq-operator-preflight/live-sql-evidence.txt
+            /tmp/sandbox-hq-operator-preflight/ledger-20261412600000.txt
           retention-days: 7
           if-no-files-found: error
 
