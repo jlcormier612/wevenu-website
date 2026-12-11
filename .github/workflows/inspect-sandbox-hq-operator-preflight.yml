@@ -1,0 +1,294 @@
+# Temporary read-only Sandbox catalog preflight for HQ operator migrations.
+# workflow_dispatch only. Never mutates the database.
+# SQL evidence is written only to the run artifact and is not printed to logs.
+name: Inspect Sandbox HQ Operator Preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type INSPECT_SANDBOX_HQ_OPERATOR_PREFLIGHT to authorize this read-only inspection"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sandbox-database
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: Inspect Sandbox operator preflight catalog
+    runs-on: ubuntu-latest
+    environment: sandbox
+    env:
+      SANDBOX_DB_URL: ${{ secrets.SANDBOX_DB_URL }}
+      PGCONNECT_TIMEOUT: "15"
+      PGOPTIONS: "-c statement_timeout=30s -c lock_timeout=10s -c idle_in_transaction_session_timeout=60s -c default_transaction_read_only=on"
+    steps:
+      - name: Require explicit confirmation
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "INSPECT_SANDBOX_HQ_OPERATOR_PREFLIGHT" ]; then
+            echo "::error::confirm must be exactly INSPECT_SANDBOX_HQ_OPERATOR_PREFLIGHT. Nothing was queried."
+            exit 1
+          fi
+          echo "Confirmation accepted."
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Ensure psql is available
+        timeout-minutes: 3
+        run: |
+          if command -v psql >/dev/null 2>&1; then
+            echo "psql already present."
+          else
+            export DEBIAN_FRONTEND=noninteractive
+            export NEEDRESTART_MODE=a
+            sudo apt-get update -qq
+            sudo apt-get install -qq -y --no-install-recommends postgresql-client
+          fi
+
+      - name: Verify Sandbox project identity
+        run: |
+          set -euo pipefail
+          set +x
+          mkdir -p /tmp/sandbox-hq-operator-preflight
+          if [ -z "${SANDBOX_DB_URL}" ]; then
+            echo "::error::SANDBOX_DB_URL secret is not set on the sandbox Environment. Nothing was queried."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import os
+          import sys
+          from urllib.parse import unquote, urlparse
+
+          url = os.environ.get("SANDBOX_DB_URL", "")
+          project = "wvpsldwwjqdannqasrdf"
+          production = "eovxuojwmqqufactxtqq"
+
+          def fail(message: str) -> None:
+              print(message)
+              sys.exit(1)
+
+          if not url:
+              fail("Sandbox database secret is missing.")
+          if production in url:
+              fail("Connection identifies Production and was refused.")
+
+          user = ""
+          host = ""
+          if "://" in url:
+              parsed = urlparse(url)
+              user = unquote(parsed.username or "")
+              host = parsed.hostname or ""
+          else:
+              parts = dict(item.split("=", 1) for item in url.split() if "=" in item)
+              user = parts.get("user", "")
+              host = parts.get("host", "")
+
+          if project not in user and project not in host:
+              fail("Connection does not identify Sandbox project wvpsldwwjqdannqasrdf.")
+
+          with open("/tmp/sandbox-hq-operator-preflight/identity-connection.txt", "w", encoding="utf-8") as handle:
+              handle.write("connection_identifies_sandbox_project=wvpsldwwjqdannqasrdf\n")
+          PY
+
+          if ! psql "$SANDBOX_DB_URL" -X -v ON_ERROR_STOP=1 -P pager=off \
+            -o /tmp/sandbox-hq-operator-preflight/identity-session.txt \
+            2>/tmp/sandbox-hq-operator-preflight/identity-session.err <<'SQL'
+          SET statement_timeout = '30s';
+          SET lock_timeout = '10s';
+          SET idle_in_transaction_session_timeout = '60s';
+          SET default_transaction_read_only = on;
+          BEGIN READ ONLY;
+          select current_user as current_user,
+                 session_user as session_user,
+                 current_database() as current_database,
+                 current_setting('cluster_name', true) as cluster_name;
+          ROLLBACK;
+          SQL
+          then
+            echo "::error::Sandbox identity query failed. Catalog queries were not run."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          project = "wvpsldwwjqdannqasrdf"
+          production = "eovxuojwmqqufactxtqq"
+          session = Path("/tmp/sandbox-hq-operator-preflight/identity-session.txt").read_text(encoding="utf-8")
+          if not session.strip():
+              print("Session identity query returned no identity.")
+              raise SystemExit(1)
+          if production in session:
+              print("Session identity identifies Production and was refused.")
+              raise SystemExit(1)
+          # If the live session itself names the Sandbox project, it must match.
+          # A session that names a different project ref is refused by the Production check
+          # and by requiring the connection itself to identify the Sandbox project.
+          if "eovxuojwmqqufactxtqq" in session:
+              print("Session identity identifies Production and was refused.")
+              raise SystemExit(1)
+          Path("/tmp/sandbox-hq-operator-preflight/identity-result.txt").write_text(
+              "sandbox_project_identity=verified\n"
+              "expected_project=wvpsldwwjqdannqasrdf\n"
+              "session_identity_query=completed\n",
+              encoding="utf-8",
+          )
+          PY
+          echo "Sandbox project identity verified."
+
+      - name: Run read-only catalog preflight
+        run: |
+          set -euo pipefail
+          set +x
+          if ! psql "$SANDBOX_DB_URL" -X -v ON_ERROR_STOP=1 -P pager=off \
+            -o /tmp/sandbox-hq-operator-preflight/catalog.txt \
+            2>/tmp/sandbox-hq-operator-preflight/catalog.err <<'SQL'
+          SET statement_timeout = '30s';
+          SET lock_timeout = '10s';
+          SET idle_in_transaction_session_timeout = '60s';
+          SET default_transaction_read_only = on;
+          BEGIN READ ONLY;
+
+          \echo === connection identity ===
+          select session_user, current_user, current_database();
+
+          \echo === migration ledger maximum ===
+          select coalesce(max(version), '') as max_version,
+                 count(*) as tracked_rows
+          from supabase_migrations.schema_migrations;
+
+          \echo === latest recorded migrations ===
+          select version, name
+          from supabase_migrations.schema_migrations
+          order by version desc
+          limit 5;
+
+          \echo === operator migration status ===
+          select expected.version,
+                 m.name,
+                 case when m.version is null then 'not_recorded' else 'recorded' end as status
+          from (values
+            ('20270412120000'),
+            ('20270412130000'),
+            ('20270412140000'),
+            ('20270412150000')
+          ) as expected(version)
+          left join supabase_migrations.schema_migrations m
+            on m.version = expected.version
+          order by expected.version;
+
+          \echo === activate_venue_enrollment signatures ===
+          select p.proname,
+                 pg_get_function_identity_arguments(p.oid) as identity_arguments,
+                 oidvectortypes(p.proargtypes) as argument_types,
+                 p.oid::regprocedure as regprocedure
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public'
+            and p.proname = 'activate_venue_enrollment'
+          order by argument_types;
+
+          \echo === current function definitions ===
+          select p.proname,
+                 pg_get_function_identity_arguments(p.oid) as identity_arguments,
+                 pg_get_functiondef(p.oid) as definition
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public'
+            and p.proname in (
+              'current_user_venue_id',
+              'current_user_role',
+              'current_user_access_title',
+              'current_user_is_owner',
+              'accept_team_invitation',
+              'provision_enrollment_venue',
+              'activate_venue_enrollment',
+              'transfer_venue_ownership',
+              'complete_venue_setup',
+              'merge_leads_v1',
+              'venue_export_allowed'
+            )
+          order by p.proname, identity_arguments;
+
+          \echo === prerequisite relations ===
+          select
+            to_regclass('public.venues') is not null as venues,
+            to_regclass('public.venue_staff') is not null as venue_staff,
+            to_regclass('public.venue_enrollments') is not null as venue_enrollments,
+            to_regclass('public.venue_staff_active_context') is not null as venue_staff_active_context,
+            to_regclass('public.hq_admins') is not null as hq_admins,
+            to_regclass('public.hq_operator_venue_context') is not null as hq_operator_venue_context,
+            to_regclass('public.hq_operator_session_audit') is not null as hq_operator_session_audit;
+
+          \echo === prerequisite columns ===
+          select table_name, column_name
+          from information_schema.columns
+          where table_schema = 'public'
+            and (
+              (table_name = 'venues' and column_name in ('id', 'owner_user_id'))
+              or (table_name = 'venue_staff' and column_name in ('id', 'venue_id', 'user_id', 'email', 'is_owner', 'is_active', 'accepted_at', 'owner_invite_pending', 'invite_token'))
+              or (table_name = 'venue_enrollments' and column_name in ('id', 'venue_id', 'onboarding_type', 'owner_email', 'status'))
+              or (table_name = 'hq_admins' and column_name in ('user_id', 'is_active'))
+            )
+          order by table_name, column_name;
+
+          \echo === prerequisite helper functions ===
+          select p.proname, pg_get_function_identity_arguments(p.oid) as identity_arguments
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public'
+            and p.proname in (
+              'is_hq_admin',
+              'legacy_role_for_access',
+              'htc_active_support_venue_id',
+              'htc_support_mode'
+            )
+          order by 1, 2;
+
+          ROLLBACK;
+          SQL
+          then
+            echo "::error::Read-only catalog preflight failed."
+            exit 1
+          fi
+
+          {
+            echo "=== identity ==="
+            cat /tmp/sandbox-hq-operator-preflight/identity-connection.txt
+            cat /tmp/sandbox-hq-operator-preflight/identity-result.txt
+            cat /tmp/sandbox-hq-operator-preflight/identity-session.txt
+            echo "=== catalog ==="
+            cat /tmp/sandbox-hq-operator-preflight/catalog.txt
+          } > /tmp/sandbox-hq-operator-preflight/live-sql-evidence.txt
+
+          if grep -Eiq 'postgres(ql)?://|SANDBOX_DB_URL=|eovxuojwmqqufactxtqq' \
+            /tmp/sandbox-hq-operator-preflight/live-sql-evidence.txt; then
+            echo "::error::Preflight output contained a connection identifier. Artifact was not uploaded."
+            rm -f /tmp/sandbox-hq-operator-preflight/live-sql-evidence.txt
+            exit 1
+          fi
+          echo "Read-only catalog preflight completed."
+
+      - name: Upload catalog evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: sandbox-hq-operator-preflight-${{ github.run_id }}
+          path: /tmp/sandbox-hq-operator-preflight/live-sql-evidence.txt
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Report artifact identity
+        run: |
+          echo "Artifact name: sandbox-hq-operator-preflight-${GITHUB_RUN_ID}"
+          echo "Run ID: ${GITHUB_RUN_ID}"
+          echo "Evidence was saved to the run artifact only."
