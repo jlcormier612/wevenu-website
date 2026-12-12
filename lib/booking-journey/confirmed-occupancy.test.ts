@@ -81,6 +81,18 @@ describe("confirmed booking occupancy", () => {
       }),
       null,
     );
+    // Prefill may carry event-wide times while spaces stay unassigned — still warn.
+    assert.match(
+      bookingConfirmationIncompleteWarning({
+        eventDate: "2099-04-01",
+        eventEndDate: null,
+        startTime: "16:00",
+        endTime: "22:00",
+        spaceId: null,
+        assignments: [],
+      }) ?? "",
+      /not selected spaces and\/or times/,
+    );
   });
 
   it("prefills from the lead and does not treat a hold as already confirmed", () => {
@@ -338,5 +350,13 @@ describe("confirmed booking occupancy", () => {
       /Assign an Event Space before booking\. This venue can host more than one event at the same time\./,
     );
     assert.match(mig, /Spaces\/times are optional at booking confirmation/);
+  });
+
+  it("occupancy assert allows date-only Booked on multi-sim venues", () => {
+    const mig = read("supabase/migrations/20270413020000_evaluate_event_availability_date_only.sql");
+    assert.match(mig, /create or replace function public\.evaluate_event_availability/);
+    assert.doesNotMatch(mig, /code', 'missing_space'/);
+    assert.match(mig, /Spaces are optional at booking confirmation/);
+    assert.match(mig, /code', 'no_spaces'/);
   });
 });

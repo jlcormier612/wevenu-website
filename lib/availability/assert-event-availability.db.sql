@@ -116,11 +116,12 @@ begin
     (v_garden,  v_venue, 'Garden',   true, 1),
     (v_terrace, v_venue, 'Terrace',  true, 2);
 
+  -- Date-only Booked: missing space_id is allowed when active spaces exist.
   v_result := public.assert_event_availability(
     v_venue, '2027-06-12', null, null, '17:00', '23:00', null, null, null
   );
-  if v_result->>'ok' is not distinct from 'true' or v_result->>'code' is distinct from 'missing_space' then
-    raise exception 'Decision 1: missing space_id must refuse, got %', v_result;
+  if v_result->>'ok' is distinct from 'true' then
+    raise exception 'Decision 1: missing space_id must succeed (date-only), got %', v_result;
   end if;
 
   v_result := public.assert_event_availability(

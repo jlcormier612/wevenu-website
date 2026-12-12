@@ -128,23 +128,23 @@ export function bookingConfirmationIncompleteWarning(
   value: ConfirmedBookingOccupancy,
 ): string | null {
   if (bookingConfirmationError(value, 1)) return null;
+  const warning =
+    "You have not selected spaces and/or times. You can save now and come back to update when ready.";
   const hasSpace = selectedSpaceIds(value).length > 0;
-  const eventWideTimes = Boolean(cleanTime(value.startTime) && cleanTime(value.endTime));
   const assignedRows = value.assignments.filter((row) => row.spaceId?.trim());
-  if (!hasSpace && !eventWideTimes) {
-    return "You have not selected spaces and/or times. You can save now and come back to update when ready.";
-  }
-  for (const row of assignedRows) {
-    const start = cleanTime(row.startTime);
-    const end = cleanTime(row.endTime);
-    const scheduled = row.scheduledDate?.trim() ?? "";
-    if (!start || !end || !DATE.test(scheduled)) {
-      return "You have not selected spaces and/or times. You can save now and come back to update when ready.";
+  // No space selected — warn even if hold/event-wide times were prefilled.
+  if (!hasSpace) return warning;
+  if (assignedRows.length > 0) {
+    for (const row of assignedRows) {
+      const start = cleanTime(row.startTime);
+      const end = cleanTime(row.endTime);
+      const scheduled = row.scheduledDate?.trim() ?? "";
+      if (!start || !end || !DATE.test(scheduled)) return warning;
     }
+    return null;
   }
-  if (hasSpace && assignedRows.length === 0 && !eventWideTimes) {
-    return "You have not selected spaces and/or times. You can save now and come back to update when ready.";
-  }
+  // Single-space / event-wide path: space present but times incomplete.
+  if (!cleanTime(value.startTime) || !cleanTime(value.endTime)) return warning;
   return null;
 }
 

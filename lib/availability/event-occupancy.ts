@@ -556,13 +556,8 @@ export function evaluateEventOccupancy(
         message: "Add an Event Space in Availability settings before booking. This venue can host more than one event at the same time.",
       };
     }
-    if (candidateSpaces.length === 0) {
-      return {
-        ok: false,
-        code: "missing_space",
-        message: "Assign an Event Space before booking. This venue can host more than one event at the same time.",
-      };
-    }
+    // Spaces are optional at booking confirmation (date-only Booked).
+    // Client warns and allows override; capacity/overlap still enforce below.
     for (const id of candidateSpaces) {
       if (!venue.allSpaceIds.includes(id)) {
         return {

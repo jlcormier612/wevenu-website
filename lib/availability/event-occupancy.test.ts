@@ -186,10 +186,9 @@ describe("simple venue (effective_max = 1)", () => {
 describe("simultaneous-event venue (Decision 1 + 2)", () => {
   const multi = venue({ effectiveMax: 2 });
 
-  it("hard-refuses a dated Event with no space_id", () => {
+  it("allows a dated Event with no space_id (date-only booking confirmation)", () => {
     const result = evaluateEventOccupancy(input({ eventDate: "2027-06-12", startTime: "17:00", endTime: "23:00" }), multi, []);
-    assert.equal(result.ok, false);
-    if (!result.ok) assert.equal(result.code, "missing_space");
+    assert.equal(result.ok, true);
   });
 
   it("hard-refuses a space_id that does not belong to the venue", () => {
@@ -660,20 +659,26 @@ describe("min_turnaround_hours", () => {
     assert.equal(otherSpace.ok, true);
   });
 
-  it("missing space remains rejected before turnaround on simultaneous venues", () => {
+  it("missing space is allowed; turnaround still applies when a space is assigned", () => {
     const multi = venue({
       effectiveMax: 2,
       minTurnaroundHours: 12,
       activeSpaceIds: [BALLROOM],
       allSpaceIds: [BALLROOM],
     });
-    const r = evaluateEventOccupancy(
+    const withoutSpace = evaluateEventOccupancy(
       input({ eventDate: "2099-06-16", startTime: "10:00", endTime: "12:00" }),
       multi,
       [event({ id: "e1", eventDate: "2099-06-15", spaceId: BALLROOM, startTime: "18:00", endTime: "22:00" })],
     );
-    assert.equal(r.ok, false);
-    if (!r.ok) assert.equal(r.code, "missing_space");
+    assert.equal(withoutSpace.ok, true);
+    const withSpace = evaluateEventOccupancy(
+      input({ eventDate: "2099-06-16", spaceId: BALLROOM, startTime: "09:00", endTime: "11:00" }),
+      multi,
+      [event({ id: "e1", eventDate: "2099-06-15", spaceId: BALLROOM, startTime: "18:00", endTime: "22:00" })],
+    );
+    assert.equal(withSpace.ok, false);
+    if (!withSpace.ok) assert.equal(withSpace.code, "event_turnaround");
   });
 
   it("multi-day Events impose turnaround after the final operational window", () => {
