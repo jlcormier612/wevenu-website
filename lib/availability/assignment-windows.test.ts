@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { evaluateEventOccupancy, type OccupancyEvent, type OccupancyVenue } from "@/lib/availability/event-occupancy";
-import { bookingConfirmationError, toConfirmedBookingOccupancy } from "@/lib/booking-journey/confirmed-occupancy";
+import {
+  bookingConfirmationError,
+  bookingConfirmationIncompleteWarning,
+  toConfirmedBookingOccupancy,
+} from "@/lib/booking-journey/confirmed-occupancy";
 import { summarizeOwnHolds } from "@/lib/booking-journey/confirmation-draft";
 
 const GARDEN = "space-garden";
@@ -116,7 +120,7 @@ describe("booking confirmation contract", () => {
     assert.equal(bookingConfirmationError(occupancy, 2), null);
   });
 
-  it("rejects timed components that omit scheduledDate", () => {
+  it("treats timed components that omit scheduledDate as incomplete (soft warning)", () => {
     const occupancy = toConfirmedBookingOccupancy({
       eventDate: "2028-06-16",
       eventEndDate: "",
@@ -129,7 +133,8 @@ describe("booking confirmation contract", () => {
       ],
     });
     assert.equal(occupancy.assignments[0]?.scheduledDate ?? null, null);
-    assert.equal(bookingConfirmationError(occupancy, 2), "Enter a date for each event component.");
+    assert.equal(bookingConfirmationError(occupancy, 2), null);
+    assert.match(bookingConfirmationIncompleteWarning(occupancy) ?? "", /not selected spaces and\/or times/);
   });
 
   it("rejects a space that has only one of the two times", () => {
@@ -151,7 +156,7 @@ describe("booking confirmation contract", () => {
         },
       ],
     });
-    assert.match(bookingConfirmationError(occupancy, 2) ?? "", /start and an end time for each assigned space/);
+    assert.match(bookingConfirmationError(occupancy, 2) ?? "", /Enter both a start and an end time/);
   });
 
   it("labels a hold with no spaces as the whole venue", () => {

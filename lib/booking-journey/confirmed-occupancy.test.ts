@@ -7,7 +7,11 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { resolve } from "node:path";
 
-import { assignmentRowIssues, bookingConfirmationError } from "@/lib/booking-journey/confirmed-occupancy";
+import {
+  assignmentRowIssues,
+  bookingConfirmationError,
+  bookingConfirmationIncompleteWarning,
+} from "@/lib/booking-journey/confirmed-occupancy";
 import { prefillBookingConfirmation } from "@/lib/booking-journey/confirmation-draft";
 
 const root = resolve(process.cwd());
@@ -21,7 +25,7 @@ const service = read("lib/leads/service.ts");
 const dialog = read("components/leads/pipeline-booked-confirm-dialog.tsx");
 
 describe("confirmed booking occupancy", () => {
-  it("requires a date and a space when the venue can host more than one event", () => {
+  it("requires only the event date; spaces/times are a soft warning with override", () => {
     assert.equal(
       bookingConfirmationError({
         eventDate: "",
@@ -33,7 +37,7 @@ describe("confirmed booking occupancy", () => {
       }, 1),
       "A date is required before booking this relationship.",
     );
-    assert.match(
+    assert.equal(
       bookingConfirmationError({
         eventDate: "2099-04-01",
         eventEndDate: null,
@@ -41,8 +45,8 @@ describe("confirmed booking occupancy", () => {
         endTime: null,
         spaceId: null,
         assignments: [],
-      }, 3) ?? "",
-      /Event Space/,
+      }, 3),
+      null,
     );
     assert.equal(
       bookingConfirmationError({
@@ -53,6 +57,28 @@ describe("confirmed booking occupancy", () => {
         spaceId: null,
         assignments: [],
       }, 1),
+      null,
+    );
+    assert.match(
+      bookingConfirmationIncompleteWarning({
+        eventDate: "2099-04-01",
+        eventEndDate: null,
+        startTime: null,
+        endTime: null,
+        spaceId: null,
+        assignments: [],
+      }) ?? "",
+      /not selected spaces and\/or times/,
+    );
+    assert.equal(
+      bookingConfirmationIncompleteWarning({
+        eventDate: "2099-04-01",
+        eventEndDate: null,
+        startTime: "16:00",
+        endTime: "22:00",
+        spaceId: "barn",
+        assignments: [],
+      }),
       null,
     );
   });
@@ -83,7 +109,10 @@ describe("confirmed booking occupancy", () => {
     assert.match(dialog, /data-testid="booking-confirm-end-date"/);
     assert.match(dialog, /data-testid="booking-confirm-start"/);
     assert.match(dialog, /data-testid="booking-confirm-end"/);
-    assert.match(dialog, /missingRequiredSpace/);
+    assert.doesNotMatch(dialog, /missingRequiredSpace/);
+    assert.match(dialog, /acknowledgeIncomplete/);
+    assert.match(dialog, /Save without spaces\/times/);
+    assert.match(dialog, /bookingConfirmationIncompleteWarning/);
     assert.match(dialog, /excludeLeadId=\{draft\.leadId/);
     assert.match(dialog, /sourceHoldDates/);
   });
@@ -204,7 +233,25 @@ describe("confirmed booking occupancy", () => {
           scheduledDate: null,
         }],
       }, 2),
-      "Enter a date for each event component.",
+      null,
+    );
+    assert.match(
+      bookingConfirmationIncompleteWarning({
+        eventDate: "2027-05-08",
+        eventEndDate: "2027-05-09",
+        startTime: "14:00",
+        endTime: "22:00",
+        spaceId: "barn",
+        assignments: [{
+          useKey: "reception",
+          useLabel: "Reception",
+          spaceId: "barn",
+          startTime: "18:00",
+          endTime: "22:00",
+          scheduledDate: null,
+        }],
+      }) ?? "",
+      /not selected spaces and\/or times/,
     );
     const prefill = prefillBookingConfirmation({
       eventType: "wedding",
@@ -236,7 +283,7 @@ describe("confirmed booking occupancy", () => {
     assert.deepEqual(assignmentRowIssues(timed, { eventDate: "2027-07-06", eventEndDate: "2027-07-08" }), {});
   });
 
-  it("names a component date problem before missing times, matching field order", () => {
+  it("hard-rejects a component date outside the event range when a date is entered", () => {
     assert.equal(
       bookingConfirmationError({
         eventDate: "2061-05-11",
@@ -244,19 +291,52 @@ describe("confirmed booking occupancy", () => {
         startTime: null,
         endTime: null,
         spaceId: null,
-        assignments: [{ useKey: "ceremony", useLabel: "Ceremony", spaceId: "barn", scheduledDate: "2071-11-13", startTime: null, endTime: null }],
+        assignments: [{ useKey: "ceremony", useLabel: "Ceremony", spaceId: "barn", scheduledDate: "2071-11-13", startTime: "14:00", endTime: "15:00" }],
       }, 1),
       "Each component date must fall within the overall event dates.",
     );
   });
 
-  it("Confirm booking with a missing component time shows what is missing next to the button", () => {
+  it("incomplete component times warn instead of blocking; hard errors still highlight fields", () => {
     const editor = read("components/events/event-space-assignments-editor.tsx");
     assert.match(dialog, /showMissing=\{showMissing\}/);
     assert.match(dialog, /setShowMissing\(true\)/);
     assert.match(dialog, /data-testid="booking-confirm-missing"/);
+    assert.match(dialog, /data-testid="booking-confirm-incomplete-warning"/);
     assert.match(dialog, /querySelector<HTMLElement>\('\[aria-invalid="true"\]'\)/);
     assert.match(editor, /aria-invalid=\{issues\.start \? true : undefined\}/);
     assert.match(editor, /aria-invalid=\{issues\.end \? true : undefined\}/);
+    assert.match(
+      bookingConfirmationIncompleteWarning({
+        eventDate: "2061-05-11",
+        eventEndDate: null,
+        startTime: null,
+        endTime: null,
+        spaceId: null,
+        assignments: [{ useKey: "ceremony", useLabel: "Ceremony", spaceId: "barn", scheduledDate: "2061-05-11", startTime: null, endTime: null }],
+      }) ?? "",
+      /not selected spaces and\/or times/,
+    );
+    assert.equal(
+      bookingConfirmationError({
+        eventDate: "2061-05-11",
+        eventEndDate: null,
+        startTime: null,
+        endTime: null,
+        spaceId: null,
+        assignments: [{ useKey: "ceremony", useLabel: "Ceremony", spaceId: "barn", scheduledDate: "2061-05-11", startTime: null, endTime: null }],
+      }, 1),
+      null,
+    );
+  });
+
+  it("DB booking path allows confirmation without a space even when max simultaneous is above one", () => {
+    const mig = read("supabase/migrations/20270413010000_book_relationship_date_only_confirmation.sql");
+    assert.match(mig, /create or replace function public\.book_relationship/);
+    assert.doesNotMatch(
+      mig,
+      /Assign an Event Space before booking\. This venue can host more than one event at the same time\./,
+    );
+    assert.match(mig, /Spaces\/times are optional at booking confirmation/);
   });
 });

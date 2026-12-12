@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   bookingConfirmationError,
+  bookingConfirmationIncompleteWarning,
   toConfirmedBookingOccupancy,
   type ConfirmedBookingOccupancy,
 } from "@/lib/booking-journey/confirmed-occupancy";
@@ -30,7 +31,8 @@ import { relevantUsesForExperience } from "@/lib/venue-spaces/relevant-uses";
 
 /**
  * Mandatory confirmation before a manual move to Booked.
- * Prefill is not confirmation. The venue submits the final date, spaces, and times.
+ * Prefill is not confirmation. Only the event date is required; spaces and times
+ * may be empty with an overridable warning (details often come after the booking fee).
  */
 export function PipelineBookedConfirmDialog({
   open,
@@ -56,6 +58,7 @@ export function PipelineBookedConfirmDialog({
   const [formError, setFormError] = React.useState<string | null>(null);
   const [availabilityBlocked, setAvailabilityBlocked] = React.useState(false);
   const [showMissing, setShowMissing] = React.useState(false);
+  const [acknowledgeIncomplete, setAcknowledgeIncomplete] = React.useState(false);
   const [assignedStaffId, setAssignedStaffId] = React.useState("");
   const panelRef = React.useRef<HTMLDivElement>(null);
   /** Live draft refresh must not wipe an Event team member already chosen this open. */
@@ -93,6 +96,7 @@ export function PipelineBookedConfirmDialog({
     if (plan.firstForRecord) {
       setFormError(null);
       setShowMissing(false);
+      setAcknowledgeIncomplete(false);
       setAvailabilityBlocked(false);
     }
   }, [open, draft]);
@@ -100,6 +104,7 @@ export function PipelineBookedConfirmDialog({
   function edit<T>(setter: (value: T) => void) {
     return (value: T) => {
       hydrationRef.current = markDraftEdited(hydrationRef.current);
+      setAcknowledgeIncomplete(false);
       setter(value);
     };
   }
@@ -112,7 +117,6 @@ export function PipelineBookedConfirmDialog({
   const experience = resolveExperienceProfile(draft?.eventType);
   const relevantUses = multi ? relevantUsesForExperience(spaces, experience) : [];
   const showAssignments = multi && relevantUses.length > 0;
-  const spacesRequired = maxSimultaneousEvents >= 2;
 
   const occupancy = toConfirmedBookingOccupancy({
     eventDate,
@@ -124,6 +128,7 @@ export function PipelineBookedConfirmDialog({
     weddingFamily: experience.isWeddingSpecific,
   });
   const currentError = bookingConfirmationError(occupancy, maxSimultaneousEvents);
+  const incompleteWarning = bookingConfirmationIncompleteWarning(occupancy);
 
   function submit() {
     if (!draft) return;
@@ -131,11 +136,18 @@ export function PipelineBookedConfirmDialog({
     if (message) {
       setFormError(message);
       setShowMissing(true);
+      setAcknowledgeIncomplete(false);
       requestAnimationFrame(() => {
         const first = panelRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
         first?.scrollIntoView({ block: "center", behavior: "smooth" });
         first?.focus({ preventScroll: true });
       });
+      return;
+    }
+    if (incompleteWarning && !acknowledgeIncomplete) {
+      setFormError(null);
+      setShowMissing(false);
+      setAcknowledgeIncomplete(true);
       return;
     }
     setFormError(null);
@@ -147,10 +159,6 @@ export function PipelineBookedConfirmDialog({
     });
   }
 
-  const chosenSpace = showAssignments
-    ? occupancySpace(assignments, experience.isWeddingSpecific)
-    : spaceId;
-  const missingRequiredSpace = spacesRequired && !chosenSpace;
   const blocked = !draft || !!loadError;
 
   return (
@@ -256,8 +264,7 @@ export function PipelineBookedConfirmDialog({
                       value={spaceId}
                       onChange={edit(setSpaceId)}
                       spaces={spaces}
-                      spacesRequired={spacesRequired}
-                      error={spacesRequired && !spaceId ? formError ?? undefined : undefined}
+                      spacesRequired={false}
                     />
                     <div className="grid gap-4 sm:grid-cols-2">
                       <Field label="Event-wide start time" htmlFor="booking-confirm-start">
@@ -292,7 +299,15 @@ export function PipelineBookedConfirmDialog({
                   spaceId={(showAssignments ? occupancySpace(assignments, experience.isWeddingSpecific) : spaceId) || undefined}
                   windows={showAssignments ? assignmentWindows(assignments, eventDate) : undefined}
                   type="event"
-                  purpose="booking"
+                  // Date-only booking: check the day without requiring a space.
+                  // Once spaces are chosen, use full booking occupancy.
+                  purpose={
+                    (showAssignments
+                      ? assignments.some((row) => row.spaceId.trim())
+                      : Boolean(spaceId.trim()))
+                      ? "booking"
+                      : "preferred_date"
+                  }
                   excludeLeadId={draft.leadId ?? undefined}
                   onStatusChange={setAvailabilityBlocked}
                 />
@@ -339,7 +354,9 @@ export function PipelineBookedConfirmDialog({
               <section className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
                 <h3 className="text-sm font-semibold text-heading">When you confirm</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  The booking will reserve the selected spaces and times on the calendar. Any unused part of this lead&apos;s hold will be released.
+                  {incompleteWarning
+                    ? "The booking will use the event date now. Add spaces and times later when they are ready. Any unused part of this lead\u2019s hold will be released."
+                    : "The booking will reserve the selected spaces and times on the calendar. Any unused part of this lead\u2019s hold will be released."}
                 </p>
               </section>
             </>
@@ -356,6 +373,15 @@ export function PipelineBookedConfirmDialog({
               <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
               {currentError}
             </p>
+          ) : acknowledgeIncomplete && incompleteWarning ? (
+            <p
+              role="alert"
+              data-testid="booking-confirm-incomplete-warning"
+              className="mr-auto flex min-w-0 flex-1 basis-60 items-center gap-1.5 text-sm font-medium text-foreground"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
+              {incompleteWarning}
+            </p>
           ) : null}
           <Button type="button" variant="outline" autoFocus disabled={confirming} onClick={onCancel}>
             Cancel
@@ -364,10 +390,14 @@ export function PipelineBookedConfirmDialog({
             type="button"
             variant="default"
             data-testid="booking-confirm-submit"
-            disabled={confirming || blocked || availabilityBlocked || !eventDate.trim() || missingRequiredSpace}
+            disabled={confirming || blocked || availabilityBlocked || !eventDate.trim()}
             onClick={submit}
           >
-            {confirming ? "Booking…" : "Confirm booking"}
+            {confirming
+              ? "Booking…"
+              : acknowledgeIncomplete && incompleteWarning
+                ? "Save without spaces/times"
+                : "Confirm booking"}
           </Button>
         </div>
       </div>

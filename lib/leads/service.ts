@@ -1017,7 +1017,7 @@ export async function confirmPipelineBookedMove(
 
     const occupancy = opts?.occupancy;
     if (!occupancy?.eventDate?.trim()) {
-      return { ok: false as const, message: "Confirm the event date, spaces, and times before booking this relationship." };
+      return { ok: false as const, message: "Confirm the event date before booking this relationship." };
     }
     const { bookingConfirmationError } = await import("@/lib/booking-journey/confirmed-occupancy");
     const { data: rules } = await supabase
@@ -1244,7 +1244,7 @@ export async function returnLeadToBooked(
     }
 
     if (!occupancy?.eventDate?.trim()) {
-      return { ok: false as const, message: "Confirm the event date, spaces, and times before booking this relationship." };
+      return { ok: false as const, message: "Confirm the event date before booking this relationship." };
     }
     const { bookingConfirmationError } = await import("@/lib/booking-journey/confirmed-occupancy");
     const { data: rules } = await supabase
@@ -1305,7 +1305,7 @@ export async function returnClientToBooked(
 ): Promise<LeadActionResult> {
   const result = await withVenue(async (supabase, venueId) => {
     if (!occupancy?.eventDate?.trim()) {
-      return { ok: false, message: "Confirm the event date, spaces, and times before booking this relationship." } as LeadActionResult;
+      return { ok: false, message: "Confirm the event date before booking this relationship." } as LeadActionResult;
     }
     const { bookingConfirmationError } = await import("@/lib/booking-journey/confirmed-occupancy");
     const { data: rules } = await supabase

@@ -64,10 +64,15 @@ export function assignmentRowIssues(
   return issues;
 }
 
-/** UI and service gate. The database booking path remains the availability authority. */
+/**
+ * Hard gate for booking confirmation. Only the event date is required.
+ * Spaces and times may be empty — couples often book before details are set.
+ * Incomplete spaces/times are a soft warning (see bookingConfirmationIncompleteWarning).
+ * The database booking path remains the availability authority when spaces/times are present.
+ */
 export function bookingConfirmationError(
   value: ConfirmedBookingOccupancy,
-  maxSimultaneousEvents: number,
+  _maxSimultaneousEvents: number,
 ): string | null {
   const eventDate = value.eventDate.trim();
   if (!DATE.test(eventDate)) {
@@ -86,29 +91,59 @@ export function bookingConfirmationError(
       return "Enter a valid start and end time.";
     }
   }
+  const eventWideStart = cleanTime(value.startTime);
+  const eventWideEnd = cleanTime(value.endTime);
+  if (eventWideStart && eventWideEnd && eventWideEnd <= eventWideStart) {
+    return "The end time must be after the start time.";
+  }
   for (const row of value.assignments) {
+    if (!row.spaceId?.trim()) continue;
     const scheduled = row.scheduledDate?.trim() ?? "";
-    // Timed components must carry an explicit calendar date — the UI must not
-    // display a phantom eventDate while persisting null.
-    if (!scheduled || !DATE.test(scheduled)) {
-      return "Enter a date for each event component.";
-    }
-    if (scheduled < eventDate || scheduled > (end || eventDate)) {
-      return "Each component date must fall within the overall event dates.";
+    if (scheduled && DATE.test(scheduled)) {
+      if (scheduled < eventDate || scheduled > (end || eventDate)) {
+        return "Each component date must fall within the overall event dates.";
+      }
+    } else if (scheduled && !DATE.test(scheduled)) {
+      return "Enter a valid date for each event component.";
     }
     const start = cleanTime(row.startTime);
     const endTime = cleanTime(row.endTime);
-    if (!start || !endTime) {
-      return "Enter a start and an end time for each assigned space.";
-    }
-    if (endTime <= start) {
+    if (start && endTime && endTime <= start) {
       return "The end time must be after the start time.";
     }
+    if ((start && !endTime) || (!start && endTime)) {
+      return "Enter both a start and an end time, or leave both blank.";
+    }
   }
-  const intra = intraEventSpaceOverlapError(value.assignments);
+  const timedAssignments = value.assignments.filter(
+    (row) => row.spaceId?.trim() && cleanTime(row.startTime) && cleanTime(row.endTime),
+  );
+  const intra = intraEventSpaceOverlapError(timedAssignments);
   if (intra) return intra;
-  if (maxSimultaneousEvents >= 2 && selectedSpaceIds(value).length === 0) {
-    return "Assign an Event Space before booking. This venue can host more than one event at the same time.";
+  return null;
+}
+
+/** Soft warning when spaces and/or times are still empty or incomplete. Override allowed. */
+export function bookingConfirmationIncompleteWarning(
+  value: ConfirmedBookingOccupancy,
+): string | null {
+  if (bookingConfirmationError(value, 1)) return null;
+  const hasSpace = selectedSpaceIds(value).length > 0;
+  const eventWideTimes = Boolean(cleanTime(value.startTime) && cleanTime(value.endTime));
+  const assignedRows = value.assignments.filter((row) => row.spaceId?.trim());
+  if (!hasSpace && !eventWideTimes) {
+    return "You have not selected spaces and/or times. You can save now and come back to update when ready.";
+  }
+  for (const row of assignedRows) {
+    const start = cleanTime(row.startTime);
+    const end = cleanTime(row.endTime);
+    const scheduled = row.scheduledDate?.trim() ?? "";
+    if (!start || !end || !DATE.test(scheduled)) {
+      return "You have not selected spaces and/or times. You can save now and come back to update when ready.";
+    }
+  }
+  if (hasSpace && assignedRows.length === 0 && !eventWideTimes) {
+    return "You have not selected spaces and/or times. You can save now and come back to update when ready.";
   }
   return null;
 }
