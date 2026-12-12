@@ -56,9 +56,34 @@ describe("venue correspondence From identity", () => {
     );
   });
 
-  it("keeps platform From for team_invite / password_recovery / venue_notification", () => {
+  it("never falls back to HTC From for client-facing categories even without venueName", () => {
     process.env.FROM_EMAIL = "Hello to Cheers <noreply@hellotocheers.com>";
-    for (const category of ["team_invite", "password_recovery", "venue_notification", "message_alert"] as const) {
+    for (const category of [
+      "payment_notice",
+      "inquiry_ack",
+      "guest_rsvp_invite",
+      "participant_invite",
+      "proposal",
+      "contract_signature",
+    ] as const) {
+      assert.equal(
+        resolveOutboundFrom({ category }),
+        "Your venue <messages@hellotocheers.com>",
+        category,
+      );
+      assert.equal(isVenueCorrespondenceCategory(category), true, category);
+    }
+  });
+
+  it("keeps platform From for team_invite / password_recovery / venue_notification / form_submission", () => {
+    process.env.FROM_EMAIL = "Hello to Cheers <noreply@hellotocheers.com>";
+    for (const category of [
+      "team_invite",
+      "password_recovery",
+      "venue_notification",
+      "message_alert",
+      "form_submission",
+    ] as const) {
       assert.equal(
         resolveOutboundFrom({ venueName: "Should Not Appear", category }),
         "Hello to Cheers <noreply@hellotocheers.com>",

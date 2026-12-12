@@ -4,8 +4,10 @@
  * Display name: configured venue name
  * Address: messages@hellotocheers.com (override via VENUE_CORRESPONDENCE_FROM_ADDRESS)
  *
- * Platform / account / security / subscription / team-invite mail keeps the
- * environment FROM_EMAIL (Hello to Cheers branding) — see isVenueCorrespondenceCategory.
+ * Rule: every email to a venue's clients / guest counterparties presents as the
+ * venue. Hello to Cheers From is only for mail where the venue (or HTC staff)
+ * is our customer — team invites, venue notification alerts, digests, etc.
+ * See isVenueCorrespondenceCategory / PLATFORM_FROM_CATEGORIES.
  */
 
 import type { EmailSendCategory } from "@shared/email/pacing/priority";
@@ -28,7 +30,6 @@ const VENUE_CORRESPONDENCE_CATEGORIES = new Set<EmailSendCategory>([
   "inventory_choice",
   "event_order",
   "inquiry_ack",
-  "form_submission",
   "participant_invite",
   "sms_consent",
   "obligation_reminder",
@@ -46,6 +47,8 @@ const PLATFORM_FROM_CATEGORIES = new Set<EmailSendCategory>([
   "ops_internal",
   "feedback_ops",
   "venue_notification",
+  /** Public-form / inquiry alert emailed to the venue (our customer), not their clients. */
+  "form_submission",
   "message_alert",
   "digest",
   "saved_report",
@@ -82,8 +85,10 @@ export function isVenueCorrespondenceCategory(
 
 /**
  * Resolve the Resend `from` field for a send.
- * Explicit payload.from wins; else venue correspondence when category + venueName;
- * else environment FROM_EMAIL / default.
+ * Explicit payload.from wins; else venue correspondence for every
+ * client-facing category (venue display name required for a good From —
+ * falls back to "Your venue" rather than Hello to Cheers branding);
+ * else environment FROM_EMAIL / default for platform / venue-as-customer mail.
  */
 export function resolveOutboundFrom(opts: {
   from?: string | null;
@@ -92,7 +97,9 @@ export function resolveOutboundFrom(opts: {
   platformFrom?: string | null;
 }): string {
   if (opts.from?.trim()) return opts.from.trim();
-  if (opts.venueName && isVenueCorrespondenceCategory(opts.category)) {
+  // Client-facing categories must never present as Hello to Cheers — even when
+  // a call site forgets venueName (formatVenueCorrespondenceFrom uses "Your venue").
+  if (isVenueCorrespondenceCategory(opts.category)) {
     return formatVenueCorrespondenceFrom(opts.venueName);
   }
   return (
