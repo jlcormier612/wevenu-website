@@ -81,6 +81,18 @@ describe("confirmed booking occupancy", () => {
       }),
       null,
     );
+    // Prefill may carry event-wide times while spaces stay unassigned — still warn.
+    assert.match(
+      bookingConfirmationIncompleteWarning({
+        eventDate: "2099-04-01",
+        eventEndDate: null,
+        startTime: "16:00",
+        endTime: "22:00",
+        spaceId: null,
+        assignments: [],
+      }) ?? "",
+      /not selected spaces and\/or times/,
+    );
   });
 
   it("prefills from the lead and does not treat a hold as already confirmed", () => {
