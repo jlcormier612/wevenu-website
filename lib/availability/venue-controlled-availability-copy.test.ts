@@ -97,9 +97,14 @@ describe("Venue-controlled availability education copy", () => {
     assert.match(bookedDialog, /When you confirm/);
     assert.match(
       bookedDialog,
-      /The booking will reserve the selected spaces and times on the calendar\. Any unused part of this lead&apos;s hold will be released\./,
+      /The booking will reserve the selected spaces and times on the calendar/,
+    );
+    assert.match(
+      bookedDialog,
+      /The booking will use the event date now\. Add spaces and times later when they are ready/,
     );
     assert.match(bookedDialog, /Confirm booking/);
+    assert.match(bookedDialog, /Save without spaces\/times/);
     assert.match(conflictWarning, /This time is unavailable/);
     assert.match(
       conflictWarning,
