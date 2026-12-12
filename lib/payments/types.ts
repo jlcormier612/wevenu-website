@@ -18,7 +18,12 @@ export type PaymentItemStatus =
  * explicit coordinator choice. Never inferred from label at completion.
  * Null = legacy row (pre–Impl 7); not treated as Final Payment obligation.
  */
-export type PaymentObligationKind = "deposit" | "installment" | "final" | "other";
+export type PaymentObligationKind =
+  | "deposit"
+  | "installment"
+  | "final"
+  | "other"
+  | "booking_retainer";
 
 export type PaymentSchedule = {
   id: string;

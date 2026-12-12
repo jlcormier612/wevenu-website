@@ -67,4 +67,58 @@ describe("runCreateRetainerInvoiceAndSchedule — failure / retry safety", () =>
     assert.equal(result.invoiceId, "inv-old");
     assert.equal(created, 0);
   });
+
+  it("default path still creates a balance-applying deposit obligation", async () => {
+    let scheduleKind: string | undefined;
+    let lineType: string | undefined;
+    const result = await runCreateRetainerInvoiceAndSchedule(
+      { clientId: "c1", eventId: "e1", amount: "1000" },
+      baseDeps({
+        addInvoiceLineItem: async (_id, line) => {
+          lineType = line.type;
+          return { ok: true, item: {} as never };
+        },
+        addLineItem: async (_id, line) => {
+          scheduleKind = line.obligationKind;
+          return { ok: true, item: {} as never };
+        },
+      }),
+    );
+    assert.equal(result.ok, true);
+    assert.equal(lineType, "item");
+    assert.equal(scheduleKind, "deposit");
+  });
+
+  it("booking retainer path uses fee + booking_retainer without applying to balance", async () => {
+    let scheduleKind: string | undefined;
+    let lineType: string | undefined;
+    let notes = "";
+    const result = await runCreateRetainerInvoiceAndSchedule(
+      {
+        clientId: "c1",
+        eventId: "e1",
+        amount: "1000",
+        appliesToBalance: false,
+        retainerCopy: "Refundable damage deposit.",
+      },
+      baseDeps({
+        createInvoice: async (input) => {
+          notes = input.notes ?? "";
+          return { ok: true, invoiceId: "inv-r1" };
+        },
+        addInvoiceLineItem: async (_id, line) => {
+          lineType = line.type;
+          return { ok: true, item: {} as never };
+        },
+        addLineItem: async (_id, line) => {
+          scheduleKind = line.obligationKind;
+          return { ok: true, item: {} as never };
+        },
+      }),
+    );
+    assert.equal(result.ok, true);
+    assert.equal(lineType, "fee");
+    assert.equal(scheduleKind, "booking_retainer");
+    assert.equal(notes, "Refundable damage deposit.");
+  });
 });

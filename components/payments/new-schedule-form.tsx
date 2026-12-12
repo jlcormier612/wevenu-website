@@ -18,7 +18,10 @@ import type { Invoice } from "@/lib/invoices/types";
 import {
   OBLIGATION_KIND_OPTIONS,
 } from "@/lib/payments/constants";
-import type { RemainingBalanceMode } from "@/lib/booking-journey/venue-prefs";
+import {
+  defaultInitialPaymentDollars,
+  type RemainingBalanceMode,
+} from "@/lib/booking-journey/venue-prefs";
 import {
   draftsFromCustomTemplate,
   resolveConfiguredPlanSeed,
@@ -63,6 +66,10 @@ export function NewScheduleForm({
   remainingBalanceMode = null,
   customSchedule = null,
   defaultDepositPercent = 25,
+  defaultDepositAmount = null,
+  initialPaymentMode = "percent",
+  initialPaymentAppliesToBalance = true,
+  collectInitialPayment = true,
   executedAt = null,
   today,
 }: {
@@ -71,6 +78,10 @@ export function NewScheduleForm({
   remainingBalanceMode?: RemainingBalanceMode | null;
   customSchedule?: CustomScheduleTemplate | null;
   defaultDepositPercent?: number;
+  defaultDepositAmount?: number | null;
+  initialPaymentMode?: "percent" | "fixed";
+  initialPaymentAppliesToBalance?: boolean;
+  collectInitialPayment?: boolean;
   /** YYYY-MM-DD — Fully Executed contract date for agreement-relative timing. */
   executedAt?: string | null;
   /** Venue-local today (YYYY-MM-DD). */
@@ -87,14 +98,25 @@ export function NewScheduleForm({
     today,
   };
 
-  const defaultDeposit =
-    Math.round((invoiceTotal * (defaultDepositPercent / 100) + Number.EPSILON) * 100) / 100;
+  const defaultDeposit = defaultInitialPaymentDollars(invoiceTotal, {
+    initialPaymentMode,
+    defaultDepositPercent,
+    defaultDepositAmount,
+    initialPaymentAppliesToBalance,
+    collectInitialPayment,
+    initialPaymentRequired: collectInitialPayment,
+  });
+  // Non-applying booking retainer is a separate invoice (Create Retainer), not a
+  // line that reduces the rental payment plan. Seed the rental schedule from the
+  // full package total in that mode.
+  const scheduleSeedDeposit =
+    initialPaymentAppliesToBalance === false ? 0 : defaultDeposit;
   const configured = resolveConfiguredPlanSeed({
     remainingBalanceMode,
     defaultSchedulePresetId: initialPresetId ?? null,
     customSchedule,
     invoiceTotal,
-    defaultDeposit,
+    defaultDeposit: scheduleSeedDeposit,
   });
 
   const [step, setStep] = React.useState<Step>(configured.startAt);

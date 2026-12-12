@@ -1,3 +1,5 @@
+import { normalizeFloatingHolidayRule } from "@/lib/calendar/floating-holiday";
+import { normalizeTourBlockedRecurrence } from "@/lib/tours/blocked-date-recurrence";
 import type { TourAvailabilityException, TourAvailabilityWindow } from "@/lib/tours/types";
 
 export type TourAvailabilityLoad =
@@ -42,12 +44,18 @@ export function parseCoordinatorTourAvailability(payload: unknown): TourAvailabi
     if (typeof e.id !== "string" || typeof e.startDate !== "string" || typeof e.endDate !== "string") {
       return { ok: false, error: "Could not load tour availability." };
     }
+    const recurrenceRule = normalizeTourBlockedRecurrence(e.recurrenceRule);
+    const floatingRule =
+      recurrenceRule === "annual_floating"
+        ? normalizeFloatingHolidayRule(e.floatingRule)
+        : null;
     exceptions.push({
       id: e.id,
       startDate: e.startDate,
       endDate: e.endDate,
       label: typeof e.label === "string" ? e.label : null,
-      recurrenceRule: e.recurrenceRule === "annual" ? "annual" : "none",
+      recurrenceRule,
+      floatingRule,
     });
   }
   return { ok: true, windows, exceptions };

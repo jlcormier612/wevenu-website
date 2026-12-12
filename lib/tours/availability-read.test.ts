@@ -25,6 +25,14 @@ describe("parseCoordinatorTourAvailability", () => {
           label: "Christmas",
           recurrenceRule: "annual",
         },
+        {
+          id: "e3",
+          startDate: "2026-05-10",
+          endDate: "2026-05-10",
+          label: "Mother's Day",
+          recurrenceRule: "annual_floating",
+          floatingRule: { month: 5, weekday: 0, nth: 2 },
+        },
       ],
     });
     assert.equal(load.ok, true);
@@ -35,6 +43,8 @@ describe("parseCoordinatorTourAvailability", () => {
     assert.equal(load.exceptions[0].startDate, "2026-09-04");
     assert.equal(load.exceptions[0].recurrenceRule, "none");
     assert.equal(load.exceptions[1].recurrenceRule, "annual");
+    assert.equal(load.exceptions[2].recurrenceRule, "annual_floating");
+    assert.deepEqual(load.exceptions[2].floatingRule, { month: 5, weekday: 0, nth: 2 });
   });
 
   it("does not treat a failed RPC as an empty schedule", () => {

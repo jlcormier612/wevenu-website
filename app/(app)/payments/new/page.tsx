@@ -160,6 +160,10 @@ export default async function NewPaymentPage({ searchParams }: Props) {
             remainingBalanceMode={prefs.remainingBalanceMode}
             customSchedule={prefs.defaultCustomSchedule}
             defaultDepositPercent={prefs.defaultDepositPercent}
+            defaultDepositAmount={prefs.defaultDepositAmount}
+            initialPaymentMode={prefs.initialPaymentMode}
+            initialPaymentAppliesToBalance={prefs.initialPaymentAppliesToBalance}
+            collectInitialPayment={prefs.collectInitialPayment}
             executedAt={executedAt}
             today={today}
           />

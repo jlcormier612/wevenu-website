@@ -66,15 +66,18 @@ export type TourAvailabilityException = {
   startDate: string; // "YYYY-MM-DD"
   endDate: string;
   label: string | null;
-  /** none = one-time; annual = same month/day span every year (rule-based). */
-  recurrenceRule: "none" | "annual";
+  /** none = one-time; annual = same month/day; annual_floating = nth weekday of month. */
+  recurrenceRule: "none" | "annual" | "annual_floating";
+  /** Required when recurrenceRule is annual_floating. */
+  floatingRule?: { month: number; weekday: number; nth: number } | null;
 };
 
 export type TourAvailabilityExceptionInput = {
   startDate: string;
   endDate: string;
   label?: string;
-  recurrenceRule?: "none" | "annual";
+  recurrenceRule?: "none" | "annual" | "annual_floating";
+  floatingRule?: { month: number; weekday: number; nth: number } | null;
 };
 
 export type TourOutcome = "interested" | "considering" | "not_a_fit" | "booked" | "unknown";

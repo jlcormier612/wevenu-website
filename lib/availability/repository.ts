@@ -634,7 +634,7 @@ export async function checkAvailability(
   const needsTourExceptions = opts.type === "tour" || opts.type === "event";
   const exceptionsPromise = needsTourExceptions
     ? client.from("tour_availability_exceptions")
-      .select("label, start_date, end_date, recurrence_rule")
+      .select("label, start_date, end_date, recurrence_rule, floating_month, floating_weekday, floating_nth")
       .eq("venue_id", venueId)
     : Promise.resolve({ data: [] as unknown[] });
 
@@ -747,6 +747,9 @@ export async function checkAvailability(
     start_date: string;
     end_date: string;
     recurrence_rule?: string | null;
+    floating_month?: number | null;
+    floating_weekday?: number | null;
+    floating_nth?: number | null;
   }[]);
   const exceptionCheckDates: string[] = [];
   {
@@ -760,12 +763,22 @@ export async function checkAvailability(
   }
   let coveringExceptionLabel: string | undefined;
   for (const row of exceptionRows) {
+    const recurrenceRule = normalizeTourBlockedRecurrence(row.recurrence_rule);
+    const floatingRule =
+      recurrenceRule === "annual_floating"
+        ? {
+            month: Number(row.floating_month),
+            weekday: Number(row.floating_weekday) as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+            nth: Number(row.floating_nth) as 1 | 2 | 3 | 4 | -1,
+          }
+        : null;
     const covers = exceptionCheckDates.some((day) =>
       tourExceptionCoversDate(
         {
           startDate: row.start_date.slice(0, 10),
           endDate: row.end_date.slice(0, 10),
-          recurrenceRule: normalizeTourBlockedRecurrence(row.recurrence_rule),
+          recurrenceRule,
+          floatingRule,
         },
         day,
       ),

@@ -82,7 +82,7 @@ describe("Impl 7 — obligation_kind at creation (never from label)", () => {
   });
 
   it("retainer is deposit, not final (kind constant check)", () => {
-    // createRetainerInvoiceAndSchedule passes obligationKind: "deposit"
+    // createRetainerInvoiceAndSchedule passes deposit or booking_retainer from prefs
     assert.equal(isPaymentObligationKind("deposit"), true);
   });
 });

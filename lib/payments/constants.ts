@@ -167,6 +167,7 @@ export function paymentPlanReviewStatus(
 
 export const OBLIGATION_KIND_OPTIONS: { value: PaymentObligationKind; label: string }[] = [
   { value: "deposit", label: "Initial Payment" },
+  { value: "booking_retainer", label: "Booking Retainer" },
   { value: "installment", label: "Planning Payment" },
   { value: "final", label: "Final Payment" },
   { value: "other", label: "Other" },

@@ -84,6 +84,27 @@ describe("tour availability exception calendar projection", () => {
     );
   });
 
+  it("projects floating Mother's Day into May each year", () => {
+    const mothers: TourAvailabilityExceptionRow = {
+      id: "mothers",
+      start_date: "2026-05-10",
+      end_date: "2026-05-10",
+      label: "Mother's Day",
+      recurrence_rule: "annual_floating",
+      floating_month: 5,
+      floating_weekday: 0,
+      floating_nth: 2,
+    };
+    assert.deepEqual(
+      project([mothers], new Set(), "2026-05-01", "2026-05-31").map((i) => i.date),
+      ["2026-05-10"],
+    );
+    assert.deepEqual(
+      project([mothers], new Set(), "2027-05-01", "2027-05-31").map((i) => i.date),
+      ["2027-05-09"],
+    );
+  });
+
   it("does not shift a date column through a local timezone", () => {
     const items = project([{
       id: "nye",
@@ -185,11 +206,15 @@ describe("calendar service wires the projection without changing tour writes", (
     "utf8",
   );
 
-  it("reads only the active venue's overlapping and annual exceptions", () => {
+  it("reads only the active venue's overlapping, annual, and floating exceptions", () => {
     const query = service.slice(service.indexOf('from("tour_availability_exceptions")'));
-    assert.match(query, /\.select\("id, start_date, end_date, label, recurrence_rule"\)/);
+    assert.match(
+      query,
+      /\.select\("id, start_date, end_date, label, recurrence_rule, floating_month, floating_weekday, floating_nth"\)/,
+    );
     assert.match(query, /\.eq\("venue_id", venue\.id\)/);
     assert.match(query, /recurrence_rule\.eq\.annual/);
+    assert.match(query, /recurrence_rule\.eq\.annual_floating/);
     assert.match(query, /recurrence_rule\.eq\.none/);
     assert.doesNotMatch(service, /from\("tour_availability_exceptions"\)[\s\S]{0,240}\.(insert|update|delete|upsert)\(/);
     assert.doesNotMatch(query, /owner_email|owner_user_id/);

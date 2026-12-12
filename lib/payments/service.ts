@@ -310,14 +310,32 @@ export type CreateRetainerDeps = {
 
 /**
  * Injectable retainer create — fail-after-invoice / fail-after-schedule safe.
+ *
+ * When `appliesToBalance` is false (venue booking-retainer prefs), the invoice
+ * and schedule use booking_retainer labeling. That money does not reduce the
+ * rental package balance (separate invoice). Paid retainer still satisfies the
+ * Reports “deposit paid” gate via a paid schedule line.
  */
 export async function runCreateRetainerInvoiceAndSchedule(
-  input: { clientId: string; eventId: string; amount: string; dueDate?: string },
+  input: {
+    clientId: string;
+    eventId: string;
+    amount: string;
+    dueDate?: string;
+    /** Default true — deposit toward rental. False = booking retainer. */
+    appliesToBalance?: boolean;
+    /** Optional venue copy stored on invoice notes. */
+    retainerCopy?: string | null;
+  },
   deps: CreateRetainerDeps,
 ): Promise<CreateRetainerResult> {
   const amount = parseFloat(input.amount.replace(/[$,]/g, ""));
   if (!(amount > 0)) return { ok: false, message: "Enter a valid retainer amount." };
   const dueDate = (input.dueDate?.trim() || deps.today);
+  const appliesToBalance = input.appliesToBalance !== false;
+  const label = appliesToBalance ? "Deposit" : "Booking retainer";
+  const obligationKind = appliesToBalance ? "deposit" : "booking_retainer";
+  const notes = input.retainerCopy?.trim() || "";
 
   const recovered = await deps.findRecoverable(input.clientId, input.eventId, amount);
   if (recovered) {
@@ -329,17 +347,19 @@ export async function runCreateRetainerInvoiceAndSchedule(
 
   try {
     const invoiceResult = await deps.createInvoice({
-      clientId: input.clientId, eventId: input.eventId, notes: "", dueDate,
+      clientId: input.clientId, eventId: input.eventId, notes, dueDate,
     });
     if (!invoiceResult.ok) {
       return { ok: false, message: invoiceResult.message ?? "Could not create the invoice." };
     }
     invoiceId = invoiceResult.invoiceId;
 
-    // Work Package D8 — action label stays "Create Retainer Invoice"; client-
-    // facing content is "Deposit" (matches obligationKind: "deposit").
     const lineResult = await deps.addInvoiceLineItem(invoiceId, {
-      type: "item", description: "Deposit", quantity: "1", unitPrice: input.amount, packageId: "",
+      type: appliesToBalance ? "item" : "fee",
+      description: label,
+      quantity: "1",
+      unitPrice: input.amount,
+      packageId: "",
     });
     if (!lineResult.ok) {
       await deps.compensate(invoiceId, null);
@@ -347,7 +367,7 @@ export async function runCreateRetainerInvoiceAndSchedule(
     }
 
     const scheduleResult = await deps.createPaymentSchedule({
-      title: "Deposit", invoiceId, notes: "",
+      title: label, invoiceId, notes: "",
     }, "custom");
     if (!scheduleResult.ok) {
       await deps.compensate(invoiceId, null);
@@ -356,8 +376,8 @@ export async function runCreateRetainerInvoiceAndSchedule(
     scheduleId = scheduleResult.scheduleId;
 
     const scheduleLineResult = await deps.addLineItem(scheduleId, {
-      label: "Deposit", amount: input.amount, dueDate,
-      obligationKind: "deposit",
+      label, amount: input.amount, dueDate,
+      obligationKind,
     });
     if (!scheduleLineResult.ok) {
       await deps.compensate(invoiceId, scheduleId);
@@ -438,15 +458,24 @@ export async function createRetainerInvoiceAndSchedule(input: {
   clientId: string; eventId: string; amount: string; dueDate?: string;
 }): Promise<CreateRetainerResult> {
   const today = new Date().toISOString().slice(0, 10);
-  return runCreateRetainerInvoiceAndSchedule(input, {
-    findRecoverable: findRecoverableRetainer,
-    createInvoice,
-    addInvoiceLineItem,
-    createPaymentSchedule,
-    addLineItem,
-    compensate: compensateRetainerWrites,
-    today,
-  });
+  const venue = await getCurrentVenue();
+  const prefs = venue?.commercialBookingPrefs;
+  return runCreateRetainerInvoiceAndSchedule(
+    {
+      ...input,
+      appliesToBalance: prefs?.initialPaymentAppliesToBalance !== false,
+      retainerCopy: prefs?.initialPaymentCopy ?? null,
+    },
+    {
+      findRecoverable: findRecoverableRetainer,
+      createInvoice,
+      addInvoiceLineItem,
+      createPaymentSchedule,
+      addLineItem,
+      compensate: compensateRetainerWrites,
+      today,
+    },
+  );
 }
 
 // ---- line items -------------------------------------------------------------

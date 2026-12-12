@@ -74,7 +74,9 @@ export function CommercialFacts({
   const allowSelectPackage =
     journey.prefs.agreementMethod === "contract" || journey.prefs.agreementMethod === "either";
   const activePaymentLines = journey.paymentLines.filter((line) => line.status !== "cancelled");
-  const depositLine = activePaymentLines.find((line) => line.obligationKind === "deposit");
+  const depositLine = activePaymentLines.find(
+    (line) => line.obligationKind === "deposit" || line.obligationKind === "booking_retainer",
+  );
   const depositDue = Boolean(depositLine && depositLine.status !== "paid");
   const [withdrawOpen, setWithdrawOpen] = React.useState(false);
   const waitingOnCouple = proposal?.status === "sent" || proposal?.status === "selected";

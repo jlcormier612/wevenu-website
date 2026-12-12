@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { emailBrandFromVenue } from "@/lib/email/venue-brand";
 import { getCurrentVenue } from "@/lib/venue/service";
 import { getVenueTimezone, utcToVenueLocalParts, venueLocalToUtcIso } from "@/lib/venue/timezone";
+import { nthWeekdayOfMonth } from "@/lib/calendar/floating-holiday";
 import { parseCoordinatorTourAvailability, type TourAvailabilityLoad } from "@/lib/tours/availability-read";
 import { tourCapacityFailureFromUnknown } from "@/lib/tours/occupancy";
 import { actualOccurrenceIsFuture, FUTURE_ACTUAL_OCCURRENCE_MESSAGE } from "@/lib/tours/occurrence-clock";
@@ -876,13 +877,48 @@ export async function addTourAvailabilityException(
   const venue = await getCurrentVenue();
   if (!venue) return { ok: false };
   const supabase = await createClient();
-  const recurrenceRule = input.recurrenceRule === "annual" ? "annual" : "none";
+  const recurrenceRule =
+    input.recurrenceRule === "annual"
+      ? "annual"
+      : input.recurrenceRule === "annual_floating"
+        ? "annual_floating"
+        : "none";
+  const floating =
+    recurrenceRule === "annual_floating" && input.floatingRule
+      ? {
+          floating_month: input.floatingRule.month,
+          floating_weekday: input.floatingRule.weekday,
+          floating_nth: input.floatingRule.nth,
+        }
+      : {
+          floating_month: null,
+          floating_weekday: null,
+          floating_nth: null,
+        };
+  if (recurrenceRule === "annual_floating" && !input.floatingRule) {
+    return { ok: false };
+  }
+  let startDate = input.startDate;
+  if (recurrenceRule === "annual_floating" && input.floatingRule) {
+    const year = Number((input.startDate || new Date().toISOString().slice(0, 10)).slice(0, 4));
+    try {
+      startDate = nthWeekdayOfMonth(year, {
+        month: input.floatingRule.month,
+        weekday: input.floatingRule.weekday as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+        nth: input.floatingRule.nth as 1 | 2 | 3 | 4 | -1,
+      });
+    } catch {
+      // keep startDate from input
+    }
+  }
+  const endDate = recurrenceRule === "annual_floating" ? startDate : input.endDate;
   const { data, error } = await supabase.from("tour_availability_exceptions").insert({
     venue_id: venue.id,
-    start_date: input.startDate,
-    end_date: input.endDate,
+    start_date: startDate,
+    end_date: endDate,
     label: input.label?.trim() || null,
     recurrence_rule: recurrenceRule,
+    ...floating,
   }).select("id").single<{ id: string }>();
   if (error || !data?.id) return { ok: false };
   return { ok: true, id: data.id };

@@ -12,6 +12,11 @@
  */
 import type { CalendarItem } from "@/lib/calendar/types";
 import {
+  expandFloatingHolidayDates,
+  normalizeFloatingHolidayRule,
+  type FloatingHolidayRule,
+} from "@/lib/calendar/floating-holiday";
+import {
   durationInDays,
   expandOccurrenceStarts,
   occurrenceDates,
@@ -25,6 +30,9 @@ export type TourAvailabilityExceptionRow = {
   end_date: string;
   label: string | null;
   recurrence_rule?: string | null;
+  floating_month?: number | null;
+  floating_weekday?: number | null;
+  floating_nth?: number | null;
 };
 
 /** Dates that already show Blocked Time from a real calendar_blocks row. */
@@ -56,37 +64,53 @@ export function projectTourAvailabilityExceptions(input: {
     const end = row.end_date.slice(0, 10);
     if (!start || !end || end < start) continue;
     const rule = normalizeTourBlockedRecurrence(row.recurrence_rule);
-    const duration = durationInDays(start, end);
-    const occurrenceStarts =
-      rule === "none"
-        ? start <= input.rangeEnd && end >= input.rangeStart
-          ? [start]
-          : []
-        : expandOccurrenceStarts(
-            start,
-            { rule: "annual", interval: 1, endsOn: null, count: null },
-            input.rangeStart,
-            input.rangeEnd,
-            duration,
-          );
     const label = row.label?.trim() || "Blocked Time";
-    for (const occStart of occurrenceStarts) {
-      for (const date of occurrenceDates(occStart, duration)) {
-        if (date < input.rangeStart || date > input.rangeEnd) continue;
-        if (input.occupiedBlockedDates.has(date)) continue;
-        items.push({
-          id: `tour-exception-${row.id}-${date}`,
-          type: "calendar_block",
-          date,
-          title: label,
-          subtitle: null,
-          time: null,
-          endTime: null,
-          link: "/settings/availability",
-          manualType: "blocked_time",
-        });
+    let dates: string[] = [];
+    if (rule === "annual_floating") {
+      const floating = floatingRuleFromRow(row);
+      if (!floating) continue;
+      dates = expandFloatingHolidayDates(floating, input.rangeStart, input.rangeEnd);
+    } else {
+      const duration = durationInDays(start, end);
+      const occurrenceStarts =
+        rule === "none"
+          ? start <= input.rangeEnd && end >= input.rangeStart
+            ? [start]
+            : []
+          : expandOccurrenceStarts(
+              start,
+              { rule: "annual", interval: 1, endsOn: null, count: null },
+              input.rangeStart,
+              input.rangeEnd,
+              duration,
+            );
+      for (const occStart of occurrenceStarts) {
+        dates.push(...occurrenceDates(occStart, duration));
       }
+    }
+    for (const date of dates) {
+      if (date < input.rangeStart || date > input.rangeEnd) continue;
+      if (input.occupiedBlockedDates.has(date)) continue;
+      items.push({
+        id: `tour-exception-${row.id}-${date}`,
+        type: "calendar_block",
+        date,
+        title: label,
+        subtitle: null,
+        time: null,
+        endTime: null,
+        link: "/settings/availability",
+        manualType: "blocked_time",
+      });
     }
   }
   return items;
+}
+
+function floatingRuleFromRow(row: TourAvailabilityExceptionRow): FloatingHolidayRule | null {
+  return normalizeFloatingHolidayRule({
+    month: row.floating_month,
+    weekday: row.floating_weekday,
+    nth: row.floating_nth,
+  });
 }

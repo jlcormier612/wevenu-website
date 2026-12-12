@@ -11,7 +11,7 @@ import type {
 import { validateClientChoices } from "@/lib/commercial-proposals/types";
 import { suggestDepositAmount, roundMoney } from "@/lib/commercial-selections/constants";
 import {
-  depositFromVenuePercent,
+  defaultInitialPaymentDollars,
   normalizeCommercialBookingPrefs,
 } from "@/lib/booking-journey/venue-prefs";
 import { evaluatePackageEligibility } from "@/lib/packages/eligibility";
@@ -532,8 +532,8 @@ async function applyDepositFromChosenSelection(
   const total = Number(sel.total_amount);
   if (!(total > 0)) return;
 
-  const fromPercent = depositFromVenuePercent(total, prefs);
-  const deposit = suggestDepositAmount(total, fromPercent, {
+  const fromPrefs = defaultInitialPaymentDollars(total, prefs);
+  const deposit = suggestDepositAmount(total, fromPrefs, {
     initialPaymentRequired: prefs.collectInitialPayment,
   });
 
