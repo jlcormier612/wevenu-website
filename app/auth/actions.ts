@@ -69,6 +69,19 @@ export async function signIn(
     return { error: error.message };
   }
 
+  // Login starts ordinary membership context. Drop any leftover HQ operator
+  // cookie/session so Meadowbrook (or another home venue) is not sticky-switched
+  // to a prior White Glove target (e.g. Oehme).
+  {
+    const { clearOperatorVenueCookie } = await import("@/lib/onboarding/operator-context");
+    await clearOperatorVenueCookie();
+    try {
+      await supabase.rpc("hq_end_operator_venue_context");
+    } catch {
+      // RPC may be unavailable for non-HQ identities; cookie clear is enough.
+    }
+  }
+
   // Hard-lock: suspended / unpaid venues may not enter the workspace.
   // Keep the session so /billing/suspended can open the Stripe Billing Portal.
   const { data: venueLock } = await supabase

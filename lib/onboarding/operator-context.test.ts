@@ -27,26 +27,23 @@ describe("HQ operator venue context decisions", () => {
     assert.deepEqual(decision, { status: "ready", venueId: OEHM });
   });
 
-  it("does not fall back to the ordinary venue when context is absent", () => {
+  it("treats a stale operator cookie as inactive so ordinary membership applies", () => {
     const decision = decideOperatorContext({
       cookieVenueId: OEHM,
       contextActive: false,
       contextVenueId: null,
       resolvedVenueId: MEAD,
     });
-    assert.equal(decision.status, "invalid");
+    assert.deepEqual(decision, { status: "inactive" });
   });
 
-  it("fails closed when the operator context expires", () => {
+  it("treats an expired operator context as inactive (not sticky override)", () => {
     const decision = decideOperatorContext({
       cookieVenueId: OEHM,
       contextActive: false,
       contextVenueId: null,
     });
-    assert.equal(decision.status, "invalid");
-    if (decision.status === "invalid") {
-      assert.equal(decision.reason, "operator_context_absent_or_expired");
-    }
+    assert.deepEqual(decision, { status: "inactive" });
   });
 
   it("fails closed when the requested venue differs from the authorized venue", () => {
@@ -219,8 +216,11 @@ describe("HQ operator session source", () => {
     const exit = readFileSync("app/api/hq-operator/exit/route.ts", "utf8");
     assert.match(exit, /endOperatorVenueSession/);
     assert.match(exit, /\/admin\/onboarding\//);
+    assert.match(exit, /safeInternalNextPath/);
     const banner = readFileSync("components/hq/operator-configure-banner.tsx", "utf8");
     assert.match(banner, /endOperatorConfigureAction/);
+    const hqShell = readFileSync("components/hq/hq-shell.tsx", "utf8");
+    assert.match(hqShell, /\/api\/hq-operator\/exit\?next=\/dashboard/);
   });
 
   it("renders the target-venue banner inside the workspace shell so it stays visible", () => {
@@ -274,5 +274,11 @@ describe("HQ operator session source", () => {
     assert.doesNotMatch(session, /set_active_venue/);
     assert.doesNotMatch(session, /venue_staff_active_context/);
     assert.doesNotMatch(session, /from\("venue_staff"\)/);
+  });
+
+  it("clears leftover operator context on venue login so Meadowbrook is not sticky-switched", () => {
+    const auth = readFileSync("app/auth/actions.ts", "utf8");
+    assert.match(auth, /clearOperatorVenueCookie/);
+    assert.match(auth, /hq_end_operator_venue_context/);
   });
 });

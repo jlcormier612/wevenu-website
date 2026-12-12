@@ -101,12 +101,20 @@ async function workspaceLayoutInner(children: React.ReactNode) {
 
   const venue = await layoutFbTime("layout_get_current_venue", () => getCurrentVenue());
   const {
+    clearOperatorVenueCookie,
     decideOperatorContext,
     getHqOperatorVenueContext,
     readOperatorVenueCookie,
   } = await import("@/lib/onboarding/operator-context");
   const operatorCtx = await getHqOperatorVenueContext();
+  const operatorCookie = await readOperatorVenueCookie();
+  if (operatorCookie && !operatorCtx.active) {
+    await clearOperatorVenueCookie();
+  }
   const requestedHqVenue = (() => {
+    // Only honor hqVenue while an active operator session exists. A stale
+    // query/header must not force Oehme after the session ended.
+    if (!operatorCtx.active) return "";
     const direct = headerList.get("x-hq-venue")?.trim() || "";
     if (direct) return direct;
     const referer = headerList.get("referer");
@@ -118,7 +126,7 @@ async function workspaceLayoutInner(children: React.ReactNode) {
     }
   })();
   const operatorDecision = decideOperatorContext({
-    cookieVenueId: await readOperatorVenueCookie(),
+    cookieVenueId: operatorCookie && operatorCtx.active ? operatorCookie : null,
     contextActive: operatorCtx.active,
     contextVenueId: operatorCtx.venueId,
     requestedVenueId: requestedHqVenue || null,
