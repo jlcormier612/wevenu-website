@@ -77,9 +77,11 @@ export type OperatorContextDecision =
   | { status: "invalid"; venueId: string | null; reason: string };
 
 /**
- * Fail closed when an operator session hint is present but the server
- * context is missing, expired, unauthorized, or bound to another venue.
- * Never falls back to the operator's ordinary venue.
+ * Active operator context overrides ordinary membership for that venue.
+ * Absent/expired server context means no override — ordinary membership
+ * applies (callers must clear a stale operator cookie so the proxy stops
+ * rewriting navigations with hqVenue). Fail closed only when an *active*
+ * context disagrees with cookie, request, or resolved venue.
  */
 export function decideOperatorContext(input: {
   cookieVenueId: string | null;
@@ -93,16 +95,8 @@ export function decideOperatorContext(input: {
   const requested = input.requestedVenueId?.trim() || null;
   const resolved = input.resolvedVenueId?.trim() || null;
 
-  if (!cookieVenueId && !input.contextActive) {
-    return { status: "inactive" };
-  }
-
   if (!input.contextActive || !contextVenueId) {
-    return {
-      status: "invalid",
-      venueId: cookieVenueId,
-      reason: "operator_context_absent_or_expired",
-    };
+    return { status: "inactive" };
   }
 
   if (cookieVenueId && cookieVenueId !== contextVenueId) {

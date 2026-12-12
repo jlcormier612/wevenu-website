@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { safeInternalNextPath } from "@/lib/auth/portal-home";
 import { endOperatorVenueSession } from "@/lib/onboarding/operator-session";
 import { getHqOperatorVenueContext, readOperatorVenueCookie } from "@/lib/onboarding/operator-context";
 
@@ -11,7 +12,12 @@ function publicAppOrigin(request: Request): string {
   return new URL(request.url).origin;
 }
 
-/** End the HQ operator configuration context and return to that venue's HQ workspace. */
+/**
+ * End the HQ operator configuration context.
+ * Default: return to that venue's HQ workspace.
+ * Optional `next` (safe same-origin path): leave HQ for ordinary membership
+ * (e.g. Meadowbrook dashboard) without sticky Oehme override.
+ */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const origin = publicAppOrigin(request);
@@ -23,6 +29,7 @@ export async function GET(request: Request) {
     cookieVenue ||
     "";
   const ordinaryCustomer = ctx.purpose === "customer_configure";
+  const next = safeInternalNextPath(url.searchParams.get("next"));
 
   if (venueId) {
     await endOperatorVenueSession(venueId);
@@ -30,11 +37,13 @@ export async function GET(request: Request) {
     await endOperatorVenueSession("");
   }
 
-  const dest = venueId
-    ? ordinaryCustomer
-      ? `/admin/venues/${encodeURIComponent(venueId)}`
-      : `/admin/onboarding/${encodeURIComponent(venueId)}`
-    : "/admin/onboarding";
+  const dest =
+    next ||
+    (venueId
+      ? ordinaryCustomer
+        ? `/admin/venues/${encodeURIComponent(venueId)}`
+        : `/admin/onboarding/${encodeURIComponent(venueId)}`
+      : "/admin/onboarding");
   return NextResponse.redirect(new URL(dest, origin));
 }
 

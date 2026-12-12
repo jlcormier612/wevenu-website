@@ -96,12 +96,20 @@ export const bootstrapActiveVenueContext = cache(async (): Promise<ActiveVenueBo
 
   // HQ White Glove operator context takes precedence over membership and does
   // not create venue_staff or rewrite the ordinary active venue.
-  const { decideOperatorContext, getHqOperatorVenueContext, readOperatorVenueCookie } =
-    await import("@/lib/onboarding/operator-context");
+  const {
+    clearOperatorVenueCookie,
+    decideOperatorContext,
+    getHqOperatorVenueContext,
+    readOperatorVenueCookie,
+  } = await import("@/lib/onboarding/operator-context");
   const operatorCookie = await readOperatorVenueCookie();
   const operatorCtx = await getHqOperatorVenueContext();
+  // Stale cookie after expiry/exit must not keep rewriting ordinary navigations.
+  if (operatorCookie && !operatorCtx.active) {
+    await clearOperatorVenueCookie();
+  }
   const operatorDecision = decideOperatorContext({
-    cookieVenueId: operatorCookie,
+    cookieVenueId: operatorCookie && operatorCtx.active ? operatorCookie : null,
     contextActive: operatorCtx.active,
     contextVenueId: operatorCtx.venueId,
   });

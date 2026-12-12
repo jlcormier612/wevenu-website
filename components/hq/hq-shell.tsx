@@ -133,7 +133,10 @@ export async function HqShell({ children }: { children: React.ReactNode }) {
           </ul>
         </nav>
         <div className="shrink-0 border-t px-4 py-3">
-          <Link href="/dashboard" className="text-xs text-muted-foreground hover:text-foreground transition-colors">
+          <Link
+            href="/api/hq-operator/exit?next=/dashboard"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
             ← Back to Hello to Cheers
           </Link>
         </div>
