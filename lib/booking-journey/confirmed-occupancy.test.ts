@@ -351,4 +351,12 @@ describe("confirmed booking occupancy", () => {
     );
     assert.match(mig, /Spaces\/times are optional at booking confirmation/);
   });
+
+  it("occupancy assert allows date-only Booked on multi-sim venues", () => {
+    const mig = read("supabase/migrations/20270413020000_evaluate_event_availability_date_only.sql");
+    assert.match(mig, /create or replace function public\.evaluate_event_availability/);
+    assert.doesNotMatch(mig, /code', 'missing_space'/);
+    assert.match(mig, /Spaces are optional at booking confirmation/);
+    assert.match(mig, /code', 'no_spaces'/);
+  });
 });

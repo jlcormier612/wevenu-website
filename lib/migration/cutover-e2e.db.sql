@@ -425,11 +425,12 @@ begin
   v_past_no_cap := true;
 
   -- Missing space on live future Event is refused (no silent invalid Event)
+  -- Date-only Booked: missing space is allowed on multi-sim when spaces exist.
   v_result := public.assert_event_availability(
     v_venue, date '2028-04-01', null, null, time '16:00', time '22:00', null, null, null
   );
-  if coalesce(v_result->>'code', '') is distinct from 'missing_space' then
-    raise exception 'multi-space venue must require space, got %', v_result;
+  if coalesce(v_result->>'ok', '') is distinct from 'true' then
+    raise exception 'multi-space venue must allow date-only (no space), got %', v_result;
   end if;
   v_missing_space := true;
 
