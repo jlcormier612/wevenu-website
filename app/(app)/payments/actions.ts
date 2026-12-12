@@ -8,7 +8,11 @@ import {
   deletePaymentSchedule,
 } from "@/lib/payments/service";
 import type {
-  CreateRetainerResult, CreateScheduleResult, PaymentActionResult, ScheduleInput,
+  CreateRetainerResult,
+  CreateScheduleResult,
+  PaymentActionResult,
+  PaymentObligationKind,
+  ScheduleInput,
 } from "@/lib/payments/types";
 
 export async function createScheduleAction(
@@ -18,7 +22,7 @@ export async function createScheduleAction(
     label: string;
     amount: string;
     dueDate: string;
-    obligationKind: "deposit" | "installment" | "final" | "other";
+    obligationKind: PaymentObligationKind;
   }[],
 ): Promise<CreateScheduleResult> {
   const result = await createPaymentSchedule(input, presetId, null, builderLines);

@@ -292,6 +292,9 @@ export function BookingJourneyPanel({
         venueName={journey.venueName}
         brand={journey.brand}
         defaultDepositPercent={journey.prefs.defaultDepositPercent}
+        defaultDepositAmount={journey.prefs.defaultDepositAmount}
+        initialPaymentMode={journey.prefs.initialPaymentMode}
+        initialPaymentAppliesToBalance={journey.prefs.initialPaymentAppliesToBalance}
       />
 
       {selection && (
@@ -312,6 +315,9 @@ export function BookingJourneyPanel({
         clientId={clientId}
         eventId={eventId}
         defaultDepositPercent={journey.prefs.defaultDepositPercent}
+        defaultDepositAmount={journey.prefs.defaultDepositAmount}
+        initialPaymentMode={journey.prefs.initialPaymentMode}
+        initialPaymentAppliesToBalance={journey.prefs.initialPaymentAppliesToBalance}
         initialPaymentRequired={journey.prefs.collectInitialPayment}
       />
 

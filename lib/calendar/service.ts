@@ -164,10 +164,10 @@ export async function getCalendarData(
     // only projects them onto the calendar. One-time rows must overlap the
     // month; annual rows are loaded whenever they can expand into the month.
     supabase.from("tour_availability_exceptions")
-      .select("id, start_date, end_date, label, recurrence_rule")
+      .select("id, start_date, end_date, label, recurrence_rule, floating_month, floating_weekday, floating_nth")
       .eq("venue_id", venue.id)
       .or(
-        `and(recurrence_rule.eq.none,start_date.lte.${end},end_date.gte.${start}),recurrence_rule.eq.annual`,
+        `and(recurrence_rule.eq.none,start_date.lte.${end},end_date.gte.${start}),recurrence_rule.eq.annual,recurrence_rule.eq.annual_floating`,
       ),
   ]);
 

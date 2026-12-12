@@ -8,6 +8,7 @@ import {
 } from "@/lib/booking-journey/model";
 import {
   DEFAULT_COMMERCIAL_BOOKING_PREFS,
+  defaultInitialPaymentDollars,
   depositFromVenuePercent,
   formatDefaultTaxPercentInput,
   isDefaultTaxPercentDraft,
@@ -129,6 +130,35 @@ describe("Venue commercial booking prefs", () => {
 
   it("suggests $800 deposit from 25% of $3200", () => {
     assert.equal(depositFromVenuePercent(3200, DEFAULT_COMMERCIAL_BOOKING_PREFS), 800);
+    assert.equal(defaultInitialPaymentDollars(3200, DEFAULT_COMMERCIAL_BOOKING_PREFS), 800);
+  });
+
+  it("defaults legacy prefs to percent mode with no fixed amount", () => {
+    const prefs = normalizeCommercialBookingPrefs({ defaultDepositPercent: 30 });
+    assert.equal(prefs.initialPaymentMode, "percent");
+    assert.equal(prefs.defaultDepositAmount, null);
+    assert.equal(prefs.initialPaymentAppliesToBalance, true);
+    assert.equal(prefs.initialPaymentCopy, null);
+  });
+
+  it("fixed-dollar mode returns configured amount and clamps when applying to balance", () => {
+    const prefs = normalizeCommercialBookingPrefs({
+      initialPaymentMode: "fixed",
+      defaultDepositAmount: 1000,
+      initialPaymentAppliesToBalance: true,
+    });
+    assert.equal(prefs.initialPaymentMode, "fixed");
+    assert.equal(defaultInitialPaymentDollars(8000, prefs), 1000);
+    assert.equal(defaultInitialPaymentDollars(500, prefs), 500);
+  });
+
+  it("fixed retainer that does not apply to balance is not clamped to package total", () => {
+    const prefs = normalizeCommercialBookingPrefs({
+      initialPaymentMode: "fixed",
+      defaultDepositAmount: 1000,
+      initialPaymentAppliesToBalance: false,
+    });
+    assert.equal(defaultInitialPaymentDollars(500, prefs), 1000);
   });
 
   it("default tax percent accepts two-decimal rates and rejects invalid input", () => {

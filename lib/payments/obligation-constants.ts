@@ -19,11 +19,18 @@ export const FINAL_PAYMENT_OBLIGATION_CELEBRATION =
 
 export const PAYMENT_OBLIGATION_KINDS: PaymentObligationKind[] = [
   "deposit",
+  "booking_retainer",
   "installment",
   "final",
   "other",
 ];
 
 export function isPaymentObligationKind(v: string | null | undefined): v is PaymentObligationKind {
-  return v === "deposit" || v === "installment" || v === "final" || v === "other";
+  return (
+    v === "deposit"
+    || v === "booking_retainer"
+    || v === "installment"
+    || v === "final"
+    || v === "other"
+  );
 }

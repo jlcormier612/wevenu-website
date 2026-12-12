@@ -49,10 +49,27 @@ describe("annual recurring blocked dates", () => {
   });
 });
 
+describe("floating holiday blocked dates", () => {
+  it("blocks Mother's Day each year via annual_floating rule", () => {
+    const exc = {
+      startDate: "2026-05-10",
+      endDate: "2026-05-10",
+      recurrenceRule: "annual_floating" as const,
+      floatingRule: { month: 5, weekday: 0 as const, nth: 2 as const },
+    };
+    assert.equal(tourExceptionCoversDate(exc, "2026-05-10"), true);
+    assert.equal(tourExceptionCoversDate(exc, "2027-05-09"), true);
+    assert.equal(tourExceptionCoversDate(exc, "2028-05-14"), true);
+    assert.equal(tourExceptionCoversDate(exc, "2026-05-11"), false);
+    assert.equal(tourExceptionCoversDate(exc, "2026-05-17"), false);
+  });
+});
+
 describe("display + UX wiring", () => {
   it("labels annual rules Every year and formats month/day spans", () => {
     assert.equal(tourBlockedRecurrenceLabel("none"), null);
     assert.equal(tourBlockedRecurrenceLabel("annual"), "Every year");
+    assert.equal(tourBlockedRecurrenceLabel("annual_floating"), "Every year on a floating holiday");
     assert.equal(
       formatTourBlockedDateSpan("2026-12-25", "2026-12-25", "annual"),
       "December 25",
@@ -61,13 +78,23 @@ describe("display + UX wiring", () => {
       formatTourBlockedDateSpan("2026-12-24", "2027-01-01", "annual"),
       /December 24 – January 1/,
     );
+    assert.equal(
+      formatTourBlockedDateSpan("2026-05-10", "2026-05-10", "annual_floating", {
+        month: 5,
+        weekday: 0,
+        nth: 2,
+      }),
+      "2nd Sunday of May",
+    );
   });
 
-  it("UI offers Does not repeat / Every year and defaults to none", () => {
+  it("UI offers Does not repeat / Every year / floating and defaults to none", () => {
     assert.match(editor, /Does not repeat/);
-    assert.match(editor, /Every year/);
+    assert.match(editor, /Every year \(same date\)/);
+    assert.match(editor, /Every year \(floating holiday\)/);
     assert.match(editor, /recurrenceRule: "none"/);
     assert.match(editor, /formatTourBlockedDateSpan/);
+    assert.match(editor, /FLOATING_HOLIDAY_PRESETS/);
   });
 
   it("persists recurrence_rule and SQL reuses calendar annual coverage", () => {

@@ -166,7 +166,7 @@ export function CommercialBookingPrefsSection({
                 }))
               }
               title="Yes"
-              description="Use a default percentage when the package total is known"
+              description="Use a default % or fixed dollar amount when booking"
             />
             <RadioOption
               name="collect-initial"
@@ -184,24 +184,120 @@ export function CommercialBookingPrefsSection({
           </div>
         </div>
         {prefs.collectInitialPayment ? (
-          <div className="space-y-2 max-w-xs">
-            <Label htmlFor="default-deposit-pct">Default initial payment</Label>
-            <div className="flex items-center gap-2">
-              <Input
-                id="default-deposit-pct"
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                value={prefs.defaultDepositPercent}
+          <div className="space-y-3 max-w-lg">
+            <div className="space-y-2">
+              <Label className="text-sm font-medium text-heading">Amount type</Label>
+              <div className="space-y-2">
+                <RadioOption
+                  name="initial-payment-mode"
+                  checked={prefs.initialPaymentMode !== "fixed"}
+                  onChange={() =>
+                    setPrefs((p) => ({ ...p, initialPaymentMode: "percent" }))
+                  }
+                  title="Percentage of package total"
+                  description="Classic deposit — e.g. 25% of the selected package"
+                />
+                <RadioOption
+                  name="initial-payment-mode"
+                  checked={prefs.initialPaymentMode === "fixed"}
+                  onChange={() =>
+                    setPrefs((p) => ({
+                      ...p,
+                      initialPaymentMode: "fixed",
+                      defaultDepositAmount: p.defaultDepositAmount ?? 1000,
+                    }))
+                  }
+                  title="Fixed dollar amount"
+                  description="Same dollar amount regardless of package total — e.g. $1,000"
+                />
+              </div>
+            </div>
+            {prefs.initialPaymentMode === "fixed" ? (
+              <div className="space-y-2 max-w-xs">
+                <Label htmlFor="default-deposit-amount">Default initial payment</Label>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">$</span>
+                  <Input
+                    id="default-deposit-amount"
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={prefs.defaultDepositAmount ?? ""}
+                    onChange={(e) =>
+                      setPrefs((p) => ({
+                        ...p,
+                        defaultDepositAmount: e.target.value === ""
+                          ? null
+                          : Math.max(0, Number(e.target.value) || 0),
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2 max-w-xs">
+                <Label htmlFor="default-deposit-pct">Default initial payment</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="default-deposit-pct"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={prefs.defaultDepositPercent}
+                    onChange={(e) =>
+                      setPrefs((p) => ({
+                        ...p,
+                        defaultDepositPercent: Number(e.target.value) || 0,
+                      }))
+                    }
+                  />
+                  <span className="text-sm text-muted-foreground">%</span>
+                </div>
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label className="text-sm font-medium text-heading">What is this payment?</Label>
+              <div className="space-y-2">
+                <RadioOption
+                  name="initial-applies-balance"
+                  checked={prefs.initialPaymentAppliesToBalance !== false}
+                  onChange={() =>
+                    setPrefs((p) => ({ ...p, initialPaymentAppliesToBalance: true }))
+                  }
+                  title="Deposit toward the rental / package"
+                  description="Paid amount reduces the balance owed on the venue rental"
+                />
+                <RadioOption
+                  name="initial-applies-balance"
+                  checked={prefs.initialPaymentAppliesToBalance === false}
+                  onChange={() =>
+                    setPrefs((p) => ({ ...p, initialPaymentAppliesToBalance: false }))
+                  }
+                  title="Booking retainer (does not apply to rental balance)"
+                  description="Holds the date / commitment fee — rental payment plan stays based on contracted total"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="initial-payment-copy">
+                Retainer / deposit language (optional)
+              </Label>
+              <textarea
+                id="initial-payment-copy"
+                className="flex min-h-[88px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                value={prefs.initialPaymentCopy ?? ""}
                 onChange={(e) =>
                   setPrefs((p) => ({
                     ...p,
-                    defaultDepositPercent: Number(e.target.value) || 0,
+                    initialPaymentCopy: e.target.value.trim() ? e.target.value : null,
                   }))
                 }
+                placeholder="e.g. Refundable damage deposit language, forfeit rules…"
               />
-              <span className="text-sm text-muted-foreground">%</span>
+              <p className="text-xs text-muted-foreground">
+                Shown with payment instructions. Does not change ledger math.
+              </p>
             </div>
           </div>
         ) : null}

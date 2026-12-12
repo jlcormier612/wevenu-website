@@ -195,7 +195,8 @@ export async function POST(request: NextRequest) {
       subject: thankYou.subject,
       text: thankYou.text,
       html: thankYou.html,
-      replyTo: fromEmail,
+      replyTo: venue.email ?? undefined,
+      venueName: venue.name,
       category: "inquiry_ack",
       priority: "critical",
     }).then(
@@ -236,7 +237,7 @@ export async function POST(request: NextRequest) {
       subject: venueEmail.subject,
       text: venueEmail.text,
       html: venueEmail.html,
-      category: "form_submission",
+      category: "venue_notification",
       priority: "critical",
     }).then(
       (result) => recordNotificationStatus(admin, outcome.attemptId, result.ok ? "sent" : "failed", "venue"),

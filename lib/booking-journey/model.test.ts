@@ -360,6 +360,17 @@ describe("Booking Journey derivation", () => {
     );
   });
 
+  it("commercial steps complete when signed + booking retainer paid — still not Booked", () => {
+    assert.equal(
+      commercialStepsComplete({
+        selection: selection(),
+        contract: { id: "c1", status: "signed" },
+        paymentLines: [{ obligationKind: "booking_retainer", status: "paid", amount: 1000 }],
+      }),
+      true,
+    );
+  });
+
   it("accepted + deposit paid is not commercially complete without a signed contract", () => {
     assert.equal(
       commercialStepsComplete({

@@ -17,6 +17,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { inclusionUnitLabel } from "@/lib/commercial-proposals/inclusion-display";
+import { defaultInitialPaymentDollars } from "@/lib/booking-journey/venue-prefs";
 import { remainingAmount, suggestDepositAmount } from "@/lib/commercial-selections/constants";
 import { formatCurrency } from "@/lib/invoices/constants";
 import type { PackageWithItems } from "@/lib/packages/types";
@@ -29,6 +30,9 @@ export function SelectPackageSheet({
   clientId,
   eventId,
   defaultDepositPercent = 25,
+  defaultDepositAmount = null,
+  initialPaymentMode = "percent",
+  initialPaymentAppliesToBalance = true,
   initialPaymentRequired = true,
 }: {
   open: boolean;
@@ -38,6 +42,9 @@ export function SelectPackageSheet({
   clientId?: string;
   eventId?: string;
   defaultDepositPercent?: number;
+  defaultDepositAmount?: number | null;
+  initialPaymentMode?: "percent" | "fixed";
+  initialPaymentAppliesToBalance?: boolean;
   initialPaymentRequired?: boolean;
 }) {
   const router = useRouter();
@@ -58,7 +65,14 @@ export function SelectPackageSheet({
       if (!initialPaymentRequired) {
         setDeposit("0");
       } else {
-        const venueDefault = Math.round((price * (defaultDepositPercent / 100) + Number.EPSILON) * 100) / 100;
+        const venueDefault = defaultInitialPaymentDollars(price, {
+          initialPaymentMode,
+          defaultDepositPercent,
+          defaultDepositAmount,
+          initialPaymentAppliesToBalance,
+          collectInitialPayment: initialPaymentRequired,
+          initialPaymentRequired,
+        });
         setDeposit(String(suggestDepositAmount(price, venueDefault, { initialPaymentRequired })));
       }
     } else {

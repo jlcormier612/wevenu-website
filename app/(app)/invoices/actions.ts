@@ -259,6 +259,7 @@ export async function sendInvoiceAndPaymentPlanAction(
       html: email.html,
       replyTo: email.replyTo,
       threadId: threadId ?? undefined,
+      venueName: venue.name,
       category: "payment_notice",
       priority: "critical",
     });
@@ -350,6 +351,7 @@ export async function sendRevisedInvoiceAndPaymentPlanAction(
       html: email.html,
       replyTo: email.replyTo,
       threadId: threadId ?? undefined,
+      venueName: venue.name,
       category: "payment_notice",
       priority: "critical",
     });

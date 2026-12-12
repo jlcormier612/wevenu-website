@@ -76,6 +76,7 @@ export async function POST(request: Request) {
         subject: emailBodies.subject,
         text: emailBodies.text,
         html: emailBodies.html,
+        venueName: String(preview.venueName ?? ctx?.venue.name ?? "Your venue"),
         category: "participant_invite",
         priority: "critical",
       });

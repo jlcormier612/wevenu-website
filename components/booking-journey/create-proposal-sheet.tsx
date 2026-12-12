@@ -95,6 +95,9 @@ export function CreateProposalSheet({
   venueName = null,
   brand = null,
   defaultDepositPercent = 25,
+  defaultDepositAmount = null,
+  initialPaymentMode = "percent",
+  initialPaymentAppliesToBalance = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -107,8 +110,11 @@ export function CreateProposalSheet({
   spaceId?: string | null;
   venueName?: string | null;
   brand?: ProposalBrand | null;
-  /** Venue default % — shown as guidance only; deposit is set after the couple chooses. */
+  /** Venue default — shown as guidance only; amount is set after the couple chooses. */
   defaultDepositPercent?: number;
+  defaultDepositAmount?: number | null;
+  initialPaymentMode?: "percent" | "fixed";
+  initialPaymentAppliesToBalance?: boolean;
 }) {
   const router = useRouter();
   const [drafts, setDrafts] = React.useState<DraftOption[]>([]);
@@ -395,11 +401,13 @@ export function CreateProposalSheet({
               )}
 
               <div className="rounded-lg border border-border bg-muted/30 px-4 py-3">
-                <p className="text-sm font-medium text-heading">Deposit</p>
+                <p className="text-sm font-medium text-heading">
+                  {initialPaymentAppliesToBalance === false ? "Booking retainer" : "Deposit"}
+                </p>
                 <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                  There is no single deposit for a multi-option proposal. After the couple chooses,
-                  Hello to Cheers will suggest {defaultDepositPercent}% of their selected total for
-                  the deposit on the booking file.
+                  {initialPaymentMode === "fixed"
+                    ? `There is no single amount for a multi-option proposal. After the couple chooses, Hello to Cheers will suggest $${Number(defaultDepositAmount ?? 0).toFixed(0)} as the ${initialPaymentAppliesToBalance === false ? "booking retainer" : "initial payment"} on the booking file.`
+                    : `There is no single deposit for a multi-option proposal. After the couple chooses, Hello to Cheers will suggest ${defaultDepositPercent}% of their selected total for the ${initialPaymentAppliesToBalance === false ? "booking retainer" : "deposit"} on the booking file.`}
                 </p>
               </div>
 

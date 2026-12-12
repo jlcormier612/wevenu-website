@@ -91,12 +91,13 @@ export async function notifyPaidUnbookedTour(opts: {
     leadId: opts.leadId,
     appOrigin: appUrl,
   });
+  // Coordinator / venue-staff alert — Hello to Cheers → venue, not venue → client.
   await sendEmail({
     to: coordinatorEmail,
     subject: email.subject,
     text: email.text,
     html: email.html,
-    category: "tour_notice",
+    category: "venue_notification",
     priority: "critical",
   });
 }

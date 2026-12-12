@@ -70,8 +70,28 @@ export type VenueCommercialBookingPrefs = {
    * Shown on invoices / payment obligations; not an ad hoc per-invoice workaround.
    */
   clientPaymentInstructions: string | null;
-  /** 0–100; used to suggest deposit when package/total is known. */
+  /**
+   * How the default initial payment amount is computed.
+   * `percent` — legacy / default: `defaultDepositPercent` of package total.
+   * `fixed` — `defaultDepositAmount` dollars regardless of package total.
+   */
+  initialPaymentMode: "percent" | "fixed";
+  /** 0–100; used when initialPaymentMode is percent. */
   defaultDepositPercent: number;
+  /**
+   * Dollar amount when initialPaymentMode is fixed (≥ 0). Null when unused.
+   */
+  defaultDepositAmount: number | null;
+  /**
+   * When true (default), the initial payment applies to the rental/package balance.
+   * When false, it is a booking retainer that does not reduce the rental balance.
+   */
+  initialPaymentAppliesToBalance: boolean;
+  /**
+   * Optional venue-written copy for the booking retainer / initial payment
+   * (refundable language, forfeit rules, etc.).
+   */
+  initialPaymentCopy: string | null;
   remainingBalanceMode: RemainingBalanceMode;
   /**
    * Optional SCHEDULE_PRESETS id applied as default remaining structure.
@@ -106,7 +126,11 @@ export const DEFAULT_COMMERCIAL_BOOKING_PREFS: VenueCommercialBookingPrefs = {
   paymentCollection: "either",
   acceptedPaymentMethods: ["online", "check", "cash", "ach", "other"],
   clientPaymentInstructions: null,
+  initialPaymentMode: "percent",
   defaultDepositPercent: 25,
+  defaultDepositAmount: null,
+  initialPaymentAppliesToBalance: true,
+  initialPaymentCopy: null,
   remainingBalanceMode: "final",
   defaultSchedulePresetId: null,
   defaultCustomSchedule: null,
@@ -165,6 +189,27 @@ export function normalizeCommercialBookingPrefs(
   if (defaultDepositPercent < 0) defaultDepositPercent = 0;
   if (defaultDepositPercent > 100) defaultDepositPercent = 100;
 
+  const modeRaw = asString(src.initialPaymentMode);
+  const initialPaymentMode: "percent" | "fixed" =
+    modeRaw === "fixed" ? "fixed" : "percent";
+
+  let defaultDepositAmount: number | null = null;
+  if (src.defaultDepositAmount != null && src.defaultDepositAmount !== "") {
+    const n = asNumber(src.defaultDepositAmount, Number.NaN);
+    if (Number.isFinite(n) && n >= 0) {
+      defaultDepositAmount = Math.round(n * 100) / 100;
+    }
+  }
+
+  const initialPaymentAppliesToBalance = asBool(
+    src.initialPaymentAppliesToBalance,
+    DEFAULT_COMMERCIAL_BOOKING_PREFS.initialPaymentAppliesToBalance,
+  );
+
+  const copyRaw = asString(src.initialPaymentCopy);
+  const initialPaymentCopy =
+    copyRaw && copyRaw.trim() ? copyRaw.trim() : null;
+
   // New key wins; fall back to legacy initialPaymentRequired.
   const collectInitialPayment = asBool(
     src.collectInitialPayment !== undefined ? src.collectInitialPayment : src.initialPaymentRequired,
@@ -222,7 +267,11 @@ export function normalizeCommercialBookingPrefs(
       resolvedCollection,
     ),
     clientPaymentInstructions,
+    initialPaymentMode,
     defaultDepositPercent,
+    defaultDepositAmount,
+    initialPaymentAppliesToBalance,
+    initialPaymentCopy,
     remainingBalanceMode: remaining,
     defaultSchedulePresetId,
     defaultCustomSchedule,
@@ -288,6 +337,35 @@ export function depositFromVenuePercent(
   if (!(totalAmount >= 0) || Number.isNaN(totalAmount)) return 0;
   const pct = prefs.defaultDepositPercent / 100;
   return Math.round((totalAmount * pct + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Default initial payment in dollars from venue prefs.
+ * Percent mode: percent of package total. Fixed mode: configured dollar amount
+ * (clamped to package total when the payment applies to the rental balance).
+ */
+export function defaultInitialPaymentDollars(
+  totalAmount: number,
+  prefs: Pick<
+    VenueCommercialBookingPrefs,
+    | "initialPaymentMode"
+    | "defaultDepositPercent"
+    | "defaultDepositAmount"
+    | "initialPaymentAppliesToBalance"
+    | "collectInitialPayment"
+    | "initialPaymentRequired"
+  >,
+): number {
+  if (!collectsInitialPayment(prefs)) return 0;
+  if (prefs.initialPaymentMode === "fixed") {
+    const amount = prefs.defaultDepositAmount ?? 0;
+    if (!(amount >= 0) || Number.isNaN(amount)) return 0;
+    const rounded = Math.round((amount + Number.EPSILON) * 100) / 100;
+    if (prefs.initialPaymentAppliesToBalance === false) return rounded;
+    if (!(totalAmount >= 0) || Number.isNaN(totalAmount)) return rounded;
+    return Math.round((Math.min(rounded, totalAmount) + Number.EPSILON) * 100) / 100;
+  }
+  return depositFromVenuePercent(totalAmount, prefs);
 }
 
 /** Whether this venue's defaults collect an initial payment. */

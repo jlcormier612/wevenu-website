@@ -174,6 +174,8 @@ export async function POST(request: Request) {
         subject,
         html,
         text: `${subject}\n\nRSVP: ${rsvpUrl}`,
+        venueName: venue?.name ?? "Your venue",
+        replyTo: venue?.email ?? undefined,
         category: "guest_rsvp_invite",
         priority: "bulk",
         // invitation: stable key (24h provider dedupe for persistence retry).

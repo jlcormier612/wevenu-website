@@ -19,6 +19,11 @@ import { Switch } from "@/components/ui/switch";
 import { useSyncedState } from "@/lib/hooks/use-synced-state";
 import { DAYS_OF_WEEK } from "@/lib/venue/constants";
 import {
+  FLOATING_HOLIDAY_PRESETS,
+  type FloatingHolidayPresetId,
+  type FloatingHolidayRule,
+} from "@/lib/calendar/floating-holiday";
+import {
   formatTourBlockedDateSpan,
   tourBlockedRecurrenceLabel,
   type TourBlockedRecurrence,
@@ -64,7 +69,16 @@ export function TourAvailabilityEditor({
     endDate: string;
     label: string;
     recurrenceRule: TourBlockedRecurrence;
-  }>({ startDate: "", endDate: "", label: "", recurrenceRule: "none" });
+    floatingPreset: FloatingHolidayPresetId | "";
+    floatingRule: FloatingHolidayRule | null;
+  }>({
+    startDate: "",
+    endDate: "",
+    label: "",
+    recurrenceRule: "none",
+    floatingPreset: "",
+    floatingRule: null,
+  });
   const [savingException, startSaveException] = React.useTransition();
 
   const windowsDirty = JSON.stringify(windows) !== windowsBaseline;
@@ -120,37 +134,57 @@ export function TourAvailabilityEditor({
 
   function handleAddException() {
     if (loadError) return;
-    if (!newException.startDate) {
+    if (newException.recurrenceRule === "annual_floating") {
+      if (!newException.floatingRule) {
+        toast.error("Choose a floating holiday.");
+        return;
+      }
+    } else if (!newException.startDate) {
       toast.error("Choose a start date.");
       return;
     }
     const endDate = newException.endDate || newException.startDate;
-    if (endDate < newException.startDate) {
+    if (
+      newException.recurrenceRule !== "annual_floating"
+      && endDate < newException.startDate
+    ) {
       toast.error("End date must be on or after the start date.");
       return;
     }
     startSaveException(async () => {
       const result = await addTourAvailabilityExceptionAction({
-        startDate: newException.startDate,
-        endDate,
+        startDate: newException.startDate || new Date().toISOString().slice(0, 10),
+        endDate: newException.recurrenceRule === "annual_floating"
+          ? (newException.startDate || new Date().toISOString().slice(0, 10))
+          : endDate,
         label: newException.label,
         recurrenceRule: newException.recurrenceRule,
+        floatingRule: newException.floatingRule,
       });
       if (result.ok) {
         toast.success(
-          newException.recurrenceRule === "annual"
-            ? "Recurring blocked date added."
-            : "Blocked date added.",
+          newException.recurrenceRule === "none"
+            ? "Blocked date added."
+            : "Recurring blocked date added.",
         );
         const persistedId = result.id;
+        const startForList = newException.startDate || new Date().toISOString().slice(0, 10);
         setExceptions((prev) => [...prev, {
           id: persistedId,
-          startDate: newException.startDate,
-          endDate,
+          startDate: startForList,
+          endDate: newException.recurrenceRule === "annual_floating" ? startForList : endDate,
           label: newException.label.trim() || null,
           recurrenceRule: newException.recurrenceRule,
+          floatingRule: newException.floatingRule,
         }].sort((a, b) => a.startDate.localeCompare(b.startDate)));
-        setNewException({ startDate: "", endDate: "", label: "", recurrenceRule: "none" });
+        setNewException({
+          startDate: "",
+          endDate: "",
+          label: "",
+          recurrenceRule: "none",
+          floatingPreset: "",
+          floatingRule: null,
+        });
         onAvailabilityChanged?.();
       } else {
         toast.error("Could not add blocked date.");
@@ -237,7 +271,7 @@ export function TourAvailabilityEditor({
       <div className="space-y-3" data-testid="blocked-dates">
         <div>
           <h3 className="text-sm font-semibold text-heading">Blocked dates & exceptions</h3>
-          <p className="mt-1 text-xs text-muted-foreground">Holidays, venue closures, or any date range tours shouldn&apos;t be offered — regardless of the weekly hours above. A one-time block can cover one day or a range. Every year repeats the same dates. Removing a blocked date is saved immediately.</p>
+          <p className="mt-1 text-xs text-muted-foreground">Holidays, venue closures, or any date range tours shouldn&apos;t be offered — regardless of the weekly hours above. A one-time block can cover one day or a range. Every year repeats the same calendar dates. Floating holidays (Mother&apos;s Day, Thanksgiving) move each year. Removing a blocked date is saved immediately.</p>
         </div>
         {exceptions.length === 0 && (
           <p className="text-xs text-muted-foreground italic">No blocked dates yet.</p>
@@ -251,7 +285,12 @@ export function TourAvailabilityEditor({
                 <div key={exc.id} className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
                   <div>
                     <p className="font-medium text-heading">
-                      {formatTourBlockedDateSpan(exc.startDate, exc.endDate, rule)}
+                      {formatTourBlockedDateSpan(
+                        exc.startDate,
+                        exc.endDate,
+                        rule,
+                        exc.floatingRule ?? null,
+                      )}
                     </p>
                     {exc.label ? (
                       <p className="text-muted-foreground">{exc.label}</p>
@@ -269,20 +308,6 @@ export function TourAvailabilityEditor({
           </div>
         )}
         <div className="space-y-3 rounded-lg border border-dashed border-border p-3">
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1">
-              <Label className="text-[10px] text-muted-foreground">Start date</Label>
-              <Input type="date" value={newException.startDate} onChange={(e) => setNewException((p) => ({ ...p, startDate: e.target.value }))} className="w-40" />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-[10px] text-muted-foreground">End date <span className="font-normal">(optional)</span></Label>
-              <Input type="date" value={newException.endDate} onChange={(e) => setNewException((p) => ({ ...p, endDate: e.target.value }))} className="w-40" />
-            </div>
-            <div className="min-w-[160px] flex-1 space-y-1">
-              <Label className="text-[10px] text-muted-foreground">Label <span className="font-normal">(optional)</span></Label>
-              <Input value={newException.label} onChange={(e) => setNewException((p) => ({ ...p, label: e.target.value }))} placeholder="Christmas, Staff retreat…" />
-            </div>
-          </div>
           <fieldset className="space-y-1.5">
             <legend className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Repeats</legend>
             <label className="flex items-center gap-2 text-sm">
@@ -290,7 +315,12 @@ export function TourAvailabilityEditor({
                 type="radio"
                 name="blocked-date-repeats"
                 checked={newException.recurrenceRule === "none"}
-                onChange={() => setNewException((p) => ({ ...p, recurrenceRule: "none" }))}
+                onChange={() => setNewException((p) => ({
+                  ...p,
+                  recurrenceRule: "none",
+                  floatingPreset: "",
+                  floatingRule: null,
+                }))}
               />
               Does not repeat
             </label>
@@ -299,11 +329,74 @@ export function TourAvailabilityEditor({
                 type="radio"
                 name="blocked-date-repeats"
                 checked={newException.recurrenceRule === "annual"}
-                onChange={() => setNewException((p) => ({ ...p, recurrenceRule: "annual" }))}
+                onChange={() => setNewException((p) => ({
+                  ...p,
+                  recurrenceRule: "annual",
+                  floatingPreset: "",
+                  floatingRule: null,
+                }))}
               />
-              Every year
+              Every year (same date)
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="blocked-date-repeats"
+                checked={newException.recurrenceRule === "annual_floating"}
+                onChange={() => setNewException((p) => ({
+                  ...p,
+                  recurrenceRule: "annual_floating",
+                  floatingPreset: p.floatingPreset || "mothers_day_us",
+                  floatingRule: p.floatingRule
+                    ?? FLOATING_HOLIDAY_PRESETS.mothers_day_us.rule,
+                  label: p.label || FLOATING_HOLIDAY_PRESETS.mothers_day_us.label,
+                }))}
+              />
+              Every year (floating holiday)
             </label>
           </fieldset>
+          {newException.recurrenceRule === "annual_floating" ? (
+            <div className="space-y-1">
+              <Label className="text-[10px] text-muted-foreground">Holiday</Label>
+              <select
+                className="flex h-9 w-full max-w-sm rounded-md border border-input bg-background px-3 text-sm"
+                value={newException.floatingPreset}
+                onChange={(e) => {
+                  const id = e.target.value as FloatingHolidayPresetId | "";
+                  if (!id) {
+                    setNewException((p) => ({ ...p, floatingPreset: "", floatingRule: null }));
+                    return;
+                  }
+                  const preset = FLOATING_HOLIDAY_PRESETS[id];
+                  setNewException((p) => ({
+                    ...p,
+                    floatingPreset: id,
+                    floatingRule: preset.rule,
+                    label: p.label.trim() ? p.label : preset.label,
+                  }));
+                }}
+              >
+                {(Object.keys(FLOATING_HOLIDAY_PRESETS) as FloatingHolidayPresetId[]).map((id) => (
+                  <option key={id} value={id}>{FLOATING_HOLIDAY_PRESETS[id].label}</option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="space-y-1">
+                <Label className="text-[10px] text-muted-foreground">Start date</Label>
+                <Input type="date" value={newException.startDate} onChange={(e) => setNewException((p) => ({ ...p, startDate: e.target.value }))} className="w-40" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-[10px] text-muted-foreground">End date <span className="font-normal">(optional)</span></Label>
+                <Input type="date" value={newException.endDate} onChange={(e) => setNewException((p) => ({ ...p, endDate: e.target.value }))} className="w-40" />
+              </div>
+            </div>
+          )}
+          <div className="min-w-[160px] flex-1 space-y-1">
+            <Label className="text-[10px] text-muted-foreground">Label <span className="font-normal">(optional)</span></Label>
+            <Input value={newException.label} onChange={(e) => setNewException((p) => ({ ...p, label: e.target.value }))} placeholder="Christmas, Staff retreat…" />
+          </div>
           <Button type="button" size="sm" onClick={handleAddException} disabled={savingException}>
             <Plus className="mr-1 h-3.5 w-3.5" /> Add
           </Button>

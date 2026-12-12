@@ -1,3 +1,5 @@
+import type { FloatingHolidayRule } from "@/lib/calendar/floating-holiday";
+
 export type TourSlot = {
   start: string;     // ISO timestamp
   end: string;
@@ -66,15 +68,18 @@ export type TourAvailabilityException = {
   startDate: string; // "YYYY-MM-DD"
   endDate: string;
   label: string | null;
-  /** none = one-time; annual = same month/day span every year (rule-based). */
-  recurrenceRule: "none" | "annual";
+  /** none = one-time; annual = same month/day; annual_floating = nth weekday of month. */
+  recurrenceRule: "none" | "annual" | "annual_floating";
+  /** Required when recurrenceRule is annual_floating. */
+  floatingRule?: FloatingHolidayRule | null;
 };
 
 export type TourAvailabilityExceptionInput = {
   startDate: string;
   endDate: string;
   label?: string;
-  recurrenceRule?: "none" | "annual";
+  recurrenceRule?: "none" | "annual" | "annual_floating";
+  floatingRule?: FloatingHolidayRule | null;
 };
 
 export type TourOutcome = "interested" | "considering" | "not_a_fit" | "booked" | "unknown";

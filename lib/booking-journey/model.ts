@@ -116,7 +116,11 @@ function agreementComplete(
 }
 
 function depositPaid(lines: JourneyPaymentLine[]): boolean {
-  return lines.some((l) => l.obligationKind === "deposit" && l.status === "paid");
+  return lines.some(
+    (l) =>
+      (l.obligationKind === "deposit" || l.obligationKind === "booking_retainer")
+      && l.status === "paid",
+  );
 }
 
 /** Sum of cash actually received on active plan lines (not scheduled allocations). */
@@ -152,17 +156,22 @@ export function obligationTotalFromPlanOrSelection(
 }
 
 
+function isBookingInitialObligation(kind: JourneyPaymentLine["obligationKind"]): boolean {
+  return kind === "deposit" || kind === "booking_retainer";
+}
+
 function depositExists(lines: JourneyPaymentLine[]): boolean {
-  return lines.some((l) => l.obligationKind === "deposit" && l.status !== "cancelled");
+  return lines.some((l) => isBookingInitialObligation(l.obligationKind) && l.status !== "cancelled");
 }
 
 function findDepositLine(lines: JourneyPaymentLine[]): JourneyPaymentLine | null {
-  return lines.find((l) => l.obligationKind === "deposit" && l.status !== "cancelled") ?? null;
+  return lines.find((l) => isBookingInitialObligation(l.obligationKind) && l.status !== "cancelled") ?? null;
 }
 
 /**
  * Initial payment condition for commercial workflow progress (not Booked).
  * Respects venue payment defaults and zero-deposit commitments.
+ * Paid booking_retainer satisfies the same gate as a paid deposit.
  */
 export function initialPaymentSatisfied(input: {
   selection: CommercialSelection | null;
@@ -173,7 +182,10 @@ export function initialPaymentSatisfied(input: {
   if (!collectsInitialPayment(prefs)) return true;
 
   const hasUnpaidDeposit = input.paymentLines.some(
-    (l) => l.obligationKind === "deposit" && l.status !== "cancelled" && l.status !== "paid",
+    (l) =>
+      isBookingInitialObligation(l.obligationKind)
+      && l.status !== "cancelled"
+      && l.status !== "paid",
   );
   if (hasUnpaidDeposit) return false;
   if (depositPaid(input.paymentLines)) return true;

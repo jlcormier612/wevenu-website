@@ -246,8 +246,9 @@ export function paymentPlanFact(
     const when = formatInstallmentDue(line.dueDate, today);
     const name = line.label?.trim() || (
       line.obligationKind === "deposit" ? "Initial payment"
-        : line.obligationKind === "final" ? "Final payment"
-          : "Installment"
+        : line.obligationKind === "booking_retainer" ? "Booking retainer"
+          : line.obligationKind === "final" ? "Final payment"
+            : "Installment"
     );
     if (line.status === "paid") return `${name} — Paid (${formatCurrency(line.amount)})`;
     if (line.status === "partially_paid") {
@@ -285,13 +286,16 @@ export function depositFact(input: {
   today?: string;
 }): CommercialFact | null {
   const line = input.lines.find(
-    (item) => item.obligationKind === "deposit" && item.status !== "cancelled",
+    (item) =>
+      (item.obligationKind === "deposit" || item.obligationKind === "booking_retainer")
+      && item.status !== "cancelled",
   );
   if (!line) return null;
+  const title = line.obligationKind === "booking_retainer" ? "Booking retainer" : "Initial payment";
   if (line.status === "paid") {
     return {
       key: "deposit",
-      title: "Initial payment",
+      title,
       state: "Paid",
       detail: `Amount paid ${formatCurrency(line.paidAmount ?? line.amount)}`,
     };
@@ -300,7 +304,7 @@ export function depositFact(input: {
     const received = line.paidAmount ?? 0;
     return {
       key: "deposit",
-      title: "Initial payment",
+      title,
       state: "Partially paid",
       detail: `Amount paid ${formatCurrency(received)} · Remaining on this installment ${formatCurrency(Math.max(0, line.amount - received))}`,
     };
@@ -309,14 +313,14 @@ export function depositFact(input: {
   if (input.paymentRequestSent) {
     return {
       key: "deposit",
-      title: "Initial payment",
+      title,
       state: due,
       detail: "Scheduled — not paid until a payment is recorded.",
     };
   }
   return {
     key: "deposit",
-    title: "Initial payment",
+    title,
     state: due,
     detail: "Scheduled on the payment plan — not marked paid until a payment is recorded.",
   };
