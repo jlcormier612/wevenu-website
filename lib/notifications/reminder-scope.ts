@@ -30,7 +30,7 @@ export function applyReminderScope(
   return next;
 }
 
-export type ReminderOwnerFilter = "task_tour" | "payment" | "contract";
+export type ReminderOwnerFilter = "task_tour" | "payment" | "contract" | "hold";
 
 /**
  * Count due reminders that this processor owns but cannot claim yet
@@ -51,11 +51,16 @@ export async function countLeasedDueReminders(
     .lte("scheduled_for", now)
     .gt("next_attempt_at", now);
   if (owner === "task_tour") {
-    query = query.is("payment_line_item_id", null).is("contract_id", null);
+    query = query
+      .is("payment_line_item_id", null)
+      .is("contract_id", null)
+      .is("date_hold_id", null);
   } else if (owner === "payment") {
     query = query.not("payment_line_item_id", "is", null);
-  } else {
+  } else if (owner === "contract") {
     query = query.not("contract_id", "is", null);
+  } else {
+    query = query.not("date_hold_id", "is", null);
   }
   query = applyReminderScope(query, scope);
   const { count } = await query;

@@ -57,6 +57,7 @@ export type HoldSpacePreferenceSeed = {
 export function DateHoldsSection({
   leadId,
   leadName,
+  leadEmail = null,
   desiredEventDate = null,
   initialHolds,
   spaces,
@@ -67,6 +68,8 @@ export function DateHoldsSection({
 }: {
   leadId: string;
   leadName: string;
+  /** Lead email for Wave 1 prospect hold-release reminders. */
+  leadEmail?: string | null;
   /** Authoritative preferred/desired event date (YYYY-MM-DD). Hold date defaults from this. */
   desiredEventDate?: string | null;
   initialHolds: DateHold[];
@@ -94,8 +97,11 @@ export function DateHoldsSection({
   const [startTime, setStartTime] = React.useState("");
   const [endTime, setEndTime] = React.useState("");
   const [expiresAt, setExpiresAt] = React.useState("");
+  const [remindProspect, setRemindProspect] = React.useState(false);
+  const [remindVenue, setRemindVenue] = React.useState(false);
   const [preferenceId, setPreferenceId] = React.useState<string>("");
   const [addPending, startAdd] = React.useTransition();
+  const leadHasEmail = Boolean(leadEmail?.trim());
   const [releasingId, setReleasingId] = React.useState<string | null>(null);
   /** Compact density: space names / expiration stay behind this disclosure. */
   const [expandedHoldIds, setExpandedHoldIds] = React.useState<Set<string>>(() => new Set());
@@ -148,9 +154,25 @@ export function DateHoldsSection({
     setStartTime("");
     setEndTime("");
     setExpiresAt("");
+    setRemindProspect(false);
+    setRemindVenue(false);
     setPreferenceId("");
     setEditingHoldId(null);
     setFormMode("create");
+  }
+
+  function onExpiresAtChange(next: string) {
+    const prev = expiresAt;
+    setExpiresAt(next);
+    if (!prev.trim() && next.trim()) {
+      // Spec default: venue team checked when auto-release is first entered.
+      setRemindVenue(true);
+      setRemindProspect(false);
+    }
+    if (!next.trim()) {
+      setRemindProspect(false);
+      setRemindVenue(false);
+    }
   }
 
   function openEdit(hold: DateHold) {
@@ -162,6 +184,8 @@ export function DateHoldsSection({
     setStartTime(hold.startTime ?? "");
     setEndTime(hold.endTime ?? "");
     setExpiresAt(holdExpiresDateInput(hold.expiresAt, venueTimezone));
+    setRemindProspect(hold.remindProspectBeforeRelease === true);
+    setRemindVenue(hold.remindVenueBeforeRelease === true);
     setPreferenceId(hold.preferenceId ?? "");
     setEditingHoldId(hold.id);
     setFormMode("edit");
@@ -196,6 +220,8 @@ export function DateHoldsSection({
         notes: "",
         expiresAt,
         preferenceId: preferenceId || null,
+        remindProspectBeforeRelease: Boolean(expiresAt.trim()) && remindProspect && leadHasEmail,
+        remindVenueBeforeRelease: Boolean(expiresAt.trim()) && remindVenue,
       };
       const result = await createHoldAction(input);
       if (result.ok) {
@@ -216,6 +242,8 @@ export function DateHoldsSection({
           endTime: endTime || null,
           status: "active",
           expiresAt: expiresAt || null,
+          remindProspectBeforeRelease: Boolean(expiresAt.trim()) && remindProspect && leadHasEmail,
+          remindVenueBeforeRelease: Boolean(expiresAt.trim()) && remindVenue,
           notes: null,
           preferenceId: preferenceId || null,
           createdAt: new Date().toISOString(),
@@ -246,6 +274,8 @@ export function DateHoldsSection({
         endTime,
         expiresAt,
         preferenceId: preferenceId || null,
+        remindProspectBeforeRelease: Boolean(expiresAt.trim()) && remindProspect && leadHasEmail,
+        remindVenueBeforeRelease: Boolean(expiresAt.trim()) && remindVenue,
       };
       const result = await updateHoldAction(editingHoldId, input);
       if (result.ok) {
@@ -272,6 +302,8 @@ export function DateHoldsSection({
           startTime: startTime || null,
           endTime: endTime || null,
           expiresAt: nextExpires,
+          remindProspectBeforeRelease: Boolean(expiresAt.trim()) && remindProspect && leadHasEmail,
+          remindVenueBeforeRelease: Boolean(expiresAt.trim()) && remindVenue,
           preferenceId: preferenceId || null,
           spaceName: names.length === 1 ? names[0]! : names.length > 1 ? names.join(", ") : null,
           spaceNames: names,
@@ -783,11 +815,44 @@ export function DateHoldsSection({
             )}
             <div className="space-y-1.5">
               <Label className="text-xs">Auto-release date <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+              <Input type="date" value={expiresAt} onChange={(e) => onExpiresAtChange(e.target.value)} />
               <p className="text-[11px] text-muted-foreground">
                 When this temporary hold should stop protecting the hold date — not the event date itself.
               </p>
             </div>
+            {expiresAt.trim() ? (
+              <div className="space-y-2 rounded-lg border border-border/70 bg-muted/20 px-3 py-2.5" data-testid="date-hold-release-reminders">
+                <p className="text-xs font-medium text-heading">Reminders</p>
+                <label className="flex items-start gap-2 text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={remindProspect && leadHasEmail}
+                    disabled={!leadHasEmail}
+                    onChange={(e) => setRemindProspect(e.target.checked)}
+                    data-testid="date-hold-remind-prospect"
+                  />
+                  <span>
+                    Email the prospect 1 day before this hold releases
+                    {!leadHasEmail ? (
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        Add an email on this lead to send a prospect reminder.
+                      </span>
+                    ) : null}
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={remindVenue}
+                    onChange={(e) => setRemindVenue(e.target.checked)}
+                    data-testid="date-hold-remind-venue"
+                  />
+                  <span>Notify our team 1 day before this hold releases</span>
+                </label>
+              </div>
+            ) : null}
           </div>
           <div className="space-y-1">
             <h3 className="text-sm font-semibold text-heading">

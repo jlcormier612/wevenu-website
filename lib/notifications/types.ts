@@ -1,7 +1,7 @@
 export type NotificationChannel = "email" | "sms" | "in_app" | "push";
 export type NotificationSourceType = "task_reminder" | "task_overdue" | "task_complete" | "message" | "invoice" | "system";
 export type NotificationStatus = "sent" | "delivered" | "failed" | "bounced";
-export type NotificationRole = "coordinator" | "couple" | "vendor" | "team";
+export type NotificationRole = "coordinator" | "couple" | "vendor" | "team" | "lead";
 
 export type NotificationLogEntry = {
   id: string;

@@ -140,9 +140,10 @@ describe("processReminders query excludes obligation rows", () => {
   const engine = readFileSync("lib/notifications/engine.ts", "utf8");
   const obligation = readFileSync("lib/notifications/obligation-engine.ts", "utf8");
 
-  it("filters payment_line_item_id and contract_id null on the task/tour query", () => {
+  it("filters payment_line_item_id, contract_id, and date_hold_id null on the task/tour query", () => {
     assert.match(engine, /\.is\("payment_line_item_id", null\)/);
     assert.match(engine, /\.is\("contract_id", null\)/);
+    assert.match(engine, /\.is\("date_hold_id", null\)/);
   });
 
   it("payment processor still selects by payment_line_item_id", () => {
