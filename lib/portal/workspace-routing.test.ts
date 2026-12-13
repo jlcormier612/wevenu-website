@@ -71,6 +71,10 @@ describe("portal workspace hash routing", () => {
       section: "event-order",
       focus: null,
     });
+    assert.deepEqual(parsePortalHash("#tips"), {
+      section: "tips",
+      focus: null,
+    });
     assert.equal(formatPortalHash("event-order"), "event-order");
   });
 
