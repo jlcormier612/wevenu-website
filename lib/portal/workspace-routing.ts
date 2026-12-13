@@ -50,6 +50,7 @@ const PORTAL_SECTIONS = new Set<string>([
   "messages",
   "ask",
   "guide",
+  "tips",
   "account",
   "requests",
   "questionnaire",

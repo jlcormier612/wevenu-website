@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   DEFAULT_SECTION_AUDIENCES,
+  guestGuideHasContent,
   isSectionVisible,
   normalizeSectionAudiences,
   normalizeSectionOverrides,
   projectGuideForAudience,
+  projectGuideForGuests,
   resolveContent,
   resolveFaqAnswer,
   resolveFaqsForAudience,
@@ -44,6 +46,35 @@ describe("isSectionVisible", () => {
     const audiences = { ...DEFAULT_SECTION_AUDIENCES, parking: "vendors" as const };
     assert.equal(isSectionVisible("parking", "clients", audiences), false);
     assert.equal(isSectionVisible("parking", "vendors", audiences), true);
+  });
+
+  it("guests are opt-in — defaults and legacy both stay hidden", () => {
+    for (const key of Object.keys(DEFAULT_SECTION_AUDIENCES) as (keyof typeof DEFAULT_SECTION_AUDIENCES)[]) {
+      assert.equal(
+        isSectionVisible(key, "guests"),
+        false,
+        `default ${key} must not surface to guests`,
+      );
+    }
+    assert.equal(isSectionVisible("parking", "guests", { parking: "both" }), false);
+    assert.equal(isSectionVisible("policies", "guests", { policies: "clients" }), false);
+    assert.equal(isSectionVisible("policies", "guests", { policies: "vendors" }), false);
+  });
+
+  it("guests see guests and clients_and_guests only", () => {
+    assert.equal(isSectionVisible("policies", "guests", { policies: "guests" }), true);
+    assert.equal(
+      isSectionVisible("policies", "guests", { policies: "clients_and_guests" }),
+      true,
+    );
+    assert.equal(
+      isSectionVisible("parking", "clients", { parking: "clients_and_guests" }),
+      true,
+    );
+    assert.equal(
+      isSectionVisible("parking", "vendors", { parking: "clients_and_guests" }),
+      false,
+    );
   });
 });
 
@@ -237,5 +268,31 @@ describe("projectGuideForAudience", () => {
         faqs: { vendors: [{ question: "Q", answer: "A" }] },
       },
     );
+  });
+
+  it("guest projection is empty on defaults and only opt-in sections when set", () => {
+    const emptyGuest = projectGuideForGuests(raw);
+    assert.ok(emptyGuest);
+    assert.equal(guestGuideHasContent(emptyGuest), false);
+    assert.equal(emptyGuest.parkingInfo, null);
+    assert.equal(emptyGuest.policies, null);
+    assert.deepEqual(emptyGuest.faqs, []);
+
+    const opted = projectGuideForAudience(
+      {
+        ...raw,
+        sectionAudiences: {
+          ...DEFAULT_SECTION_AUDIENCES,
+          policies: "clients_and_guests",
+          parking: "guests",
+        },
+      },
+      "guests",
+    );
+    assert.ok(opted);
+    assert.equal(opted.policies, "No flames");
+    assert.equal(opted.parkingInfo, "Guest parking");
+    assert.equal(opted.ceremonyInstructions, null);
+    assert.equal(guestGuideHasContent(opted), true);
   });
 });

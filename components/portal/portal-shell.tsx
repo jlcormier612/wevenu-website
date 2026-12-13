@@ -3412,6 +3412,13 @@ function VenueGuidePortalSection({ token, context, onNavigate }: { token: string
   return <VenueGuideSection token={token} context={context} onNavigate={onNavigate} />;
 }
 
+function PlanningTipsPortalSection({ token }: { token: string }) {
+  const { PlanningTipsSection } = require("@/components/portal/planning-tips-section") as {
+    PlanningTipsSection: React.ComponentType<{ token: string }>;
+  };
+  return <PlanningTipsSection token={token} />;
+}
+
 function PortalMessageSection({
   token, venueName, onConversationViewed,
 }: {
@@ -4747,6 +4754,7 @@ const NAV_ITEMS: { id: PortalSection; icon: string; label: string; shortLabel?: 
   { id: "payments",    icon: "💳", label: "Payments",          available: true, group: "venue" },
   { id: "messages",    icon: "💬", label: "Messages",          available: true, group: "venue" },
   { id: "guide",       icon: "🏛️", label: "Venue Guide",       shortLabel: "Guide",    available: true, group: "venue" },
+  { id: "tips",        icon: "💡", label: "Planning Tips",     shortLabel: "Tips",     available: true, group: "venue" },
   { id: "vendors",     icon: "🤝", label: "Preferred Vendors", shortLabel: "Vendors",  available: true, group: "venue" },
 ];
 
@@ -4805,6 +4813,8 @@ export function PortalShell({
   const [showEventOrderNav, setShowEventOrderNav] = React.useState(false);
   const [showInventoryNav, setShowInventoryNav] = React.useState(false);
   const [showChoicesNav, setShowChoicesNav] = React.useState(false);
+  /** Planning tips — only when venue has published client-facing tips. */
+  const [showTipsNav, setShowTipsNav] = React.useState(false);
   const [profile, setProfile] = React.useState<CoupleProfile | null>(null);
   const [recentActivity, setRecentActivity] = React.useState<RecentActivity | null>(null);
   const [showLuvIntro, setShowLuvIntro] = React.useState(false);
@@ -4832,7 +4842,8 @@ export function PortalShell({
         // acceptance is still open. Deep links / Documents still open sections.
         && (item.id !== "choices" || showChoicesNav)
         && (item.id !== "inventory" || showInventoryNav)
-        && (item.id !== "event-order" || showEventOrderNav),
+        && (item.id !== "event-order" || showEventOrderNav)
+        && (item.id !== "tips" || showTipsNav),
     }))
     .filter((item) => item.available);
 
@@ -4880,6 +4891,15 @@ export function PortalShell({
       .catch(() => {
         if (!cancelled) setShowChoicesNav(false);
       });
+    fetch(`/api/portal/planning-tips?token=${encodeURIComponent(token)}`)
+      .then((r) => r.json())
+      .then((d: { hasTips?: boolean }) => {
+        if (cancelled) return;
+        setShowTipsNav(d?.hasTips === true);
+      })
+      .catch(() => {
+        if (!cancelled) setShowTipsNav(false);
+      });
     return () => { cancelled = true; };
   }, [token]);
 
@@ -4889,6 +4909,13 @@ export function PortalShell({
       setWorkspaceFocus(null);
     }
   }, [activeSection, planningCapabilities]);
+
+  React.useEffect(() => {
+    if (activeSection === "tips" && !showTipsNav) {
+      setActiveSection("overview");
+      setWorkspaceFocus(null);
+    }
+  }, [activeSection, showTipsNav]);
 
   React.useEffect(() => {
     // Practice Run client perspective: staff explores a sample, not a real couple account.
@@ -5184,12 +5211,13 @@ export function PortalShell({
     + initialVendorTasks.filter((t) => isShareTimelineVendorAttention(t)).length
   );
   const isOverview = activeSection === "overview";
-  // Tasks | Timeline | Documents | Venue Guide share one column so white list cards align.
+  // Tasks | Timeline | Documents | Venue Guide | Tips share one column so white list cards align.
   const isSharedListColumn =
     activeSection === "tasks"
     || activeSection === "timeline"
     || activeSection === "documents"
-    || activeSection === "guide";
+    || activeSection === "guide"
+    || activeSection === "tips";
   const mobilePrimaryItems = PORTAL_MOBILE_PRIMARY_IDS
     .map((id) => navItems.find((item) => item.id === id))
     .filter((item): item is (typeof navItems)[number] => Boolean(item));
@@ -5480,6 +5508,7 @@ export function PortalShell({
             {activeSection === "timeline"  && planningCapabilities.timeline && <TimelinePortalSection token={token} clientId={context.client.id} initialSections={initialTimelineSections} initialEntries={initialTimelineEntries} initialLastSubmittedAt={initialTimelineLastSubmittedAt} initialHasUnpublishedChanges={initialTimelineHasUnpublishedChanges} eventDate={context.event?.eventDate} eventEndDate={context.event?.eventEndDate} />}
             {activeSection === "documents" && <CoupleDocumentsPortalSection token={token} onNavigate={navigateTo} />}
             {activeSection === "guide"     && <VenueGuidePortalSection token={token} context={context} onNavigate={navigateTo} />}
+            {activeSection === "tips"      && <PlanningTipsPortalSection token={token} />}
           </div>
         ) : activeSection === "floor_plans" && planningCapabilities.floorPlan ? (
           /* Floor plans need a wide canvas on desktop — same family as seating, not the 2xl list column. */

@@ -32,6 +32,8 @@ type ConciergeContext = {
     thingsToDo?: { title?: string; intro?: string; items?: { name: string; description?: string; address?: string }[] } | null;
   };
   venueInfo?: VenueGuideRaw | null;
+  /** Published tips marked for guests|both — filled by the route, not the RPC. */
+  guestTips?: { title: string; body: string }[];
   error?: string;
 };
 
@@ -95,7 +97,8 @@ function buildContext(ctx: ConciergeContext): string {
     for (const it of ttd.items) parts.push(`- ${it.name}${it.description ? `: ${it.description}` : ""}`);
   }
 
-  // Guests see client-facing guide content only (never vendor overrides).
+  // Operational guide: client-facing projection (never vendor overrides) so
+  // parking/hotels keep working. Guest-opt-in tips appended separately.
   const vi = projectGuideForAudience(ctx.venueInfo ?? null, "clients");
   if (vi) {
     if (hasContent(vi.policies)) parts.push(`Venue Policies:\n${vi.policies}`);
@@ -124,6 +127,13 @@ function buildContext(ctx: ConciergeContext): string {
       for (const c of vi.importantContacts as { name: string; role: string; phone?: string; email?: string }[]) {
         parts.push(`- ${c.name} (${c.role})${c.phone ? ` — ${c.phone}` : ""}`);
       }
+    }
+  }
+
+  if (ctx.guestTips?.length) {
+    parts.push(`Tips from the venue (for guests):`);
+    for (const tip of ctx.guestTips) {
+      parts.push(`${tip.title}:\n${tip.body}`);
     }
   }
 
@@ -191,6 +201,19 @@ export async function POST(request: Request) {
   // regardless of whether OpenAI is configured in this environment.
   if (!isOpenAiConfigured()) {
     return NextResponse.json({ answer: "This isn't set up yet — please reach out to the couple directly." });
+  }
+
+  const { data: tipRows } = await supabase.rpc("get_planning_tips_for_guest", {
+    p_rsvp_token: rsvpToken,
+  });
+  if (Array.isArray(tipRows)) {
+    ctx.guestTips = tipRows
+      .filter((row): row is { title?: string; body?: string } => !!row && typeof row === "object")
+      .map((row) => ({
+        title: typeof row.title === "string" ? row.title : "",
+        body: typeof row.body === "string" ? row.body : "",
+      }))
+      .filter((t) => t.title.trim());
   }
 
   const systemPrompt = buildContext(ctx);
