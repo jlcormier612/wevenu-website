@@ -57,8 +57,10 @@ async function syncHoldRemindersAfterWrite(
       .select("email")
       .eq("id", leadId)
       .eq("venue_id", venueId)
-      .maybeSingle<{ email: string | null }>();
-    leadHasEmail = Boolean(lead?.email?.trim());
+      .maybeSingle();
+    leadHasEmail = Boolean(
+      lead && typeof lead.email === "string" ? lead.email.trim() : "",
+    );
   } else {
     leadHasEmail = false;
   }
