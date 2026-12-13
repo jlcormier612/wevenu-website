@@ -10,11 +10,16 @@ import { ensureFaqStartersForCurrentVenue } from "@/lib/venue-guide/provision";
 import { FAQ_STARTER_MASTERS, type FaqStarterMasterKey } from "@/lib/venue-guide/starters";
 import { getCurrentVenue } from "@/lib/venue/service";
 import { loadVenueGuideAction } from "./actions";
+import { loadPlanningTipsAction } from "./tips-actions";
 
 export const metadata: Metadata = { title: "Venue Guide" };
 
 async function VenueGuideBodyIsland() {
-  const [initial, venue] = await Promise.all([loadVenueGuideAction(), getCurrentVenue()]);
+  const [initial, venue, planningTips] = await Promise.all([
+    loadVenueGuideAction(),
+    getCurrentVenue(),
+    loadPlanningTipsAction(),
+  ]);
   const presentKeys = new Set(
     (initial?.faqs ?? [])
       .map((f) => f.source_master_key)
@@ -29,6 +34,7 @@ async function VenueGuideBodyIsland() {
       initial={initial}
       missingStarterKeys={missingStarterKeys}
       initialStory={venue?.story ?? ""}
+      initialPlanningTips={planningTips}
     />
   );
 }
@@ -54,7 +60,7 @@ export default function VenueGuidePage() {
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Venue Guide"
-          description="Everything your clients need to know — parking, policies, FAQs, and more. Clients browse this in their portal and Luv answers questions from it."
+          description="Everything your clients need to know — parking, policies, FAQs, planning tips, and more. Clients browse this in their portal and Luv answers questions from it."
         />
       </div>
       <Suspense fallback={<NavListBodyFallback label="Loading venue guide" />}>

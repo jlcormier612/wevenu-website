@@ -17,6 +17,7 @@ import {
   pickFilmContactColumns,
 } from "@/lib/wedding-website/film-gallery-pack";
 import { RsvpPage } from "@/components/wedding-website/rsvp-page";
+import { FromTheVenueBlock } from "@/components/wedding-website/from-the-venue";
 import { GuestConciergeWidget } from "@/components/wedding-website/guest-concierge";
 import type { RsvpContext } from "@/app/rsvp/[token]/page";
 import {
@@ -1909,11 +1910,13 @@ function RsvpSection({
   }
 
   if (context) {
+    const rsvpToken = token.trim();
     return (
       <div className="space-y-4">
-        <RsvpPage context={context} rsvpToken={token.trim()} />
+        <RsvpPage context={context} rsvpToken={rsvpToken} />
+        <FromTheVenueBlock rsvpToken={rsvpToken} accentColor={accentColor} tc={tc} />
         {luvEnabled ? (
-          <GuestConciergeWidget rsvpToken={token.trim()} accentColor={accentColor} tc={tc} />
+          <GuestConciergeWidget rsvpToken={rsvpToken} accentColor={accentColor} tc={tc} />
         ) : null}
       </div>
     );

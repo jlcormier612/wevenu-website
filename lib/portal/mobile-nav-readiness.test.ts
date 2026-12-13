@@ -35,6 +35,7 @@ describe("M-01 client portal mobile nav", () => {
       "payments",
       "messages",
       "guide",
+      "tips",
       "vendors",
     ]) {
       assert.match(shell, new RegExp(`id: "${id}"`));

@@ -1,13 +1,19 @@
 /**
  * Venue Guide audience visibility + optional dual copy.
  *
- * One guide, two asking audiences (clients | vendors). Section-level
- * visibility defaults preserve today's behavior: hotels / accommodations /
- * things-to-do are client-facing; operational sections default to both.
+ * Asking audiences: clients | vendors | guests.
+ * Section visibility defaults preserve today's client/vendor behavior;
+ * guest visibility is opt-in (guests | clients_and_guests) so empty venues
+ * never surface a guest "From the venue" block.
  */
 
-export type GuideAudience = "clients" | "vendors" | "both";
-export type AskingAudience = "clients" | "vendors";
+export type GuideAudience =
+  | "clients"
+  | "vendors"
+  | "both"
+  | "guests"
+  | "clients_and_guests";
+export type AskingAudience = "clients" | "vendors" | "guests";
 
 export type GuideSectionKey =
   | "parking"
@@ -86,12 +92,36 @@ export type GuideFaqEntry = {
   published?: boolean;
 };
 
-const AUDIENCE_VALUES = new Set<GuideAudience>(["clients", "vendors", "both"]);
+const AUDIENCE_VALUES = new Set<GuideAudience>([
+  "clients",
+  "vendors",
+  "both",
+  "guests",
+  "clients_and_guests",
+]);
 
 function asAudience(value: unknown): GuideAudience | null {
   return typeof value === "string" && AUDIENCE_VALUES.has(value as GuideAudience)
     ? (value as GuideAudience)
     : null;
+}
+
+function audienceIncludesAsker(
+  visibility: GuideAudience,
+  asking: AskingAudience,
+): boolean {
+  if (asking === "clients") {
+    return (
+      visibility === "clients"
+      || visibility === "both"
+      || visibility === "clients_and_guests"
+    );
+  }
+  if (asking === "vendors") {
+    return visibility === "vendors" || visibility === "both";
+  }
+  // guests — opt-in only; "both" remains clients+vendors (legacy).
+  return visibility === "guests" || visibility === "clients_and_guests";
 }
 
 function normalizeVendorFaqList(raw: unknown): VendorFaqEntry[] | undefined {
@@ -155,12 +185,11 @@ export function isSectionVisible(
     audiences?.[section] ??
     DEFAULT_SECTION_AUDIENCES[section] ??
     "both";
-  if (visibility === "both") return true;
-  return visibility === asking;
+  return audienceIncludesAsker(visibility, asking);
 }
 
 /**
- * Resolve dual-copy fields. Clients always get main content.
+ * Resolve dual-copy fields. Clients and guests always get main content.
  * Vendors get override when present (non-empty), otherwise main.
  */
 export function resolveContent(
@@ -170,7 +199,7 @@ export function resolveContent(
   overrides?: SectionOverrides | null,
 ): string | null {
   const mainText = typeof main === "string" ? main : null;
-  if (asking === "clients") return mainText;
+  if (asking === "clients" || asking === "guests") return mainText;
 
   const vendorOverride = overrides?.[section]?.vendors;
   if (typeof vendorOverride === "string" && vendorOverride.trim().length > 0) {
@@ -184,8 +213,7 @@ export function isFaqVisibleTo(
   asking: AskingAudience,
 ): boolean {
   const visibility = asAudience(faq.audience) ?? "both";
-  if (visibility === "both") return true;
-  return visibility === asking;
+  return audienceIncludesAsker(visibility, asking);
 }
 
 /** Outbound surfaces only — editor retains unpublished starters for review. */
@@ -335,4 +363,30 @@ export function projectGuideForAudience(
       : [],
     parkingUsesVendorOverride,
   };
+}
+
+/** Convenience alias — guest browse / From the venue. */
+export function projectGuideForGuests(
+  raw: VenueGuideRaw | null | undefined,
+): VenueGuideForAudience | null {
+  return projectGuideForAudience(raw, "guests");
+}
+
+/** True when projected guest guide has any browsable content. */
+export function guestGuideHasContent(
+  guide: VenueGuideForAudience | null | undefined,
+): boolean {
+  if (!guide) return false;
+  return Boolean(
+    (guide.parkingInfo && guide.parkingInfo.trim())
+    || (guide.transportation && guide.transportation.trim())
+    || (guide.nearbyAccommodations && guide.nearbyAccommodations.trim())
+    || (guide.hotelBlocks && guide.hotelBlocks.length > 0)
+    || (guide.rainPlan && guide.rainPlan.trim())
+    || (guide.policies && guide.policies.trim())
+    || (guide.ceremonyInstructions && guide.ceremonyInstructions.trim())
+    || (guide.thingsToDo && guide.thingsToDo.trim())
+    || (guide.faqs && guide.faqs.length > 0)
+    || (guide.importantContacts && guide.importantContacts.length > 0),
+  );
 }

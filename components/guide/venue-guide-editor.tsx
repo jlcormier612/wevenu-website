@@ -27,7 +27,9 @@ import {
   type FaqStarterMasterKey,
 } from "@/lib/venue-guide/starters";
 import { LuvHeart } from "@/components/dashboard/luv-widget";
+import { PlanningTipsEditor } from "@/components/guide/planning-tips-editor";
 import { librarySavedToastMessage, useLibraryUnsavedGuard } from "@/components/library/use-library-unsaved-guard";
+import type { PlanningTip } from "@/lib/planning-tips/types";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -212,9 +214,11 @@ function CompletionMeter({ data }: { data: VenueGuideData }) {
 // ── Shared components ─────────────────────────────────────────────────────────
 
 const AUDIENCE_OPTIONS: { value: GuideAudience; label: string }[] = [
-  { value: "both", label: "Both" },
+  { value: "both", label: "Clients & vendors" },
   { value: "clients", label: "Clients" },
   { value: "vendors", label: "Vendors" },
+  { value: "clients_and_guests", label: "Clients & guests" },
+  { value: "guests", label: "Guests" },
 ];
 
 function AudienceControl({
@@ -626,7 +630,11 @@ function FaqsSectionEditor({
   onMarkReviewed: () => Promise<void>;
   markingReviewed: boolean;
 }) {
-  const showClient = sectionAudience === "both" || sectionAudience === "clients";
+  const showClient =
+    sectionAudience === "both"
+    || sectionAudience === "clients"
+    || sectionAudience === "clients_and_guests"
+    || sectionAudience === "guests";
   // When vendors-only, edit the main faqs column (section is hidden from clients).
   const vendorUsesMainColumn = sectionAudience === "vendors";
   const hasFaqs = clientFaqs.length > 0 || vendorFaqs.length > 0;
@@ -971,11 +979,13 @@ export function VenueGuideEditor({
   initial,
   missingStarterKeys = [],
   initialStory = "",
+  initialPlanningTips = [],
 }: {
   initial: VenueGuideData | null;
   missingStarterKeys?: FaqStarterMasterKey[];
   /** venues.story — same column/action Settings → Business & Brand used to edit; one source of truth. */
   initialStory?: string;
+  initialPlanningTips?: PlanningTip[];
 }) {
   const [data, setData]     = React.useState<VenueGuideData>(initial ?? emptyVenueGuideData());
   const [saving, setSaving] = React.useState<string | null>(null);
@@ -1339,6 +1349,9 @@ export function VenueGuideEditor({
           }}
         />
       </SectionCard>
+
+      {/* Planning tips — opt-in advice library; empty = hidden in client portal */}
+      <PlanningTipsEditor initialTips={initialPlanningTips} />
     </div>
   );
 }
