@@ -16,6 +16,7 @@ import { NextResponse } from "next/server";
 
 import { cronUnauthorizedResponse, isCronAuthorized, isManualSecretAuthorized } from "@/lib/auth/cron-auth";
 import { processEscalations, processReminders } from "@/lib/notifications/engine";
+import { processHoldReminders } from "@/lib/notifications/hold-reminder-engine";
 import {
   processObligationReminders,
   processObligationTransitions,
@@ -44,10 +45,18 @@ function mergeResults(...results: ProcessResult[]): ProcessResult {
 async function runAllProcessors(): Promise<ProcessResult> {
   const transitions = await processObligationTransitions();
   const reminders = await processReminders();
+  const holdReminders = await processHoldReminders();
   const obligationReminders = await processObligationReminders();
   const escalations = await processEscalations();
   const venueEmails = await processVenueNotificationEmails();
-  return mergeResults(transitions, reminders, obligationReminders, escalations, venueEmails);
+  return mergeResults(
+    transitions,
+    reminders,
+    holdReminders,
+    obligationReminders,
+    escalations,
+    venueEmails,
+  );
 }
 
 /** GET — Vercel cron trigger (every 30 minutes) */

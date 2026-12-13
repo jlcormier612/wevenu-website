@@ -39,6 +39,8 @@ function hold(over: Partial<DateHold> & Pick<DateHold, "id" | "holdDate" | "stat
     startTime: null,
     endTime: null,
     expiresAt: over.expiresAt ?? null,
+    remindProspectBeforeRelease: over.remindProspectBeforeRelease ?? false,
+    remindVenueBeforeRelease: over.remindVenueBeforeRelease ?? false,
     notes: null,
     preferenceId: over.preferenceId ?? null,
     createdAt: "2026-09-27T00:00:00Z",

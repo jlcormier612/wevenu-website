@@ -37,6 +37,47 @@ function isCatalogOrSystemWritableType(type: import("@/lib/availability/types").
     || isAppointmentCatalogBuiltinKey(type);
 }
 
+/** After create/update: reschedule Wave 1 hold-release reminders from persisted flags. */
+async function syncHoldRemindersAfterWrite(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  venueId: string,
+  holdId: string,
+  leadId: string | null | undefined,
+): Promise<void> {
+  const hold = await repo.getHold(supabase, venueId, holdId);
+  if (!hold) return;
+  const { getVenueTimezone } = await import("@/lib/venue/timezone");
+  const { syncHoldReleaseReminders } = await import("@/lib/notifications/hold-reminders");
+  const timezone = await getVenueTimezone(supabase, venueId);
+  let leadHasEmail: boolean | undefined;
+  if (leadId) {
+    const { data: lead } = await supabase
+      .from("leads")
+      .select("email")
+      .eq("id", leadId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{ email: string | null }>();
+    leadHasEmail = Boolean(lead?.email?.trim());
+  } else {
+    leadHasEmail = false;
+  }
+  await syncHoldReleaseReminders(
+    supabase,
+    {
+      id: hold.id,
+      venueId: hold.venueId,
+      leadId: hold.leadId,
+      status: hold.status,
+      expiresAt: hold.expiresAt,
+      remindProspectBeforeRelease: hold.remindProspectBeforeRelease,
+      remindVenueBeforeRelease: hold.remindVenueBeforeRelease,
+    },
+    timezone,
+    { leadHasEmail },
+  );
+}
+
 async function gateResolvedBookingEventType(
   supabase: Awaited<ReturnType<typeof createClient>>,
   venueId: string,
@@ -293,6 +334,7 @@ export async function createHold(input: DateHoldInput): Promise<CreateHoldResult
     const asserted = await assertHoldPlacement(supabase, venueId, resolved);
     if (!asserted.ok) return asserted as CreateHoldResult;
     const holdId = await repo.insertHold(supabase, venueId, resolved);
+    await syncHoldRemindersAfterWrite(supabase, venueId, holdId, resolved.leadId);
     return { ok: true, holdId } as CreateHoldResult;
   });
   return result as CreateHoldResult;
@@ -345,6 +387,7 @@ export async function updateHold(holdId: string, input: DateHoldUpdateInput): Pr
     if (!currentlyProtects) {
       await repo.updateHoldStatus(supabase, venueId, holdId, "active");
     }
+    await syncHoldRemindersAfterWrite(supabase, venueId, holdId, resolved.leadId);
     return { ok: true } as AvailabilityActionResult;
   });
   return result as AvailabilityActionResult;
@@ -353,6 +396,8 @@ export async function updateHold(holdId: string, input: DateHoldUpdateInput): Pr
 export async function releaseHold(holdId: string): Promise<AvailabilityActionResult> {
   const result = await withVenue(async (supabase, venueId) => {
     await repo.updateHoldStatus(supabase, venueId, holdId, "released");
+    const { cancelPendingHoldReleaseReminders } = await import("@/lib/notifications/hold-reminders");
+    await cancelPendingHoldReleaseReminders(supabase, holdId);
     return { ok: true } as AvailabilityActionResult;
   });
   return result as AvailabilityActionResult;
@@ -360,6 +405,8 @@ export async function releaseHold(holdId: string): Promise<AvailabilityActionRes
 
 export async function deleteHold_(holdId: string): Promise<AvailabilityActionResult> {
   const result = await withVenue(async (supabase, venueId) => {
+    const { cancelPendingHoldReleaseReminders } = await import("@/lib/notifications/hold-reminders");
+    await cancelPendingHoldReleaseReminders(supabase, holdId);
     await repo.deleteHold(supabase, venueId, holdId);
     return { ok: true } as AvailabilityActionResult;
   });

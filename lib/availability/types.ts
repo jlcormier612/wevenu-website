@@ -49,6 +49,10 @@ export type DateHold = {
   endTime: string | null;
   status: HoldStatus;
   expiresAt: string | null;
+  /** Wave 1: T-1 prospect email when expires_at is set. */
+  remindProspectBeforeRelease: boolean;
+  /** Wave 1: T-1 venue notification when expires_at is set. */
+  remindVenueBeforeRelease: boolean;
   notes: string | null;
   /**
    * Optional explicit link to lead_event_space_preferences (e.g. rehearsal dinner).
@@ -209,6 +213,8 @@ export type DateHoldInput = {
   notes: string;
   /** Optional explicit link to a lead event-space preference component. */
   preferenceId?: string | null;
+  remindProspectBeforeRelease?: boolean;
+  remindVenueBeforeRelease?: boolean;
 };
 
 /** In-place edit. Omitting title / expiresAt preserves the stored values. Never writes notes. */
@@ -223,6 +229,8 @@ export type DateHoldUpdateInput = {
   title?: string;
   expiresAt?: string;
   preferenceId?: string | null;
+  remindProspectBeforeRelease?: boolean;
+  remindVenueBeforeRelease?: boolean;
 };
 
 export type CalendarBlockInput = {

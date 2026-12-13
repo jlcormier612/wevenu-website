@@ -87,6 +87,7 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
     .eq("status", "pending")
     .is("payment_line_item_id", null)
     .is("contract_id", null)
+    .is("date_hold_id", null)
     .lte("scheduled_for", now)
     .lte("next_attempt_at", now)
     .order("scheduled_for")

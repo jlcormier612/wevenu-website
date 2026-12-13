@@ -1101,6 +1101,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
             density="compact"
             leadId={lead.id}
             leadName={leadDisplayName(lead.firstName, lead.lastName, lead.partnerFirstName, lead.partnerLastName)}
+            leadEmail={lead.email}
             desiredEventDate={lead.eventDate}
             initialHolds={holds}
             spaces={spaces}

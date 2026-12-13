@@ -42,6 +42,8 @@ type HoldRow = {
   hold_date: string; end_date?: string | null; preference_id?: string | null;
   start_time: string | null; end_time: string | null; status: DateHold["status"];
   expires_at: string | null; notes: string | null; created_at: string; updated_at: string;
+  remind_prospect_before_release?: boolean | null;
+  remind_venue_before_release?: boolean | null;
   leads?: { first_name: string; last_name: string } | null;
   venue_spaces?: { name: string } | null;
 };
@@ -85,6 +87,8 @@ function mapHold(r: HoldRow, spaces?: { space_id: string; name?: string | null }
     endTime: r.end_time?.slice(0, 5) ?? null,
     status: r.status,
     expiresAt: r.expires_at,
+    remindProspectBeforeRelease: r.remind_prospect_before_release === true,
+    remindVenueBeforeRelease: r.remind_venue_before_release === true,
     notes: r.notes,
     preferenceId: r.preference_id ?? null,
     createdAt: r.created_at,
@@ -300,6 +304,9 @@ export async function insertHold(client: DbClient, venueId: string, input: DateH
   const legacySpaceId = spaces.length === 1 ? spaces[0]! : null;
   const endDate = input.endDate && input.endDate >= input.holdDate ? input.endDate : input.holdDate;
   const preferenceId = input.preferenceId?.trim() || null;
+  const expiresAt = input.expiresAt || null;
+  const remindProspect = Boolean(expiresAt) && input.remindProspectBeforeRelease === true;
+  const remindVenue = Boolean(expiresAt) && input.remindVenueBeforeRelease === true;
   const { data, error } = await client.from("date_holds")
     .insert({
       venue_id: venueId,
@@ -311,7 +318,9 @@ export async function insertHold(client: DbClient, venueId: string, input: DateH
       preference_id: preferenceId,
       start_time: input.startTime || null,
       end_time: input.endTime || null,
-      expires_at: input.expiresAt || null,
+      expires_at: expiresAt,
+      remind_prospect_before_release: remindProspect,
+      remind_venue_before_release: remindVenue,
       notes: input.notes.trim() || null,
     })
     .select("id").single<{ id: string }>();
@@ -345,6 +354,8 @@ export async function updateHold(
     preference_id?: string | null;
     title?: string;
     expires_at?: string | null;
+    remind_prospect_before_release?: boolean;
+    remind_venue_before_release?: boolean;
   } = {
     hold_date: input.holdDate,
     end_date: endDate,
@@ -356,6 +367,28 @@ export async function updateHold(
   if (input.expiresAt !== undefined) patch.expires_at = input.expiresAt || null;
   if (input.preferenceId !== undefined) {
     patch.preference_id = input.preferenceId?.trim() || null;
+  }
+  const expiresForFlags =
+    input.expiresAt !== undefined ? (input.expiresAt || null) : undefined;
+  if (
+    input.remindProspectBeforeRelease !== undefined
+    || input.remindVenueBeforeRelease !== undefined
+    || input.expiresAt !== undefined
+  ) {
+    const hasExpires = expiresForFlags === undefined
+      ? true // preserve existing expires; flags still applied below when provided
+      : Boolean(expiresForFlags);
+    if (!hasExpires) {
+      patch.remind_prospect_before_release = false;
+      patch.remind_venue_before_release = false;
+    } else {
+      if (input.remindProspectBeforeRelease !== undefined) {
+        patch.remind_prospect_before_release = input.remindProspectBeforeRelease === true;
+      }
+      if (input.remindVenueBeforeRelease !== undefined) {
+        patch.remind_venue_before_release = input.remindVenueBeforeRelease === true;
+      }
+    }
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (client.from("date_holds") as any)
