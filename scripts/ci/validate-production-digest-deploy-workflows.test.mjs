@@ -82,6 +82,13 @@ assertYes(deployMarketing, "htc-production-marketing", "deploy-marketing");
 assertYes(deployWorkspace, "htc-production-workspace", "deploy-workspace");
 assertYes(deployMarketing, "--service marketing", "deploy-marketing preflight");
 assertYes(deployWorkspace, "--service workspace", "deploy-workspace preflight");
+assertYes(deployVenue, "GOOGLE_CALENDAR_CLIENT_ID", "deploy-venue Google Calendar wiring");
+assertYes(deployVenue, "GOOGLE_CALENDAR_CLIENT_SECRET", "deploy-venue Google Calendar wiring");
+assertYes(
+  deployVenue,
+  "upserted GOOGLE_CALENDAR_CLIENT_ID/SECRET",
+  "deploy-venue Google Calendar upsert",
+);
 
 // Only the intended ECS service is updated
 assert.match(deployMarketing, /--service htc-production-marketing/);

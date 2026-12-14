@@ -8,6 +8,8 @@
 # - ECS direct task-definition roll (no CFN)
 # - Rejects digest mismatch, missing image, missing rollback, flag drift, migrations
 # - Rolls by repository@digest (not mutable tag alone)
+# - Upserts GOOGLE_CALENDAR_CLIENT_ID / SECRET from production Environment secrets
+#   onto the new venue TD revision (image roll alone cannot introduce new env keys)
 
 name: Deploy Production Venue Only
 
@@ -190,11 +192,13 @@ jobs:
             > /tmp/pre-non-venue-tds.json
           cat /tmp/pre-non-venue-tds.json
 
-      - name: Roll venue-app ECS task definition image only
+      - name: Roll venue-app ECS task definition image (+ Google Calendar env)
         env:
           DIGEST_URI: ${{ steps.image.outputs.digest_uri }}
           SHA: ${{ steps.sha.outputs.sha }}
           EXPECTED_DIGEST: ${{ inputs.expected_digest }}
+          GOOGLE_CALENDAR_CLIENT_ID: ${{ secrets.GOOGLE_CALENDAR_CLIENT_ID }}
+          GOOGLE_CALENDAR_CLIENT_SECRET: ${{ secrets.GOOGLE_CALENDAR_CLIENT_SECRET }}
         run: |
           set -euo pipefail
           CURR=$(aws ecs describe-services --cluster htc-production \
@@ -202,11 +206,21 @@ jobs:
             --query 'services[0].taskDefinition' --output text)
           echo "current_td=$CURR"
           echo "target_image=$DIGEST_URI"
+          if [ -z "${GOOGLE_CALENDAR_CLIENT_ID}" ] || [ "${GOOGLE_CALENDAR_CLIENT_ID}" = "CHANGE_ME" ]; then
+            echo "::error::production Environment secret GOOGLE_CALENDAR_CLIENT_ID is missing or placeholder. Nothing was deployed."
+            exit 1
+          fi
+          if [ -z "${GOOGLE_CALENDAR_CLIENT_SECRET}" ] || [ "${GOOGLE_CALENDAR_CLIENT_SECRET}" = "CHANGE_ME" ]; then
+            echo "::error::production Environment secret GOOGLE_CALENDAR_CLIENT_SECRET is missing or placeholder. Nothing was deployed."
+            exit 1
+          fi
           aws ecs describe-task-definition --task-definition "$CURR" \
             --query 'taskDefinition' --output json > /tmp/venue-td.json
           python3 <<'PY'
           import json, os
           image = os.environ["DIGEST_URI"]
+          gcal_id = os.environ["GOOGLE_CALENDAR_CLIENT_ID"].strip()
+          gcal_secret = os.environ["GOOGLE_CALENDAR_CLIENT_SECRET"].strip()
           td = json.load(open("/tmp/venue-td.json"))
           for k in (
               "taskDefinitionArn", "revision", "status", "requiresAttributes",
@@ -218,6 +232,19 @@ jobs:
           for c in td["containerDefinitions"]:
               c["image"] = image
               print(f"set image on {c.get('name')} -> {image}")
+              env = list(c.get("environment") or [])
+              by_name = {e["name"]: e for e in env if isinstance(e, dict) and "name" in e}
+              for name, value in (
+                  ("GOOGLE_CALENDAR_CLIENT_ID", gcal_id),
+                  ("GOOGLE_CALENDAR_CLIENT_SECRET", gcal_secret),
+              ):
+                  if name in by_name:
+                      by_name[name]["value"] = value
+                  else:
+                      env.append({"name": name, "value": value})
+                      by_name[name] = env[-1]
+              c["environment"] = env
+              print(f"upserted GOOGLE_CALENDAR_CLIENT_ID/SECRET on {c.get('name')} (values redacted)")
           json.dump(td, open("/tmp/venue-td-new.json", "w"))
           PY
           NEW_ARN=$(aws ecs register-task-definition \
