@@ -65,8 +65,24 @@ export function LibraryDocumentsManager({
   const [blocked, setBlocked] = React.useState<BlockedNotice | null>(null);
   const [deletePending, setDeletePending] = React.useState(false);
   const [packetPending, setPacketPending] = React.useState<string | null>(null);
+  // Optimistic packet flags so the checkbox updates before router.refresh lands.
+  const [packetOverride, setPacketOverride] = React.useState<Record<string, boolean>>({});
   const fileInput = React.useRef<HTMLInputElement>(null);
   const router = useRouter();
+
+  React.useEffect(() => {
+    setPacketOverride((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const doc of documents) {
+        if (doc.id in next && next[doc.id] === doc.includeInClientPacket) {
+          delete next[doc.id];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [documents]);
 
   const visible = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -75,6 +91,12 @@ export function LibraryDocumentsManager({
       (d) => d.name.toLowerCase().includes(q) || d.fileName.toLowerCase().includes(q),
     );
   }, [documents, query]);
+
+  function packetChecked(doc: Document): boolean {
+    return doc.id in packetOverride
+      ? packetOverride[doc.id]!
+      : doc.includeInClientPacket;
+  }
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -143,6 +165,8 @@ export function LibraryDocumentsManager({
   }
 
   async function toggleClientPacket(doc: Document, next: boolean) {
+    const previous = packetChecked(doc);
+    setPacketOverride((prev) => ({ ...prev, [doc.id]: next }));
     setPacketPending(doc.id);
     const result = await setLibraryDocumentClientPacketAction(doc.id, next);
     setPacketPending(null);
@@ -154,6 +178,7 @@ export function LibraryDocumentsManager({
       );
       router.refresh();
     } else {
+      setPacketOverride((prev) => ({ ...prev, [doc.id]: previous }));
       toast.error(result.message ?? "Could not update client packet.");
     }
   }
@@ -275,7 +300,7 @@ export function LibraryDocumentsManager({
                     </p>
                     <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
                       <Checkbox
-                        checked={doc.includeInClientPacket}
+                        checked={packetChecked(doc)}
                         disabled={packetPending === doc.id}
                         onCheckedChange={(checked) => {
                           void toggleClientPacket(doc, checked === true);

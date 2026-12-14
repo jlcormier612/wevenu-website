@@ -28,6 +28,12 @@ describe("Library Documents surface", () => {
     assert.match(manager, /Include in client packet/);
   });
 
+  it("flips the client packet checkbox optimistically before refresh", () => {
+    // Toast used to land while checked still reflected stale server props.
+    assert.match(manager, /packetOverride/);
+    assert.match(manager, /packetChecked\(doc\)/);
+  });
+
   it("has an empty state and a distinct no-search-matches state", () => {
     assert.match(manager, /No documents yet/);
     assert.match(manager, /No matches/);
