@@ -318,6 +318,22 @@ export function GoogleCalendarConnectSection({
               ) : null}
             </div>
 
+            {connection.syncReady ? (
+              <div className="space-y-2 rounded-lg border border-border px-4 py-3 text-sm leading-relaxed text-[color:var(--htc-charcoal,#2c2c2c)]">
+                <p className="font-semibold">Repair sync</p>
+                <p>
+                  Busy time usually updates on its own after you change a hold, booking, tour, or
+                  block in Hello to Cheers. Use <span className="font-medium">Repair sync</span> if
+                  Google still looks wrong — for example a hold you already released still shows as
+                  busy, or a booking is missing from the selected calendar.
+                </p>
+                <p className="text-muted-foreground">
+                  Repair compares Hello to Cheers to Google and cleans up leftover or missing busy
+                  events. It does not change availability in Hello to Cheers.
+                </p>
+              </div>
+            ) : null}
+
             <div className="flex flex-wrap gap-2">
               {connection.syncReady ? (
                 <Button

@@ -117,6 +117,8 @@ describe("Integration setup guides (product-locked)", () => {
     assert.match(a.body, /Do not use Google as the place to manage venue inventory/);
     assert.match(a.body, /### Connected, sync needs attention/);
     assert.match(a.body, /\*\*Repair sync\*\*/);
+    assert.match(a.body, /### What is Repair sync\?/);
+    assert.match(a.body, /You do not need to use Repair sync for every change/);
     assert.match(a.body, /### Frequently asked questions/);
     assert.match(a.body, /### Additional Google Calendar resources/);
     assert.match(a.body, /https:\/\/support\.google\.com\/calendar\//);
