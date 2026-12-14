@@ -258,9 +258,12 @@ export function GoogleCalendarConnectSection({
         {!connected ? (
           <div className="space-y-3">
             {isConfigured ? (
-              <Button asChild>
-                <a href={connectUrl!}>Connect Google Calendar</a>
-              </Button>
+              <a
+                href={connectUrl!}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                Connect Google Calendar
+              </a>
             ) : null}
             <div>
               <SetupGuideLink

@@ -231,6 +231,8 @@ jobs:
             "ParameterKey=ResendInboundAddress,UsePreviousValue=true"
             "ParameterKey=TextingSelfServiceEnabled,UsePreviousValue=true"
             "ParameterKey=CronSecret,UsePreviousValue=true"
+            "ParameterKey=GoogleCalendarClientId,UsePreviousValue=true"
+            "ParameterKey=GoogleCalendarClientSecret,UsePreviousValue=true"
             "ParameterKey=NotificationsSecret,UsePreviousValue=true"
             "ParameterKey=CommunicationMode,UsePreviousValue=true"
             "ParameterKey=StripePriceStarter,UsePreviousValue=true"

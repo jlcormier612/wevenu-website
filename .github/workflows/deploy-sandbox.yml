@@ -340,6 +340,8 @@ jobs:
               "ParameterKey=ResendInboundAddress,ParameterValue=${{ vars.RESEND_INBOUND_ADDRESS }}" \
               "ParameterKey=TextingSelfServiceEnabled,ParameterValue=${{ vars.TEXTING_SELF_SERVICE_ENABLED }}" \
               "ParameterKey=CronSecret,ParameterValue=${{ secrets.CRON_SECRET }}" \
+              "ParameterKey=GoogleCalendarClientId,ParameterValue=${{ secrets.GOOGLE_CALENDAR_CLIENT_ID }}" \
+              "ParameterKey=GoogleCalendarClientSecret,ParameterValue=${{ secrets.GOOGLE_CALENDAR_CLIENT_SECRET }}" \
               "ParameterKey=NotificationsSecret,ParameterValue=${{ vars.NEXT_PUBLIC_NOTIFICATIONS_SECRET }}" \
               "ParameterKey=CommunicationMode,ParameterValue=real" \
               "ParameterKey=StripePriceStarter,ParameterValue=price_1U42LNErUqJH7nktdpRin9ev" \
@@ -447,6 +449,8 @@ jobs:
               ResendInboundAddress="${{ vars.RESEND_INBOUND_ADDRESS }}" \
               TextingSelfServiceEnabled="${{ vars.TEXTING_SELF_SERVICE_ENABLED }}" \
               CronSecret="${{ secrets.CRON_SECRET }}" \
+              GoogleCalendarClientId="${{ secrets.GOOGLE_CALENDAR_CLIENT_ID }}" \
+              GoogleCalendarClientSecret="${{ secrets.GOOGLE_CALENDAR_CLIENT_SECRET }}" \
               NotificationsSecret="${{ vars.NEXT_PUBLIC_NOTIFICATIONS_SECRET }}" \
               CommunicationMode=real \
               StripePriceStarter=price_1U42LNErUqJH7nktdpRin9ev \
