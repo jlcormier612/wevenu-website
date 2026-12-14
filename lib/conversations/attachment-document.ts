@@ -138,6 +138,10 @@ async function eventIdsForClient(client: DbClient, venueId: string, clientId: st
 /**
  * After a message attachment row exists, register the same file in Documents.
  * Failures are logged and do not roll back the message attachment.
+ *
+ * When shareWithCouple is true (portal-channel messages), the Documents row is
+ * couple-visible so it appears in the portal Documents list — same publication
+ * rule contracts/invoices use on send.
  */
 export async function registerMessageAttachmentAsDocument(
   client: DbClient,
@@ -145,6 +149,7 @@ export async function registerMessageAttachmentAsDocument(
     messageId: string;
     attachmentId?: string;
     file: { url: string; name: string; size?: number | null; mimeType?: string | null };
+    shareWithCouple?: boolean;
   },
 ): Promise<{ ok: true; documentId: string } | { ok: false; reason: string }> {
   const ids = await resolveLeadClientForMessage(client, input.messageId);
@@ -162,6 +167,7 @@ export async function registerMessageAttachmentAsDocument(
   const sourceNote = input.attachmentId
     ? `Shared in conversation (attachment ${input.attachmentId})`
     : `Shared in conversation (message ${input.messageId})`;
+  const shareWithCouple = Boolean(input.shareWithCouple);
 
   try {
     // Idempotent on venue + storage_path — retries must not duplicate Documents.
@@ -171,11 +177,19 @@ export async function registerMessageAttachmentAsDocument(
       ids.venueId,
       storagePath,
     );
-    if (existingId) return { ok: true, documentId: existingId };
+    if (existingId) {
+      if (shareWithCouple) {
+        await documentsRepo.updateDocumentMeta(client, ids.venueId, existingId, {
+          isCoupleVisible: true,
+        });
+      }
+      return { ok: true, documentId: existingId };
+    }
 
     const documentId = await documentsRepo.insertDocument(client, ids.venueId, {
       entityType: target.entityType,
       entityId: target.entityId,
+      clientId: target.entityType === "event" ? ids.clientId : undefined,
       name: input.file.name,
       category: "other",
       notes: sourceNote,
@@ -186,6 +200,7 @@ export async function registerMessageAttachmentAsDocument(
       mimeType: input.file.mimeType ?? "",
       storagePath,
       storageUrl: input.file.url,
+      isCoupleVisible: shareWithCouple,
     });
     return { ok: true, documentId };
   } catch (err) {

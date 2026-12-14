@@ -25,6 +25,7 @@ describe("Library Documents surface", () => {
     assert.match(manager, /Rename/);
     assert.match(manager, /Delete/);
     assert.match(manager, /Search documents by name/);
+    assert.match(manager, /Include in client packet/);
   });
 
   it("has an empty state and a distinct no-search-matches state", () => {

@@ -85,6 +85,7 @@ export async function updateDocument(
   patch: {
     name?: string; notes?: string; tags?: string[]; expiresAt?: string | null;
     category?: Document["category"]; isCoupleVisible?: boolean; sharedWithVendors?: boolean;
+    includeInClientPacket?: boolean;
   },
 ): Promise<DocumentActionResult> {
   const result = await withVenue(async (c, venueId) => {

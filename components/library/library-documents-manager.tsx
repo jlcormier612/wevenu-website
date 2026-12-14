@@ -12,6 +12,7 @@
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 
 import { Download, Eye, FileText, Loader2, Lock, Pencil, Search, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -21,9 +22,11 @@ import {
   getLibraryDocumentDeletionInfoAction,
   renameLibraryDocumentAction,
   saveLibraryDocumentAction,
+  setLibraryDocumentClientPacketAction,
 } from "@/app/(app)/library/documents/actions";
 import { LibraryDeleteConfirmDialog } from "@/components/library/library-delete-confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -61,7 +64,9 @@ export function LibraryDocumentsManager({
   const [target, setTarget] = React.useState<DeleteTarget | null>(null);
   const [blocked, setBlocked] = React.useState<BlockedNotice | null>(null);
   const [deletePending, setDeletePending] = React.useState(false);
+  const [packetPending, setPacketPending] = React.useState<string | null>(null);
   const fileInput = React.useRef<HTMLInputElement>(null);
+  const router = useRouter();
 
   const visible = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -134,6 +139,22 @@ export function LibraryDocumentsManager({
       toast.success("Renamed.");
     } else {
       toast.error(result.errors?.name ?? result.message ?? "Could not rename.");
+    }
+  }
+
+  async function toggleClientPacket(doc: Document, next: boolean) {
+    setPacketPending(doc.id);
+    const result = await setLibraryDocumentClientPacketAction(doc.id, next);
+    setPacketPending(null);
+    if (result.ok) {
+      toast.success(
+        next
+          ? "Added to client packet — shared when you release portal content."
+          : "Removed from client packet.",
+      );
+      router.refresh();
+    } else {
+      toast.error(result.message ?? "Could not update client packet.");
     }
   }
 
@@ -252,6 +273,17 @@ export function LibraryDocumentsManager({
                       {doc.fileName}
                       {doc.fileSize ? ` · ${formatSize(doc.fileSize)}` : ""}
                     </p>
+                    <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                      <Checkbox
+                        checked={doc.includeInClientPacket}
+                        disabled={packetPending === doc.id}
+                        onCheckedChange={(checked) => {
+                          void toggleClientPacket(doc, checked === true);
+                        }}
+                        aria-label={`Include ${doc.name} in client packet`}
+                      />
+                      <span>Include in client packet</span>
+                    </label>
                   </>
                 )}
               </div>

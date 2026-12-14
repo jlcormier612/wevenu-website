@@ -32,6 +32,8 @@ export async function POST(request: Request) {
       const registered = await registerMessageAttachmentAsDocument(admin, {
         messageId,
         file,
+        // Couple-uploaded portal attachments belong in portal Documents.
+        shareWithCouple: true,
       });
       if (!registered.ok) {
         console.error("[portal/messages/attachments] documents register failed:", registered.reason);
