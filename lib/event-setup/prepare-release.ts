@@ -117,6 +117,15 @@ export async function prepareAndReleasePortal(
     console.error("prepareAndReleasePortal portal session failed:", err);
   }
 
+  // Client packet — Library docs flagged include_in_client_packet become
+  // couple-visible event Documents (same storage; idempotent).
+  try {
+    const { applyClientPacketToEvent } = await import("@/lib/documents/client-packet");
+    await applyClientPacketToEvent(supabase, venue.id, { eventId, clientId });
+  } catch (err) {
+    console.error("prepareAndReleasePortal client packet failed:", err);
+  }
+
   // Timeline: apply starting template if missing, then share with the couple.
   let sharedTimeline = false;
   const timelineDecision = setup ? effectiveSetupDecision(setup, "timeline") : null;

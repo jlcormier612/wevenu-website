@@ -68,6 +68,22 @@ export async function renameLibraryDocumentAction(
   return result;
 }
 
+/**
+ * Include this Library file in the client packet — copied onto each event as
+ * a couple-visible Documents row when portal content is released.
+ */
+export async function setLibraryDocumentClientPacketAction(
+  documentId: string,
+  includeInClientPacket: boolean,
+): Promise<DocumentActionResult> {
+  const owned = await requireLibraryDocument(documentId);
+  if (!owned.ok) return owned.result;
+
+  const result = await updateDocument(documentId, { includeInClientPacket });
+  if (result.ok) revalidateLibrary();
+  return result;
+}
+
 export type LibraryDocumentDeletionInfo =
   | { ok: true; blocked: false; retainStorage: boolean }
   | { ok: true; blocked: true; reason: string }

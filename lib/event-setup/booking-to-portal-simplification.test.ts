@@ -35,6 +35,7 @@ describe("booking-to-portal simplification", () => {
     const actions = read("app/(app)/events/[id]/setup-actions.ts");
     assert.match(prepare, /releasePlaybookApplication/);
     assert.match(prepare, /releaseVenueTimelineForPrepare/);
+    assert.match(prepare, /applyClientPacketToEvent/);
     assert.doesNotMatch(prepare, /ensureEventInventory/);
     assert.doesNotMatch(prepare, /ensureEventOrder/);
     assert.match(prepare, /never from Setup release/);

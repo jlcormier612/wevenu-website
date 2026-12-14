@@ -17,6 +17,7 @@ type DocRow = {
   category: Document["category"]; notes: string | null; tags: string[];
   expires_at: string | null; created_at: string; updated_at: string;
   is_couple_visible: boolean;
+  include_in_client_packet?: boolean | null;
   shared_with_vendors: boolean;
   uploaded_by_type: "venue" | "vendor";
   uploaded_by_id: string | null;
@@ -31,6 +32,7 @@ function mapDoc(r: DocRow): Document {
     mimeType: r.mime_type, storagePath: r.storage_path, storageUrl: r.storage_url,
     category: r.category, notes: r.notes, tags: r.tags ?? [],
     expiresAt: r.expires_at, isCoupleVisible: r.is_couple_visible,
+    includeInClientPacket: Boolean(r.include_in_client_packet),
     sharedWithVendors: r.shared_with_vendors ?? false,
     uploadedByType: r.uploaded_by_type ?? "venue",
     uploadedById: r.uploaded_by_id ?? null,
@@ -78,7 +80,11 @@ export async function findDocumentIdByVenueStoragePath(
 export async function insertDocument(
   client: DbClient,
   venueId: string,
-  payload: DocumentUploadPayload,
+  payload: DocumentUploadPayload & {
+    isCoupleVisible?: boolean;
+    /** When entity is event, also stamp client_id for couple Documents matching. */
+    clientId?: string | null;
+  },
 ): Promise<string> {
   const entityCol = `${payload.entityType}_id`;
   const tags = payload.tags
@@ -100,6 +106,12 @@ export async function insertDocument(
     tags,
     expires_at: payload.expiresAt || null,
   };
+  if (payload.isCoupleVisible !== undefined) {
+    row.is_couple_visible = payload.isCoupleVisible;
+  }
+  if (payload.entityType === "event" && payload.clientId) {
+    row.client_id = payload.clientId;
+  }
 
   const { data, error } = await client
     .from("documents")
@@ -167,6 +179,7 @@ export async function updateDocumentMeta(
   patch: {
     name?: string; notes?: string; tags?: string[]; expiresAt?: string | null;
     category?: Document["category"]; isCoupleVisible?: boolean; sharedWithVendors?: boolean;
+    includeInClientPacket?: boolean;
   },
 ): Promise<void> {
   const update: Record<string, unknown> = {};
@@ -177,6 +190,9 @@ export async function updateDocumentMeta(
   if ("expiresAt" in patch) update.expires_at = patch.expiresAt || null;
   if (patch.isCoupleVisible !== undefined) update.is_couple_visible = patch.isCoupleVisible;
   if (patch.sharedWithVendors !== undefined) update.shared_with_vendors = patch.sharedWithVendors;
+  if (patch.includeInClientPacket !== undefined) {
+    update.include_in_client_packet = patch.includeInClientPacket;
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (client.from("documents") as any)
@@ -184,6 +200,46 @@ export async function updateDocumentMeta(
     .eq("id", documentId)
     .eq("venue_id", venueId);
   if (error) throw error;
+}
+
+/** Venue Library docs flagged for the client packet (entity FKs null). */
+export async function listClientPacketLibraryDocuments(
+  client: DbClient,
+  venueId: string,
+): Promise<Document[]> {
+  const { data, error } = await client
+    .from("documents")
+    .select("*")
+    .eq("venue_id", venueId)
+    .eq("include_in_client_packet", true)
+    .is("lead_id", null)
+    .is("client_id", null)
+    .is("event_id", null)
+    .is("vendor_id", null)
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return (data as DocRow[]).map(mapDoc);
+}
+
+export async function findEventDocumentByStoragePath(
+  client: DbClient,
+  venueId: string,
+  eventId: string,
+  storagePath: string,
+): Promise<{ id: string; isCoupleVisible: boolean } | null> {
+  if (!storagePath) return null;
+  const { data, error } = await client
+    .from("documents")
+    .select("id, is_couple_visible")
+    .eq("venue_id", venueId)
+    .eq("event_id", eventId)
+    .eq("storage_path", storagePath)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle<{ id: string; is_couple_visible: boolean }>();
+  if (error) throw error;
+  if (!data) return null;
+  return { id: data.id, isCoupleVisible: Boolean(data.is_couple_visible) };
 }
 
 /** Vendor-uploaded files on an event (uploaded_by_type = vendor). */

@@ -2,6 +2,8 @@
  * Message attachment → Documents destination rules + idempotent registration.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import {
@@ -145,7 +147,12 @@ describe("documentsWorkspaceHref", () => {
   });
 });
 
-type InsertCall = { venueId: string; storagePath: string };
+type InsertCall = {
+  venueId: string;
+  storagePath: string;
+  isCoupleVisible: boolean;
+  clientId?: string | null;
+};
 
 function mockRegisterClient(opts: {
   venueId: string;
@@ -157,6 +164,7 @@ function mockRegisterClient(opts: {
   existingByVenuePath?: Map<string, string>;
 }) {
   const inserts: InsertCall[] = [];
+  const updates: { id: string; patch: Record<string, unknown> }[] = [];
   const existing = opts.existingByVenuePath ?? new Map<string, string>();
   let nextDoc = 1;
 
@@ -256,7 +264,12 @@ function mockRegisterClient(opts: {
           insert: (row: Record<string, unknown>) => {
             const venueId = String(row.venue_id);
             const storagePath = String(row.storage_path);
-            inserts.push({ venueId, storagePath });
+            inserts.push({
+              venueId,
+              storagePath,
+              isCoupleVisible: Boolean(row.is_couple_visible),
+              clientId: (row.client_id as string | null | undefined) ?? null,
+            });
             const id = `doc-${nextDoc++}`;
             existing.set(`${venueId}::${storagePath}`, id);
             return {
@@ -265,13 +278,21 @@ function mockRegisterClient(opts: {
               }),
             };
           },
+          update: (patch: Record<string, unknown>) => ({
+            eq: (_c: string, id: string) => ({
+              eq: async () => {
+                updates.push({ id, patch });
+                return { error: null };
+              },
+            }),
+          }),
         };
       }
       throw new Error(`unexpected table ${table}`);
     },
   };
 
-  return { supabase, inserts, existing };
+  return { supabase, inserts, updates, existing };
 }
 
 describe("registerMessageAttachmentAsDocument idempotency (I1)", () => {
@@ -370,5 +391,69 @@ describe("registerMessageAttachmentAsDocument idempotency (I1)", () => {
     });
     assert.equal(result.ok, true);
     assert.equal(inserts.length, 1);
+    assert.equal(inserts[0]!.isCoupleVisible, false);
+  });
+});
+
+describe("registerMessageAttachmentAsDocument portal couple visibility", () => {
+  const fileUrl =
+    "https://xyz.supabase.co/storage/v1/object/public/couple-messages/conversations/v1/c1/file.pdf";
+
+  it("shareWithCouple inserts is_couple_visible and stamps client_id on event docs", async () => {
+    const { supabase, inserts } = mockRegisterClient({
+      venueId: "venue-a",
+      relationshipId: "rel-1",
+      clientId: "client-1",
+      eventIds: ["event-1"],
+    });
+
+    const result = await registerMessageAttachmentAsDocument(supabase as never, {
+      messageId: "msg-1",
+      file: { url: fileUrl, name: "file.pdf" },
+      shareWithCouple: true,
+    });
+    assert.equal(result.ok, true);
+    assert.equal(inserts.length, 1);
+    assert.equal(inserts[0]!.isCoupleVisible, true);
+    assert.equal(inserts[0]!.clientId, "client-1");
+  });
+
+  it("shareWithCouple upgrades an existing private Documents row", async () => {
+    const existing = new Map<string, string>([
+      ["venue-a::conversations/v1/c1/file.pdf", "doc-existing"],
+    ]);
+    const { supabase, inserts, updates } = mockRegisterClient({
+      venueId: "venue-a",
+      relationshipId: "rel-1",
+      clientId: "client-1",
+      eventIds: ["event-1"],
+      existingByVenuePath: existing,
+    });
+
+    const result = await registerMessageAttachmentAsDocument(supabase as never, {
+      messageId: "msg-1",
+      file: { url: fileUrl, name: "file.pdf" },
+      shareWithCouple: true,
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.documentId, "doc-existing");
+    assert.equal(inserts.length, 0);
+    assert.equal(updates.length, 1);
+    assert.equal(updates[0]!.id, "doc-existing");
+    assert.equal(updates[0]!.patch.is_couple_visible, true);
+  });
+
+  it("venue sendConversationMessage portal channel wires shareWithCouple", () => {
+    const service = readFileSync(
+      resolve("lib/conversations/service.ts"),
+      "utf8",
+    );
+    assert.match(service, /shareWithCouple:\s*channel === "portal"/);
+    const portalRoute = readFileSync(
+      resolve("app/api/portal/messages/attachments/route.ts"),
+      "utf8",
+    );
+    assert.match(portalRoute, /shareWithCouple:\s*true/);
   });
 });

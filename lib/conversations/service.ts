@@ -523,6 +523,9 @@ export async function sendConversationMessage(
           size: file.size,
           mimeType: file.mimeType,
         },
+        // Portal messages are already couple-visible in the thread — roll the
+        // same file into portal Documents automatically.
+        shareWithCouple: channel === "portal",
       });
     }
   }

@@ -33,6 +33,9 @@ export type Document = {
   // / invoices.is_couple_visible exactly (Client Collaboration Workspace,
   // 2026-07-22). Once true, get_couple_documents() surfaces it automatically.
   isCoupleVisible: boolean;
+  // Venue Library only (entity FKs null). When true, portal release copies
+  // this file onto the event as a couple-visible Documents row.
+  includeInClientPacket: boolean;
   // Event-scoped only. When true, vendor RPCs (get_vendor_event_detail /
   // get_vendor_documents) surface the file. Same flag floor plans use.
   sharedWithVendors: boolean;
