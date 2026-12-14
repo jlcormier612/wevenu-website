@@ -337,6 +337,8 @@ export async function createHold(input: DateHoldInput): Promise<CreateHoldResult
     if (!asserted.ok) return asserted as CreateHoldResult;
     const holdId = await repo.insertHold(supabase, venueId, resolved);
     await syncHoldRemindersAfterWrite(supabase, venueId, holdId, resolved.leadId);
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "date_hold", holdId, "upsert");
     return { ok: true, holdId } as CreateHoldResult;
   });
   return result as CreateHoldResult;
@@ -390,6 +392,8 @@ export async function updateHold(holdId: string, input: DateHoldUpdateInput): Pr
       await repo.updateHoldStatus(supabase, venueId, holdId, "active");
     }
     await syncHoldRemindersAfterWrite(supabase, venueId, holdId, resolved.leadId);
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "date_hold", holdId, "upsert");
     return { ok: true } as AvailabilityActionResult;
   });
   return result as AvailabilityActionResult;
@@ -400,6 +404,8 @@ export async function releaseHold(holdId: string): Promise<AvailabilityActionRes
     await repo.updateHoldStatus(supabase, venueId, holdId, "released");
     const { cancelPendingHoldReleaseReminders } = await import("@/lib/notifications/hold-reminders");
     await cancelPendingHoldReleaseReminders(supabase, holdId);
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "date_hold", holdId, "delete");
     return { ok: true } as AvailabilityActionResult;
   });
   return result as AvailabilityActionResult;
@@ -410,6 +416,8 @@ export async function deleteHold_(holdId: string): Promise<AvailabilityActionRes
     const { cancelPendingHoldReleaseReminders } = await import("@/lib/notifications/hold-reminders");
     await cancelPendingHoldReleaseReminders(supabase, holdId);
     await repo.deleteHold(supabase, venueId, holdId);
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "date_hold", holdId, "delete");
     return { ok: true } as AvailabilityActionResult;
   });
   return result as AvailabilityActionResult;
@@ -470,6 +478,8 @@ export async function createBlock(input: CalendarBlockInput): Promise<{ ok: true
       scheduleItemTypeId: resolved.resolved.scheduleItemTypeId,
       blocksAvailability: resolved.resolved.blocksAvailability,
     });
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "calendar_block", blockId, "upsert");
     return { ok: true, blockId };
   });
   return result as { ok: true; blockId: string } | AvailabilityActionResult;
@@ -541,6 +551,8 @@ export async function updateBlock_(blockId: string, input: CalendarBlockInput): 
       scheduleItemTypeId: resolved.resolved.scheduleItemTypeId,
       blocksAvailability: resolved.resolved.blocksAvailability,
     });
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "calendar_block", blockId, "upsert");
     return { ok: true } as AvailabilityActionResult;
   });
   return result as AvailabilityActionResult;
@@ -549,6 +561,8 @@ export async function updateBlock_(blockId: string, input: CalendarBlockInput): 
 export async function deleteBlock_(blockId: string): Promise<AvailabilityActionResult> {
   const result = await withVenue(async (supabase, venueId) => {
     await repo.deleteBlock(supabase, venueId, blockId);
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "calendar_block", blockId, "delete");
     return { ok: true } as AvailabilityActionResult;
   });
   return result as AvailabilityActionResult;

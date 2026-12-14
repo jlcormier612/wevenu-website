@@ -120,6 +120,7 @@ export async function createEvent(input: EventInput): Promise<CreateEventResult>
     if ((input.guaranteedGuestCount ?? "").trim()) {
       await repo.updateEvent(supabase, venueId, booked.eventId, input);
     }
+    let timelineWarning: string | undefined;
     if (input.spaceAssignments && input.spaceAssignments.length > 0) {
       const { replaceEventSpaceAssignments } = await import("@/lib/events/space-assignments");
       const venue = await getCurrentVenue();
@@ -128,14 +129,13 @@ export async function createEvent(input: EventInput): Promise<CreateEventResult>
         if (!assigned.ok) {
           return { ok: false, message: assigned.message } as CreateEventResult;
         }
-        if (assigned.timelineWarning) {
-          return {
-            ok: true,
-            eventId: booked.eventId,
-            timelineWarning: assigned.timelineWarning,
-          } as CreateEventResult;
-        }
+        timelineWarning = assigned.timelineWarning;
       }
+    }
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "event", booked.eventId, "upsert");
+    if (timelineWarning) {
+      return { ok: true, eventId: booked.eventId, timelineWarning } as CreateEventResult;
     }
     return { ok: true, eventId: booked.eventId } as CreateEventResult;
   });
@@ -307,6 +307,9 @@ export async function updateEvent_(eventId: string, input: EventInput): Promise<
       && (before.eventDate !== input.eventDate || (before.eventEndDate ?? null) !== (nextEnd ?? null)),
     );
     const startChanged = Boolean(before && prevStart !== nextStart);
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "event", eventId, "upsert");
+
     if (before && (dateChanged || startChanged)) {
       return {
         ok: true,
@@ -355,6 +358,8 @@ export async function updateEventStatus_(eventId: string, status: string): Promi
           status,
         });
       }
+      const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+      void enqueueGoogleCalendarSync(venueId, "event", eventId, "delete");
       return { ok: true } as EventActionResult;
     }
     try {
@@ -374,6 +379,8 @@ export async function updateEventStatus_(eventId: string, status: string): Promi
         status,
       });
     }
+    const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+    void enqueueGoogleCalendarSync(venueId, "event", eventId, "upsert");
     return { ok: true } as EventActionResult;
   });
   return result as EventActionResult;

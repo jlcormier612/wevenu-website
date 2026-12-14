@@ -21,6 +21,10 @@
       "schedule": "*/5 * * * *"
     },
     {
+      "path": "/api/google-calendar/sync/process",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/facebook/sync/process",
       "schedule": "*/2 * * * *"
     },

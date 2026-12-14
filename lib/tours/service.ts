@@ -1378,6 +1378,9 @@ export async function scheduleTourForLead(leadId: string, slotStart: string, not
   await advanceLeadSalesStageIfForward(leadId, "tour_scheduled")
     .catch((err) => console.error("Lead stage advance on tour scheduling failed:", err));
 
+  const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+  void enqueueGoogleCalendarSync(result.venueId, "tour", result.appointmentId, "upsert");
+
   return { ...result, confirmationEmail };
 }
 
@@ -1445,6 +1448,9 @@ export async function rescheduleTour(appointmentId: string, newSlotStart: string
     venue.primaryColor, result.scheduledAt, result.duration, result.contactEmail, result.contactName, venue.timezone,
     emailBrandFromVenue(venue),
   );
+
+  const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+  void enqueueGoogleCalendarSync(result.venueId, "tour", result.appointmentId, "upsert");
 
   return { ...result, confirmationEmail };
 }
@@ -1651,6 +1657,10 @@ export async function updateTourStatus(
       })().catch((e) => console.error("Series enrollment (tour_completed) failed:", e));
     }
   }
+
+  const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+  const gcalOp = status === "cancelled" || status === "no_show" ? "delete" : "upsert";
+  void enqueueGoogleCalendarSync(venue.id, "tour", appointmentId, gcalOp);
 
   return {
     ok: true,

@@ -11,6 +11,7 @@ const root = process.cwd();
 const stripe = readFileSync(join(root, "components/settings/stripe-connect-section.tsx"), "utf8");
 const qb = readFileSync(join(root, "components/settings/quickbooks-connect-section.tsx"), "utf8");
 const fb = readFileSync(join(root, "components/settings/facebook-connect-section.tsx"), "utf8");
+const gcal = readFileSync(join(root, "components/settings/google-calendar-connect-section.tsx"), "utf8");
 
 const FORBIDDEN = [
   /isn't ready to start in this environment/i,
@@ -27,6 +28,7 @@ describe("Integration Connect cards — no temporary readiness copy", () => {
     ["Stripe", stripe],
     ["QuickBooks", qb],
     ["Facebook", fb],
+    ["Google Calendar", gcal],
   ] as const) {
     it(`${name} has no temporary launch-readiness or environment messaging`, () => {
       for (const re of FORBIDDEN) {
@@ -42,11 +44,14 @@ describe("Integration Connect cards — no temporary readiness copy", () => {
     assert.match(qb, /Connect QuickBooks/);
     assert.match(fb, /isConfigured \? \(/);
     assert.match(fb, /Connect Facebook/);
+    assert.match(gcal, /isConfigured \? \(/);
+    assert.match(gcal, /Connect Google Calendar/);
   });
 
   it("approved setup guide links remain on not-connected paths", () => {
     assert.match(stripe, /\/help\/how-to-connect-stripe-for-online-payments/);
     assert.match(qb, /\/help\/how-to-connect-quickbooks-online/);
     assert.match(fb, /\/help\/how-to-connect-facebook-instagram-lead-ads/);
+    assert.match(gcal, /\/help\/how-to-connect-google-calendar/);
   });
 });
