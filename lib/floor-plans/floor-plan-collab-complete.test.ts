@@ -90,6 +90,8 @@ describe("Floor plan collaboration complete (auto-assign, seating, couple move)"
     assert.match(portalSection, /floor-plan-submit-needs-preference|Send layout for review/);
     assert.match(portalSection, /Your Floor Plan/);
     assert.match(portalSection, /floor-plan-working-canvas/);
+    assert.match(portalSection, /floor-plan-fit-plan/);
+    assert.match(portalSection, /floor-plan-zoom-in/);
     assert.match(portalSection, /move-object/);
     assert.match(portalSection, /floor-plan-add-table/);
     assert.match(portalSection, /floor-plan-submit-to-venue/);

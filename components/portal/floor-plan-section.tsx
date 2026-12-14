@@ -19,6 +19,11 @@ import {
   clientPointToSvgUser,
 } from "@/lib/floor-plans/pointer-canvas";
 import {
+  clampPortalFloorPlanZoom,
+  fitCanvasZoom,
+  PORTAL_FLOOR_PLAN_ZOOM,
+} from "@/lib/floor-plans/portal-canvas-view";
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -210,25 +215,93 @@ function LayoutPreviewSvg({
   }
   const canvasW = Math.ceil(maxX);
   const canvasH = Math.ceil(maxY);
+  const viewportRef = React.useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = React.useState(1);
+
+  function fitPlan() {
+    const el = viewportRef.current;
+    if (!el) return;
+    const pad = PORTAL_FLOOR_PLAN_ZOOM.padPx;
+    setZoom(
+      fitCanvasZoom({
+        canvasW,
+        canvasH,
+        availW: Math.max(120, el.clientWidth - pad * 2),
+        availH: Math.max(120, el.clientHeight - pad * 2),
+      }),
+    );
+  }
+
+  React.useEffect(() => {
+    fitPlan();
+    const el = viewportRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => fitPlan());
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refit when canvas size changes
+  }, [canvasW, canvasH]);
+
   return (
-    <div className="overflow-auto bg-[#F7F5F1] p-3">
-      <svg
-        viewBox={`0 0 ${canvasW} ${canvasH}`}
-        className="w-full h-auto max-h-[50vh] mx-auto block"
-        role="img"
-        aria-label={`Layout preview: ${planName}`}
+    <div className="relative overflow-hidden bg-[#F7F5F1]">
+      <div className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white/95 p-1 shadow-sm">
+        <button
+          type="button"
+          className="min-h-9 min-w-9 rounded-md px-2 text-sm font-medium text-[#446B56]"
+          onClick={() => setZoom((z) => clampPortalFloorPlanZoom(z + PORTAL_FLOOR_PLAN_ZOOM.step))}
+          aria-label="Zoom in"
+          data-testid="floor-plan-preview-zoom-in"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className="min-h-9 min-w-9 rounded-md px-2 text-sm font-medium text-[#446B56]"
+          onClick={() => setZoom((z) => clampPortalFloorPlanZoom(z - PORTAL_FLOOR_PLAN_ZOOM.step))}
+          aria-label="Zoom out"
+          data-testid="floor-plan-preview-zoom-out"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className="min-h-9 rounded-md px-2 text-xs font-semibold text-[#446B56]"
+          onClick={() => fitPlan()}
+          data-testid="floor-plan-preview-fit"
+        >
+          Fit plan
+        </button>
+      </div>
+      <div
+        ref={viewportRef}
+        className="overflow-auto p-3 max-h-[min(50vh,520px)] min-h-[220px]"
+        data-testid="floor-plan-preview-viewport"
       >
-        <rect x={0} y={0} width={canvasW} height={canvasH} fill="#F7F5F1" />
-        {backgroundImageUrl && (
-          <image
-            href={backgroundImageUrl}
-            x={0} y={0} width={canvasW} height={canvasH}
-            opacity={Number(backgroundImageOpacity ?? 0.25)}
-            preserveAspectRatio="xMidYMid slice"
-          />
-        )}
-        {objects.map(renderObjectStatic)}
-      </svg>
+        <div
+          className="mx-auto"
+          style={{ width: canvasW * zoom, height: canvasH * zoom }}
+        >
+          <svg
+            width={canvasW * zoom}
+            height={canvasH * zoom}
+            viewBox={`0 0 ${canvasW} ${canvasH}`}
+            className="block"
+            role="img"
+            aria-label={`Layout preview: ${planName}`}
+          >
+            <rect x={0} y={0} width={canvasW} height={canvasH} fill="#F7F5F1" />
+            {backgroundImageUrl && (
+              <image
+                href={backgroundImageUrl}
+                x={0} y={0} width={canvasW} height={canvasH}
+                opacity={Number(backgroundImageOpacity ?? 0.25)}
+                preserveAspectRatio="xMidYMid slice"
+              />
+            )}
+            {objects.map(renderObjectStatic)}
+          </svg>
+        </div>
+      </div>
     </div>
   );
 }
@@ -256,10 +329,12 @@ function WorkingLayoutCanvas({
   onObjectsChange: (next: PortalFloorPlanObject[]) => void;
 }) {
   const svgRef = React.useRef<SVGSVGElement | null>(null);
+  const viewportRef = React.useRef<HTMLDivElement | null>(null);
   const [localObjects, setLocalObjects] = React.useState(objects);
   const [moveError, setMoveError] = React.useState<string | null>(null);
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [removing, setRemoving] = React.useState(false);
+  const [zoom, setZoom] = React.useState(1);
   const roomConfigured = Number(roomWidthFt) > 0 && Number(roomDepthFt) > 0;
   const roomW = roomConfigured ? Number(roomWidthFt) * 12 : 800;
   const roomH = roomConfigured ? Number(roomDepthFt) * 12 : 600;
@@ -419,6 +494,31 @@ function WorkingLayoutCanvas({
   }
   const canvasW = Math.ceil(maxX);
   const canvasH = Math.ceil(maxY);
+
+  function fitPlan() {
+    const el = viewportRef.current;
+    if (!el) return;
+    const pad = PORTAL_FLOOR_PLAN_ZOOM.padPx;
+    setZoom(
+      fitCanvasZoom({
+        canvasW,
+        canvasH,
+        availW: Math.max(120, el.clientWidth - pad * 2),
+        availH: Math.max(120, el.clientHeight - pad * 2),
+      }),
+    );
+  }
+
+  React.useEffect(() => {
+    fitPlan();
+    const el = viewportRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => fitPlan());
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refit when canvas size changes
+  }, [canvasW, canvasH]);
+
   const selected = localObjects.find((o) => o.id === selectedId) ?? null;
   const canRemove = Boolean(
     editable && selected && !selected.locked && SEATABLE.has(selected.objectType),
@@ -426,75 +526,115 @@ function WorkingLayoutCanvas({
 
   return (
     <div className="space-y-2">
-      <div
-        className="overflow-auto bg-[#F7F5F1] p-3 min-h-[min(340px,55vh)] max-h-[min(70vh,720px)] md:min-h-[420px] md:max-h-[75vh]"
-        data-testid="floor-plan-working-canvas"
-      >
-        <svg
-          ref={svgRef}
-          viewBox={`0 0 ${canvasW} ${canvasH}`}
-          className="w-full h-auto mx-auto block touch-none"
-          preserveAspectRatio="xMidYMid meet"
-          role="img"
-          aria-label={`Your floor plan: ${planName}`}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerLeave={onPointerUp}
+      <div className="relative overflow-hidden rounded-lg border border-[#E6E3DC] bg-[#F7F5F1]">
+        <div className="absolute top-2 right-2 z-10 flex items-center gap-1 rounded-lg border border-[#E6E3DC] bg-white/95 p-1 shadow-sm">
+          <button
+            type="button"
+            className="min-h-9 min-w-9 rounded-md px-2 text-sm font-medium text-[#446B56]"
+            onClick={() => setZoom((z) => clampPortalFloorPlanZoom(z + PORTAL_FLOOR_PLAN_ZOOM.step))}
+            aria-label="Zoom in"
+            data-testid="floor-plan-zoom-in"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="min-h-9 min-w-9 rounded-md px-2 text-sm font-medium text-[#446B56]"
+            onClick={() => setZoom((z) => clampPortalFloorPlanZoom(z - PORTAL_FLOOR_PLAN_ZOOM.step))}
+            aria-label="Zoom out"
+            data-testid="floor-plan-zoom-out"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            className="min-h-9 rounded-md px-2 text-xs font-semibold text-[#446B56]"
+            onClick={() => fitPlan()}
+            data-testid="floor-plan-fit-plan"
+          >
+            Fit plan
+          </button>
+        </div>
+        <div
+          ref={viewportRef}
+          className="overflow-auto p-3 min-h-[min(340px,55vh)] max-h-[min(70vh,720px)] md:min-h-[420px] md:max-h-[75vh] touch-pan-x touch-pan-y"
+          data-testid="floor-plan-working-canvas"
         >
-          <rect x={0} y={0} width={canvasW} height={canvasH} fill="#F7F5F1" />
-          {roomConfigured && (
-            <rect
-              x={0} y={0} width={roomW} height={roomH}
-              fill="none" stroke="#8A7F72" strokeWidth={2} strokeDasharray="8 6"
-              data-testid="floor-plan-room-boundary"
-            />
-          )}
-          {backgroundImageUrl && (
-            <image
-              href={backgroundImageUrl}
-              x={0} y={0} width={roomConfigured ? roomW : canvasW} height={roomConfigured ? roomH : canvasH}
-              opacity={Number(backgroundImageOpacity ?? 0.25)}
-              preserveAspectRatio="xMidYMid slice"
-            />
-          )}
-          {localObjects.map((obj) => {
-            const locked = Boolean(obj.locked);
-            const canDrag = editable && !locked;
-            const isSelected = obj.id === selectedId;
-            return (
-              <g
-                key={obj.id}
-                style={{ cursor: canDrag ? "grab" : locked ? "not-allowed" : "default" }}
-                onPointerDown={(e) => onPointerDown(e, obj)}
-                data-testid={locked ? "floor-plan-object-locked" : "floor-plan-object-movable"}
-                data-object-id={obj.id}
-                data-object-type={obj.objectType}
-                data-capacity={obj.capacity ?? ""}
-              >
-                {isSelected ? (
-                  <rect
-                    x={obj.x - obj.width / 2 - 4}
-                    y={obj.y - obj.height / 2 - 4}
-                    width={obj.width + 8}
-                    height={obj.height + 8}
-                    fill="none"
-                    stroke={SAGE}
-                    strokeWidth={1.5}
-                    strokeDasharray="4 3"
-                    rx={4}
-                  />
-                ) : null}
-                {renderObjectStatic(obj)}
-              </g>
-            );
-          })}
-        </svg>
+          <div
+            className="mx-auto"
+            style={{ width: canvasW * zoom, height: canvasH * zoom }}
+          >
+            <svg
+              ref={svgRef}
+              width={canvasW * zoom}
+              height={canvasH * zoom}
+              viewBox={`0 0 ${canvasW} ${canvasH}`}
+              className="block touch-none"
+              preserveAspectRatio="xMidYMid meet"
+              role="img"
+              aria-label={`Your floor plan: ${planName}`}
+              data-zoom={zoom}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerLeave={onPointerUp}
+            >
+              <rect x={0} y={0} width={canvasW} height={canvasH} fill="#F7F5F1" />
+              {roomConfigured && (
+                <rect
+                  x={0} y={0} width={roomW} height={roomH}
+                  fill="none" stroke="#8A7F72" strokeWidth={2} strokeDasharray="8 6"
+                  data-testid="floor-plan-room-boundary"
+                />
+              )}
+              {backgroundImageUrl && (
+                <image
+                  href={backgroundImageUrl}
+                  x={0} y={0} width={roomConfigured ? roomW : canvasW} height={roomConfigured ? roomH : canvasH}
+                  opacity={Number(backgroundImageOpacity ?? 0.25)}
+                  preserveAspectRatio="xMidYMid slice"
+                />
+              )}
+              {localObjects.map((obj) => {
+                const locked = Boolean(obj.locked);
+                const canDrag = editable && !locked;
+                const isSelected = obj.id === selectedId;
+                return (
+                  <g
+                    key={obj.id}
+                    style={{ cursor: canDrag ? "grab" : locked ? "not-allowed" : "default" }}
+                    onPointerDown={(e) => onPointerDown(e, obj)}
+                    data-testid={locked ? "floor-plan-object-locked" : "floor-plan-object-movable"}
+                    data-object-id={obj.id}
+                    data-object-type={obj.objectType}
+                    data-capacity={obj.capacity ?? ""}
+                  >
+                    {isSelected ? (
+                      <rect
+                        x={obj.x - obj.width / 2 - 4}
+                        y={obj.y - obj.height / 2 - 4}
+                        width={obj.width + 8}
+                        height={obj.height + 8}
+                        fill="none"
+                        stroke={SAGE}
+                        strokeWidth={1.5}
+                        strokeDasharray="4 3"
+                        rx={4}
+                      />
+                    ) : null}
+                    {renderObjectStatic(obj)}
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        </div>
       </div>
       <div className="px-1 flex flex-wrap items-center gap-2 justify-between">
         <p className="text-[11px] text-muted-foreground" data-testid="floor-plan-room-scale">
           {roomConfigured
             ? `Room ${Number(roomWidthFt)} × ${Number(roomDepthFt)} ft · canvas 1 unit = 1 inch`
             : "Room dimensions not set by venue — layout uses canvas scale (not claimed as feet)."}
+          {` · ${Math.round(zoom * 100)}%`}
         </p>
         {canRemove && (
           <button
