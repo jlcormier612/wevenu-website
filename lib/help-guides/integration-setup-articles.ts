@@ -832,6 +832,19 @@ Return to **Your Venue → Settings → Financials & Integrations** and open the
 - Review recent sync activity.
 - Use **Repair sync** if a Google busy event looks out of date after a change in Hello to Cheers.
 
+### What is Repair sync?
+
+Busy time usually updates on its own after you change a hold, booking, tour or block in Hello to Cheers.
+
+Use **Repair sync** when Google still looks wrong — for example:
+
+- A hold you already released still appears as busy in Google.
+- A booking or blocked date is missing from the selected Google calendar.
+
+Repair compares Hello to Cheers to Google and cleans up leftover or missing busy events. It does not change availability in Hello to Cheers.
+
+You do not need to use Repair sync for every change. It is a cleanup tool when something looks out of date.
+
 ### Connected, sync needs attention
 
 If Hello to Cheers shows that sync needs attention, review the message in your Google Calendar settings.
