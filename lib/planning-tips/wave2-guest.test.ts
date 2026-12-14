@@ -65,10 +65,12 @@ describe("planning tips Wave 2 wiring", () => {
 
   it("editors expose guest audience options", () => {
     assert.match(GUIDE_EDITOR, /clients_and_guests/);
+    assert.match(GUIDE_EDITOR, /value: "everyone"/);
     assert.match(GUIDE_EDITOR, /value: "guests"/);
     assert.match(TIPS_EDITOR, /value: "guests"/);
     assert.match(TIPS_EDITOR, /Clients and guests/);
     assert.match(AUDIENCE, /projectGuideForGuests/);
     assert.match(AUDIENCE, /guestGuideHasContent/);
+    assert.match(AUDIENCE, /"everyone"/);
   });
 });
