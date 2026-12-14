@@ -715,6 +715,161 @@ You can also access your business and advertising tools directly through [Meta B
 `,
   },
   {
+    slug: "how-to-connect-google-calendar",
+    title: "How to Connect Google Calendar",
+    category: "Finding & Booking Clients",
+    relatedFeatures: [
+      { href: "/settings/integrations#google-calendar", label: "Open Google Calendar settings" },
+    ],
+    body: `Keep your venue schedule visible where your team already looks.
+
+Many venues share one Google Calendar for day-to-day operations. Connecting Google Calendar to Hello to Cheers lets busy time from your venue calendar — bookings, holds, tours and blocked time — appear on that shared Google Calendar, so your team does not have to check a second calendar for venue availability.
+
+Hello to Cheers remains the place where you manage bookings, holds and blocked dates. Google Calendar receives a clear busy-time mirror so everyone can see when the venue is occupied.
+
+### Before you begin
+
+To connect Google Calendar, you'll need:
+
+- Access to the Google account that can manage your venue's shared calendar.
+- A shared venue or operations calendar your team already uses (recommended), rather than a personal calendar.
+- Permission to add events on that calendar.
+
+If your team does not yet have a shared Google Calendar for venue operations, create one in Google Calendar and share it with the people who need to see busy time before you connect.
+
+### Step 1 — Connect Google Calendar
+
+In Hello to Cheers, navigate to:
+
+**Your Venue → Settings → Financials & Integrations**
+
+Find the **Google Calendar** section and click **Connect Google Calendar**.
+
+You'll be taken to Google to securely connect your account.
+
+### Step 2 — Sign in to Google
+
+Sign in with the Google account that can manage your venue's shared calendar.
+
+### Already using Google Calendar for your venue?
+
+Use the Google account that owns or can edit the shared calendar your team relies on.
+
+There's no need to create another Google account simply because you're using Hello to Cheers.
+
+### New to Google Calendar for your team?
+
+You can create a Google account and a shared calendar by following Google's prompts, then return to Hello to Cheers to finish connecting.
+
+### Step 3 — Review and authorize the connection
+
+Google will ask you to review and approve the connection between Google Calendar and Hello to Cheers.
+
+Follow the prompts to allow Hello to Cheers to:
+
+- See the calendars you can manage.
+- Add and update busy events on the calendar you choose.
+
+Your Google sign-in credentials remain with Google.
+
+### Step 4 — Confirm your connection
+
+You'll be returned to Hello to Cheers.
+
+In the **Google Calendar** section, you should see that your Google account is connected and that you still need to choose which calendar receives busy time.
+
+### Step 5 — Choose your shared calendar
+
+Select the **shared venue or operations calendar** your team already uses — not a personal calendar.
+
+Busy time from Hello to Cheers will appear only on the calendar you select here.
+
+Click **Use this calendar** to save your choice.
+
+Once a calendar is selected, Hello to Cheers can begin mirroring supported busy time to Google.
+
+### Step 6 — Confirm busy time appears as expected
+
+After you place or update a hold, booking, tour or blocked time in Hello to Cheers, check your selected Google Calendar.
+
+You should see short, privacy-safe busy titles such as **Hold — Ballroom** or **Event — Booked**, not full client names or contact details.
+
+If something looks out of date, wait briefly for sync to finish, then use **Repair sync** in your Google Calendar settings if needed.
+
+### How this works with Hello to Cheers
+
+Think of Hello to Cheers as the home for your venue's bookings, holds, tours and blocked dates.
+
+Continue managing availability in Hello to Cheers.
+
+Google Calendar shows busy time so your team can see venue occupancy alongside other business appointments.
+
+### What Hello to Cheers sends to Google
+
+Supported busy time can include:
+
+- Booked events
+- Active date holds
+- Calendar blocks and blocked time
+- Tours
+
+Titles stay short and privacy-safe so shared calendars do not expose client names, phone numbers or deposit details.
+
+### Important: Hello to Cheers is the source of truth
+
+Editing or deleting events in Google does **not** free dates in Hello to Cheers.
+
+To change availability, update the hold, booking, tour or block in Hello to Cheers. Google will update after that.
+
+Do not use Google as the place to manage venue inventory.
+
+### Checking your connection and sync activity
+
+Return to **Your Venue → Settings → Financials & Integrations** and open the **Google Calendar** section anytime to:
+
+- Confirm which calendar is receiving busy time.
+- See when Hello to Cheers last synced.
+- Review recent sync activity.
+- Use **Repair sync** if a Google busy event looks out of date after a change in Hello to Cheers.
+
+### Connected, sync needs attention
+
+If Hello to Cheers shows that sync needs attention, review the message in your Google Calendar settings.
+
+Common next steps include reconnecting Google, confirming you still have permission to edit the selected calendar, or choosing a different shared calendar.
+
+Hello to Cheers automatically retries eligible syncs. **Repair sync** can also clean up leftover busy events that no longer belong in Google.
+
+### Frequently asked questions
+
+**Will connecting Google Calendar change how date holds and bookings work?**
+
+No. Holds, bookings, tours and blocked dates continue to work in Hello to Cheers exactly as they do today. Google Calendar is a busy-time mirror for your team.
+
+**Should I choose my personal Google Calendar?**
+
+We recommend a shared venue or operations calendar. A personal calendar can clutter one person's schedule and leave the rest of your team without the busy time they need to see.
+
+**Why are the Google event titles so short?**
+
+Shared calendars are often visible to planners, owners and a broader operations group. Short titles keep busy time useful without spreading private guest information.
+
+**What if I edit or delete a busy event in Google?**
+
+That change does not update Hello to Cheers. The date remains held, booked or blocked in Hello to Cheers until you change it there. After you update Hello to Cheers, Google can be corrected through normal sync or **Repair sync**.
+
+**Can I disconnect Google Calendar?**
+
+Yes. Return to **Your Venue → Settings → Financials & Integrations**, open the **Google Calendar** section and click **Disconnect**.
+
+Disconnecting stops new busy-time mirroring until you connect again. You can choose to remove Hello to Cheers busy events from Google when you disconnect.
+
+### Additional Google Calendar resources
+
+For help creating calendars, sharing them with your team or managing Google account access, visit [Google Calendar Help](https://support.google.com/calendar/).
+`,
+  },
+  {
     slug: "how-to-automatically-forward-inquiries-to-hello-to-cheers",
     title: "How to Automatically Forward Inquiries to Hello to Cheers",
     category: "Finding & Booking Clients",
@@ -1733,7 +1888,7 @@ Here's to more connections, more celebrations and more reasons to cheers!
   },
 ];
 
-/** Slugs that use the enhanced instructional Help presentation (seven customer guides). */
+/** Slugs that use the enhanced instructional Help presentation (integration setup guides). */
 export function isIntegrationSetupArticleSlug(slug: string): boolean {
   return INTEGRATION_SETUP_ARTICLES.some((a) => a.slug === slug);
 }

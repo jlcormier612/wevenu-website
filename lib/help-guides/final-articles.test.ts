@@ -30,13 +30,13 @@ describe("Help & Guides final IA", () => {
     assert.match(HELP_GUIDES_TAGLINE, /start with Getting Started if you're new here/);
   });
 
-  it("publishes all 39 staff editorial articles with none blocked", () => {
-    assert.equal(PUBLISHABLE_HELP_ARTICLES.length, 39);
+  it("publishes all 40 staff editorial articles with none blocked", () => {
+    assert.equal(PUBLISHABLE_HELP_ARTICLES.length, 40);
     assert.equal(BLOCKED_HELP_ARTICLES.length, 0);
     assert.ok(PUBLISHABLE_HELP_ARTICLES.every((a) => !a.blocked));
     assert.ok(PUBLISHABLE_HELP_ARTICLES.every((a) => (a.audience ?? "staff") !== "couple"));
     // Couple-portal how-tos live in the same canonical array but stay out of staff publish.
-    assert.ok(FINAL_HELP_ARTICLES.length > 39);
+    assert.ok(FINAL_HELP_ARTICLES.length > 40);
     assert.ok(FINAL_HELP_ARTICLES.some((a) => a.audience === "couple"));
   });
 
@@ -48,12 +48,13 @@ describe("Help & Guides final IA", () => {
     assert.ok(titles.includes("How to Connect Stripe for Online Payments"));
     assert.ok(titles.includes("How to Connect QuickBooks Online"));
     assert.ok(titles.includes("How to Connect Facebook & Instagram Lead Ads"));
+    assert.ok(titles.includes("How to Connect Google Calendar"));
     assert.ok(titles.includes("How to Automatically Forward Inquiries to Hello to Cheers"));
     assert.ok(titles.includes("How to Add Your Inquiry Form to Your Website"));
     assert.ok(titles.includes("How to Set Up Text Messaging"));
     assert.ok(titles.includes("Refer a Venue — One Referral. One FREE Month."));
-    assert.equal(new Set(titles).size, 39);
-    assert.equal(new Set(PUBLISHABLE_HELP_ARTICLES.map((a) => a.slug)).size, 39);
+    assert.equal(new Set(titles).size, 40);
+    assert.equal(new Set(PUBLISHABLE_HELP_ARTICLES.map((a) => a.slug)).size, 40);
   });
 
   it("does not publish stale Reporting or Booking language in publishable bodies", () => {
@@ -98,7 +99,7 @@ describe("Help & Guides final IA", () => {
     const expected: Record<string, number> = {
       "Getting Started": 2,
       "Your Venue": 2,
-      "Finding & Booking Clients": 8,
+      "Finding & Booking Clients": 9,
       "Working With Clients": 3,
       "Contracts & Payments": 8,
       "Building the Event": 3,
@@ -142,6 +143,7 @@ describe("Help & Guides final IA", () => {
       "how-to-connect-stripe-for-online-payments",
       "how-to-connect-quickbooks-online",
       "how-to-connect-facebook-instagram-lead-ads",
+      "how-to-connect-google-calendar",
       "how-to-automatically-forward-inquiries-to-hello-to-cheers",
       "how-to-add-your-inquiry-form-to-your-website",
       "how-texting-setup-works",

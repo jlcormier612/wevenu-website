@@ -93,6 +93,36 @@ describe("Integration setup guides (product-locked)", () => {
     assert.doesNotMatch(a.body, /\brealm ID\b|\bOAuth\b|\baccess token\b/i);
   });
 
+  it("locks Google Calendar title, shared calendar choice, and one-way source-of-truth rules", () => {
+    const a = article("how-to-connect-google-calendar");
+    assert.equal(a.title, "How to Connect Google Calendar");
+    assert.match(a.body, /Keep your venue schedule visible where your team already looks\./);
+    assert.match(a.body, /### Before you begin/);
+    assert.match(a.body, /shared venue or operations calendar/);
+    assert.match(a.body, /### Step 1 — Connect Google Calendar/);
+    assert.match(a.body, /click \*\*Connect Google Calendar\*\*/);
+    assert.match(a.body, /### Step 2 — Sign in to Google/);
+    assert.match(a.body, /### Already using Google Calendar for your venue\?/);
+    assert.match(a.body, /There's no need to create another Google account simply because you're using Hello to Cheers\./);
+    assert.match(a.body, /### Step 3 — Review and authorize the connection/);
+    assert.match(a.body, /Your Google sign-in credentials remain with Google\./);
+    assert.match(a.body, /### Step 4 — Confirm your connection/);
+    assert.match(a.body, /### Step 5 — Choose your shared calendar/);
+    assert.match(a.body, /Click \*\*Use this calendar\*\*/);
+    assert.match(a.body, /### Step 6 — Confirm busy time appears as expected/);
+    assert.match(a.body, /Hold — Ballroom/);
+    assert.match(a.body, /Event — Booked/);
+    assert.match(a.body, /### Important: Hello to Cheers is the source of truth/);
+    assert.match(a.body, /Editing or deleting events in Google does \*\*not\*\* free dates in Hello to Cheers/);
+    assert.match(a.body, /Do not use Google as the place to manage venue inventory/);
+    assert.match(a.body, /### Connected, sync needs attention/);
+    assert.match(a.body, /\*\*Repair sync\*\*/);
+    assert.match(a.body, /### Frequently asked questions/);
+    assert.match(a.body, /### Additional Google Calendar resources/);
+    assert.match(a.body, /https:\/\/support\.google\.com\/calendar\//);
+    assert.doesNotMatch(a.body, /\bOAuth\b|\bAPI\b|\baccess token\b|\bwebhook\b|\bscope\b/i);
+  });
+
   it("locks Facebook title, Page/form decisions, and Instagram clarification", () => {
     const a = article("how-to-connect-facebook-instagram-lead-ads");
     assert.equal(a.title, "How to Connect Facebook & Instagram Lead Ads");
@@ -179,6 +209,9 @@ describe("Integration setup guides (product-locked)", () => {
     ]);
     assert.deepEqual(article("how-to-connect-facebook-instagram-lead-ads").relatedFeatures, [
       { href: "/settings/integrations#facebook", label: "Open Facebook & Instagram Lead Ads settings" },
+    ]);
+    assert.deepEqual(article("how-to-connect-google-calendar").relatedFeatures, [
+      { href: "/settings/integrations#google-calendar", label: "Open Google Calendar settings" },
     ]);
     assert.deepEqual(article("how-to-automatically-forward-inquiries-to-hello-to-cheers").relatedFeatures, [
       { href: "/settings/leads#email-intake", label: "Open Email Inquiry Intake settings" },
