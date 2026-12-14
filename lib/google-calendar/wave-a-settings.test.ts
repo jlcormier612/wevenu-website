@@ -32,7 +32,7 @@ describe("Google Calendar Wave A — settings copy and safeguards", () => {
     assert.match(section, /Repair sync/);
     assert.match(section, /repairGoogleCalendarSyncAction/);
     assert.match(section, /Busy time usually updates on its own/);
-    assert.match(section, /hold you already released still shows as busy/);
+    assert.match(section, /hold you already released still shows as\s+busy/);
     assert.match(section, /does not change availability in Hello to Cheers/);
   });
 
