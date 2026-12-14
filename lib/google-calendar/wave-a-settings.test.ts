@@ -36,6 +36,18 @@ describe("Google Calendar Wave A — settings copy and safeguards", () => {
     assert.match(section, /does not change availability in Hello to Cheers/);
   });
 
+  it("Repair / reconcile backfills existing occupancy and uses real events columns", () => {
+    const reconcile = read("lib/google-calendar/reconcile.ts");
+    const loader = read("lib/google-calendar/source-loader.ts");
+    const service = read("lib/google-calendar/service.ts");
+    assert.match(reconcile, /listSyncableOccupancySources/);
+    assert.match(reconcile, /Backfill: queue upserts for live occupancy/);
+    assert.match(loader, /listSyncableOccupancySources/);
+    assert.match(loader, /\.select\("id,event_date,start_time,end_time,booked_at,status"\)/);
+    assert.doesNotMatch(loader, /\.select\([^)]*cancelled_at/);
+    assert.match(service, /for \(let round = 0; round < 40/);
+  });
+
   it("gates Connect on isConfigured like other integrations", () => {
     assert.match(section, /isConfigured \? \(/);
     assert.match(section, /Connect Google Calendar/);
