@@ -23,6 +23,10 @@ import {
   type VendorFaqEntry,
 } from "@/lib/guide/venue-guide-data";
 import {
+  audienceIncludesClients,
+  audienceIncludesVendors,
+} from "@/lib/venue-guide/audience";
+import {
   getFaqStarterMaster,
   type FaqStarterMasterKey,
 } from "@/lib/venue-guide/starters";
@@ -214,6 +218,7 @@ function CompletionMeter({ data }: { data: VenueGuideData }) {
 // ── Shared components ─────────────────────────────────────────────────────────
 
 const AUDIENCE_OPTIONS: { value: GuideAudience; label: string }[] = [
+  { value: "everyone", label: "Everyone" },
   { value: "both", label: "Clients & vendors" },
   { value: "clients", label: "Clients" },
   { value: "vendors", label: "Vendors" },
@@ -630,13 +635,11 @@ function FaqsSectionEditor({
   onMarkReviewed: () => Promise<void>;
   markingReviewed: boolean;
 }) {
-  const showClient =
-    sectionAudience === "both"
-    || sectionAudience === "clients"
-    || sectionAudience === "clients_and_guests"
-    || sectionAudience === "guests";
+  const showClient = audienceIncludesClients(sectionAudience);
   // When vendors-only, edit the main faqs column (section is hidden from clients).
   const vendorUsesMainColumn = sectionAudience === "vendors";
+  const showVendorDualList =
+    audienceIncludesVendors(sectionAudience) && !vendorUsesMainColumn;
   const hasFaqs = clientFaqs.length > 0 || vendorFaqs.length > 0;
   const reviewed = Boolean(faqsReviewedAt);
 
@@ -654,7 +657,13 @@ function FaqsSectionEditor({
 
       {showClient && !vendorUsesMainColumn && (
         <ClientFaqListEditor
-          title={sectionAudience === "both" ? "Client FAQs" : undefined}
+          title={
+            sectionAudience === "everyone"
+              ? "Client & guest FAQs"
+              : showVendorDualList
+                ? "Client FAQs"
+                : undefined
+          }
           emptyHint="No FAQs yet. Add the questions clients ask most often — or restore Hello to Cheers starters."
           items={clientFaqs}
           saving={savingClient}
@@ -663,7 +672,7 @@ function FaqsSectionEditor({
         />
       )}
 
-      {sectionAudience === "both" && (
+      {showVendorDualList && (
         <div className="border-t border-border pt-5">
           <VendorFaqListEditor
             title="Vendor FAQs"

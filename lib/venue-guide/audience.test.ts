@@ -76,6 +76,13 @@ describe("isSectionVisible", () => {
       false,
     );
   });
+
+  it("everyone reaches clients, vendors, and guests", () => {
+    const audiences = { parking: "everyone" as const };
+    assert.equal(isSectionVisible("parking", "clients", audiences), true);
+    assert.equal(isSectionVisible("parking", "vendors", audiences), true);
+    assert.equal(isSectionVisible("parking", "guests", audiences), true);
+  });
 });
 
 describe("resolveContent", () => {
@@ -92,6 +99,17 @@ describe("resolveContent", () => {
     );
     assert.equal(
       resolveContent("ceremony", "clients", "Arrive 30m early", overrides),
+      "Arrive 30m early",
+    );
+  });
+
+  it("guests get the same main copy as clients (never vendor override)", () => {
+    assert.equal(
+      resolveContent("parking", "guests", "Guest lot A", overrides),
+      "Guest lot A",
+    );
+    assert.equal(
+      resolveContent("ceremony", "guests", "Arrive 30m early", overrides),
       "Arrive 30m early",
     );
   });
@@ -294,5 +312,24 @@ describe("projectGuideForAudience", () => {
     assert.equal(opted.parkingInfo, "Guest parking");
     assert.equal(opted.ceremonyInstructions, null);
     assert.equal(guestGuideHasContent(opted), true);
+  });
+
+  it("everyone shows parking to all three; guests get client copy, vendors get override", () => {
+    const rawEveryone = {
+      ...raw,
+      sectionAudiences: {
+        ...DEFAULT_SECTION_AUDIENCES,
+        parking: "everyone" as const,
+      },
+    };
+    const clients = projectGuideForAudience(rawEveryone, "clients");
+    const vendors = projectGuideForAudience(rawEveryone, "vendors");
+    const guests = projectGuideForAudience(rawEveryone, "guests");
+    assert.ok(clients && vendors && guests);
+    assert.equal(clients.parkingInfo, "Guest parking");
+    assert.equal(guests.parkingInfo, "Guest parking");
+    assert.equal(vendors.parkingInfo, "Vendor lot + loading dock");
+    assert.equal(vendors.parkingUsesVendorOverride, true);
+    assert.equal(guests.parkingUsesVendorOverride, false);
   });
 });

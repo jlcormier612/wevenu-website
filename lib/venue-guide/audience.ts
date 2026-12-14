@@ -3,8 +3,10 @@
  *
  * Asking audiences: clients | vendors | guests.
  * Section visibility defaults preserve today's client/vendor behavior;
- * guest visibility is opt-in (guests | clients_and_guests) so empty venues
- * never surface a guest "From the venue" block.
+ * guest visibility is opt-in (guests | clients_and_guests | everyone) so
+ * empty venues never surface a guest "From the venue" block.
+ * "both" remains clients+vendors only (legacy); use "everyone" for all three.
+ * Guests always receive the main (client) copy — never the vendor override.
  */
 
 export type GuideAudience =
@@ -12,8 +14,25 @@ export type GuideAudience =
   | "vendors"
   | "both"
   | "guests"
-  | "clients_and_guests";
+  | "clients_and_guests"
+  | "everyone";
 export type AskingAudience = "clients" | "vendors" | "guests";
+
+/** True when the section audience includes vendors (dual-copy / vendor FAQ UI). */
+export function audienceIncludesVendors(visibility: GuideAudience): boolean {
+  return visibility === "vendors" || visibility === "both" || visibility === "everyone";
+}
+
+/** True when the section audience includes clients (or guests-only main FAQ editor). */
+export function audienceIncludesClients(visibility: GuideAudience): boolean {
+  return (
+    visibility === "clients"
+    || visibility === "both"
+    || visibility === "clients_and_guests"
+    || visibility === "guests"
+    || visibility === "everyone"
+  );
+}
 
 export type GuideSectionKey =
   | "parking"
@@ -98,6 +117,7 @@ const AUDIENCE_VALUES = new Set<GuideAudience>([
   "both",
   "guests",
   "clients_and_guests",
+  "everyone",
 ]);
 
 function asAudience(value: unknown): GuideAudience | null {
@@ -115,13 +135,18 @@ function audienceIncludesAsker(
       visibility === "clients"
       || visibility === "both"
       || visibility === "clients_and_guests"
+      || visibility === "everyone"
     );
   }
   if (asking === "vendors") {
-    return visibility === "vendors" || visibility === "both";
+    return audienceIncludesVendors(visibility);
   }
   // guests — opt-in only; "both" remains clients+vendors (legacy).
-  return visibility === "guests" || visibility === "clients_and_guests";
+  return (
+    visibility === "guests"
+    || visibility === "clients_and_guests"
+    || visibility === "everyone"
+  );
 }
 
 function normalizeVendorFaqList(raw: unknown): VendorFaqEntry[] | undefined {
