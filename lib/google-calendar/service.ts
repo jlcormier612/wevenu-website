@@ -160,6 +160,10 @@ export async function repairGoogleCalendarSync(): Promise<GoogleCalendarActionRe
     };
   }
   await enqueueGoogleCalendarReconcile(venue.id);
-  await processGoogleCalendarSyncQueue();
+  // Drain reconcile + backfilled upserts (venues can have many existing bookings).
+  for (let round = 0; round < 40; round += 1) {
+    const batch = await processGoogleCalendarSyncQueue();
+    if (batch.processed === 0) break;
+  }
   return { ok: true };
 }

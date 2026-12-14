@@ -120,32 +120,28 @@ export async function loadOccupancySnapshot(
   }
 
   if (sourceType === "event") {
+    // Production events schema: status + booked_at (no separate cancel timestamp / end_date).
     const { data } = await client
       .from("events")
-      .select("id,event_date,end_date,start_time,end_time,booked_at,status,cancelled_at")
+      .select("id,event_date,start_time,end_time,booked_at,status")
       .eq("venue_id", venueId)
       .eq("id", sourceId)
       .maybeSingle();
     if (!data) return { sourceType, sourceId, startDate: "1970-01-01", timeZone, shouldSync: false };
     const row = data as {
       event_date: string;
-      end_date: string | null;
       start_time: string | null;
       end_time: string | null;
       booked_at: string | null;
       status: string | null;
-      cancelled_at: string | null;
     };
-    const cancelled =
-      Boolean(row.cancelled_at) ||
-      row.status === "cancelled" ||
-      row.status === "canceled";
+    const cancelled = row.status === "cancelled" || row.status === "canceled";
     const shouldSync = Boolean(row.booked_at) && !cancelled && Boolean(row.event_date);
     return {
       sourceType,
       sourceId,
       startDate: row.event_date,
-      endDate: row.end_date,
+      endDate: null,
       startTime: row.start_time,
       endTime: row.end_time,
       timeZone,
@@ -206,4 +202,83 @@ export async function loadOccupancySnapshot(
   }
 
   return null;
+}
+
+export type SyncableOccupancyRef = {
+  sourceType: GoogleCalendarSourceType;
+  sourceId: string;
+};
+
+/**
+ * Live HTC occupancy that should appear as busy on Google.
+ * Used by Repair sync / reconcile to backfill bookings that existed before Connect.
+ */
+export async function listSyncableOccupancySources(
+  client: DbClient,
+  venueId: string,
+): Promise<SyncableOccupancyRef[]> {
+  const out: SyncableOccupancyRef[] = [];
+
+  const { data: events } = await client
+    .from("events")
+    .select("id,event_date,booked_at,status")
+    .eq("venue_id", venueId)
+    .not("booked_at", "is", null);
+  for (const row of (events ?? []) as Array<{
+    id: string;
+    event_date: string | null;
+    booked_at: string | null;
+    status: string | null;
+  }>) {
+    if (!row.id || !row.event_date || !row.booked_at) continue;
+    if (row.status === "cancelled" || row.status === "canceled") continue;
+    out.push({ sourceType: "event", sourceId: row.id });
+  }
+
+  const { data: holds } = await client
+    .from("date_holds")
+    .select("id,status,expires_at")
+    .eq("venue_id", venueId);
+  for (const row of (holds ?? []) as Array<{
+    id: string;
+    status: "active" | "released" | "expired" | "converted";
+    expires_at: string | null;
+  }>) {
+    if (
+      !holdProtectsAvailability({
+        status: row.status,
+        expiresAt: row.expires_at,
+      })
+    ) {
+      continue;
+    }
+    out.push({ sourceType: "date_hold", sourceId: row.id });
+  }
+
+  const { data: blocks } = await client
+    .from("calendar_blocks")
+    .select("id")
+    .eq("venue_id", venueId);
+  for (const row of (blocks ?? []) as Array<{ id: string }>) {
+    if (!row.id) continue;
+    out.push({ sourceType: "calendar_block", sourceId: row.id });
+  }
+
+  const { data: tours } = await client
+    .from("tour_appointments")
+    .select("id,status")
+    .eq("venue_id", venueId);
+  for (const row of (tours ?? []) as Array<{ id: string; status: string | null }>) {
+    if (!row.id) continue;
+    if (
+      row.status === "cancelled" ||
+      row.status === "canceled" ||
+      row.status === "no_show"
+    ) {
+      continue;
+    }
+    out.push({ sourceType: "tour", sourceId: row.id });
+  }
+
+  return out;
 }
