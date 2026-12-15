@@ -25,6 +25,9 @@ describe("Guest count lock + change request", () => {
     assert.match(card, /action: "request_change"/);
     assert.doesNotMatch(card, /Update Submission|Resubmit/);
     assert.match(card, /Final count is locked/);
+    assert.match(card, /Submitting locks this number/);
+    assert.match(card, /Only one change request can be open at a time/);
+    assert.match(card, /message your venue/i);
   });
 
   it("API routes request_change to the change-request RPC", () => {

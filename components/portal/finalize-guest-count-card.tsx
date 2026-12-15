@@ -187,26 +187,40 @@ export function FinalizeGuestCountCard({ token }: { token: string }) {
               month: "short",
               day: "numeric",
             })}
-            . Your venue will approve or deny.
+            . Only one change request can be open at a time. Message your venue if you need to
+            discuss further while this is pending.
           </p>
         </div>
       ) : null}
 
       {!editing ? (
         !pending ? (
-          <Button
-            type="button"
-            variant={locked ? "outline" : "default"}
-            size="sm"
-            onClick={() => {
-              setCount(String(status.liveSuggestedCount));
-              setRequestMode(locked);
-              setEditing(true);
-              setConfirming(false);
-            }}
-          >
-            {locked ? "Request a change" : "Finalize Guest Count"}
-          </Button>
+          <div className="space-y-2">
+            {!locked ? (
+              <p className="text-[11px] text-muted-foreground">
+                Submitting locks this number for your venue. You won&apos;t be able to keep
+                changing it here — only request a change for them to review.
+              </p>
+            ) : (
+              <p className="text-[11px] text-muted-foreground">
+                You can have one open change request at a time. For anything beyond that, message
+                your venue to discuss.
+              </p>
+            )}
+            <Button
+              type="button"
+              variant={locked ? "outline" : "default"}
+              size="sm"
+              onClick={() => {
+                setCount(String(status.liveSuggestedCount));
+                setRequestMode(locked);
+                setEditing(true);
+                setConfirming(false);
+              }}
+            >
+              {locked ? "Request a change" : "Finalize Guest Count"}
+            </Button>
+          </div>
         ) : null
       ) : !confirming ? (
         <div className="space-y-2">
@@ -232,8 +246,17 @@ export function FinalizeGuestCountCard({ token }: { token: string }) {
                 placeholder="Why does the count need to change?"
                 className="w-full px-3 py-2 text-sm rounded-xl border border-border bg-background focus:outline-none focus:ring-2 focus:ring-ring"
               />
+              <p className="text-[11px] text-muted-foreground">
+                Only one change request can be open at a time. If you need to talk it through or
+                change again after they respond, message your venue.
+              </p>
             </>
-          ) : null}
+          ) : (
+            <p className="text-[11px] text-muted-foreground">
+              After you submit, this count is locked. You can&apos;t keep resubmitting from here —
+              only send a change request for venue review.
+            </p>
+          )}
           <div className="flex gap-2 pt-1">
             <Button
               type="button"
@@ -257,13 +280,15 @@ export function FinalizeGuestCountCard({ token }: { token: string }) {
           <p className="text-sm text-foreground">
             {requestMode ? (
               <>
-                You&apos;re requesting <strong>{count}</strong> guests. Your venue will review
-                before anything changes — continue?
+                You&apos;re requesting <strong>{count}</strong> guests. Your venue must approve
+                before anything changes. Only one request can be open at a time — message them if
+                you need to discuss further.
               </>
             ) : (
               <>
-                You&apos;re submitting <strong>{count}</strong> guests. This becomes visible to
-                your venue and locks further edits — continue?
+                You&apos;re submitting <strong>{count}</strong> guests as your final count. This
+                becomes visible to your venue and <strong>locks</strong> — you won&apos;t be able
+                to keep submitting updates from here.
               </>
             )}
           </p>
