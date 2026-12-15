@@ -55,18 +55,10 @@ export default async function PipelineTemplatePreviewPage({ params }: Props) {
               className="flex items-center gap-4 rounded-lg border border-border px-4 py-3"
             >
               <span className="w-6 shrink-0 text-xs text-muted-foreground">{index + 1}</span>
-              <span
-                aria-hidden="true"
-                className="h-3 w-3 shrink-0 rounded-full ring-1 ring-black/10"
-                style={{ backgroundColor: stage.color }}
-              />
               <div className="min-w-0 flex-1">
                 <p className="font-medium text-heading">{stage.name}</p>
                 <p className="text-xs text-muted-foreground">{canonicalStageLabel(stage.canonicalStage)}</p>
               </div>
-              {stage.probability != null && (
-                <span className="text-xs text-muted-foreground">{stage.probability}%</span>
-              )}
             </div>
           ))}
         </div>

@@ -101,7 +101,10 @@ describe("Standard pipeline baseline", () => {
     assert.match(repo, /\.eq\("venue_id", venueId\)/);
     assert.match(repo, /is_active/);
     const form = readFileSync(resolve("components/settings/pipeline-template-form.tsx"), "utf8");
+    // Color/probability persist on save but stay hidden until wired into board/metrics.
+    assert.match(form, /SHOW_STAGE_COLOR_AND_PROBABILITY = false/);
     assert.match(form, /PIPELINE_STAGE_COLORS/);
+    assert.match(form, /DEFAULT_STAGE_COLOR/);
   });
 
   it("SQL seed uses the locked probabilities and colors (no older seed)", () => {

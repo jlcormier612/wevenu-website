@@ -18,6 +18,13 @@ import type {
   PipelineTemplateErrors, PipelineTemplateInput, PipelineTemplateWithStages, PipelineStageInput,
 } from "@/lib/pipeline-templates/types";
 
+/**
+ * Stage color + probability are stored and round-tripped on save, but they are not
+ * wired into the live Pipeline board or metrics yet. Keep the controls off the
+ * customer-facing builder until they do something real; flip this to restore UI.
+ */
+const SHOW_STAGE_COLOR_AND_PROBABILITY = false;
+
 function buildInitial(template?: PipelineTemplateWithStages | null): PipelineTemplateInput {
   return {
     name: template?.name ?? "",
@@ -152,12 +159,18 @@ export function PipelineTemplateForm({ template }: { template?: PipelineTemplate
           </p>
         ) : (
           <div className="space-y-2">
-            <div className="hidden gap-3 px-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:grid sm:grid-cols-[auto_10rem_1fr_minmax(9rem,1fr)_7rem_auto]">
+            <div
+              className={
+                SHOW_STAGE_COLOR_AND_PROBABILITY
+                  ? "hidden gap-3 px-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:grid sm:grid-cols-[auto_10rem_1fr_minmax(9rem,1fr)_7rem_auto]"
+                  : "hidden gap-3 px-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:grid sm:grid-cols-[auto_minmax(12rem,1fr)_minmax(12rem,1.2fr)_auto]"
+              }
+            >
               <span className="w-8" />
               <span>Your stage</span>
-              <span>Color</span>
+              {SHOW_STAGE_COLOR_AND_PROBABILITY ? <span>Color</span> : null}
               <span>Reporting category</span>
-              <span>Probability %</span>
+              {SHOW_STAGE_COLOR_AND_PROBABILITY ? <span>Probability %</span> : null}
               <span />
             </div>
             {input.stages.map((stage, i) => (
@@ -178,38 +191,40 @@ export function PipelineTemplateForm({ template }: { template?: PipelineTemplate
                   <span className="text-xs font-medium">{i + 1}</span>
                 </div>
 
-                <div className="space-y-1.5 sm:w-40">
+                <div className="min-w-0 flex-1 space-y-1.5 sm:max-w-none">
                   <Label className="text-xs sm:sr-only">Your stage</Label>
                   <Input value={stage.name} onChange={(e) => updateStage(i, { name: e.target.value })}
                     placeholder="e.g. Site Visit" className="h-9 text-sm" />
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs sm:sr-only">Color</Label>
-                  <div className="flex items-center gap-1.5" role="radiogroup" aria-label={`${stage.name || `Stage ${i + 1}`} color`}>
-                    {PIPELINE_STAGE_COLORS.map((color) => {
-                      const selected = stage.color.toUpperCase() === color.value;
-                      return (
-                        <button
-                          key={color.value}
-                          type="button"
-                          title={color.label}
-                          aria-label={color.label}
-                          aria-checked={selected}
-                          role="radio"
-                          onClick={() => updateStage(i, { color: color.value })}
-                          className={`relative h-7 w-7 rounded-full border-2 transition-transform hover:scale-105 ${selected ? "border-heading ring-2 ring-border ring-offset-1" : "border-white/80"}`}
-                          style={{ backgroundColor: color.value }}
-                        >
-                          {selected && <Check className="absolute inset-0 m-auto h-3.5 w-3.5 text-white drop-shadow" />}
-                        </button>
-                      );
-                    })}
+                {SHOW_STAGE_COLOR_AND_PROBABILITY ? (
+                  <div className="space-y-1.5">
+                    <Label className="text-xs sm:sr-only">Color</Label>
+                    <div className="flex items-center gap-1.5" role="radiogroup" aria-label={`${stage.name || `Stage ${i + 1}`} color`}>
+                      {PIPELINE_STAGE_COLORS.map((color) => {
+                        const selected = stage.color.toUpperCase() === color.value;
+                        return (
+                          <button
+                            key={color.value}
+                            type="button"
+                            title={color.label}
+                            aria-label={color.label}
+                            aria-checked={selected}
+                            role="radio"
+                            onClick={() => updateStage(i, { color: color.value })}
+                            className={`relative h-7 w-7 rounded-full border-2 transition-transform hover:scale-105 ${selected ? "border-heading ring-2 ring-border ring-offset-1" : "border-white/80"}`}
+                            style={{ backgroundColor: color.value }}
+                          >
+                            {selected && <Check className="absolute inset-0 m-auto h-3.5 w-3.5 text-white drop-shadow" />}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                ) : null}
 
                 <div
-                  className="flex-1 space-y-1.5 sm:min-w-40"
+                  className="min-w-0 flex-1 space-y-1.5 sm:min-w-40"
                   onPointerDown={(e) => e.stopPropagation()}
                   onMouseDown={(e) => e.stopPropagation()}
                 >
@@ -233,12 +248,14 @@ export function PipelineTemplateForm({ template }: { template?: PipelineTemplate
                   </Select>
                 </div>
 
-                <div className="space-y-1.5 sm:w-28">
-                  <Label className="text-xs sm:sr-only">Probability %</Label>
-                  <Input type="number" min={0} max={100} value={stage.probability}
-                    onChange={(e) => updateStage(i, { probability: e.target.value })}
-                    placeholder="Optional" className="h-9 text-sm" />
-                </div>
+                {SHOW_STAGE_COLOR_AND_PROBABILITY ? (
+                  <div className="space-y-1.5 sm:w-28">
+                    <Label className="text-xs sm:sr-only">Probability %</Label>
+                    <Input type="number" min={0} max={100} value={stage.probability}
+                      onChange={(e) => updateStage(i, { probability: e.target.value })}
+                      placeholder="Optional" className="h-9 text-sm" />
+                  </div>
+                ) : null}
 
                 <Button type="button" size="icon-sm" variant="ghost" onClick={() => removeStage(i)}
                   className="self-start text-muted-foreground hover:text-destructive sm:self-end">
