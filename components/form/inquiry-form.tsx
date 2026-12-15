@@ -45,6 +45,7 @@ import {
   validateConfigurableFields,
   validateCustomAnswers,
 } from "@/lib/inquiry-form/validation";
+import { customQuestionsVisibleForMode } from "@/lib/inquiry-form/question-visibility";
 import { INQUIRY_FORM_PREVIEW_BANNER } from "@/lib/inquiry-form/preview-config";
 import {
   INQUIRY_SMS_CONSENT_OPTIONAL_HINT,
@@ -452,7 +453,7 @@ export function InquiryForm({
 
   function buildSourceData(inquiryMode: InquiryMode) {
     const urlParams = new URLSearchParams(window.location.search);
-    const customAnswerEntries = customQuestions
+    const customAnswerEntries = customQuestionsVisibleForMode(customQuestions, inquiryMode)
       .map((q) => {
         const answer = customAnswers[q.id];
         if (answer == null || (typeof answer === "string" && !answer.trim()) || (Array.isArray(answer) && answer.length === 0)) {
@@ -536,7 +537,8 @@ export function InquiryForm({
     Object.assign(errors, validateConfigurableFields(fieldsForValidation, {
       phone, partnerFirst, partnerLast, eventDate, guestCount, budget, message,
     }));
-    Object.assign(errors, validateCustomAnswers(customQuestions, customAnswers));
+    const visibleCustomQuestions = customQuestionsVisibleForMode(customQuestions, mode);
+    Object.assign(errors, validateCustomAnswers(visibleCustomQuestions, customAnswers));
     if (mode === "schedule_tour" && !selectedTourSlot) {
       errors.tourSlot = "Please select a tour date and time.";
     }
@@ -930,7 +932,7 @@ export function InquiryForm({
               </div>
             )}
 
-            {customQuestions.map((q) => (
+            {customQuestionsVisibleForMode(customQuestions, mode).map((q) => (
               <CustomQuestionField
                 key={q.id}
                 q={q}
