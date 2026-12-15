@@ -13,6 +13,8 @@ import {
 import type { Contract } from "@/lib/contracts/types";
 import { NAV_ATTENTION_REFRESH_EVENT } from "@/lib/navigation/attention";
 
+const TODAY = "2026-12-15";
+
 function contract(partial: Partial<Contract> & Pick<Contract, "id" | "status">): Contract {
   return {
     venueId: "v1",
@@ -106,8 +108,14 @@ describe("NAV-PERF Wave 1 — slim contract badge scan semantics", () => {
       createdAt: "2026-09-10T00:00:00.000Z",
     });
     // Full catalog vs draft/sent-only (Wave 1 query) — tip draft still counts once.
-    const full = countVenueActionRequiredContracts(rollupContractsToCurrentAgreements([v1, v2]));
-    const slim = countVenueActionRequiredContracts(rollupContractsToCurrentAgreements([v2]));
+    const full = countVenueActionRequiredContracts(
+      rollupContractsToCurrentAgreements([v1, v2]),
+      TODAY,
+    );
+    const slim = countVenueActionRequiredContracts(
+      rollupContractsToCurrentAgreements([v2]),
+      TODAY,
+    );
     assert.equal(full, 1);
     assert.equal(slim, 1);
 
@@ -128,6 +136,7 @@ describe("NAV-PERF Wave 1 — slim contract badge scan semantics", () => {
     assert.equal(
       countVenueActionRequiredContracts(
         rollupContractsToCurrentAgreements([awaitingVenue, sentToClient]),
+        TODAY,
       ),
       1,
     );

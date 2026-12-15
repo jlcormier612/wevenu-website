@@ -13,6 +13,8 @@ import {
 } from "@/lib/payments/list-filters";
 import type { PaymentScheduleSummary } from "@/lib/payments/types";
 
+const TODAY = "2026-12-15";
+
 function schedule(
   overrides: Partial<PaymentScheduleSummary> = {},
 ): PaymentScheduleSummary {
@@ -60,7 +62,7 @@ describe("payment list filters", () => {
       schedule({ scheduleStatus: "attention", overdueCount: 1 }),
       schedule({ scheduleStatus: "no_payments", pendingCount: 0, balance: 0, totalAmount: 0 }),
     ];
-    assert.equal(rows.filter((s) => paymentMatchesListFilter(s, "all")).length, 4);
+    assert.equal(rows.filter((s) => paymentMatchesListFilter(s, "all", TODAY)).length, 4);
   });
 
   it("L — Action Required shows only attention schedules (not reporting-excluded)", () => {
@@ -74,9 +76,9 @@ describe("payment list filters", () => {
     const onTrack = schedule({ scheduleStatus: "on_track" });
     assert.equal(isVenueActionRequiredSchedule(overdue), true);
     assert.equal(isVenueActionRequiredSchedule(excluded), false);
-    assert.equal(paymentMatchesListFilter(overdue, "action_required"), true);
-    assert.equal(paymentMatchesListFilter(excluded, "action_required"), false);
-    assert.equal(paymentMatchesListFilter(onTrack, "action_required"), false);
+    assert.equal(paymentMatchesListFilter(overdue, "action_required", TODAY), true);
+    assert.equal(paymentMatchesListFilter(excluded, "action_required", TODAY), false);
+    assert.equal(paymentMatchesListFilter(onTrack, "action_required", TODAY), false);
   });
 
   it("M — lifecycle filters use authoritative scheduleStatus + paid/balance", () => {
@@ -102,15 +104,15 @@ describe("payment list filters", () => {
     assert.equal(isPartiallyPaidSchedule(partial), true);
     assert.equal(paymentScheduleFilterKey(paid), "paid_in_full");
     assert.equal(paymentScheduleFilterKey(empty), "no_payments");
-    assert.equal(paymentMatchesListFilter(partial, "partially_paid"), true);
-    assert.equal(paymentMatchesListFilter(partial, "on_track"), false);
-    assert.equal(paymentMatchesListFilter(paid, "paid_in_full"), true);
+    assert.equal(paymentMatchesListFilter(partial, "partially_paid", TODAY), true);
+    assert.equal(paymentMatchesListFilter(partial, "on_track", TODAY), false);
+    assert.equal(paymentMatchesListFilter(paid, "paid_in_full", TODAY), true);
   });
 
   it("N — search works within filtered population", () => {
     const a = schedule({ clientName: "Minnie Mouse", title: "Garden payments" });
     const b = schedule({ id: "s2", clientName: "Wilma", title: "Essential Wedding payments" });
-    const pool = [a, b].filter((s) => paymentMatchesListFilter(s, "all"));
+    const pool = [a, b].filter((s) => paymentMatchesListFilter(s, "all", TODAY));
     const found = pool.filter((s) => paymentMatchesListSearch(s, "minnie"));
     assert.equal(found.length, 1);
     assert.equal(found[0]?.id, "s1");
@@ -124,26 +126,37 @@ describe("payment list filters", () => {
       totalPaid: 0,
       balance: 32000,
     });
-    assert.equal(paymentMatchesListFilter(overdue, "on_track"), false);
-    assert.equal(paymentMatchesListFilter(overdue, "action_required"), true);
-    assert.equal(paymentMatchesListFilter(overdue, "all"), true);
+    assert.equal(paymentMatchesListFilter(overdue, "on_track", TODAY), false);
+    assert.equal(paymentMatchesListFilter(overdue, "action_required", TODAY), true);
+    assert.equal(paymentMatchesListFilter(overdue, "all", TODAY), true);
     const future = schedule({ scheduleStatus: "on_track", totalPaid: 0, balance: 32000 });
-    assert.equal(paymentMatchesListFilter(future, "on_track"), true);
+    assert.equal(paymentMatchesListFilter(future, "on_track", TODAY), true);
     const partialOverdue = schedule({
       scheduleStatus: "attention",
       overdueCount: 1,
       totalPaid: 8000,
       balance: 24000,
     });
-    assert.equal(paymentMatchesListFilter(partialOverdue, "partially_paid"), true);
-    assert.equal(paymentMatchesListFilter(partialOverdue, "on_track"), false);
-    assert.equal(paymentMatchesListFilter(partialOverdue, "paid_in_full"), false);
-    assert.equal(paymentMatchesListFilter(partialOverdue, "action_required"), true);
+    assert.equal(paymentMatchesListFilter(partialOverdue, "partially_paid", TODAY), true);
+    assert.equal(paymentMatchesListFilter(partialOverdue, "on_track", TODAY), false);
+    assert.equal(paymentMatchesListFilter(partialOverdue, "paid_in_full", TODAY), false);
+    assert.equal(paymentMatchesListFilter(partialOverdue, "action_required", TODAY), true);
   });
 
   it("G-compatible — $8k of $32k is Partially Paid, not Paid in Full", () => {
     const s = schedule({ totalPaid: 8000, balance: 24000, scheduleStatus: "on_track" });
-    assert.equal(paymentMatchesListFilter(s, "partially_paid"), true);
-    assert.equal(paymentMatchesListFilter(s, "paid_in_full"), false);
+    assert.equal(paymentMatchesListFilter(s, "partially_paid", TODAY), true);
+    assert.equal(paymentMatchesListFilter(s, "paid_in_full", TODAY), false);
+  });
+
+  it("All is current/upcoming only; Past is its own historical bucket", () => {
+    assert.equal(PAYMENT_LIST_FILTERS.at(-1)?.value, "past");
+    const current = schedule({ eventDate: "2027-06-01" });
+    const past = schedule({ id: "past", eventDate: "2026-05-01" });
+    assert.equal(paymentMatchesListFilter(current, "all", TODAY), true);
+    assert.equal(paymentMatchesListFilter(past, "all", TODAY), false);
+    assert.equal(paymentMatchesListFilter(past, "past", TODAY), true);
+    assert.equal(paymentMatchesListFilter(current, "past", TODAY), false);
+    assert.equal(paymentMatchesListFilter(past, "on_track", TODAY), false);
   });
 });

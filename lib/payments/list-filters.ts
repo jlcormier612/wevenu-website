@@ -1,8 +1,11 @@
 /**
- * Payments list filters — Contracts-pattern filter row.
- * Authoritative keys derive from scheduleStatus + paid/balance amounts
- * (payment_schedules + payment_line_items aggregates), not sales pipeline.
+ * Payments list filters — Clients/Bookings time model + Contracts-pattern status row.
+ *
+ * All / Action Required / lifecycle pills are the **current & upcoming** working
+ * list (event date ≥ today, or undated). Past is its own historical bucket —
+ * same idea as Bookings “All Bookings” vs “Past”.
  */
+import { eventDateBucket } from "@/lib/lists/event-date-buckets";
 import type { PaymentScheduleSummary } from "@/lib/payments/types";
 
 export type PaymentListFilterKey =
@@ -11,10 +14,11 @@ export type PaymentListFilterKey =
   | "on_track"
   | "partially_paid"
   | "paid_in_full"
-  | "no_payments";
+  | "no_payments"
+  | "past";
 
 /**
- * Order is product-locked: All first, then Action Required, then lifecycle statuses.
+ * Order: working list first (All + status), Past last as history.
  */
 export const PAYMENT_LIST_FILTERS: { value: PaymentListFilterKey; label: string }[] = [
   { value: "all", label: "All" },
@@ -23,10 +27,18 @@ export const PAYMENT_LIST_FILTERS: { value: PaymentListFilterKey; label: string 
   { value: "partially_paid", label: "Partially Paid" },
   { value: "paid_in_full", label: "Paid in Full" },
   { value: "no_payments", label: "No Payments" },
+  { value: "past", label: "Past" },
 ];
 
-/** Default: All — ordinary/current/paid plans must be discoverable without a toggle. */
+/** Default: All — current/upcoming working list (not history). */
 export const DEFAULT_PAYMENT_LIST_FILTER: PaymentListFilterKey = "all";
+
+export function isPastPaymentSchedule(
+  s: Pick<PaymentScheduleSummary, "eventDate">,
+  today: string,
+): boolean {
+  return eventDateBucket(s.eventDate, today) === "past";
+}
 
 /** Needs venue attention: overdue / refunded / partially refunded (exclude reporting-excluded). */
 export function isVenueActionRequiredSchedule(s: PaymentScheduleSummary): boolean {
@@ -40,17 +52,26 @@ export function isPartiallyPaidSchedule(s: PaymentScheduleSummary): boolean {
 
 export function paymentScheduleFilterKey(
   s: PaymentScheduleSummary,
-): Exclude<PaymentListFilterKey, "all" | "action_required"> {
+): Exclude<PaymentListFilterKey, "all" | "action_required" | "past"> {
   if (s.scheduleStatus === "complete") return "paid_in_full";
   if (s.scheduleStatus === "no_payments") return "no_payments";
   if (isPartiallyPaidSchedule(s)) return "partially_paid";
   return "on_track";
 }
 
+/**
+ * @param today Venue-local YYYY-MM-DD — required so Past vs working list stay consistent.
+ */
 export function paymentMatchesListFilter(
   s: PaymentScheduleSummary,
   filter: PaymentListFilterKey,
+  today: string,
 ): boolean {
+  const past = isPastPaymentSchedule(s, today);
+  if (filter === "past") return past;
+  // Working-list pills never include past event dates.
+  if (past) return false;
+
   if (filter === "all") return true;
   if (filter === "action_required") return isVenueActionRequiredSchedule(s);
   // Overdue / refunded plans are Action Required. They are not On Track,
@@ -83,6 +104,7 @@ export function parsePaymentListFilter(raw: string | undefined): PaymentListFilt
 
 export function countVenueActionRequiredSchedules(
   schedules: readonly PaymentScheduleSummary[],
+  today: string,
 ): number {
-  return schedules.filter(isVenueActionRequiredSchedule).length;
+  return schedules.filter((s) => paymentMatchesListFilter(s, "action_required", today)).length;
 }

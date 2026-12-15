@@ -39,7 +39,17 @@ type SlimContractRow = {
   expires_at: string | null;
   created_at: string;
   amends_contract_id: string | null;
+  /** PostgREST may type a many-relationship as an array; contracts.event_id is many-to-one. */
+  events?: { event_date: string | null } | { event_date: string | null }[] | null;
 };
+
+function eventDateFromJoin(
+  events: SlimContractRow["events"],
+): string | null {
+  if (!events) return null;
+  if (Array.isArray(events)) return events[0]?.event_date ?? null;
+  return events.event_date ?? null;
+}
 
 /**
  * Same action-required population as full contract list rollup + count.
@@ -47,19 +57,21 @@ type SlimContractRow = {
  * Wave 1 (NAV-PERF): only load draft/sent rows (the only statuses that can be
  * action-required tips), drop title/content joins, and fetch signers only for
  * `sent` rows (drafts are action-required without signer progress).
+ * Past event dates are excluded (matches Contracts list “All” working set).
  */
 async function countActionRequiredContracts(
   supabase: Awaited<ReturnType<typeof createClient>>,
   venueId: string,
+  today: string,
 ): Promise<number> {
   const { data, error } = await supabase
     .from("contracts")
-    .select("id, status, expires_at, created_at, amends_contract_id")
+    .select("id, status, expires_at, created_at, amends_contract_id, events(event_date)")
     .eq("venue_id", venueId)
     .in("status", ["draft", "sent"])
     .order("created_at", { ascending: false });
   if (error) throw error;
-  const rows = (data ?? []) as SlimContractRow[];
+  const rows = (data ?? []) as unknown as SlimContractRow[];
   if (rows.length === 0) return 0;
 
   const sentIds = rows.filter((r) => r.status === "sent").map((r) => r.id);
@@ -109,14 +121,17 @@ async function countActionRequiredContracts(
       brandingSnapshot: null,
       clientName: null,
       clientEmail: null,
-      eventDate: null,
+      eventDate: eventDateFromJoin(r.events),
       venueSigned,
       requiredClientTotal,
       requiredClientSigned,
     };
   });
 
-  return countVenueActionRequiredContracts(rollupContractsToCurrentAgreements(contracts));
+  return countVenueActionRequiredContracts(
+    rollupContractsToCurrentAgreements(contracts),
+    today,
+  );
 }
 
 /**
@@ -215,7 +230,7 @@ export async function getNavAttentionCounts(): Promise<NavAttentionCounts> {
       .eq("venue_id", venue.id)
       .eq("status", "paid_unbooked"),
     countPaymentAttentionSchedules(supabase, venue.id),
-    countActionRequiredContracts(supabase, venue.id),
+    countActionRequiredContracts(supabase, venue.id, today),
     taskQueries ? taskQueries[0] : Promise.resolve({ data: [] as unknown[], error: null }),
     taskQueries ? taskQueries[1] : Promise.resolve({ data: [] as unknown[], error: null }),
   ]);

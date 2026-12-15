@@ -29,9 +29,12 @@ import { formatVersionLabel } from "@/lib/contracts/version-lineage";
 export function ContractList({
   contracts,
   initialFilter,
+  today,
 }: {
   contracts: ContractWorkflowListRow[];
   initialFilter?: string;
+  /** Venue-local YYYY-MM-DD — All = current/upcoming; Past is its own pill. */
+  today: string;
 }) {
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState<ContractListFilterKey>(
@@ -41,10 +44,10 @@ export function ContractList({
   const filtered = React.useMemo(() => {
     const q = query.toLowerCase();
     return contracts.filter((c) => {
-      if (!contractMatchesListFilter(c, filter)) return false;
+      if (!contractMatchesListFilter(c, filter, today)) return false;
       return contractMatchesWorkflowSearch(c, q);
     });
-  }, [contracts, query, filter]);
+  }, [contracts, query, filter, today]);
 
   return (
     <div className="space-y-4">
@@ -62,7 +65,7 @@ export function ContractList({
         </div>
         <div className="flex flex-wrap gap-1.5">
           {CONTRACT_LIST_FILTERS.map(({ value, label }) => {
-            const count = contracts.filter((c) => contractMatchesListFilter(c, value)).length;
+            const count = contracts.filter((c) => contractMatchesListFilter(c, value, today)).length;
             const active = filter === value;
             return (
               <button
@@ -103,7 +106,6 @@ export function ContractList({
 
       {filtered.length > 0 && (
         <div className="htc-hospitality-table overflow-hidden">
-          {/* Mobile cards — full event date visible without horizontal clipping */}
           <ul className="divide-y divide-border sm:hidden">
             {filtered.map((contract) => {
               const href = `/contracts/${contract.id}?returnTo=${encodeURIComponent("/contracts")}`;

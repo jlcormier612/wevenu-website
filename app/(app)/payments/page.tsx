@@ -12,17 +12,20 @@ import { NavListBodyFallback } from "@/components/shell/nav-list-body-fallback";
 import { PageHeader } from "@/components/shell/module-placeholder";
 import { Button } from "@/components/ui/button";
 import { getPaymentSchedules } from "@/lib/payments/service";
+import { getCurrentVenue } from "@/lib/venue/service";
+import { venueToday } from "@/lib/venue/timezone";
 
 export const metadata: Metadata = { title: "Payments" };
 
 type Props = { searchParams: Promise<{ filter?: string }> };
 
 async function PaymentsBodyIsland({ filter }: { filter?: string }) {
-  const schedules = await getPaymentSchedules();
+  const [schedules, venue] = await Promise.all([getPaymentSchedules(), getCurrentVenue()]);
+  const today = venueToday(venue?.timezone ?? null);
   return (
     <>
       <SpotPatternRecommendationsPanel types={PAYMENTS_SPOT_PATTERN_TYPES} />
-      <PaymentScheduleList schedules={schedules} initialFilter={filter} />
+      <PaymentScheduleList schedules={schedules} initialFilter={filter} today={today} />
     </>
   );
 }
@@ -43,7 +46,7 @@ export default async function PaymentsPage({ searchParams }: Props) {
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Payments"
-          description="Track deposits, installments, and outstanding balances. Filter by status — All includes every payment plan."
+          description="Track deposits, installments, and outstanding balances. All is the current and upcoming working list — open Past for completed events. Status filters organize within that list."
           actions={<Button render={<Link href="/payments/new" />}>+ New Schedule</Button>}
         />
       </div>
