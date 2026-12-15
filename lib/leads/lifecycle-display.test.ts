@@ -80,8 +80,8 @@ describe("customer-facing lifecycle is sales_stage, not Standard columns", () =>
     assert.match(list, /salesStageLabel\(lead\.salesStage/);
     assert.doesNotMatch(list, /function venueStageIdFor/);
     assert.match(board, /function fixedColumns/);
-    assert.doesNotMatch(board, /usingVenue/);
-    assert.doesNotMatch(page, /venueStages=/);
+    assert.match(board, /usingVenueStages/);
+    assert.match(page, /venueStages=\{venueStages\}/);
   });
 
   it("lead_created enrollment never advances pipeline", () => {

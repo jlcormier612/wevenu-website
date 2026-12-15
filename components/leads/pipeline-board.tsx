@@ -20,14 +20,19 @@ import { PipelineBookedConfirmDialog } from "@/components/leads/pipeline-booked-
 import { eventTypeLabel, formatCurrency, formatDate, leadDisplayName } from "@/lib/leads/constants";
 import type { LostReasonValue } from "@/lib/leads/lost-reasons";
 import { resolveTransitionKind } from "@/lib/leads/pipeline-stage-transition";
+import { groupLeadsByVenueStage } from "@/lib/pipeline-templates/resolve-lead-stage";
+import type { CanonicalStage, PipelineStage } from "@/lib/pipeline-templates/types";
 import { SALES_STAGE_META, type SalesStage } from "@/lib/leads/sales-stages";
 import type { Lead } from "@/lib/leads/types";
 import type { StageChangeMessagePlan } from "@/lib/message-sequences/confirm-preview";
+
 type BoardColumn = {
   key: string;
   label: string;
-  /** sales_stage key used for Booked / Lost guards when on fixed board */
-  salesStage: SalesStage;
+  /** Fixed seven-stage board */
+  salesStage?: SalesStage;
+  /** Active venue template column */
+  canonicalStage?: CanonicalStage;
 };
 
 function fixedColumns(): BoardColumn[] {
@@ -38,17 +43,38 @@ function fixedColumns(): BoardColumn[] {
   }));
 }
 
+function venueColumns(stages: PipelineStage[]): BoardColumn[] {
+  return [...stages]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((stage) => ({
+      key: stage.id,
+      label: stage.name,
+      canonicalStage: stage.canonicalStage,
+    }));
+}
+
+function isBookedColumn(column: BoardColumn): boolean {
+  return column.salesStage === "booked" || column.canonicalStage === "booked";
+}
+
+function isLostColumn(column: BoardColumn): boolean {
+  return column.salesStage === "lost" || column.canonicalStage === "lost";
+}
+
 /**
- * Pipeline board — fixed seven-stage Sales Pipeline from leads.sales_stage.
- * Active venue templates do not drive live columns or labels.
+ * Pipeline board — active venue template stages when provided, otherwise the
+ * fixed seven sales_stage columns.
  */
 export function PipelineBoard({
   leads,
+  venueStages = null,
 }: {
   leads: Lead[];
+  venueStages?: PipelineStage[] | null;
 }) {
   const router = useRouter();
-  const columnsMeta = fixedColumns();
+  const usingVenueStages = (venueStages?.length ?? 0) > 0;
+  const columnsMeta = usingVenueStages ? venueColumns(venueStages!) : fixedColumns();
 
   const [overrides, setOverrides] = React.useState<Record<string, string>>({});
   const [pendingLeadIds, setPendingLeadIds] = React.useState<Set<string>>(new Set());
@@ -68,6 +94,20 @@ export function PipelineBoard({
 
   const { columns, currentKeyByLead } = React.useMemo(() => {
     const currentByLead: Record<string, string> = {};
+    if (usingVenueStages) {
+      const grouped = groupLeadsByVenueStage(
+        venueStages!,
+        leads.map((lead) => ({
+          ...lead,
+          pipelineStageId: overrides[lead.id] ?? lead.pipelineStageId,
+        })),
+      );
+      for (const [stageId, bucket] of grouped.entries()) {
+        for (const lead of bucket) currentByLead[lead.id] = stageId;
+      }
+      return { columns: grouped, currentKeyByLead: currentByLead };
+    }
+
     const cols = new Map<string, Lead[]>();
     for (const s of SALES_STAGE_META) cols.set(s.value, []);
     for (const lead of leads) {
@@ -78,7 +118,7 @@ export function PipelineBoard({
       }
     }
     return { columns: cols, currentKeyByLead: currentByLead };
-  }, [leads, overrides]);
+  }, [leads, overrides, usingVenueStages, venueStages]);
 
   function commitMove(leadId: string, targetKey: string, customerMessages?: "send" | "skip") {
     setOverrides((p) => ({ ...p, [leadId]: targetKey }));
@@ -115,12 +155,12 @@ export function PipelineBoard({
     const currentMeta = columnsMeta.find((c) => c.key === currentKeyByLead[leadId]);
     if (!targetMeta) return;
 
-    if (currentMeta?.salesStage === "booked" && targetMeta.salesStage !== "lost") {
+    if (isBookedColumn(currentMeta ?? { key: "", label: "" }) && !isLostColumn(targetMeta)) {
       toast.error("Open this lead and use Move back to Sales Pipeline.");
       return;
     }
 
-    const kind = resolveTransitionKind({ targetKey });
+    const kind = resolveTransitionKind({ targetKey, venueStages: usingVenueStages ? venueStages : null });
 
     if (kind === "booked") {
       setBookingDraft(null);
@@ -221,11 +261,11 @@ export function PipelineBoard({
             >
               <div className="htc-pipeline-column-header">
                 <div className="flex min-w-0 items-center gap-2">
-                  {stage.salesStage === "booked" ? (
+                  {isBookedColumn(stage) ? (
                     <a href="/clients?filter=all" className="htc-record-link truncate text-sm font-semibold text-heading">
                       {stage.label}
                     </a>
-                  ) : stage.salesStage === "lost" ? (
+                  ) : isLostColumn(stage) ? (
                     <a href="/leads?view=lost" className="htc-record-link truncate text-sm font-semibold text-heading">
                       {stage.label}
                     </a>
@@ -242,9 +282,9 @@ export function PipelineBoard({
               <div className="htc-pipeline-column-body">
                 {stageLeads.length === 0 && (
                   <p className="px-1 py-6 text-center text-xs leading-relaxed text-muted-foreground">
-                    {stage.salesStage === "booked"
+                    {isBookedColumn(stage)
                       ? "No booked outcomes yet. Booked relationships are worked in Clients."
-                      : stage.salesStage === "lost"
+                      : isLostColumn(stage)
                         ? "No lost opportunities yet."
                         : `No leads in ${stage.label} yet.`}
                   </p>

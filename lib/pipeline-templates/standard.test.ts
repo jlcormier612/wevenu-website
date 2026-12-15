@@ -83,14 +83,12 @@ describe("Standard pipeline baseline", () => {
     assert.doesNotMatch(board, />Pipeline Templates</);
   });
 
-  it("Leads List and Board do not drive live columns from the active template", () => {
+  it("Leads List uses sales stages; Board reads the active venue template", () => {
     const leads = readFileSync(resolve("app/(app)/leads/page.tsx"), "utf8");
     const board = readFileSync(resolve("app/(app)/leads/pipeline/page.tsx"), "utf8");
     assert.doesNotMatch(leads, /getActiveTemplate/);
-    assert.doesNotMatch(board, /getActiveTemplate/);
-    assert.doesNotMatch(leads, /activeTemplate\?\.stages/);
-    assert.doesNotMatch(board, /activeTemplate\?\.stages/);
-    // Wave 1: list schedules ensure off the critical path; Board still awaits.
+    assert.match(board, /getActiveTemplate/);
+    assert.match(board, /activeTemplate\?\.stages/);
     assert.match(leads, /ensureStandardSalesPipelineForCurrentVenue/);
     assert.match(leads, /after\(/);
     assert.doesNotMatch(leads, /await ensureStandardSalesPipelineForCurrentVenue/);

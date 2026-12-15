@@ -116,7 +116,7 @@ describe("Leads surfaces", () => {
     assert.doesNotMatch(leadsPage, /activeSalesLeads\(/);
     assert.doesNotMatch(leadsPage, /view === "closed"/);
 
-    assert.match(pipelinePage, /PipelineBoard leads=\{inventory\}/);
+    assert.match(pipelinePage, /PipelineBoard leads=\{inventory\} venueStages=\{venueStages\}/);
     assert.doesNotMatch(pipelinePage, /activeSalesLeads\(inventory\)/);
     assert.match(query, /isOpenLeadLifecycle/);
     assert.match(query, /isOpenLeadOpportunity/);

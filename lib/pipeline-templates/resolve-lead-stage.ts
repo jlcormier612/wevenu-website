@@ -3,28 +3,64 @@
  */
 import { canonicalForSalesStage } from "@/lib/pipeline-templates/sales-stage-bridge";
 import type { PipelineStage } from "@/lib/pipeline-templates/types";
-import type { SalesStage } from "@/lib/leads/sales-stages";
+import {
+  CANCELLED_RELATIONSHIP_STAGE,
+  isSalesStage,
+  type SalesStage,
+} from "@/lib/leads/sales-stages";
+
+function stageById(stages: PipelineStage[], id: string | null | undefined): PipelineStage | null {
+  if (!id) return null;
+  return stages.find((s) => s.id === id) ?? null;
+}
 
 export function resolveVenuePipelineStageId(
   stages: PipelineStage[],
   opts: {
     pipelineStageId: string | null | undefined;
-    salesStage: SalesStage;
+    salesStage: string;
   },
 ): string | null {
   if (stages.length === 0) return null;
-  // Cancelled relationships are not a pipeline column.
-  if (opts.salesStage === ("cancelled" as SalesStage)) return null;
+
+  const explicit = stageById(stages, opts.pipelineStageId);
+
+  if (opts.salesStage === CANCELLED_RELATIONSHIP_STAGE) {
+    if (explicit?.canonicalStage === "cancelled") return explicit.id;
+    return stages.find((s) => s.canonicalStage === "cancelled")?.id ?? null;
+  }
+
+  if (opts.salesStage === "lost") {
+    if (
+      explicit &&
+      (explicit.canonicalStage === "lost" || explicit.canonicalStage === "cancelled")
+    ) {
+      return explicit.id;
+    }
+    return stages.find((s) => s.canonicalStage === "lost")?.id ?? null;
+  }
+
+  if (opts.salesStage === "booked") {
+    if (explicit?.canonicalStage === "booked") return explicit.id;
+    return stages.find((s) => s.canonicalStage === "booked")?.id ?? null;
+  }
+
+  if (!isSalesStage(opts.salesStage)) {
+    return explicit?.id ?? stages[0]?.id ?? null;
+  }
+
   const canonical = canonicalForSalesStage(opts.salesStage);
-  const terminal = canonical === "booked" || canonical === "lost";
-  // A leftover open stage id must not keep a Booked or Lost relationship
-  // in an active column.
-  if (!terminal && opts.pipelineStageId && stages.some((s) => s.id === opts.pipelineStageId)) {
-    return opts.pipelineStageId;
+  // A leftover Booked/Lost stage id must not keep the lead in an open column.
+  if (
+    explicit &&
+    explicit.canonicalStage !== "booked" &&
+    explicit.canonicalStage !== "lost" &&
+    explicit.canonicalStage !== "cancelled"
+  ) {
+    return explicit.id;
   }
   const match = stages.find((s) => s.canonicalStage === canonical);
   if (match) return match.id;
-  if (terminal) return null;
   return stages[0]?.id ?? null;
 }
 
