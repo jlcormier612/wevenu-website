@@ -16,6 +16,8 @@ import {
   rollupContractsToCurrentAgreements,
 } from "@/lib/contracts/list-filters";
 
+const TODAY = "2026-12-15";
+
 function contract(overrides: Partial<Contract> = {}): Contract {
   return {
     id: "c1",
@@ -55,6 +57,7 @@ describe("contract list filters — venue action required", () => {
         "fully_signed",
         "cancelled",
         "expired",
+        "past",
       ],
     );
     assert.equal(CONTRACT_LIST_FILTERS[0]?.label, "All");
@@ -86,17 +89,17 @@ describe("contract list filters — venue action required", () => {
       contract({ id: "x", status: "cancelled", title: "Cancelled Rental", clientName: "Cy" }),
       contract({ id: "e", status: "expired", title: "Expired Rental", clientName: "Ada" }),
     ];
-    assert.equal(rows.filter((row) => contractMatchesListFilter(row, "all")).length, rows.length);
+    assert.equal(rows.filter((row) => contractMatchesListFilter(row, "all", TODAY)).length, rows.length);
     const searched = rows.filter(
       (row) =>
-        contractMatchesListFilter(row, "all") &&
+        contractMatchesListFilter(row, "all", TODAY) &&
         contractMatchesWorkflowSearch({ ...row, listFamilyTitles: [] }, "Ada"),
     );
     assert.deepEqual(searched.map((row) => row.id), ["d", "fe", "e"]);
     assert.equal(
       rows.filter(
         (row) =>
-          contractMatchesListFilter(row, "cancelled") &&
+          contractMatchesListFilter(row, "cancelled", TODAY) &&
           contractMatchesWorkflowSearch({ ...row, listFamilyTitles: [] }, "Ada"),
       ).length,
       0,
@@ -126,19 +129,30 @@ describe("contract list filters — venue action required", () => {
     assert.equal(isVenueActionRequiredContract(rows[1]), true);
     assert.equal(isVenueActionRequiredContract(rows[2]), false);
     assert.equal(isVenueActionRequiredContract(rows[3]), false);
-    assert.equal(countVenueActionRequiredContracts(rows), 2);
+    assert.equal(countVenueActionRequiredContracts(rows, TODAY), 2);
     assert.equal(contractSigningFilterKey(rows[2]), "sent_to_client");
-    assert.ok(contractMatchesListFilter(rows[0], "action_required"));
-    assert.ok(!contractMatchesListFilter(rows[2], "action_required"));
-    assert.ok(contractMatchesListFilter(rows[2], "sent_to_client"));
-    assert.ok(contractMatchesListFilter(rows[2], "all"));
+    assert.ok(contractMatchesListFilter(rows[0], "action_required", TODAY));
+    assert.ok(!contractMatchesListFilter(rows[2], "action_required", TODAY));
+    assert.ok(contractMatchesListFilter(rows[2], "sent_to_client", TODAY));
+    assert.ok(contractMatchesListFilter(rows[2], "all", TODAY));
+  });
+
+  it("All is current/upcoming only; Past is its own historical bucket", () => {
+    assert.equal(CONTRACT_LIST_FILTERS.at(-1)?.value, "past");
+    const current = contract({ id: "cur", eventDate: "2027-06-01", status: "signed", venueSigned: true, requiredClientSigned: 1 });
+    const past = contract({ id: "past", eventDate: "2026-05-01", status: "signed", venueSigned: true, requiredClientSigned: 1 });
+    assert.equal(contractMatchesListFilter(current, "all", TODAY), true);
+    assert.equal(contractMatchesListFilter(past, "all", TODAY), false);
+    assert.equal(contractMatchesListFilter(past, "past", TODAY), true);
+    assert.equal(contractMatchesListFilter(current, "past", TODAY), false);
+    assert.equal(contractMatchesListFilter(past, "fully_signed", TODAY), false);
   });
 
   it("keeps Expired distinct from Cancelled", () => {
     const expired = contract({ id: "e", status: "expired" });
     assert.equal(contractSigningFilterKey(expired), "expired");
-    assert.ok(contractMatchesListFilter(expired, "expired"));
-    assert.ok(!contractMatchesListFilter(expired, "cancelled"));
+    assert.ok(contractMatchesListFilter(expired, "expired", TODAY));
+    assert.ok(!contractMatchesListFilter(expired, "cancelled", TODAY));
     assert.ok(!isVenueActionRequiredContract(expired));
   });
 });
@@ -195,9 +209,9 @@ describe("contract list rollup — explicit amends_contract_id only", () => {
     assert.equal(rows[0].id, "b");
     assert.equal(rows[0].listVersionNumber, 2);
     assert.equal(rows[0].listFamilySize, 2);
-    assert.ok(contractMatchesListFilter(rows[0], "action_required"));
-    assert.ok(!contractMatchesListFilter(rows[0], "fully_signed"));
-    assert.equal(countVenueActionRequiredContracts(rows), 1);
+    assert.ok(contractMatchesListFilter(rows[0], "action_required", TODAY));
+    assert.ok(!contractMatchesListFilter(rows[0], "fully_signed", TODAY));
+    assert.equal(countVenueActionRequiredContracts(rows, TODAY), 1);
   });
 
   it("does not infer a family from the same client, title, or event", () => {
@@ -238,10 +252,11 @@ describe("contract list rollup — explicit amends_contract_id only", () => {
       amendsContractId: "old",
       createdAt: "2026-09-01T00:00:00.000Z",
     });
-    assert.equal(countVenueActionRequiredContracts([historicalDraft, currentDraft]), 2);
+    assert.equal(countVenueActionRequiredContracts([historicalDraft, currentDraft], TODAY), 2);
     assert.equal(
       countVenueActionRequiredContracts(
         rollupContractsToCurrentAgreements([historicalDraft, currentDraft]),
+        TODAY,
       ),
       1,
     );
@@ -305,8 +320,8 @@ describe("contract list rollup — explicit amends_contract_id only", () => {
     const rows = rollupContractsToCurrentAgreements([parent, child]);
     assert.equal(rows.length, 1);
     assert.equal(rows[0].id, "draft-child");
-    assert.equal(countVenueActionRequiredContracts(rows), 1);
-    assert.ok(!contractMatchesListFilter(rows[0], "fully_signed"));
+    assert.equal(countVenueActionRequiredContracts(rows, TODAY), 1);
+    assert.ok(!contractMatchesListFilter(rows[0], "fully_signed", TODAY));
   });
 });
 

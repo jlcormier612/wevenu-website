@@ -7,14 +7,20 @@ import { NavListBodyFallback } from "@/components/shell/nav-list-body-fallback";
 import { PageHeader } from "@/components/shell/module-placeholder";
 import { Button } from "@/components/ui/button";
 import { getContractsForWorkflowList } from "@/lib/contracts/service";
+import { getCurrentVenue } from "@/lib/venue/service";
+import { venueToday } from "@/lib/venue/timezone";
 
 export const metadata: Metadata = { title: "Contracts" };
 
 type Props = { searchParams: Promise<{ filter?: string }> };
 
 async function ContractsBodyIsland({ filter }: { filter?: string }) {
-  const contracts = await getContractsForWorkflowList();
-  return <ContractList contracts={contracts} initialFilter={filter} />;
+  const [contracts, venue] = await Promise.all([
+    getContractsForWorkflowList(),
+    getCurrentVenue(),
+  ]);
+  const today = venueToday(venue?.timezone ?? null);
+  return <ContractList contracts={contracts} initialFilter={filter} today={today} />;
 }
 
 export default async function ContractsPage({ searchParams }: Props) {
@@ -28,7 +34,7 @@ export default async function ContractsPage({ searchParams }: Props) {
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Contracts"
-          description="Which contracts need something from me?"
+          description="Which contracts need something from me? All is the current and upcoming working list — open Past for completed events. Status filters organize within that list."
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="outline" render={<Link href="/library/contracts" />}>

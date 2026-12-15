@@ -31,9 +31,12 @@ import type { PaymentScheduleSummary } from "@/lib/payments/types";
 export function PaymentScheduleList({
   schedules,
   initialFilter,
+  today,
 }: {
   schedules: PaymentScheduleSummary[];
   initialFilter?: string;
+  /** Venue-local YYYY-MM-DD — All = current/upcoming; Past is its own pill. */
+  today: string;
 }) {
   const [query, setQuery] = React.useState("");
   const [filter, setFilter] = React.useState<PaymentListFilterKey>(
@@ -42,10 +45,10 @@ export function PaymentScheduleList({
 
   const filtered = React.useMemo(() => {
     return schedules.filter((s) => {
-      if (!paymentMatchesListFilter(s, filter)) return false;
+      if (!paymentMatchesListFilter(s, filter, today)) return false;
       return paymentMatchesListSearch(s, query);
     });
-  }, [schedules, query, filter]);
+  }, [schedules, query, filter, today]);
 
   return (
     <div className="space-y-4">
@@ -62,7 +65,7 @@ export function PaymentScheduleList({
 
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Payment plan filters">
           {PAYMENT_LIST_FILTERS.map(({ value, label }) => {
-            const count = schedules.filter((s) => paymentMatchesListFilter(s, value)).length;
+            const count = schedules.filter((s) => paymentMatchesListFilter(s, value, today)).length;
             const active = filter === value;
             return (
               <button

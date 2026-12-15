@@ -1,6 +1,7 @@
 import { deriveContractSigningUiState } from "@/lib/contracts/signers";
 import { selectCurrentAgreements } from "@/lib/contracts/version-lineage";
 import type { Contract } from "@/lib/contracts/types";
+import { eventDateBucket } from "@/lib/lists/event-date-buckets";
 
 export type ContractWorkflowListRow = Contract & {
   listVersionNumber: number;
@@ -47,11 +48,12 @@ export type ContractListFilterKey =
   | "awaiting_venue_signature"
   | "fully_signed"
   | "cancelled"
-  | "expired";
+  | "expired"
+  | "past";
 
 /**
- * Order is product-locked to match Payments: All first, then Action Required,
- * then lifecycle statuses.
+ * Order matches Payments / Bookings: working list first (All + status), Past last.
+ * All / status pills = current & upcoming only; Past is historical.
  */
 export const CONTRACT_LIST_FILTERS: { value: ContractListFilterKey; label: string }[] = [
   { value: "all", label: "All" },
@@ -62,12 +64,22 @@ export const CONTRACT_LIST_FILTERS: { value: ContractListFilterKey; label: strin
   { value: "fully_signed", label: "Fully Executed" },
   { value: "cancelled", label: "Cancelled" },
   { value: "expired", label: "Expired" },
+  { value: "past", label: "Past" },
 ];
 
-/** Default: All — every status stays visible until a filter is chosen. */
+/** Default: All — current/upcoming working list (not history). */
 export const DEFAULT_CONTRACT_LIST_FILTER: ContractListFilterKey = "all";
 
-export function contractSigningFilterKey(c: Contract): Exclude<ContractListFilterKey, "action_required" | "all"> {
+export function isPastContract(
+  c: Pick<Contract, "eventDate">,
+  today: string,
+): boolean {
+  return eventDateBucket(c.eventDate, today) === "past";
+}
+
+export function contractSigningFilterKey(
+  c: Contract,
+): Exclude<ContractListFilterKey, "action_required" | "all" | "past"> {
   if (c.status === "cancelled") return "cancelled";
   const progressive = deriveContractSigningUiState({
     status: c.status,
@@ -91,14 +103,28 @@ export function isVenueActionRequiredContract(c: Contract): boolean {
   return key === "draft" || key === "awaiting_venue_signature";
 }
 
-export function contractMatchesListFilter(c: Contract, filter: ContractListFilterKey): boolean {
+/**
+ * @param today Venue-local YYYY-MM-DD — required so Past vs working list stay consistent.
+ */
+export function contractMatchesListFilter(
+  c: Contract,
+  filter: ContractListFilterKey,
+  today: string,
+): boolean {
+  const past = isPastContract(c, today);
+  if (filter === "past") return past;
+  if (past) return false;
+
   if (filter === "all") return true;
   if (filter === "action_required") return isVenueActionRequiredContract(c);
   return contractSigningFilterKey(c) === filter;
 }
 
-export function countVenueActionRequiredContracts(contracts: readonly Contract[]): number {
-  return contracts.filter(isVenueActionRequiredContract).length;
+export function countVenueActionRequiredContracts(
+  contracts: readonly Contract[],
+  today: string,
+): number {
+  return contracts.filter((c) => contractMatchesListFilter(c, "action_required", today)).length;
 }
 
 /** Search current rows by client name, type label, and titles (including family). */
