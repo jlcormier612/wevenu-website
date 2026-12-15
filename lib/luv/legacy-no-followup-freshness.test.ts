@@ -102,6 +102,26 @@ describe("legacy no-follow-up freshness (followup-*)", () => {
     assert.match(obs!.recommendation!.label, /Ask Luv to draft a follow-up/);
   });
 
+  it("historical import never becomes followup-* (import created_at ≠ outreach clock)", () => {
+    assert.equal(
+      buildLegacyNoFollowUpObservation(
+        lead({
+          createdAt: FIVE_DAYS_AGO,
+          isHistoricalImport: true,
+        }),
+        { venueId: VENUE, nowMs: NOW },
+      ),
+      null,
+    );
+  });
+
+  it("observations engine excludes is_historical_import from legacy + S3 lead queries", () => {
+    const src = readFileSync(resolve("lib/luv/observations.ts"), "utf8");
+    assert.match(src, /is_historical_import/);
+    assert.match(src, /\.eq\("is_historical_import", false\)/);
+    assert.match(src, /isHistoricalImport/);
+  });
+
   it("preserves message direction: inbound advances recency; venue outbound is eligibility only", () => {
     assert.equal(
       isProspectInboundActivityMessage({ senderType: "lead_or_client", channel: "email" }),

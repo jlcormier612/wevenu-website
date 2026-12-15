@@ -43,6 +43,7 @@ function lead(overrides: Partial<UnattendedInquiryEvidence> = {}): UnattendedInq
     tourOrigin: overrides.tourOrigin ?? null,
     relationshipId: overrides.relationshipId === undefined ? "rel-1" : overrides.relationshipId,
     acquisitionSource: overrides.acquisitionSource ?? null,
+    isHistoricalImport: overrides.isHistoricalImport ?? false,
   };
 }
 
@@ -96,6 +97,16 @@ describe("inquiry authorship", () => {
   it("customer origin + relationship_id null → can qualify", () => {
     assert.equal(
       isQualifyingUnattendedInquiry(lead({ relationshipId: null }), { venueId: VENUE, nowMs: NOW }),
+      true,
+    );
+  });
+  it("historical import → NO (import created_at ≠ fresh inquiry)", () => {
+    assert.equal(
+      isQualifyingUnattendedInquiry(lead({ isHistoricalImport: true }), { venueId: VENUE, nowMs: NOW }),
+      false,
+    );
+    assert.equal(
+      isQualifyingUnattendedInquiry(lead({ isHistoricalImport: false }), { venueId: VENUE, nowMs: NOW }),
       true,
     );
   });
@@ -347,6 +358,9 @@ describe("CTA + destination", () => {
     assert.match(loader, /loadQualifyingUnattendedInquiryLeadIds/);
     const contact = readFileSync(resolve("lib/luv/unattended-inquiry-contact.ts"), "utf8");
     assert.match(contact, /isQualifyingUnattendedInquiry/);
+    assert.match(contact, /\.eq\("is_historical_import", false\)/);
+    const evalSrc = readFileSync(resolve("lib/luv/unattended-inquiry.ts"), "utf8");
+    assert.match(evalSrc, /isHistoricalImport/);
   });
 });
 
