@@ -268,6 +268,11 @@ export type LegacyNoFollowUpLead = {
   tourOrigin?: string | null;
   /** Latest prospect inbound (lead_or_client / contact). */
   latestProspectActivityAt?: string | null;
+  /**
+   * Migration / GHL backfill. created_at is import time, not a fresh inquiry —
+   * never treat as “reached out N days ago.”
+   */
+  isHistoricalImport?: boolean;
 };
 
 /**
@@ -277,12 +282,14 @@ export type LegacyNoFollowUpLead = {
  *
  * Recency uses the latest prospect activity (inquiry created_at or inbound
  * message) — never venue outbound as “they reached out.”
+ * Historical imports are excluded (import created_at ≠ real outreach clock).
  */
 export function buildLegacyNoFollowUpObservation(
   lead: LegacyNoFollowUpLead,
   opts: ContextualEvalOpts = { venueId: lead.venueId },
 ): LuvObservation | null {
   if (opts.venueId && lead.venueId !== opts.venueId) return null;
+  if (lead.isHistoricalImport) return null;
   if (
     hasVenueFirstResponseEvidence({
       lastContactedAt: lead.lastContactedAt,

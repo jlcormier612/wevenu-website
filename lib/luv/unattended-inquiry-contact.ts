@@ -184,6 +184,7 @@ export type UnattendedInquiryCandidateRow = {
   lost_at: string | null;
   relationship_id: string | null;
   inquiry_message_origin: string | null;
+  is_historical_import?: boolean | null;
 };
 
 function toEvidence(
@@ -204,6 +205,7 @@ function toEvidence(
     tourOrigin: evidence.tourOriginByLeadId.get(row.id) ?? null,
     relationshipId: row.relationship_id,
     acquisitionSource: row.acquisition_source,
+    isHistoricalImport: row.is_historical_import === true,
   };
 }
 
@@ -224,9 +226,10 @@ export async function loadUnattendedInquiryClusterCandidates(
     supabase
       .from("leads")
       .select(
-        "id, first_name, last_name, sales_stage, created_at, last_contacted_at, acquisition_source, first_booked_at, lost_at, relationship_id, inquiry_message_origin",
+        "id, first_name, last_name, sales_stage, created_at, last_contacted_at, acquisition_source, first_booked_at, lost_at, relationship_id, inquiry_message_origin, is_historical_import",
       )
       .eq("venue_id", venueId)
+      .eq("is_historical_import", false)
       .is("first_booked_at", null)
       .is("lost_at", null)
       .is("last_contacted_at", null)

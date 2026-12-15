@@ -304,8 +304,9 @@ export async function getLuvObservations(
       ? onlyBusinessReporting(
         (() => {
           let q = supabase.from("leads")
-            .select("id, first_name, last_name, partner_first_name, created_at, last_contacted_at, relationship_id")
+            .select("id, first_name, last_name, partner_first_name, created_at, last_contacted_at, relationship_id, is_historical_import")
             .eq("venue_id", venueId)
+            .eq("is_historical_import", false)
             .is("first_booked_at", null)
             .is("lost_at", null)
             .is("follow_up_date", null)
@@ -405,12 +406,14 @@ export async function getLuvObservations(
       : emptyRows,
 
     // S3: new inquiries ≥48h with no recorded contact
+    // Historical imports excluded — created_at is import time, not a fresh inquiry.
     wantLead
       ? onlyBusinessReporting(
         (() => {
           let q = supabase.from("leads")
-            .select("id, first_name, last_name, sales_stage, created_at, last_contacted_at, first_booked_at, lost_at, relationship_id, inquiry_message_origin")
+            .select("id, first_name, last_name, sales_stage, created_at, last_contacted_at, first_booked_at, lost_at, relationship_id, inquiry_message_origin, is_historical_import")
             .eq("venue_id", venueId)
+            .eq("is_historical_import", false)
             .is("first_booked_at", null)
             .is("lost_at", null)
             .lte("created_at", fortyEightHoursAgo)
@@ -542,6 +545,7 @@ export async function getLuvObservations(
       created_at: string;
       last_contacted_at: string | null;
       relationship_id: string | null;
+      is_historical_import?: boolean | null;
     }[];
     const legacyContact = await loadUnattendedInquiryContactEvidence(
       supabase,
@@ -562,6 +566,7 @@ export async function getLuvObservations(
           tourOrigin: legacyContact.tourOriginByLeadId.get(lead.id) ?? null,
           latestProspectActivityAt:
             legacyContact.latestProspectActivityAtByLeadId.get(lead.id) ?? null,
+          isHistoricalImport: lead.is_historical_import === true,
         },
         { venueId },
       );

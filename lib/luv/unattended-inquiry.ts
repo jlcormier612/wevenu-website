@@ -49,6 +49,11 @@ export type UnattendedInquiryEvidence = {
   tourOrigin?: string | null;
   relationshipId?: string | null;
   acquisitionSource?: string | null;
+  /**
+   * Migration / GHL backfill. created_at is import time, not a fresh inquiry —
+   * never count toward P-A1 / S3 “reached out / unattended.”
+   */
+  isHistoricalImport?: boolean;
 };
 
 export function isCustomerOriginInquiry(
@@ -122,6 +127,7 @@ export function isQualifyingUnattendedInquiry(
   },
 ): boolean {
   if (lead.venueId !== opts.venueId) return false;
+  if (lead.isHistoricalImport) return false;
   if (!isCustomerOriginInquiry(lead.inquiryMessageOrigin)) return false;
   if (isAuthoritativeBooked({ firstBookedAt: lead.firstBookedAt })) return false;
   if (isAuthoritativeLost({ lostAt: lead.lostAt })) return false;
