@@ -113,6 +113,13 @@ export type EventWithDetails = VenueEvent & {
   // Guest Count Submission, distinct from guestCount above (which reflects
   // whichever write, coordinator or couple, happened most recently).
   guestCountSubmission: { count: number; submittedAt: string } | null;
+  /** Pending couple-requested count change awaiting venue approve/deny. */
+  pendingGuestCountChange: {
+    id: string;
+    count: number;
+    reason: string | null;
+    requestedAt: string;
+  } | null;
 };
 
 /** Form model for create and edit. */
