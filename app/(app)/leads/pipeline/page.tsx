@@ -6,19 +6,26 @@ import { PipelineBoard } from "@/components/leads/pipeline-board";
 import { PageHeader } from "@/components/shell/module-placeholder";
 import { Button } from "@/components/ui/button";
 import { ensureStandardSalesPipelineForCurrentVenue, getLeads } from "@/lib/leads/service";
+import { getActiveTemplate } from "@/lib/pipeline-templates/service";
 
 export const metadata: Metadata = { title: "Pipeline" };
 
 export default async function PipelinePage() {
   await ensureStandardSalesPipelineForCurrentVenue();
-  const inventory = await getLeads();
+  const [inventory, activeTemplate] = await Promise.all([getLeads(), getActiveTemplate()]);
+  const venueStages = activeTemplate?.stages ?? null;
+  const usingCustomPipeline = (venueStages?.length ?? 0) > 0;
 
   return (
     <div className="htc-hospitality-page space-y-4 sm:space-y-6">
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Pipeline"
-          description="Live stages follow the seven sales lifecycle labels. Booked and Lost are outcomes. Open Booked in Clients."
+          description={
+            usingCustomPipeline
+              ? `Live stages follow your active pipeline${activeTemplate?.name ? ` (${activeTemplate.name})` : ""}. Booked couples are worked in Clients.`
+              : "Live stages follow the seven sales lifecycle labels. Booked and Lost are outcomes. Open Booked in Clients."
+          }
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="ghost" size="sm" render={<Link href="/library/pipeline-templates" />}>
@@ -30,7 +37,7 @@ export default async function PipelinePage() {
         />
       </div>
 
-      <PipelineBoard leads={inventory} />
+      <PipelineBoard leads={inventory} venueStages={venueStages} />
     </div>
   );
 }

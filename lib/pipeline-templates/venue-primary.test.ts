@@ -19,14 +19,13 @@ describe("Pipeline Templates venue-primary UX", () => {
     assert.doesNotMatch(repo, /Stages are replaced wholesale/);
   });
 
-  it("live Leads board uses fixed seven sales_stage labels, not active template columns", () => {
+  it("live Leads board follows the active venue template when stages exist", () => {
     const page = readFileSync(resolve("app/(app)/leads/pipeline/page.tsx"), "utf8");
     const board = readFileSync(resolve("components/leads/pipeline-board.tsx"), "utf8");
-    assert.match(page, /seven sales lifecycle labels/);
-    assert.doesNotMatch(page, /venueStages=/);
-    assert.match(board, /fixed seven-stage Sales Pipeline/);
-    assert.doesNotMatch(board, /usingVenue/);
-    assert.doesNotMatch(board, /salesStageForCanonical/);
+    assert.match(page, /getActiveTemplate/);
+    assert.match(page, /venueStages=\{venueStages\}/);
+    assert.match(board, /groupLeadsByVenueStage/);
+    assert.match(board, /usingVenueStages/);
   });
 
   it("Pipeline Templates uses CollectionBackLink labeled Leads like Contract Templates uses Templates", () => {

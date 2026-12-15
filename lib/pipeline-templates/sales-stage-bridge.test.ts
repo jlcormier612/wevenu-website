@@ -85,6 +85,29 @@ describe("resolveVenuePipelineStageId", () => {
       salesStage: "booked",
     }), null);
   });
+
+  it("places cancelled relationships on the cancelled venue column", () => {
+    const withCancelled = [
+      ...stages,
+      stage({ id: "s-cancelled", name: "Cancelled", canonicalStage: "cancelled", sortOrder: 5 }),
+    ];
+    assert.equal(resolveVenuePipelineStageId(withCancelled, {
+      pipelineStageId: "s-cancelled",
+      salesStage: "cancelled",
+    }), "s-cancelled");
+  });
+
+  it("respects distinct lost venue columns when pipeline_stage_id is set", () => {
+    const withLost = [
+      ...stages,
+      stage({ id: "s-lost-a", name: "Lost A", canonicalStage: "lost", sortOrder: 5 }),
+      stage({ id: "s-lost-b", name: "Lost B", canonicalStage: "lost", sortOrder: 6 }),
+    ];
+    assert.equal(resolveVenuePipelineStageId(withLost, {
+      pipelineStageId: "s-lost-b",
+      salesStage: "lost",
+    }), "s-lost-b");
+  });
 });
 
 describe("groupLeadsByVenueStage", () => {
