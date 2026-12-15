@@ -51,7 +51,11 @@ function estimatedBudgetFromInput(raw: string | null | undefined): number | null
   const n = Number(parsed);
   return Number.isFinite(n) ? n : null;
 }
-import { exitActiveEnrollmentsForRelationship } from "@/lib/message-sequences/repository";
+import {
+  exitActiveEnrollmentsForRelationship,
+  exitOptInEnrollmentsOnStageChange,
+} from "@/lib/message-sequences/repository";
+import { pipelineStageChanged } from "@/lib/message-sequences/exit-on-stage-change";
 import {
   triggerSequencesForRelationship,
   wouldEnrollOnStageChange,
@@ -684,10 +688,11 @@ export async function updateLeadSalesStage(
   }
 
   const result = await withVenue(async (supabase, venueId) => {
-    const { data: before } = await supabase.from("leads").select("sales_stage")
+    const { data: before } = await supabase.from("leads").select("sales_stage, pipeline_stage_id, relationship_id")
       .eq("id", leadId).eq("venue_id", venueId)
-      .maybeSingle<{ sales_stage: string | null }>();
+      .maybeSingle<{ sales_stage: string | null; pipeline_stage_id: string | null; relationship_id: string | null }>();
     const previousStage = before?.sales_stage ?? null;
+    const previousPipelineStageId = before?.pipeline_stage_id ?? null;
 
     // Leaving Booked for an active sales stage requires the deliberate Move Back path.
     // Lost remains available from Booked (deal died after booking).
@@ -725,6 +730,16 @@ export async function updateLeadSalesStage(
           );
         } catch (e) {
           console.error("Series exit (exited_lost) failed:", e);
+        }
+      } else {
+        const nextPipelineStageId =
+          opts?.pipelineStageId !== undefined ? opts.pipelineStageId : previousPipelineStageId;
+        if (pipelineStageChanged(previousPipelineStageId, nextPipelineStageId)) {
+          try {
+            await exitOptInEnrollmentsOnStageChange(supabase, venueId, lead.relationship_id);
+          } catch (e) {
+            console.error("Series exit (exit_on_stage_change) failed:", e);
+          }
         }
       }
       const customerMessages = opts?.customerMessages;

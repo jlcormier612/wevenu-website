@@ -33,6 +33,11 @@ export type MessageSequence = {
   triggerStage: string | null;             // only meaningful when triggerType === "lead_stage_changed"
   /** When true, enrollment advances the lead one stage on the active Pipeline (forward-only). Default false. */
   updatePipelineOnEnroll: boolean;
+  /**
+   * When true, active enrollments exit if the lead moves to a different pipeline
+   * stage or a tour is scheduled. Default false (venues opt in).
+   */
+  exitOnStageChange: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -61,6 +66,8 @@ export type MessageSequenceInput = {
   triggerStage: string | null;
   /** Default false — Move lead to Enrolled in Sequence/Workflow when enrolled. */
   updatePipelineOnEnroll?: boolean;
+  /** Default false — Stop this automation when the lead’s pipeline stage changes. */
+  exitOnStageChange?: boolean;
   steps: SequenceStepInput[];
 };
 

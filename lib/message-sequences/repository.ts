@@ -20,6 +20,7 @@ type SequenceRow = {
   id: string; venue_id: string; name: string; status: MessageSequence["status"];
   trigger_type: MessageSequence["triggerType"]; trigger_stage: string | null;
   update_pipeline_on_enroll?: boolean | null;
+  exit_on_stage_change?: boolean | null;
   created_at: string; updated_at: string;
 };
 type StepRow = {
@@ -32,6 +33,7 @@ function mapSequence(r: SequenceRow): MessageSequence {
     id: r.id, venueId: r.venue_id, name: r.name, status: r.status,
     triggerType: r.trigger_type, triggerStage: r.trigger_stage,
     updatePipelineOnEnroll: r.update_pipeline_on_enroll === true,
+    exitOnStageChange: r.exit_on_stage_change === true,
     createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
@@ -85,6 +87,7 @@ export async function insertSequence(client: DbClient, venueId: string, input: M
       venue_id: venueId, name: input.name.trim(),
       trigger_type: input.triggerType, trigger_stage: input.triggerType === "lead_stage_changed" ? input.triggerStage : null,
       update_pipeline_on_enroll: input.updatePipelineOnEnroll === true,
+      exit_on_stage_change: input.exitOnStageChange === true,
     })
     .select("id").single<{ id: string }>();
   if (error) throw error;
@@ -105,6 +108,7 @@ export async function updateSequence(client: DbClient, venueId: string, id: stri
       name: input.name.trim(),
       trigger_type: input.triggerType, trigger_stage: input.triggerType === "lead_stage_changed" ? input.triggerStage : null,
       update_pipeline_on_enroll: input.updatePipelineOnEnroll === true,
+      exit_on_stage_change: input.exitOnStageChange === true,
     })
     .eq("id", id).eq("venue_id", venueId);
   if (error) throw error;
@@ -374,6 +378,29 @@ export async function exitActiveEnrollmentsForRelationship(
   const ids = ((data ?? []) as { id: string }[]).map((r) => r.id);
   if (ids.length === 0) return;
   await exitEnrollments(client, venueId, ids, reason);
+}
+
+/**
+ * Exit only enrollments whose Automation opted into exit_on_stage_change.
+ * Used when a lead moves pipeline columns or a tour is scheduled — does not
+ * touch automations that left the flag off (default).
+ */
+export async function exitOptInEnrollmentsOnStageChange(
+  client: AnyDbClient,
+  venueId: string,
+  relationshipId: string,
+): Promise<void> {
+  const { data, error } = await client
+    .from("sequence_enrollments")
+    .select("id, message_sequences!inner(exit_on_stage_change)")
+    .eq("venue_id", venueId)
+    .eq("relationship_id", relationshipId)
+    .eq("status", "active")
+    .eq("message_sequences.exit_on_stage_change", true);
+  if (error) throw error;
+  const ids = ((data ?? []) as { id: string }[]).map((r) => r.id);
+  if (ids.length === 0) return;
+  await exitEnrollments(client, venueId, ids, "exited_cancelled");
 }
 
 /**

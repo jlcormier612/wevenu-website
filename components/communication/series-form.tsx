@@ -32,6 +32,7 @@ function buildInitial(series?: MessageSequenceWithSteps | null): MessageSequence
     triggerType: series?.triggerType ?? null,
     triggerStage: series?.triggerStage ?? null,
     updatePipelineOnEnroll: series?.updatePipelineOnEnroll ?? false,
+    exitOnStageChange: series?.exitOnStageChange ?? false,
     steps: series?.steps.map((s) => ({ templateId: s.templateId, channel: s.channel, offsetDays: s.offsetDays })) ?? [],
   };
 }
@@ -260,6 +261,23 @@ export function SeriesForm({
           </span>
         </label>
         )}
+
+        <label className="flex max-w-xl cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-card px-3 py-2.5">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={input.exitOnStageChange === true}
+            onChange={(e) => set("exitOnStageChange", e.target.checked)}
+          />
+          <span className="space-y-0.5">
+            <span className="block text-sm font-medium text-heading">
+              Stop this automation when they move to another pipeline stage
+            </span>
+            <span className="block text-xs text-muted-foreground">
+              Off by default. When on, remaining messages cancel if the lead is moved to a different stage on your Pipeline, or when a tour is scheduled. Lost and Booked already stop automations.
+            </span>
+          </span>
+        </label>
       </section>
 
       <section className="space-y-3">
