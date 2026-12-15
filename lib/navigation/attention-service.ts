@@ -39,8 +39,17 @@ type SlimContractRow = {
   expires_at: string | null;
   created_at: string;
   amends_contract_id: string | null;
-  events?: { event_date: string | null } | null;
+  /** PostgREST may type a many-relationship as an array; contracts.event_id is many-to-one. */
+  events?: { event_date: string | null } | { event_date: string | null }[] | null;
 };
+
+function eventDateFromJoin(
+  events: SlimContractRow["events"],
+): string | null {
+  if (!events) return null;
+  if (Array.isArray(events)) return events[0]?.event_date ?? null;
+  return events.event_date ?? null;
+}
 
 /**
  * Same action-required population as full contract list rollup + count.
@@ -62,7 +71,7 @@ async function countActionRequiredContracts(
     .in("status", ["draft", "sent"])
     .order("created_at", { ascending: false });
   if (error) throw error;
-  const rows = (data ?? []) as SlimContractRow[];
+  const rows = (data ?? []) as unknown as SlimContractRow[];
   if (rows.length === 0) return 0;
 
   const sentIds = rows.filter((r) => r.status === "sent").map((r) => r.id);
@@ -112,7 +121,7 @@ async function countActionRequiredContracts(
       brandingSnapshot: null,
       clientName: null,
       clientEmail: null,
-      eventDate: r.events?.event_date ?? null,
+      eventDate: eventDateFromJoin(r.events),
       venueSigned,
       requiredClientTotal,
       requiredClientSigned,
