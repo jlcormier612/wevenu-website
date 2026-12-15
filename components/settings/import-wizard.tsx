@@ -1371,25 +1371,32 @@ export function ImportWizard({
     setMatchReviewReady(true);
   }, [initialEntity]); // eslint-disable-line react-hooks/exhaustive-deps -- sync from parent stage only
 
-  // White Glove: operator clicked "Use in Import Wizard" on a received material.
+  // White Glove: operator chose "Import in venue workspace" on a received material.
   // Fetch via authorized signed URL and feed the existing parse path — no second upload.
   React.useEffect(() => {
-    if (!venueId || typeof window === "undefined") return;
-    const key = `wg-seed-material:${venueId}`;
+    if (typeof window === "undefined") return;
     let raw: string | null = null;
     try {
-      raw = sessionStorage.getItem(key);
-      if (raw) sessionStorage.removeItem(key);
+      if (venueId) {
+        const key = `wg-seed-material:${venueId}`;
+        raw = sessionStorage.getItem(key);
+        if (raw) sessionStorage.removeItem(key);
+      }
+      if (!raw) {
+        raw = sessionStorage.getItem("wg-seed-material:pending");
+        if (raw) sessionStorage.removeItem("wg-seed-material:pending");
+      }
     } catch {
       return;
     }
     if (!raw) return;
-    let seed: { materialId?: string; fileName?: string; entity?: EntityType };
+    let seed: { materialId?: string; fileName?: string; entity?: EntityType; venueId?: string };
     try {
       seed = JSON.parse(raw) as typeof seed;
     } catch {
       return;
     }
+    if (venueId && seed.venueId && seed.venueId !== venueId) return;
     if (!seed.materialId || !seed.entity) return;
     const entityType = seed.entity;
     setEntity(entityType);

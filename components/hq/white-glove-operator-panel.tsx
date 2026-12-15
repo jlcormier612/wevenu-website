@@ -2,12 +2,12 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import {
   finishWhiteGloveSetupAction,
   startOperatorConfigureAction,
+  startOperatorImportAction,
 } from "@/app/admin/onboarding/actions";
 import {
   suggestImportEntityFromFileName,
@@ -140,7 +140,8 @@ export function WhiteGloveOperatorPanel({
           {enrollmentStatus === "activated"
             ? "Customer access is active"
             : (whiteGloveStatus ?? "unknown")}{" "}
-          · Work on the real venue Setup Hub and migration tools below.
+          · Configure and import inside their venue workspace — same Setup Hub and Bring Your
+          Business path they would use.
         </p>
         {pendingAccessEmail ? (
           <p className="mt-2 text-xs text-amber-800">
@@ -162,8 +163,8 @@ export function WhiteGloveOperatorPanel({
         <div>
           <p className="text-xs font-medium mb-2">Materials received</p>
           <p className="mb-2 text-xs text-muted-foreground">
-            File received ≠ configuration complete. Use Import below to stage packages or
-            planning content for review before committing product records.
+            File received ≠ configuration complete. Open / review here, then import inside
+            their venue workspace before committing product records.
           </p>
           {downloadError ? (
             <p className="mb-2 text-xs text-destructive">{downloadError}</p>
@@ -223,26 +224,38 @@ export function WhiteGloveOperatorPanel({
                       Review import
                     </Button>
                     {pkgHint ? (
-                      <Link
-                        href={`#wg-import-wizard`}
-                        className="inline-flex h-8 items-center rounded-md border border-border px-3 text-xs"
-                        onClick={() => {
+                      <form
+                        action={startOperatorImportAction}
+                        onSubmit={() => {
                           try {
-                            sessionStorage.setItem(
-                              `wg-seed-material:${venueId}`,
-                              JSON.stringify({
-                                materialId: m.id,
-                                fileName: m.fileName,
-                                entity: pkgHint,
-                              }),
-                            );
+                            const seed = JSON.stringify({
+                              materialId: m.id,
+                              fileName: m.fileName,
+                              entity: pkgHint,
+                              venueId,
+                            });
+                            sessionStorage.setItem(`wg-seed-material:${venueId}`, seed);
+                            sessionStorage.setItem("wg-seed-material:pending", seed);
                           } catch {
                             /* ignore */
                           }
                         }}
                       >
-                        Use in Import Wizard
-                      </Link>
+                        <input type="hidden" name="venueId" value={venueId} />
+                        <input type="hidden" name="stage" value="planning" />
+                        <input type="hidden" name="kind" value={pkgHint} />
+                        <Button type="submit" size="sm" variant="outline">
+                          Import in venue workspace
+                        </Button>
+                      </form>
+                    ) : planningHint ? (
+                      <form action={startOperatorImportAction}>
+                        <input type="hidden" name="venueId" value={venueId} />
+                        <input type="hidden" name="stage" value="planning" />
+                        <Button type="submit" size="sm" variant="outline">
+                          Open planning import in workspace
+                        </Button>
+                      </form>
                     ) : null}
                   </div>
                 </li>

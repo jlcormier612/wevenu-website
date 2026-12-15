@@ -123,6 +123,24 @@ export async function startOperatorConfigureAction(formData: FormData): Promise<
   redirect(`/setup-hub?hqVenue=${encodeURIComponent(venueId)}`);
 }
 
+/** Open the venue's real Bring Your Business / import path (not a CRM duplicate). */
+export async function startOperatorImportAction(formData: FormData): Promise<void> {
+  const venueId = String(formData.get("venueId") ?? "").trim();
+  const stage = String(formData.get("stage") ?? "planning").trim() || "planning";
+  const kind = String(formData.get("kind") ?? "").trim();
+  const { startOperatorVenueSession } = await import("@/lib/onboarding/operator-session");
+  const result = await startOperatorVenueSession(venueId);
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  const params = new URLSearchParams();
+  params.set("stage", stage);
+  if (kind) params.set("kind", kind);
+  params.set("hqVenue", venueId);
+  const { redirect } = await import("next/navigation");
+  redirect(`/setup-hub/bring-your-business?${params.toString()}`);
+}
+
 export async function startOrdinaryCustomerConfigureAction(formData: FormData): Promise<void> {
   const venueId = String(formData.get("venueId") ?? "").trim();
   const { startOrdinaryCustomerOperatorSession } = await import("@/lib/onboarding/operator-session");
