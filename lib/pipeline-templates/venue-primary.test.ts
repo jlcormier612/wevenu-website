@@ -10,6 +10,7 @@ describe("Pipeline Templates venue-primary UX", () => {
     assert.match(form, /Reporting category/);
     assert.doesNotMatch(form, />Canonical stage</);
     assert.match(form, /Your stages are what your team works in/);
+    assert.match(form, /SHOW_STAGE_COLOR_AND_PROBABILITY = false/);
   });
 
   it("preserves stage ids on edit and reassigns leads when a stage is removed", () => {
