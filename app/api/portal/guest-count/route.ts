@@ -1,13 +1,10 @@
 /**
  * GET  /api/portal/guest-count?token=...
- *      Live suggested count (from the couple's own current RSVPs), the
- *      event's current committed guest_count, and the submission history.
+ *      Live suggested count, lock state, last submission, pending change request.
  *
  * POST /api/portal/guest-count
- *      Body: { token, count, note? }
- *      The couple's Commitment action — Commitment Lifecycle Architecture
- *      §2/§8: this is the Submit event, and its own completion is the
- *      "Submit your guest count" Playbook task's commit point.
+ *      Body: { token, count, note? } — first final submit only (locks after).
+ *      Body: { token, count, reason?, action: "request_change" } — locked change request.
  */
 
 import { NextResponse } from "next/server";
@@ -28,14 +25,34 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { token, count, note } = await request.json() as { token?: string; count?: number; note?: string };
+  const body = await request.json() as {
+    token?: string;
+    count?: number;
+    note?: string;
+    reason?: string;
+    action?: string;
+  };
+  const { token, count } = body;
   if (!token || count === undefined || count === null) {
     return NextResponse.json({ ok: false, error: "missing_params" }, { status: 400 });
   }
 
   const supabase = await createClient();
+
+  if (body.action === "request_change") {
+    const { data, error } = await supabase.rpc("request_guest_count_change", {
+      p_token: token,
+      p_count: count,
+      p_reason: body.reason ?? null,
+    });
+    if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+    return NextResponse.json(data ?? { ok: false });
+  }
+
   const { data, error } = await supabase.rpc("submit_guest_count", {
-    p_token: token, p_count: count, p_note: note ?? null,
+    p_token: token,
+    p_count: count,
+    p_note: body.note ?? null,
   });
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
 

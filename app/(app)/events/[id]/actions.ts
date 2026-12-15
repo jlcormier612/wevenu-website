@@ -120,3 +120,33 @@ export async function removeTeamMemberAction(memberId: string, memberName: strin
   if (result.ok) revalidateEvent(eventId);
   return result;
 }
+
+export async function resolveGuestCountChangeRequestAction(
+  eventId: string,
+  requestId: string,
+  approve: boolean,
+  note?: string | null,
+): Promise<EventActionResult> {
+  const { createClient } = await import("@/integrations/supabase/server");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("resolve_guest_count_change_request", {
+    p_request_id: requestId,
+    p_approve: approve,
+    p_note: note ?? null,
+  });
+  if (error) return { ok: false, message: error.message };
+  const result = data as { ok?: boolean; error?: string } | null;
+  if (!result?.ok) {
+    return {
+      ok: false,
+      message:
+        result?.error === "already_resolved"
+          ? "That request was already resolved."
+          : result?.error === "not_found"
+            ? "Change request not found."
+            : "Could not resolve the guest count change request.",
+    };
+  }
+  revalidateEvent(eventId);
+  return { ok: true };
+}

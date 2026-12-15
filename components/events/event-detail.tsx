@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 
 import { setEventAssignedStaffAction, updateEventStatusAction, returnClientToBookedAction } from "@/app/(app)/events/[id]/actions";
+import { GuestCountChangeRequestCard } from "@/components/events/guest-count-change-request-card";
 import { StaffAssignmentField } from "@/components/team/staff-assignment-field";
 import { getBookingConfirmationDraftForClientAction } from "@/app/(app)/leads/[id]/actions";
 import { PipelineBookedConfirmDialog } from "@/components/leads/pipeline-booked-confirm-dialog";
@@ -324,6 +325,24 @@ function EventHeroCard({
             </dd>
           </div>
         </dl>
+        {event.guestCountSubmission ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Couple submitted {event.guestCountSubmission.count.toLocaleString()} guests
+            {event.guestCountSubmission.submittedAt
+              ? ` on ${new Date(event.guestCountSubmission.submittedAt).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })}`
+              : ""}
+            . Further couple changes require your approval.
+          </p>
+        ) : null}
+        {event.pendingGuestCountChange ? (
+          <GuestCountChangeRequestCard
+            eventId={event.id}
+            request={event.pendingGuestCountChange}
+          />
+        ) : null}
 
         {/* Section B — Contact information */}
         {relationshipContact ? (
