@@ -72,7 +72,6 @@ function stepsNarrative(steps: SequenceStepInput[]): string {
 
 /**
  * Sales / Lead stop copy — booking and Lost are lead-lifecycle exits.
- * Also used for manual automations (no Client category).
  */
 export const AUTOMATION_STOPS_SUMMARY =
   "It stops for someone when they book, are marked Lost, reply to a message, finish every step, or you stop them.";
@@ -86,12 +85,21 @@ export const AUTOMATION_STOPS_SUMMARY =
 export const CLIENT_AUTOMATION_STOPS_SUMMARY =
   "It stops for someone when they reply to a message, finish every step, or you stop them.";
 
+/**
+ * Manual-enroll stop copy — omits “when they book” so post-booking drips
+ * (e.g. OO Booked +2 week) are not self-contradictory. Keeps Lost / reply /
+ * finished / you stop them. Engine exits on booking are unchanged.
+ */
+export const MANUAL_AUTOMATION_STOPS_SUMMARY =
+  "It stops for someone when they are marked Lost, reply to a message, finish every step, or you stop them.";
+
 export function automationStopsSummaryForTrigger(
   triggerType: MessageSequenceInput["triggerType"],
 ): string {
-  return audienceForTrigger(triggerType) === "client"
-    ? CLIENT_AUTOMATION_STOPS_SUMMARY
-    : AUTOMATION_STOPS_SUMMARY;
+  const audience = audienceForTrigger(triggerType);
+  if (audience === "client") return CLIENT_AUTOMATION_STOPS_SUMMARY;
+  if (audience === "manual") return MANUAL_AUTOMATION_STOPS_SUMMARY;
+  return AUTOMATION_STOPS_SUMMARY;
 }
 
 /**
