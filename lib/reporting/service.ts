@@ -166,26 +166,40 @@ export async function getPaymentsCollectedTrend(
 
 export type LeadSummary = { total: number; bySourceTrend: TrendPoint[] };
 
-/** Lead created_at timestamps for client-side grain rebucketing. */
-export async function getLeadCreatedAts(window: DateWindow): Promise<string[]> {
+/**
+ * Lead inquiry timestamps for volume trend / grain rebucketing.
+ * Uses `performance_inquiry_on` (same clock as Overview LEADS / Sales) so
+ * historical imports land on the source inquiry date, not upload `created_at`.
+ */
+export async function getLeadInquiryAts(window: DateWindow): Promise<string[]> {
   if (!isSupabaseConfigured) return [];
   const venue = await getCurrentVenue();
   if (!venue) return [];
   const supabase = await createClient();
   const { data } = await onlyBusinessReporting(
-    supabase.from("leads").select("created_at")
+    supabase
+      .from("leads")
+      .select("performance_inquiry_on")
       .eq("venue_id", venue.id)
-      .gte("created_at", window.from).lte("created_at", window.to + "T23:59:59"),
+      .gte("performance_inquiry_on", window.from)
+      .lte("performance_inquiry_on", window.to),
   );
-  return ((data ?? []) as { created_at: string }[]).map((r) => r.created_at);
+  return ((data ?? []) as { performance_inquiry_on: string | null }[])
+    .map((r) => r.performance_inquiry_on)
+    .filter((day): day is string => Boolean(day))
+    // Noon local-style anchor matches trend-buckets parseDateOnly.
+    .map((day) => `${day.slice(0, 10)}T12:00:00.000Z`);
 }
 
-/** Leads received trend by created_at — adaptive day/week/month. Plain COUNT, not a funnel/conversion calculation. */
+/** @deprecated Prefer getLeadInquiryAts — name kept for transitional imports. */
+export const getLeadCreatedAts = getLeadInquiryAts;
+
+/** Leads received trend by performance inquiry date — adaptive day/week/month. */
 export async function getLeadsTrend(
   window: DateWindow,
   granularityOverride?: TrendGranularity,
 ): Promise<{ total: number; trend: TrendPoint[]; timestamps: string[]; granularity: TrendGranularity; granularityLabel: string }> {
-  const timestamps = await getLeadCreatedAts(window);
+  const timestamps = await getLeadInquiryAts(window);
   if (timestamps.length === 0) {
     const empty = emptyTrend(window, granularityOverride);
     return {

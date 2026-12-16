@@ -206,6 +206,24 @@ describe("reporting integrity source locks", () => {
     assert.doesNotMatch(sql, /e\.booked_at is not null/);
   });
 
+  it("Lead volume trend uses performance_inquiry_on, not upload created_at", () => {
+    const service = read("lib/reporting/service.ts");
+    const overview = read("app/(app)/reporting/page.tsx");
+    assert.match(service, /export async function getLeadInquiryAts/);
+    assert.match(service, /\.select\("performance_inquiry_on"\)/);
+    assert.match(service, /\.gte\("performance_inquiry_on", window\.from\)/);
+    assert.doesNotMatch(
+      service.slice(service.indexOf("export async function getLeadInquiryAts")),
+      /\.select\("created_at"\)/,
+    );
+    assert.match(overview, /getLeadInquiryAts\(window\)/);
+    assert.match(overview, /DateRangeControl current=\{range\.preset\}/);
+    // Period control must stay outside the slow Suspense island.
+    const controlAt = overview.indexOf("<DateRangeControl");
+    const suspenseAt = overview.indexOf("<Suspense");
+    assert.ok(controlAt > 0 && suspenseAt > 0 && controlAt < suspenseAt);
+  });
+
   it("duplicate matching does not gain a booking-date fingerprint", () => {
     const match = read("lib/import/client-event-match.ts");
     assert.doesNotMatch(match, /originalBookedOn|original_booked_on/);
