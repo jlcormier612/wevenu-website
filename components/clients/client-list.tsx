@@ -48,6 +48,10 @@ import {
   shouldPersistStickyFilter,
   softClientsHistoryState,
 } from "@/lib/clients/soft-url";
+import {
+  formatClientAttentionPrimary,
+  type ClientAttentionSummary,
+} from "@/lib/clients/attention";
 import type { Client } from "@/lib/clients/types";
 import {
   ATTENTION_CHIP,
@@ -89,6 +93,7 @@ function persistFilter(next: ClientListFilterKey) {
 export function ClientList({
   clients,
   attentionClientIds = new Set(),
+  attentionByClientId = {},
   bookedClientIds = new Set(),
   today,
   portalActivationByClientId = {},
@@ -96,6 +101,8 @@ export function ClientList({
 }: {
   clients: Client[];
   attentionClientIds?: Set<string>;
+  /** Primary Needs Attention reason for flagged rows (serializable Record). */
+  attentionByClientId?: Record<string, ClientAttentionSummary>;
   /** Clients with events.booked_at set and the event not cancelled. */
   bookedClientIds?: Set<string>;
   today: string;
@@ -363,6 +370,10 @@ export function ClientList({
                 const portal = portalActivationByClientId[client.id];
                 const portalState = portal?.state ?? "not_invited";
                 const needsAttention = attentionClientIds.has(client.id);
+                const attentionSummary = attentionByClientId[client.id] ?? null;
+                const attentionLabel = attentionSummary
+                  ? formatClientAttentionPrimary(attentionSummary)
+                  : null;
                 const openHref = `/clients/${client.id}`;
                 const openTitle = clientDisplayName(
                   client.firstName,
@@ -409,7 +420,19 @@ export function ClientList({
                           : portalActivationStateLabel(portalState)}
                       </TableCell>
                     ) : (
-                      <TableCell><ClientListStatusBadge kind={clientListRowKind(client, filterCtx)} /></TableCell>
+                      <TableCell>
+                        <div className="space-y-0.5">
+                          <ClientListStatusBadge kind={clientListRowKind(client, filterCtx)} />
+                          {needsAttention && attentionLabel ? (
+                            <p
+                              className="text-xs text-destructive"
+                              data-testid={`attention-reason-${client.id}`}
+                            >
+                              {attentionLabel}
+                            </p>
+                          ) : null}
+                        </div>
+                      </TableCell>
                     )}
                     {!portalMode ? (
                       <TableCell className="text-sm">
