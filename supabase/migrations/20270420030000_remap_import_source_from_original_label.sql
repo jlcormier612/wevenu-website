@@ -3,6 +3,9 @@
 -- (Personal Referral → referral, Tiktok → tiktok, ChatGPT/AI → chatgpt_ai).
 -- Mirrors lib/leads/constants.ts resolveLeadSourceKey (approximate SQL).
 -- Apply on Sandbox first; Production requires separate authorization.
+--
+-- Note: first Sandbox apply of this version failed on an invalid POSIX character
+-- class (`[\s\-./]`); file was not recorded. Safe to re-apply after this fix.
 
 create or replace function public.resolve_import_source_from_original_label(p_label text)
 returns text
@@ -11,24 +14,24 @@ immutable
 set search_path = public
 as $$
   with norm as (
-    select lower(
-      regexp_replace(
-        regexp_replace(
-          regexp_replace(btrim(coalesce(p_label, '')), '[\\s\\-./]+', '_', 'g'),
-          '_+', '_', 'g'
-        ),
-        '^_|_$', '', 'g'
-      )
+    select nullif(
+      trim(both '_' from regexp_replace(
+        lower(regexp_replace(btrim(coalesce(p_label, '')), '[[:space:]./_-]+', '_', 'g')),
+        '_+',
+        '_',
+        'g'
+      )),
+      ''
     ) as n
   )
   select case
-    when (select n from norm) = '' then null
+    when (select n from norm) is null then null
     when (select n from norm) in ('other', 'unknown', 'not_recorded') then null
     when (select n from norm) ~ 'tiktok|tik_tok' then 'tiktok'
     when (select n from norm) ~ 'chatgpt|chat_gpt|chat_ai|openai|generative_ai' then 'chatgpt_ai'
     when (select n from norm) ~ 'referral' then 'referral'
-    when (select n from norm) ~ 'instagram|^ig$' then 'instagram'
-    when (select n from norm) ~ 'facebook|^fb$' then 'facebook'
+    when (select n from norm) ~ 'instagram' or (select n from norm) = 'ig' then 'instagram'
+    when (select n from norm) ~ 'facebook' or (select n from norm) = 'fb' then 'facebook'
     when (select n from norm) ~ 'wedding_wire|weddingwire' then 'wedding_wire'
     when (select n from norm) ~ 'the_knot|theknot' then 'the_knot'
     when (select n from norm) ~ 'zola' then 'zola'
