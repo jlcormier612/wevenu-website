@@ -31,4 +31,9 @@ describe("defaultHoldDateFromDesiredEventDate", () => {
     assert.equal(defaultHoldDateFromDesiredEventDate("2027-02-30"), "");
     assert.equal(defaultHoldDateFromDesiredEventDate("2027-13-01"), "");
   });
+
+  it("rejects century-zero preferred dates that would display as 19xx", () => {
+    // Regression: lead event_date 0027-02-20 showed as Feb 20, 1927 and left hold empty
+    assert.equal(defaultHoldDateFromDesiredEventDate("0027-02-20"), "");
+  });
 });

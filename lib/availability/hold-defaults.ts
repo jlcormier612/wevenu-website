@@ -13,6 +13,9 @@ export function defaultHoldDateFromDesiredEventDate(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return "";
   const [y, m, d] = trimmed.split("-").map(Number);
   if (!y || !m || !d) return "";
+  // JS Date.UTC remaps years 0–99 → 1900+; reject century-zero dates like 0027-02-20
+  // (they display as 1927 and must never prefill a hold).
+  if (y < 1900 || y > 2100) return "";
   // Reject impossible calendar dates without timezone shifting.
   const probe = new Date(Date.UTC(y, m - 1, d));
   if (
