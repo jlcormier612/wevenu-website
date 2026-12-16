@@ -162,4 +162,15 @@ describe("formatPackageSection financial transparency", () => {
     assert.match(text, /Deposit \(payment allocation\): \$250\.00/);
     assert.doesNotMatch(text, /Package total:/);
   });
+
+  it("shows booking retainer without remaining-after-deposit when prefs say so", () => {
+    const text = formatPackageSection("Friday Wedding", 5450, [], {
+      packageAmount: 5450,
+      finalTotal: 5450,
+      depositAmount: 1000,
+      initialPaymentAppliesToBalance: false,
+    });
+    assert.match(text, /Booking retainer: \$1000\.00 \(does not apply toward venue rental\)/);
+    assert.doesNotMatch(text, /Remaining after deposit/);
+  });
 });

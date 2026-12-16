@@ -62,6 +62,7 @@ export function SelectionFinancialTermsSheet({
   useTaxes,
   useDiscounts,
   defaultTaxPercent,
+  initialPaymentAppliesToBalance = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -69,6 +70,8 @@ export function SelectionFinancialTermsSheet({
   useTaxes: boolean;
   useDiscounts: boolean;
   defaultTaxPercent: number | null;
+  /** False = booking retainer that does not reduce rental balance (Oehme). */
+  initialPaymentAppliesToBalance?: boolean;
 }) {
   const router = useRouter();
   const [packageAmount, setPackageAmount] = React.useState(String(selection.packageAmount));
@@ -305,7 +308,11 @@ export function SelectionFinancialTermsSheet({
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="dep-amount">Deposit (payment allocation)</Label>
+              <Label htmlFor="dep-amount">
+                {initialPaymentAppliesToBalance === false
+                  ? "Booking retainer"
+                  : "Deposit (payment allocation)"}
+              </Label>
               <Input
                 id="dep-amount"
                 value={deposit}
@@ -313,8 +320,20 @@ export function SelectionFinancialTermsSheet({
                 inputMode="decimal"
               />
               <p className="text-xs text-muted-foreground">
-                Does not reduce the agreed total or taxable amount. Remaining after deposit{" "}
-                {formatCurrency(remainingAmount(preview.finalTotal, Math.min(depositNum, preview.finalTotal)))}.
+                {initialPaymentAppliesToBalance === false ? (
+                  <>
+                    Separate from venue rental — collecting this does not reduce the agreed total
+                    or rental balance due.
+                  </>
+                ) : (
+                  <>
+                    Does not reduce the agreed total or taxable amount. Remaining after deposit{" "}
+                    {formatCurrency(
+                      remainingAmount(preview.finalTotal, Math.min(depositNum, preview.finalTotal)),
+                    )}
+                    .
+                  </>
+                )}
               </p>
             </div>
 

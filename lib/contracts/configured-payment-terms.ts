@@ -17,23 +17,37 @@ function contractDueLabel(timing: PaymentTiming): string {
 export function configuredPaymentTermsSummary(input: {
   prefs: Pick<
     VenueCommercialBookingPrefs,
-    "remainingBalanceMode" | "defaultSchedulePresetId" | "defaultCustomSchedule"
+    | "remainingBalanceMode"
+    | "defaultSchedulePresetId"
+    | "defaultCustomSchedule"
+    | "initialPaymentAppliesToBalance"
   >;
   contractedTotal: number;
   depositAmount: number;
   formatAmount: (n: number) => string;
 }): string | null {
   if (!(input.contractedTotal > 0)) return null;
+  // Booking retainer is a separate obligation — do not seed it as a deposit that
+  // shrinks the rental payment plan (Oehme: $1,000 retainer + 100% rental plan).
+  const appliesToBalance = input.prefs.initialPaymentAppliesToBalance !== false;
+  const scheduleDeposit = appliesToBalance ? input.depositAmount : 0;
   const seed = resolveConfiguredPlanSeed({
     remainingBalanceMode: input.prefs.remainingBalanceMode,
     defaultSchedulePresetId: input.prefs.defaultSchedulePresetId,
     customSchedule: input.prefs.defaultCustomSchedule,
     invoiceTotal: input.contractedTotal,
-    defaultDeposit: input.depositAmount,
+    defaultDeposit: scheduleDeposit,
   });
-  const lines = seed.lines.filter((l) => l.amount > 0);
-  if (lines.length === 0) return null;
-  return lines
-    .map((l) => `• ${l.label}: ${input.formatAmount(l.amount)} — due ${contractDueLabel(l.timing)}`)
-    .join("\n");
+  const rentalLines = seed.lines.filter((l) => l.amount > 0);
+  const parts: string[] = [];
+  if (!appliesToBalance && input.depositAmount > 0) {
+    parts.push(
+      `• Booking retainer: ${input.formatAmount(input.depositAmount)} — due at signing (does not apply toward venue rental)`,
+    );
+  }
+  for (const l of rentalLines) {
+    parts.push(`• ${l.label}: ${input.formatAmount(l.amount)} — due ${contractDueLabel(l.timing)}`);
+  }
+  if (parts.length === 0) return null;
+  return parts.join("\n");
 }
