@@ -6,7 +6,9 @@ import { resolve } from "node:path";
 import {
   buildStatusCounts,
   filterLeadsForList,
+  foldOutreachSentIntoNewInquiryCounts,
   LEADS_PAGE_SIZE,
+  matchesLeadsListStatusFilter,
   sliceLeadWindow,
   sortLeadsForList,
 } from "@/lib/leads/list-query";
@@ -110,11 +112,63 @@ describe("Leads list-query pagination + counts", () => {
     assert.equal(counts.get("new_inquiry"), 100);
   });
 
+  it("folds outreach_sent into new_inquiry for Stage chips without dropping exact outreach filter", () => {
+    const mixed = [
+      lead({ id: "n1", firstName: "New", salesStage: "new_inquiry" }),
+      lead({ id: "o1", firstName: "Out", salesStage: "outreach_sent" }),
+      lead({ id: "f1", firstName: "Follow", salesStage: "enrolled_in_sequence" }),
+    ];
+    assert.equal(matchesLeadsListStatusFilter("outreach_sent", "new_inquiry"), true);
+    assert.equal(matchesLeadsListStatusFilter("new_inquiry", "new_inquiry"), true);
+    assert.equal(matchesLeadsListStatusFilter("enrolled_in_sequence", "new_inquiry"), false);
+    assert.equal(matchesLeadsListStatusFilter("outreach_sent", "outreach_sent"), true);
+
+    const folded = filterLeadsForList(mixed, { outcome: "active", status: "new_inquiry" });
+    assert.deepEqual(
+      folded.map((l) => l.id).sort(),
+      ["n1", "o1"],
+    );
+    const exactOutreach = filterLeadsForList(mixed, {
+      outcome: "active",
+      status: "outreach_sent",
+    });
+    assert.deepEqual(
+      exactOutreach.map((l) => l.id),
+      ["o1"],
+    );
+
+    const chipCounts = foldOutreachSentIntoNewInquiryCounts(
+      buildStatusCounts(mixed, 0),
+    );
+    assert.equal(chipCounts.get("new_inquiry"), 2);
+    assert.equal(chipCounts.has("outreach_sent"), false);
+    assert.equal(chipCounts.get("enrolled_in_sequence"), 1);
+  });
+
   it("sort newest keeps inquiryDate descending", () => {
     const sorted = sortLeadsForList(population.slice(0, 5), "newest");
     for (let i = 1; i < sorted.length; i++) {
       assert.ok((sorted[i - 1]!.inquiryDate ?? "") >= (sorted[i]!.inquiryDate ?? ""));
     }
+  });
+});
+
+describe("Leads list SQL fold outreach into new_inquiry", () => {
+  it("ships a migration that matches new_inquiry to outreach_sent without remapping counts", () => {
+    const migration = readFileSync(
+      resolve("supabase/migrations/20270420010000_leads_list_fold_outreach_into_new_inquiry.sql"),
+      "utf8",
+    );
+    assert.match(migration, /lead_list_matches_status_filter/);
+    assert.match(
+      migration,
+      /p_status_filter = 'new_inquiry' then p_resolved_stage in \('new_inquiry', 'outreach_sent'\)/,
+    );
+    assert.match(migration, /Does not remap stored sales_stage values/);
+    assert.doesNotMatch(
+      migration,
+      /'new_inquiry', \(select count\(\*\) from active where resolved_stage in \('new_inquiry', 'outreach_sent'\)\)/,
+    );
   });
 });
 

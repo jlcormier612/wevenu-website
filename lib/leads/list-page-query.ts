@@ -14,6 +14,7 @@ import {
   isActiveQueueLead,
   isLostLead,
   LEADS_PAGE_SIZE,
+  matchesLeadsListStatusFilter,
   nextProgressiveWindow,
   sliceLeadWindow,
   type LeadsListParams,
@@ -74,7 +75,13 @@ export function leadMatchesListPage(
 
   const inQueue = statusFilter === "lost" ? isLostLead(lead) : isActiveQueueLead(lead);
   if (!inQueue) return false;
-  if (statusFilter !== "all" && statusFilter !== "lost" && stage !== statusFilter) return false;
+  if (
+    statusFilter !== "all" &&
+    statusFilter !== "lost" &&
+    !matchesLeadsListStatusFilter(stage, statusFilter)
+  ) {
+    return false;
+  }
   if (eventTypeFilter !== "all" && normalizeEventType(lead.eventType) !== eventTypeFilter) {
     return false;
   }
