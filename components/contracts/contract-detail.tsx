@@ -728,7 +728,10 @@ export function ContractDetail({
           <CardContent>
             <div className="rounded-lg border border-border bg-background p-6 font-sans text-sm text-foreground whitespace-pre-wrap leading-relaxed">
               {contract.status === "signed"
-                ? renderExecutedContractContent(contract.content, signers, { status: contract.status })
+                ? renderExecutedContractContent(contract.content, signers, {
+                    status: contract.status,
+                    initialsEvidence: contract.initialsEvidence,
+                  })
                 : contract.content}
             </div>
           </CardContent>
@@ -785,7 +788,10 @@ export function ContractDetail({
           title={contract.title}
           content={
             contract.status === "signed"
-              ? renderExecutedContractContent(contract.content, signers, { status: contract.status })
+              ? renderExecutedContractContent(contract.content, signers, {
+                  status: contract.status,
+                  initialsEvidence: contract.initialsEvidence,
+                })
               : contract.content
           }
           brand={resolveContractBrandPresentation(contract.brandingSnapshot, venueBrand)}

@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_TEMPLATE_DESCRIPTION, DEFAULT_TEMPLATE_NAME, MERGE_FIELDS } from "@/lib/contracts/constants";
+import { allocateClientInitialsToken } from "@/lib/contracts/initials-anchors";
 import type { ContractErrors, ContractTemplate, TemplateInput } from "@/lib/contracts/types";
 
 function buildInitial(template?: ContractTemplate | null): TemplateInput {
@@ -197,6 +198,21 @@ export function TemplateForm({ template }: { template?: ContractTemplate | null 
           <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Available merge fields</p>
           <p className="text-xs text-muted-foreground">Type these tokens in your template. They will be replaced with actual data when a contract is generated.</p>
           <div className="space-y-2">
+            <div
+              className="htc-merge-field-chip rounded-lg border border-border px-3 py-2 cursor-pointer"
+              data-testid="template-insert-client-initials"
+              onClick={() => {
+                const label = window.prompt("Label for this initials spot (e.g. Cancellation policy)", "") ?? "";
+                const { token } = allocateClientInitialsToken(input.content, label);
+                setInput((prev) => ({ ...prev, content: `${prev.content}${token}` }));
+                navigator.clipboard?.writeText(token).then(() => toast.success(`Inserted ${token}`)).catch(() => {});
+              }}
+            >
+              <p className="font-mono text-xs font-medium text-primary">{`{{client_initials:…}}`}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Required initials spot — couples must initial here before they can sign
+              </p>
+            </div>
             {MERGE_FIELDS.map((f) => (
               <div key={f.key}
                 className="htc-merge-field-chip rounded-lg border border-border px-3 py-2 cursor-pointer"

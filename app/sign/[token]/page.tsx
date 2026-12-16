@@ -4,6 +4,10 @@ import { notFound } from "next/navigation";
 import { SignForm } from "@/app/sign/[token]/sign-form";
 import { ContractSigningArtifact } from "@/components/contracts/contract-signing-artifact";
 import { resolveContractBrandPresentation } from "@/lib/contracts/branding";
+import {
+  parseClientInitialsAnchors,
+  presentInitialsAnchorsForSigning,
+} from "@/lib/contracts/initials-anchors";
 import { getContractByToken } from "@/lib/contracts/service";
 
 type Props = { params: Promise<{ token: string }> };
@@ -66,13 +70,15 @@ export default async function SignPage({ params }: Props) {
 
   const venue = contract.venue;
   const brand = resolveContractBrandPresentation(contract.brandingSnapshot, venue);
+  const initialsAnchors = parseClientInitialsAnchors(contract.content);
+  const displayContent = presentInitialsAnchorsForSigning(contract.content);
 
   return (
     <ContractSigningArtifact
       title={contract.title}
-      content={contract.content}
+      content={displayContent}
       brand={brand}
-      signatureSlot={<SignForm token={token} />}
+      signatureSlot={<SignForm token={token} initialsAnchors={initialsAnchors} />}
     />
   );
 }

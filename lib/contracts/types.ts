@@ -93,6 +93,8 @@ export type ContractActivity = {
 export type ContractWithDetails = Contract & {
   activities: ContractActivity[];
   signers: import("@/lib/contracts/signers").ContractSigner[];
+  /** Per-signer initials evidence for {{client_initials:…}} anchors (render-time fill). */
+  initialsEvidence?: import("@/lib/contracts/initials-anchors").ContractInitialsEvidence[];
 };
 
 export type TemplateInput = {

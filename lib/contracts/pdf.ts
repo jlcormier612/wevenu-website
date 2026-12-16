@@ -122,6 +122,11 @@ function ContractPdfDocument({
   const logoUrl = brandFields?.logoUrl ?? venue.logoUrl;
   const bodyContent = renderExecutedContractContent(contract.content, signers, {
     status: contract.status,
+    initialsEvidence:
+      "initialsEvidence" in contract
+        ? (contract as { initialsEvidence?: import("@/lib/contracts/initials-anchors").ContractInitialsEvidence[] })
+            .initialsEvidence
+        : undefined,
   });
   const completedSigners = signers.filter((s) => s.signedAt);
 
