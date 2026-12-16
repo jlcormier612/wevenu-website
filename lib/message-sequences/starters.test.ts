@@ -62,7 +62,7 @@ describe("Automations product boundaries (architecture)", () => {
     assert.doesNotMatch(src, /triggerSequencesForRelationship/);
   });
 
-  it("post-event thank you is SEQ-04 under Automations; Settings only toggles it", () => {
+  it("post-event thank you is SEQ-04 under Automations; Settings has no on/off switch", () => {
     const seq04 = STARTER_SEQUENCE_MASTERS.find((m) => m.key === "SEQ-04");
     assert.ok(seq04);
     assert.equal(seq04.triggerType, "event_completed");
@@ -70,7 +70,9 @@ describe("Automations product boundaries (architecture)", () => {
       path.join(process.cwd(), "components/settings/review-referral-nudge-section.tsx"),
       "utf8",
     );
-    assert.match(settings, /Post-event thank you|Automations/);
+    assert.match(settings, /Automations/);
     assert.match(settings, /\/communication\/series/);
+    assert.doesNotMatch(settings, /<Switch|setEventCompletedNudgeEnabledAction/);
   });
 });
+

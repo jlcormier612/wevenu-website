@@ -1,18 +1,10 @@
-"use client";
-
 /**
- * Settings bridge for Post-Event Thank You (SEQ-04).
- * Authoritative create/edit lives under Automations; this toggle only
- * turns the starter on/off after the venue has reviewed it.
+ * Settings pointer for Post-Event Thank You (SEQ-04).
+ * On/off and copy live only under Automations — no duplicate Settings switch
+ * (that toggle was the same Automation status and caused confusion).
  */
-import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 
-import { setEventCompletedNudgeEnabledAction } from "@/app/(app)/settings/actions";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import type { PostEventThankYouAutomation } from "@/lib/automation/service";
 
 export function ReviewReferralNudgeSection({
@@ -20,47 +12,34 @@ export function ReviewReferralNudgeSection({
 }: {
   initialRule: PostEventThankYouAutomation | null;
 }) {
-  const router = useRouter();
-  const [enabled, setEnabled] = React.useState(initialRule?.enabled ?? false);
-  const [pending, setPending] = React.useState(false);
-
-  async function toggle(value: boolean) {
-    setEnabled(value);
-    setPending(true);
-    const result = await setEventCompletedNudgeEnabledAction(value);
-    setPending(false);
-    if (result.ok) {
-      toast.success(value ? "Post-event thank you turned on." : "Post-event thank you turned off.");
-      router.refresh();
-    } else {
-      setEnabled(!value);
-      toast.error(result.message ?? "Could not update this setting.");
-    }
-  }
-
   if (!initialRule) {
     return (
       <p className="text-sm text-muted-foreground">
-        Not available yet. Open{" "}
+        Manage thank-you and review follow-up under{" "}
         <Link href="/communication/series" className="underline underline-offset-2">
           Automations
-        </Link>{" "}
-        to add a Post-Event Thank You automation.
+        </Link>
+        . Look for Post-Event Thank You when it appears for your venue.
       </p>
     );
   }
 
+  const href = `/communication/series/${initialRule.id}/edit`;
+  const statusLabel = initialRule.enabled ? "on" : "off";
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <Switch checked={enabled} disabled={pending} onCheckedChange={(v) => void toggle(v)} />
-        <Label className="cursor-pointer">Automatically send a thank-you / review ask after each event</Label>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        Uses your <span className="font-medium text-heading">{initialRule.name}</span> Automation.
-        When an event is marked complete, the first message goes out {initialRule.offsetDays} days later.
-        Edit the message and timing in{" "}
-        <Link href={`/communication/series/${initialRule.id}/edit`} className="underline underline-offset-2">
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">
+        After an event is marked complete, Hello to Cheers can send your{" "}
+        <span className="font-medium text-heading">{initialRule.name}</span> message
+        {initialRule.offsetDays === 1
+          ? " 1 day later"
+          : ` ${initialRule.offsetDays} days later`}
+        . That Automation is currently <span className="font-medium text-heading">{statusLabel}</span>.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        Turn it on or off, and edit the message and timing, in{" "}
+        <Link href={href} className="underline underline-offset-2">
           Automations
         </Link>
         .
