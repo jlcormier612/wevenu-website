@@ -92,16 +92,18 @@ export async function createRemindersForPaymentLineItem(
   lineItemId: string,
   dueDate: string, // "YYYY-MM-DD"
   cadence: Pick<ReminderCadence, "paymentBeforeDueOffsets">,
+  /** Pass when reconciling many rows so timezone is fetched once. */
+  timezone?: string | null,
 ): Promise<void> {
   await cancelUpcomingRemindersForPaymentLineItem(client, venueId, lineItemId);
   if (!dueDate) return;
 
-  const timezone = await getVenueTimezone(client, venueId);
+  const tz = timezone !== undefined ? timezone : await getVenueTimezone(client, venueId);
   const reminders = buildUpcomingReminderRows({
     venueId,
     dueDate,
     offsets: cadence.paymentBeforeDueOffsets,
-    timezone,
+    timezone: tz,
     paymentLineItemId: lineItemId,
   });
   if (!reminders.length) return;
@@ -153,16 +155,18 @@ export async function createRemindersForContract(
   contractId: string,
   expiresAt: string | null, // "YYYY-MM-DD"
   cadence: Pick<ReminderCadence, "contractBeforeDueOffsets">,
+  /** Pass when reconciling many rows so timezone is fetched once. */
+  timezone?: string | null,
 ): Promise<void> {
   await cancelUpcomingRemindersForContract(client, venueId, contractId);
   if (!expiresAt) return;
 
-  const timezone = await getVenueTimezone(client, venueId);
+  const tz = timezone !== undefined ? timezone : await getVenueTimezone(client, venueId);
   const reminders = buildUpcomingReminderRows({
     venueId,
     dueDate: expiresAt,
     offsets: cadence.contractBeforeDueOffsets,
-    timezone,
+    timezone: tz,
     contractId,
   });
   if (!reminders.length) return;
@@ -209,6 +213,10 @@ export async function reconcileVenueBeforeDueReminders(
   venueId: string,
   cadence: ReminderCadence,
 ): Promise<void> {
+  // One timezone read for the whole venue — createReminders* would otherwise
+  // re-query venues.timezone on every open payment/contract.
+  const timezone = await getVenueTimezone(client, venueId);
+
   // Payments — unpaid line items with a due date
   const { data: paymentItems } = await client
     .from("payment_line_items")
@@ -219,9 +227,14 @@ export async function reconcileVenueBeforeDueReminders(
 
   for (const item of (paymentItems ?? []) as { id: string; due_date: string | null; status: string }[]) {
     if (!item.due_date) continue;
-    await createRemindersForPaymentLineItem(client, venueId, item.id, item.due_date, {
-      paymentBeforeDueOffsets: cadence.paymentBeforeDueOffsets,
-    });
+    await createRemindersForPaymentLineItem(
+      client,
+      venueId,
+      item.id,
+      item.due_date,
+      { paymentBeforeDueOffsets: cadence.paymentBeforeDueOffsets },
+      timezone,
+    );
   }
 
   // Contracts — still awaiting signature
@@ -234,8 +247,13 @@ export async function reconcileVenueBeforeDueReminders(
 
   for (const contract of (contracts ?? []) as { id: string; expires_at: string | null; status: string }[]) {
     if (!contract.expires_at) continue;
-    await createRemindersForContract(client, venueId, contract.id, contract.expires_at, {
-      contractBeforeDueOffsets: cadence.contractBeforeDueOffsets,
-    });
+    await createRemindersForContract(
+      client,
+      venueId,
+      contract.id,
+      contract.expires_at,
+      { contractBeforeDueOffsets: cadence.contractBeforeDueOffsets },
+      timezone,
+    );
   }
 }

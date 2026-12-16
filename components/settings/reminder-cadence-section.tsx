@@ -164,6 +164,9 @@ function BeforeDueMultiSelect({
   );
 }
 
+/** Debounce before-due checkbox bursts so one save covers multi-toggles. */
+const BEFORE_DUE_SAVE_DEBOUNCE_MS = 350;
+
 export function ReminderCadenceSection({
   initialCadence,
 }: {
@@ -171,21 +174,63 @@ export function ReminderCadenceSection({
 }) {
   const [cadence, setCadence] = useSyncedState(initialCadence);
   const [saving, setSaving] = React.useState<keyof ReminderCadence | null>(null);
+  const beforeDueTimers = React.useRef<Partial<Record<"paymentBeforeDueOffsets" | "contractBeforeDueOffsets", ReturnType<typeof setTimeout>>>>({});
+  const beforeDueBaseline = React.useRef<Partial<Record<"paymentBeforeDueOffsets" | "contractBeforeDueOffsets", number[]>>>({});
 
-  async function handleChange<K extends keyof ReminderCadence>(key: K, value: ReminderCadence[K]) {
-    const prev = cadence[key];
-    setCadence((c) => ({ ...c, [key]: value }));
+  React.useEffect(() => {
+    return () => {
+      for (const timer of Object.values(beforeDueTimers.current)) {
+        if (timer) clearTimeout(timer);
+      }
+    };
+  }, []);
+
+  async function persistChange<K extends keyof ReminderCadence>(
+    key: K,
+    value: ReminderCadence[K],
+    rollback: ReminderCadence[K],
+  ) {
     setSaving(key);
     try {
       const result = await updateReminderCadenceAction({ [key]: value } as Partial<ReminderCadence>);
       if (!result.ok) throw new Error("save failed");
       toast.success("Saved");
     } catch {
-      setCadence((c) => ({ ...c, [key]: prev }));
+      setCadence((c) => ({ ...c, [key]: rollback }));
       toast.error("Could not save. Please try again.");
     } finally {
       setSaving(null);
     }
+  }
+
+  /** Selects (overdue cadence) — light write, save immediately. */
+  function handleImmediateChange<K extends keyof ReminderCadence>(key: K, value: ReminderCadence[K]) {
+    const prev = cadence[key];
+    setCadence((c) => ({ ...c, [key]: value }));
+    void persistChange(key, value, prev);
+  }
+
+  /**
+   * Before-due checkboxes — optimistic local state immediately; debounce the
+   * server write so flipping several boxes does not serialize slow reconciles.
+   * Controls stay enabled while saving (do not lock the fieldset).
+   */
+  function handleBeforeDueChange(
+    key: "paymentBeforeDueOffsets" | "contractBeforeDueOffsets",
+    next: number[],
+  ) {
+    if (beforeDueBaseline.current[key] === undefined) {
+      beforeDueBaseline.current[key] = cadence[key];
+    }
+    setCadence((c) => ({ ...c, [key]: next }));
+    const existing = beforeDueTimers.current[key];
+    if (existing) clearTimeout(existing);
+    beforeDueTimers.current[key] = setTimeout(() => {
+      const rollback = beforeDueBaseline.current[key] ?? [];
+      delete beforeDueBaseline.current[key];
+      delete beforeDueTimers.current[key];
+      void persistChange(key, next, rollback);
+    }, BEFORE_DUE_SAVE_DEBOUNCE_MS);
   }
 
   return (
@@ -209,14 +254,13 @@ export function ReminderCadenceSection({
           name="payment-before-due-mode"
           offsets={cadence.paymentBeforeDueOffsets}
           offsetLabels={OFFSET_LABELS}
-          onChange={(next) => void handleChange("paymentBeforeDueOffsets", next)}
-          disabled={saving === "paymentBeforeDueOffsets"}
+          onChange={(next) => handleBeforeDueChange("paymentBeforeDueOffsets", next)}
         />
         <AfterDueField
           label="Payments — overdue"
           description="Reminders after a payment's due date, until it's paid."
           value={cadence.paymentAfterDueCadence}
-          onChange={(v) => void handleChange("paymentAfterDueCadence", v)}
+          onChange={(v) => handleImmediateChange("paymentAfterDueCadence", v)}
           disabled={saving === "paymentAfterDueCadence"}
         />
         <BeforeDueMultiSelect
@@ -225,14 +269,13 @@ export function ReminderCadenceSection({
           name="contract-before-due-mode"
           offsets={cadence.contractBeforeDueOffsets}
           offsetLabels={OFFSET_LABELS}
-          onChange={(next) => void handleChange("contractBeforeDueOffsets", next)}
-          disabled={saving === "contractBeforeDueOffsets"}
+          onChange={(next) => handleBeforeDueChange("contractBeforeDueOffsets", next)}
         />
         <AfterDueField
           label="Tasks — overdue"
           description="Reminders about a client's own overdue task, until complete."
           value={cadence.taskAfterDueCadence}
-          onChange={(v) => void handleChange("taskAfterDueCadence", v)}
+          onChange={(v) => handleImmediateChange("taskAfterDueCadence", v)}
           disabled={saving === "taskAfterDueCadence"}
         />
       </div>

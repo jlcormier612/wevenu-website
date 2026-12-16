@@ -278,6 +278,7 @@ describe("reconcileVenueBeforeDueReminders (changing a schedule)", () => {
   it("reschedules unpaid payments and sent contracts from the new offsets", async () => {
     const inserted: Record<string, unknown>[][] = [];
     const cancelled: string[] = [];
+    let timezoneReads = 0;
 
     const paymentItems = [{ id: "pay-1", due_date: new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10), status: "pending" }];
     const contracts = [{ id: "c-1", expires_at: new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10), status: "sent" }];
@@ -288,7 +289,10 @@ describe("reconcileVenueBeforeDueReminders (changing a schedule)", () => {
         return {
           select: () => ({
             eq: () => ({
-              maybeSingle: () => Promise.resolve({ data: { timezone: "America/New_York" } }),
+              maybeSingle: () => {
+                timezoneReads += 1;
+                return Promise.resolve({ data: { timezone: "America/New_York" } });
+              },
             }),
           }),
         };
@@ -343,5 +347,6 @@ describe("reconcileVenueBeforeDueReminders (changing a schedule)", () => {
     assert.equal(inserted[0].length, 2); // payment 7+0
     assert.equal(inserted[1].length, 1); // contract 14
     assert.ok(cancelled.length >= 2);
+    assert.equal(timezoneReads, 1, "timezone must be fetched once per reconcile, not per obligation");
   });
 });
