@@ -102,7 +102,14 @@ export async function getTemplates(includeArchived = false): Promise<Questionnai
   const venue = await getCurrentVenue();
   if (!venue) return [];
   const supabase = await createClient();
-  let query = supabase.from("questionnaire_templates").select("*").eq("venue_id", venue.id).order("name");
+  // Venue-authored templates (null source_master_key) first, then starters by name —
+  // so Oehme-style custom packs sit above stock Hello to Cheers starters.
+  let query = supabase
+    .from("questionnaire_templates")
+    .select("*")
+    .eq("venue_id", venue.id)
+    .order("source_master_key", { ascending: true, nullsFirst: true })
+    .order("name");
   if (!includeArchived) query = query.eq("is_archived", false);
   const { data } = await query.returns<Row[]>();
   return (data ?? []).map(mapTemplate);
