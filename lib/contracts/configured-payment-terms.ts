@@ -17,11 +17,11 @@ function contractDueLabel(timing: PaymentTiming): string {
 export function configuredPaymentTermsSummary(input: {
   prefs: Pick<
     VenueCommercialBookingPrefs,
-    | "remainingBalanceMode"
-    | "defaultSchedulePresetId"
-    | "defaultCustomSchedule"
-    | "initialPaymentAppliesToBalance"
-  >;
+    "remainingBalanceMode" | "defaultSchedulePresetId" | "defaultCustomSchedule"
+  > & {
+    /** When false, initial payment is a non-crediting booking retainer. */
+    initialPaymentAppliesToBalance?: boolean;
+  };
   contractedTotal: number;
   depositAmount: number;
   formatAmount: (n: number) => string;

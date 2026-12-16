@@ -111,7 +111,7 @@ async function runCycle(request: Request) {
   const listEvents = async (venueId: string) => {
     const { data: rows, error: eventsError } = await admin
       .from("events")
-      .select("id, status, event_date, booked_at")
+      .select("id, status, event_date, booked_at, clients(is_historical_import)")
       .eq("venue_id", venueId);
     if (eventsError) throw new Error(eventsError.message);
     return (rows ?? []) as EventVolumeRow[];
