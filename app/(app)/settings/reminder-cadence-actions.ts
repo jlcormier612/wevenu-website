@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { createClient } from "@/integrations/supabase/server";
 import {
@@ -34,16 +35,31 @@ export async function updateReminderCadenceAction(
   const ok = (data as { ok: boolean } | null)?.ok ?? false;
   if (!ok) return { ok: false };
 
-  // When before-due selections change, reconcile pending upcoming reminders
-  // for still-open obligations so the live schedule matches the new set.
-  if (paymentOffsets !== null || contractOffsets !== null) {
-    const { data: venueId } = await supabase.rpc("current_user_venue_id");
-    if (venueId) {
-      const cadence = await getReminderCadence();
-      await reconcileVenueBeforeDueReminders(supabase, venueId as string, cadence);
-    }
-  }
+  // Cadence row is saved — return immediately so the Settings checkboxes stay
+  // snappy. Rescheduling pending reminders can touch every open payment /
+  // contract for the venue; do that (and revalidate) after the response.
+  const needsReconcile = paymentOffsets !== null || contractOffsets !== null;
+  after(() => {
+    void (async () => {
+      try {
+        if (needsReconcile) {
+          const { data: venueId } = await supabase.rpc("current_user_venue_id");
+          if (venueId) {
+            const cadence = await getReminderCadence();
+            await reconcileVenueBeforeDueReminders(supabase, venueId as string, cadence);
+          }
+        }
+        revalidatePath("/settings/communications");
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            event: "reminder_cadence_reconcile_failed",
+            message: err instanceof Error ? err.message : "unknown",
+          }),
+        );
+      }
+    })();
+  });
 
-  revalidatePath("/settings/communications");
   return { ok: true };
 }
