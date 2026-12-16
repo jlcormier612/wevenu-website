@@ -81,6 +81,9 @@ describe("timeline timing presentation", () => {
     assert.equal(timingModeFromTemplateFields(null, null), "untimed");
     assert.equal(templateHasConflictingTiming("15:00", -30), true);
     assert.match(summarizeTemplateItemTiming({ timeOfDay: "15:00", minutesOffset: -30 }) ?? "", /review/i);
+    assert.match(summarizeTemplateItemTiming({ timeOfDay: "08:00", minutesOffset: null }) ?? "", /8:00\s*AM/i);
+    assert.match(summarizeTemplateItemTiming({ timeOfDay: "23:00", minutesOffset: null }) ?? "", /11:00\s*PM/i);
+    assert.equal(summarizeTemplateItemTiming({ timeOfDay: null, minutesOffset: null }), null);
   });
 
   it("preview refuses to invent a clock when schedule start is missing", () => {

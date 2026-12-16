@@ -9,6 +9,7 @@ import {
   formatStarterTimelineDayLabel,
   groupTimelineItemsByDay,
 } from "@/lib/timeline-templates/constants";
+import { summarizeTemplateItemTiming } from "@/lib/timeline/timing-presentation";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -26,10 +27,15 @@ export default async function TimelineTemplatePreviewPage({ params }: Props) {
   const master = template.sourceMasterKey ? getTimelineStarterMaster(template.sourceMasterKey) : undefined;
   const groups = groupTimelineItemsByDay(items);
   const multiDay = groups.length > 1;
+  const timedCount = items.filter((item) => summarizeTemplateItemTiming(item) != null).length;
+  const helperText =
+    timedCount > 0
+      ? "Times shown here apply to the Working Timeline when you use this template. Activities without a time stay blank for you to set per event."
+      : "Activities and sequence only — add times on the Working Timeline after you apply this template.";
 
   return (
     <LibraryPreviewChrome
-      caption="Timeline template preview — activities and sequence. Clients see a working timeline after you apply this to an event."
+      caption="Timeline template preview — activities, sequence, and any times set on the template. Clients see a working timeline after you apply this to an event."
       editHref={`/library/timeline-templates/${template.id}`}
       libraryHref="/library/timeline-templates"
       libraryLabel="Timeline Templates"
@@ -42,11 +48,12 @@ export default async function TimelineTemplatePreviewPage({ params }: Props) {
             <span>Timeline Template</span>
             {template.sourceMasterKey && <Badge variant="muted" className="text-[10px]">Starter</Badge>}
             <span>· {items.length} {items.length === 1 ? "activity" : "activities"}</span>
+            {timedCount > 0 && (
+              <span>· {timedCount} with time</span>
+            )}
           </div>
           {master?.description && <p className="text-sm text-muted-foreground">{master.description}</p>}
-          <p className="text-xs text-muted-foreground">
-            Activities and sequence only — add times on the Working Timeline after you apply this template.
-          </p>
+          <p className="text-xs text-muted-foreground">{helperText}</p>
         </div>
         <div className="rounded-lg border border-border bg-background p-6 space-y-4">
           {groups.length === 0 ? (
@@ -60,9 +67,24 @@ export default async function TimelineTemplatePreviewPage({ params }: Props) {
                   </p>
                 )}
                 <ul className="space-y-1">
-                  {group.items.map((item) => (
-                    <li key={item.id} className="text-sm text-foreground">· {item.title}</li>
-                  ))}
+                  {group.items.map((item) => {
+                    const timing = summarizeTemplateItemTiming(item);
+                    return (
+                      <li
+                        key={item.id}
+                        className="flex items-baseline gap-3 text-sm text-foreground"
+                        data-testid="timeline-template-preview-item"
+                      >
+                        <span
+                          className="w-20 shrink-0 text-xs tabular-nums text-muted-foreground"
+                          data-testid="timeline-template-preview-time"
+                        >
+                          {timing ?? "—"}
+                        </span>
+                        <span>· {item.title}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ))

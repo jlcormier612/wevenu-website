@@ -186,6 +186,9 @@ describe("compareTimelineTemplateItems chronological order", () => {
       "utf8",
     );
     assert.match(preview, /groupTimelineItemsByDay/);
+    assert.match(preview, /summarizeTemplateItemTiming/);
+    assert.match(preview, /timeline-template-preview-time/);
+    assert.match(preview, /Times shown here apply to the Working Timeline/);
 
     const apply = readFileSync(resolve("lib/timeline-templates/apply.ts"), "utf8");
     assert.match(apply, /sortTimelineTemplateItems/);
