@@ -201,11 +201,21 @@ describe("clientListRowKind", () => {
 describe("Needs Attention conditions", () => {
   it("uses past-due payment, past-due required tasks, and needs_response — not unread or unsigned contracts", () => {
     const src = readFileSync(new URL("./repository.ts", import.meta.url), "utf8");
-    const fn = src.slice(src.indexOf("export async function getClientAttentionFlags"));
+    const fn = src.slice(src.indexOf("export async function getClientAttentionSummaries"));
     assert.match(fn, /status\.eq\.overdue/);
     assert.match(fn, /is_required/);
     assert.match(fn, /needs_response/);
+    assert.match(fn, /past_due_payment/);
+    assert.match(fn, /needs_reply/);
+    assert.match(fn, /task_overdue/);
     assert.doesNotMatch(fn, /venue_unread/);
     assert.doesNotMatch(fn, /from\("contracts"\)/);
+  });
+
+  it("Clients list renders the primary attention reason under Status", () => {
+    const list = readFileSync(new URL("../../components/clients/client-list.tsx", import.meta.url), "utf8");
+    assert.match(list, /formatClientAttentionPrimary/);
+    assert.match(list, /attention-reason-/);
+    assert.match(list, /attentionByClientId/);
   });
 });

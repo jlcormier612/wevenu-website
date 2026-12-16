@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "venueLabel": "Oehme Oasis Booking Process",
+  "notes": [
+    "Source: Step By Step-Oehme Oasis Booking Process.pdf",
+    "Retainer due language: 10 days (founder decision 2026-12-15)",
+    "Tour procurement drip = want tour, no calendar appointment yet (Tour Requested)",
+    "Post-tour drip = tour marked completed",
+    "Stubs: Send Tour Response / Pricing / Confirmation / Booking email — bodies TBD",
+    "Do not treat cutover blast as a standing template"
+  ],
+  "templates": [
+    {
+      "name": "OO — Tour Requested Check-In 1 (Day 7)",
+      "category": "tour",
+      "emailSubject": "Checking in about touring Oehme Oasis",
+      "emailBody": "Hey!\n\nI know wedding planning gets crazy busy, so I wanted to check in and make sure my earlier message didn't get buried!\n\nWe'd still absolutely LOVE to have you out to see Oehme Oasis in person! If you're still interested in touring, just let me know some dates/times that work for you and we'll get something on the calendar!\n\nAnd if you've already found your perfect venue - congratulations! That's so exciting! Just let me know so I can stop filling up your inbox.\n\nEither way, I hope planning is going amazingly!\nChat Soon,\nRonelle"
+    },
+    {
+      "name": "OO — Tour Requested Check-In 2 (Day 21)",
+      "category": "tour",
+      "emailSubject": "Still want to tour Oehme Oasis?",
+      "emailBody": "Hey!\n\nYou'd mentioned wanting to tour Oehme Oasis, and I never heard back - I just wanted to make sure nothing got lost in the shuffle!\n\nWe'd still love to have you out! Seeing the property in person is such a different experience - walking through the ceremony spaces, the reception area, meeting our mini Highland cows. Couples always tell us it just clicks when they're actually standing here!\n\nIf you're still interested, let me know and I'll send over some tour times! And if you've already found your dream venue, let us know. We don't want to come off spammy.\n\nThis planning season goes by SO fast - I hope you're soaking up every exciting moment!\nChat Soon,\nRonelle"
+    },
+    {
+      "name": "OO — Tour Requested Check-In 3 (Day 35)",
+      "category": "tour",
+      "emailSubject": "Are you still thinking about touring Oehme Oasis?",
+      "emailBody": "Hey!\n\nJust wanted to reach out again - are you still thinking about touring Oehme Oasis? We'd love to show you around!\n\nI know schedules get absolutely wild during engagement season, so totally no pressure! If you're still interested, just throw some dates at me and we'll make it work. If you've found your dream spot already, that's wonderful - just let me know!\n\nHope everything is going great with planning!\nChat Soon,\nRonelle"
+    },
+    {
+      "name": "OO — Tour Requested Check-In 4 (Day 56)",
+      "category": "tour",
+      "emailSubject": "One last note about touring Oehme Oasis",
+      "emailBody": "Hey!\n\nI wanted to reach out one last time to see if touring Oehme Oasis is still something you're thinking about? We would still be SO excited to have you out and show you around!\n\nI totally understand if your timeline shifted, if you're still exploring options, or if you've already found your perfect venue! I don't want to keep filling up your inbox, but I also don't want you to think we forgot about you!\n\nIf things change down the road and you end up circling back to Oehme Oasis, we would absolutely LOVE to hear from you! Just fill out a new tour form at www.oehmeoasis.com/tour and we'll get you scheduled right away!\n\nWishing you all the best with your planning - this is such a fun and exciting season! Enjoy every moment!\nOehme Oasis Wedding & Events"
+    },
+    {
+      "name": "OO — Post-Tour Check-In 1 (Day 2)",
+      "category": "tour",
+      "emailSubject": "So great meeting you at Oehme Oasis!",
+      "emailBody": "Hi!\n\nIt was SO great meeting you and showing you around Oehme Oasis! Austin absolutely loved hearing about your vision for your big day!\n\nWe know that after tours, couples often think of a few additional questions they forgot to ask in the moment (it happens to everyone — there's just SO much to think about!). So we wanted to check in and see if anything has popped up since you left? We're here to help with anything at all, big or small!\n\nAnd of course, if you're ready to move forward and lock in your date, we'd be absolutely THRILLED to be part of your celebration!\n\nJust let us know — we can't wait to hear from you!\nHave a great day!\nRonelle"
+    },
+    {
+      "name": "OO — Post-Tour Check-In 2 (Day 10)",
+      "category": "tour",
+      "emailSubject": "Quick follow-up after your Oehme Oasis tour",
+      "emailBody": "Hey!\n\nJust wanted to follow up in case my last message got lost in the shuffle - no pressure at all! I just wanted to check in and see if any questions have popped up since your tour.\n\nIt's super common for couples to leave and then suddenly think of a million things they meant to ask - happens all the time! I'm happy to help with anything you're wondering about, or walk you through next steps if you're leaning toward booking with us. And even if you're still deciding, here are a few things I always tell couples:\n\n💕 Start with your top priorities - What matters most to you two? Let those lead the way.\n📅 Be flexible on your date - If you find a venue you love, you might be surprised what dates feel \"just right.\"\n🤝 Ask about behind-the-scenes support - A good team makes all the difference.\n✨ Go with your gut - That comfort level matters more than people think!\n\nLet me know if there's anything I can help with - even if it's just to bounce around ideas!\nHope to talk soon!\nRonelle"
+    },
+    {
+      "name": "OO — Post-Tour Check-In 3 (Day 21)",
+      "category": "tour",
+      "emailSubject": "Checking in as you decide",
+      "emailBody": "Hey!\n\nJust checking in as you work through your decisions! Whether you're still considering Oehme Oasis or leaning in another direction, I always want couples to feel supported and confident in whatever they choose.\n\nThis stage of planning can be exciting - and a little overwhelming - so here are a few tips that might help:\n\n📸 Ask photographers to show a full wedding gallery, not just highlights. It gives you a much clearer picture of how they capture an entire day.\n🍽 Don't overthink dinner. Guests remember the vibe and flow way more than the menu.\n💬 Choose vendors you feel comfortable communicating with. Your gut usually knows more than Pinterest does!\n💸 Set aside a little \"fun money.\" Late-night snacks, custom touches, or comfy shoes tend to sneak in - and they're almost always worth it.\n\nIf you'd like to reconnect, ask questions, or talk anything through, I'm always just a message away!\nChat Soon, Ronelle"
+    },
+    {
+      "name": "OO — Post-Tour Check-In 4 (Day 35)",
+      "category": "tour",
+      "emailSubject": "How's planning going?",
+      "emailBody": "Hey!\n\nHope you're enjoying the planning process!\nI wanted to check in and see how things are going - I'd love to help if there's anything you're wondering about when it comes to Oehme Oasis (available dates, logistics, unique requests, etc.)!\n\nHere are a few more tips we've picked up over the years:\n\n📅 Know your must-haves - Whether it's natural light, outdoor space, or vendor flexibility, knowing your non-negotiables helps narrow things down fast.\n⏳ Pad your timeline - Things always take longer than planned. Built-in breathing room = way less stress on the day!\n👞 Bring backup shoes - Even the comfiest ones can surprise you by hour six!\n🎯 Ditch traditions that don't feel meaningful to you - Your day should reflect YOU TWO!\n🖋 Delegate a \"day-of question person\" - Give vendors someone besides you to go to for little things. Total sanity-saver!\n\nIf you'd like to chat more or come out for another visit, just let us know!\n\nOR, if you've already found your venue - congratulations! Let us know and we'll take you off our follow-up list to keep your inbox clean!\n\nWishing you all the best!\nRonelle & Austin"
+    },
+    {
+      "name": "OO — Post-Tour Check-In 5 (Day 56)",
+      "category": "tour",
+      "emailSubject": "Have you chosen a venue yet?",
+      "emailBody": "Hey!\n\nIt was so great meeting you - thank you again for taking the time to visit Oehme Oasis and see what we're all about!\nWe know how many decisions go into planning a wedding, and with so many venue options out there, it truly means a lot that you toured with us.\n\n✨Quick question - have you chosen a venue yet?\n\nIf YES - congratulations! Just let us know and we'll remove you from our follow-up list so you don't keep hearing from us!\n\nIf you're STILL SEARCHING - maybe I can help! As a wedding photographer, I've shot weddings all over the tri-state area and know the ins and outs of tons of venues. I might be able to point you toward another option you hadn't thought of yet!\nAvailability everywhere tends to tighten quickly during engagement season, so if there's anything we can do to support you, just let us know.\n\nOtherwise, wishing you all the best no matter where your day takes place!\nCongratulations again,\nRonelle & Austin Oehme"
+    },
+    {
+      "name": "OO — Requested Date — We're thrilled",
+      "category": "booking_confirmation",
+      "emailSubject": "OH MY GOSH — this is so exciting!!!",
+      "emailBody": "Hey!\n\nOH MY GOSH, THIS IS SO EXCITING!!!\n\nWe are absolutely THRILLED that you want to make Oehme Oasis your wedding venue! We can't wait to be part of your big day and help bring your vision to life! This is going to be AMAZING!\n\nHere's what happens next to get you all booked and official..\nTo lock in your date, we need:\n    • A signed rental agreement\n    • $1,000 booking retainer (this can be paid via cash, check or Venmo)\n\nVery soon you will get another message with \"Next Steps.\" --Once we get that back, I'll use that information to create your rental agreement.\nWhen that's signed & your booking retainer received, the date is officially YOURS and we can start the fun part — planning!\n\nThen after you're officially booked, you'll get access to SO many amazing resources including vendor questionnaires, timeline builders, our private Facebook group, password-protected client portal, and tons of helpful planning tools, tips, tricks and hacks!\n\nChat soon, Ronelle"
+    },
+    {
+      "name": "OO — Requested Date — Form + 48h hold",
+      "category": "booking_confirmation",
+      "emailSubject": "Next steps — tentative 48-hour hold on your date",
+      "emailBody": "Hey!\n\nAgain, we are SO excited to start working with you!\nI've put a tentative 48-hour hold on your date! To secure it, I just need you to fill out the form below within 48 hours so I can send you your custom rental agreement.\n\nIf 48 hours doesn't give you enough time, just let me know! We're trying to be fair to other couples who may be waiting to see if this date becomes available.\n\nSimply click the form below and after you submit, it automatically comes to us!\n\n[Add your Request a Date form link here]\n\nExtra Details:\n    • Signed rental agreement: Due back within 3 days\n    • $1,000 booking retainer: Due within 10 days after we receive your signed rental agreement (cash, check, or Venmo accepted)\n\nLet us know if you have any questions!"
+    },
+    {
+      "name": "OO — Booked — 2-week FB / portal / vendors",
+      "category": "planning_reminder",
+      "emailSubject": "Quick reminders now that you're booked!",
+      "emailBody": "Hey!\n\nJust wanted to pop in and check on you guys!\nI know when you first booked, we sent over a TON of information - and honestly, it's easy for things to get lost in the shuffle when you're excited and planning a million other things!\nSo I wanted to send a quick reminder about a few SUPER important things:\n\nJoin Our Private Facebook Group! This is THE place where we share all our updates, changes, important announcements, and answer questions!\n    • https://www.facebook.com/groups/oehmeoasisbookedcouples\n\nCheck Out Your Client Portal! This thing is PACKED with helpful resources, vendor info, timelines, checklists, FAQs - basically everything you need to feel confident planning your day!\n    • Use the portal link from your welcome / login email\n\nFollow Us on Social Media! We run promos and giveaways (like FREE photo booths!) that you'll want to know about!\n    • Facebook: https://www.facebook.com/oehmeoasiswedding\n    • Instagram: https://www.instagram.com/oehmeoasis/\n\nOur Favorite Vendors: If you're still looking for a DJ, photographer, caterer, or videographer - these are the people I'd hire if I were doing my wedding all over again! (And no, they don't pay to be on this list - they're just that good!)\n    • DJ Ryan Hall - (715) 338-6712 / djryanhall@gmail.com\n    • Christina Naselli Photography - chris@christinanaselli.com / christinanaselli.com\n    • Ashley Foster Photography - (651) 270-6443 / ashfosterphotography@gmail.com\n    • Big Guy's BBQ Roadhouse - (715) 549-6255 / catering@bigguysbbqroadhouse.com\n    • N8te's Plates - (651) 895-5444 / Jill@n8spl8s.com / n8spl8s.com\n    • Kaitie Moriarity Videography (video only) - (612) 655-5054 / https://www.theweddingdiariesmn.com/\n\nThat's it! Just wanted to make sure you had everything you needed and weren't missing out on any important info!\nLet me know if you have any questions - we're here for you!\nCan't wait for your big day!"
+    },
+    {
+      "name": "OO — Online Planner share note",
+      "category": "planning_reminder",
+      "emailSubject": "Welcome to your Oehme Oasis Wedding Planner",
+      "emailBody": "Hey!\nWelcome to your personal Oehme Oasis Wedding Planner! This is the document our team will use to plan all the setup for your big day.\n\nOnly TAB 2 is required :)\nThe other tabs are optional but you may find super helpful!\n\nI KNOW it might look overwhelming at first, but most questions are quick and easy - plus they'll help you remember things you might have forgotten!\nIf you have ANY questions? Reach out anytime at weddings@oehmeoasis.com\n\nChat Soon!"
+    },
+    {
+      "name": "OO — Online Planner HEADS UP shared",
+      "category": "planning_reminder",
+      "emailSubject": "HEADS UP - Your Oehme Oasis Wedding Planner Was Just Shared!",
+      "emailBody": "Hey!\nI just shared your personal Oehme Oasis Wedding Planner with you via Google Sheets!\n\nCheck your email for the share notification from Google! It should be in your inbox right now.\n(or might be in your spam/promotions folder if Gmail is being weird)\n\nWhat to do:\n  1. Click the link in the Google share email\n  2. Make sure you can access the document\n  3. If anything looks off or you can't get in, let us know ASAP!\n\nWhat this document is:\nThis is the document our team will use to plan ALL of the setup for your big day! It might seem a little overwhelming at first (I know, I know!), but you'll quickly see that most of the questions you'll be able to answer quickly and easily - and honestly, a lot of them are things you might have forgotten about otherwise! We built this to make YOUR life easier, not harder!\n\nThe breakdown:\n  • Only Tab 2 is Required - simply due by the date listed\n  • Other tabs are TOTALLY optional - but packed with helpful planning tools!\n  • Want to be on our blog? Complete the blog feature tab!\n\nThis is all part of our brand new custom-built system. This was created to make planning as smooth as possible for you!-- If you have ANY questions or concerns, please don't hesitate to reach out! We're here for you!\n\nChat Soon,\nRonelle & Austin Oehme"
+    },
+    {
+      "name": "OO — Pre-wedding phone-call ask",
+      "category": "general",
+      "emailSubject": "Okay if I call you about your wedding?",
+      "emailBody": "Hey!\nHope you are loving planning so far and are all set for your wedding next month! (We kicked off 2026 wedding season earlier this month and it has been INCREDIBLE!) I did some extra things for our May couples and was telling Austin I think I would like to continue that! With that said, I was also just telling Austin I wanted to ask if it was okay that I call you? Austin says I need to be better at emails and texting, but my old soul sometimes just prefers phone calls. (There are 7 years difference between Austin and I so I try to listen to him with certain things haha. He says most people nowadays cringe when their phone actually rings so I couldn't just rouge call our brides.)\n\nYOU WILL NOT HURT MY FEELINGS if you would prefer no phone call. Otherwise, if its okay, let me know some times that would work for you and we will set up a time to talk about ALL THINGS WEDDING & answer any questions you may have!\n\nChat Soon either way!\nRonelle"
+    },
+    {
+      "name": "OO — STUB Send Tour — Response Inquiry",
+      "category": "tour",
+      "emailSubject": "[STUB] Tour response — inquiry",
+      "emailBody": "[STUB — paste Ronelle's \"Send Tour - Response Inquiry\" snippet body here when available from Notion / Ronelle.]\n\nChat Soon,\nRonelle"
+    },
+    {
+      "name": "OO — STUB Send Tour — Asked for pricing",
+      "category": "tour",
+      "emailSubject": "[STUB] Tour response — pricing",
+      "emailBody": "[STUB — paste Ronelle's \"Send Tour - Asked for pricing\" snippet body here when available.]\n\nChat Soon,\nRonelle"
+    },
+    {
+      "name": "OO — STUB Send Tour — Booking Confirmation",
+      "category": "tour",
+      "emailSubject": "[STUB] Tour booking confirmation",
+      "emailBody": "[STUB — paste Ronelle's \"Send Tour - Booking Confirmation\" snippet body here when available.]\n\nChat Soon,\nRonelle"
+    },
+    {
+      "name": "OO — STUB Post-tour booking email",
+      "category": "booking_confirmation",
+      "emailSubject": "[STUB] Ready to book — next steps",
+      "emailBody": "[STUB — paste Ronelle's post-tour booking email (Request a Date link — confirm always vs sometimes) when available.]\n\nChat Soon,\nRonelle"
+    },
+    {
+      "name": "OO — STUB Booked welcome (non-login)",
+      "category": "booking_confirmation",
+      "emailSubject": "[STUB] Welcome — you're officially booked!",
+      "emailBody": "[STUB — Ronelle asked for a booked welcome email separate from portal login details. Paste final copy when ready.]\n\nChat Soon,\nRonelle"
+    }
+  ],
+  "automations": [
+    {
+      "name": "OO — Tour Requested nurture (procure tour)",
+      "status": "paused",
+      "triggerType": null,
+      "triggerStage": null,
+      "updatePipelineOnEnroll": false,
+      "notes": "Manual enroll when lead is in Tour Requested (wants tour, no calendar appointment). Do not auto-bind to tour_scheduled — that means already booked. exit_on_stage_change=true so drip stops on pipeline move or tour scheduled.",
+      "exitOnStageChange": true,
+      "steps": [
+        { "templateName": "OO — Tour Requested Check-In 1 (Day 7)", "channel": "email", "offsetDays": 7 },
+        { "templateName": "OO — Tour Requested Check-In 2 (Day 21)", "channel": "email", "offsetDays": 14 },
+        { "templateName": "OO — Tour Requested Check-In 3 (Day 35)", "channel": "email", "offsetDays": 14 },
+        { "templateName": "OO — Tour Requested Check-In 4 (Day 56)", "channel": "email", "offsetDays": 21 }
+      ]
+    },
+    {
+      "name": "OO — Post-tour drip",
+      "status": "paused",
+      "triggerType": "tour_completed",
+      "triggerStage": null,
+      "updatePipelineOnEnroll": false,
+      "notes": "Starts when a tour is marked completed. Ends after final email; Ronelle moves to Lost manually if needed.",
+      "steps": [
+        { "templateName": "OO — Post-Tour Check-In 1 (Day 2)", "channel": "email", "offsetDays": 2 },
+        { "templateName": "OO — Post-Tour Check-In 2 (Day 10)", "channel": "email", "offsetDays": 8 },
+        { "templateName": "OO — Post-Tour Check-In 3 (Day 21)", "channel": "email", "offsetDays": 11 },
+        { "templateName": "OO — Post-Tour Check-In 4 (Day 35)", "channel": "email", "offsetDays": 14 },
+        { "templateName": "OO — Post-Tour Check-In 5 (Day 56)", "channel": "email", "offsetDays": 21 }
+      ]
+    },
+    {
+      "name": "OO — Requested Date thrill + form",
+      "status": "paused",
+      "triggerType": null,
+      "triggerStage": null,
+      "updatePipelineOnEnroll": false,
+      "notes": "Manual enroll when moved to Requested Date (intent). Both steps immediate (no 30-min delay yet). 10-day retainer + 48h hold copy. Not auto on decision family — too broad until venue-stage triggers exist.",
+      "steps": [
+        { "templateName": "OO — Requested Date — We're thrilled", "channel": "email", "offsetDays": 0 },
+        { "templateName": "OO — Requested Date — Form + 48h hold", "channel": "email", "offsetDays": 0 }
+      ]
+    },
+    {
+      "name": "OO — Booked +2 week reminders",
+      "status": "paused",
+      "triggerType": null,
+      "triggerStage": null,
+      "updatePipelineOnEnroll": false,
+      "notes": "Manual enroll when booked / retainer paid. Offset 14 days. payment_received auto deferred until confirmed safe for Oehme.",
+      "steps": [
+        { "templateName": "OO — Booked — 2-week FB / portal / vendors", "channel": "email", "offsetDays": 14 }
+      ]
+    }
+  ]
+}

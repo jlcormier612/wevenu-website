@@ -12,19 +12,20 @@ import {
 } from "@/lib/activation/portal-open-milestone";
 import { getBookedClientPortalActivationRows } from "@/lib/activation/portal-open-milestone-service";
 import { getCanonicallyBookedClientIds } from "@/lib/booking-journey/canonical-booked";
-import { getClientAttentionFlags, getClients } from "@/lib/clients/service";
+import { getClientAttentionSummaries, getClients } from "@/lib/clients/service";
 import { getCurrentVenue } from "@/lib/venue/service";
 import { venueToday } from "@/lib/venue/timezone";
 
 export const metadata: Metadata = { title: "Clients" };
 
 async function ClientsListIsland() {
-  const [clients, attentionClientIds, venue, bookedIds] = await Promise.all([
+  const [clients, attentionByClientId, venue, bookedIds] = await Promise.all([
     getClients(),
-    getClientAttentionFlags(),
+    getClientAttentionSummaries(),
     getCurrentVenue(),
     getCanonicallyBookedClientIds(),
   ]);
+  const attentionClientIds = new Set(attentionByClientId.keys());
   const today = venueToday(venue?.timezone ?? null);
 
   const portalRows = venue
@@ -60,6 +61,7 @@ async function ClientsListIsland() {
     <ClientList
       clients={clients}
       attentionClientIds={attentionClientIds}
+      attentionByClientId={Object.fromEntries(attentionByClientId)}
       bookedClientIds={bookedIds}
       today={today}
       portalActivationByClientId={portalActivationByClientId}
@@ -77,7 +79,7 @@ export default function ClientsPage() {
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Clients"
-          description="All Bookings is the active book. Contacts are clients without a booking yet. Coming up is event dates from today through the next 30 days. Needs Attention is an active booking with a past-due payment, a past-due required task, or a message that needs a response. Cancelled and Past are history."
+          description="All Bookings is the active book. Contacts are clients without a booking yet. Coming up is event dates from today through the next 30 days. Needs Attention is an active booking with a past-due payment, a past-due required task, or a message that needs a response — the primary reason shows on each row. Cancelled and Past are history."
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Button

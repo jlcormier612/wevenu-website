@@ -4,6 +4,11 @@
 import { occupancyFailureFromUnknown, OccupancyWriteError, calendarBlockFailureFromUnknown, CalendarBlockWriteError } from "@/lib/availability/event-occupancy";
 import { createClient } from "@/integrations/supabase/server";
 import { normalizeVenuePhoneInput } from "@/lib/sms/phone";
+import {
+  summarizeClientAttention,
+  type ClientAttentionReason,
+  type ClientAttentionSummary,
+} from "@/lib/clients/attention";
 import type {
   Client,
   ClientActivity,
@@ -157,11 +162,15 @@ export async function getSelectableContractClients(
  * Opening a message does not clear `needs_response`. A reply or an explicit
  * "No response needed" does. A later qualifying inbound message sets it again.
  */
-export async function getClientAttentionFlags(
+/**
+ * Needs Attention summaries keyed by client id (primary reason + extra count).
+ * Flags alone are derived via {@link getClientAttentionFlags}.
+ */
+export async function getClientAttentionSummaries(
   client: DbClient,
   venueId: string,
   today: string,
-): Promise<Set<string>> {
+): Promise<Map<string, ClientAttentionSummary>> {
   const [overdue, overdueTasks, needsResponse] = await Promise.all([
     client.from("payment_line_items")
       .select("payment_schedules!inner(client_id)")
@@ -181,11 +190,17 @@ export async function getClientAttentionFlags(
       .not("relationship_id", "is", null),
   ]);
 
-  const flagged = new Set<string>();
+  const byClient = new Map<string, Set<ClientAttentionReason>>();
+  const add = (clientId: string, reason: ClientAttentionReason) => {
+    const set = byClient.get(clientId) ?? new Set<ClientAttentionReason>();
+    set.add(reason);
+    byClient.set(clientId, set);
+  };
+
   type OverdueRow = { payment_schedules: { client_id: string | null } | { client_id: string | null }[] | null };
   for (const row of (overdue.data ?? []) as unknown as OverdueRow[]) {
     const schedule = Array.isArray(row.payment_schedules) ? row.payment_schedules[0] : row.payment_schedules;
-    if (schedule?.client_id) flagged.add(schedule.client_id);
+    if (schedule?.client_id) add(schedule.client_id, "past_due_payment");
   }
 
   const eventIds = [...new Set(
@@ -200,7 +215,7 @@ export async function getClientAttentionFlags(
       .eq("venue_id", venueId)
       .in("id", eventIds);
     for (const row of (events ?? []) as { client_id: string | null }[]) {
-      if (row.client_id) flagged.add(row.client_id);
+      if (row.client_id) add(row.client_id, "task_overdue");
     }
   }
 
@@ -215,10 +230,24 @@ export async function getClientAttentionFlags(
       .select("id")
       .eq("venue_id", venueId)
       .in("relationship_id", relationshipIds);
-    for (const row of (clients ?? []) as { id: string }[]) flagged.add(row.id);
+    for (const row of (clients ?? []) as { id: string }[]) add(row.id, "needs_reply");
   }
 
-  return flagged;
+  const summaries = new Map<string, ClientAttentionSummary>();
+  for (const [clientId, reasons] of byClient) {
+    const summary = summarizeClientAttention(reasons);
+    if (summary) summaries.set(clientId, summary);
+  }
+  return summaries;
+}
+
+export async function getClientAttentionFlags(
+  client: DbClient,
+  venueId: string,
+  today: string,
+): Promise<Set<string>> {
+  const summaries = await getClientAttentionSummaries(client, venueId, today);
+  return new Set(summaries.keys());
 }
 
 export async function getClient(client: DbClient, venueId: string, clientId: string): Promise<ClientWithDetails | null> {

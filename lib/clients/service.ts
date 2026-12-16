@@ -149,6 +149,20 @@ export async function getClientAttentionFlags(): Promise<Set<string>> {
   return repo.getClientAttentionFlags(await createClient(), venue.id, venueToday(venue.timezone));
 }
 
+/** Primary attention reason (+ extra count) per client for the Clients list. */
+export async function getClientAttentionSummaries(): Promise<
+  Map<string, import("@/lib/clients/attention").ClientAttentionSummary>
+> {
+  if (!isSupabaseConfigured) return new Map();
+  const venue = await getCurrentVenue();
+  if (!venue) return new Map();
+  return repo.getClientAttentionSummaries(
+    await createClient(),
+    venue.id,
+    venueToday(venue.timezone),
+  );
+}
+
 type OperationalClientListCounts = Record<Exclude<ClientListFilterKey, "portal_activation">, number>;
 
 const EMPTY_CLIENT_LIST_COUNTS: OperationalClientListCounts = {

@@ -399,6 +399,18 @@ async function advanceAttachedLeadToTourScheduled(
     .eq("id", leadId)
     .eq("venue_id", venueId)
     .maybeSingle<{ sales_stage: string | null; relationship_id: string | null }>();
+
+  // Tour Requested nurture (opt-in) must stop when a calendar tour is booked,
+  // even if sales_stage was already tour_scheduled (Tour Requested maps there).
+  if (row?.relationship_id) {
+    try {
+      const { exitOptInEnrollmentsOnStageChange } = await import("@/lib/message-sequences/repository");
+      await exitOptInEnrollmentsOnStageChange(admin, venueId, row.relationship_id);
+    } catch (err) {
+      console.error("Series exit on tour schedule (exit_on_stage_change) failed:", err);
+    }
+  }
+
   if (!row?.sales_stage || !isSalesStage(row.sales_stage)) return;
   if (!isForwardSalesStageMove(row.sales_stage, "tour_scheduled")) return;
   await admin
@@ -1377,6 +1389,17 @@ export async function scheduleTourForLead(leadId: string, slotStart: string, not
   // regresses Booked/Lost or stages already past tour_scheduled.
   await advanceLeadSalesStageIfForward(leadId, "tour_scheduled")
     .catch((err) => console.error("Lead stage advance on tour scheduling failed:", err));
+
+  // Opt-in automations (e.g. Tour Requested nurture) stop when a tour is booked,
+  // even if sales_stage was already tour_scheduled / pipeline column unchanged.
+  if (result.relationshipId) {
+    try {
+      const { exitOptInEnrollmentsOnStageChange } = await import("@/lib/message-sequences/repository");
+      await exitOptInEnrollmentsOnStageChange(supabase, result.venueId, result.relationshipId);
+    } catch (err) {
+      console.error("Series exit on tour schedule (exit_on_stage_change) failed:", err);
+    }
+  }
 
   const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
   void enqueueGoogleCalendarSync(result.venueId, "tour", result.appointmentId, "upsert");

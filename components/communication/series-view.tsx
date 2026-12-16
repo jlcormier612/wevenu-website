@@ -64,6 +64,7 @@ export function SeriesView({
     triggerType: series.triggerType,
     triggerStage: series.triggerStage,
     updatePipelineOnEnroll: series.updatePipelineOnEnroll,
+    exitOnStageChange: series.exitOnStageChange,
     steps: series.steps.map((s) => ({
       templateId: s.templateId,
       channel: s.channel,
