@@ -157,8 +157,9 @@ export default async function ReportingOverviewPage({ searchParams }: Props) {
           description="How the business moved during the selected period."
         />
       </div>
-      {/* Period control stays outside Suspense so This Year / Last Year update
-          immediately; the body below reloads for the new window. */}
+      {/* Period control stays outside Suspense so the toolbar stays painted
+          while the body island reloads. Period changes full-navigate so the
+          island always re-reads `?range=` (soft push left bodies on This Month). */}
       <DateRangeControl current={range.preset} label={range.label} />
       <Suspense key={suspenseKey} fallback={<NavListBodyFallback label="Loading reports" />}>
         <ReportingBodyIsland params={params} />
