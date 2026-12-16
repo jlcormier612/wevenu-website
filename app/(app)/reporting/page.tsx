@@ -18,7 +18,7 @@ import {
   getUndatedLifecycleBookingCount,
 } from "@/lib/metrics/lifecycle-booking";
 import { reportingHref, resolveDateRangeFromParams } from "@/lib/reporting/date-range";
-import { getLeadCreatedAts } from "@/lib/reporting/service";
+import { getLeadInquiryAts } from "@/lib/reporting/service";
 import {
   availableTrendGranularities,
   parseTrendGranularity,
@@ -50,15 +50,13 @@ async function ReportingBodyIsland({
     getLifecycleBookings(window),
     getCurrentlyBookedPipelineCount(),
     getUndatedLifecycleBookingCount(),
-    getLeadCreatedAts(window),
+    getLeadInquiryAts(window),
     getPeriodBookingsBySource(window),
     getLeadsBySource(window),
   ]);
 
   return (
     <>
-      <DateRangeControl current={range.preset} label={range.label} />
-
       <BusinessFunnel
         funnel={businessFunnel}
         rangeLabel={range.label}
@@ -148,6 +146,8 @@ async function ReportingBodyIsland({
  */
 export default async function ReportingOverviewPage({ searchParams }: Props) {
   const params = await searchParams;
+  const range = resolveDateRangeFromParams(params);
+  const suspenseKey = `${range.preset}:${range.from}:${range.to}:${typeof params.grain === "string" ? params.grain : ""}`;
 
   return (
     <div className="htc-hospitality-page space-y-6" data-testid="reports-streaming-root">
@@ -157,7 +157,10 @@ export default async function ReportingOverviewPage({ searchParams }: Props) {
           description="How the business moved during the selected period."
         />
       </div>
-      <Suspense fallback={<NavListBodyFallback label="Loading reports" />}>
+      {/* Period control stays outside Suspense so This Year / Last Year update
+          immediately; the body below reloads for the new window. */}
+      <DateRangeControl current={range.preset} label={range.label} />
+      <Suspense key={suspenseKey} fallback={<NavListBodyFallback label="Loading reports" />}>
         <ReportingBodyIsland params={params} />
       </Suspense>
     </div>
