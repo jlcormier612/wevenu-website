@@ -56,7 +56,7 @@ export async function GET() {
 
   const { data: rows } = await admin
     .from("events")
-    .select("id, status, event_date, booked_at")
+    .select("id, status, event_date, booked_at, clients(is_historical_import)")
     .eq("venue_id", venue.id);
   const volume = evaluateEventVolume({
     events: mapEventRowsToVolumeInputs((rows ?? []) as EventVolumeRow[]),

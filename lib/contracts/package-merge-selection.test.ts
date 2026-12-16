@@ -74,5 +74,13 @@ describe("package merge field semantics (source contracts)", () => {
     assert.match(src, /Agreed total:/);
     assert.match(src, /Deposit \(payment allocation\):/);
     assert.match(src, /Remaining after deposit:/);
+    assert.match(src, /Booking retainer:/);
+    assert.match(src, /initialPaymentAppliesToBalance/);
+  });
+
+  it("contract merge passes venue retainer prefs into packageSectionOptsFromSelection", () => {
+    const service = readFileSync(join(root, "lib/contracts/service.ts"), "utf8");
+    assert.match(service, /packageSectionOptsFromSelection\(selection,\s*\{/);
+    assert.match(service, /initialPaymentAppliesToBalance:\s*bookingPrefs\?\.initialPaymentAppliesToBalance/);
   });
 });

@@ -305,6 +305,7 @@ export function BookingJourneyPanel({
           useTaxes={journey.prefs.useTaxes}
           useDiscounts={journey.prefs.useDiscounts}
           defaultTaxPercent={journey.prefs.defaultTaxPercent}
+          initialPaymentAppliesToBalance={journey.prefs.initialPaymentAppliesToBalance}
         />
       )}
       <SelectPackageSheet
@@ -378,10 +379,18 @@ export function BookingJourneyPanel({
               <p className="font-medium text-heading">
                 Total amount due {formatCurrency(selection.totalAmount)}
               </p>
-              {journey.prefs.collectInitialPayment && (
+              {journey.prefs.collectInitialPayment && selection.depositAmount > 0 && (
               <p className="mt-1 text-muted-foreground">
-                Deposit allocation {formatCurrency(selection.depositAmount)} (scheduled) · Remaining after deposit{" "}
-                {formatCurrency(remainingAmount(selection.totalAmount, selection.depositAmount))}
+                {journey.prefs.initialPaymentAppliesToBalance === false ? (
+                  <>
+                    Booking retainer {formatCurrency(selection.depositAmount)} (does not apply toward venue rental)
+                  </>
+                ) : (
+                  <>
+                    Deposit allocation {formatCurrency(selection.depositAmount)} (scheduled) · Remaining after deposit{" "}
+                    {formatCurrency(remainingAmount(selection.totalAmount, selection.depositAmount))}
+                  </>
+                )}
               </p>
               )}
               {selection.includedItems.length > 0 && (

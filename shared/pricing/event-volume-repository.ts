@@ -16,17 +16,33 @@ export type EventVolumeRow = {
   status: string;
   event_date: string;
   booked_at: string | null;
+  /**
+   * Bring-Your-Business / white-glove imported clients must not drive SaaS
+   * plan-growth volume (Oehme: 52 imported 2026 celebrations ≠ live HTC bookings).
+   */
+  is_historical_import?: boolean | null;
+  clients?: { is_historical_import?: boolean | null } | Array<{ is_historical_import?: boolean | null }> | null;
 };
 
+function rowIsHistoricalImport(row: EventVolumeRow): boolean {
+  if (row.is_historical_import === true) return true;
+  const clients = row.clients;
+  if (Array.isArray(clients)) return clients.some((c) => c?.is_historical_import === true);
+  return clients?.is_historical_import === true;
+}
+
+/** Map DB event rows into volume inputs — historical imports are dropped. */
 export function mapEventRowsToVolumeInputs(
   rows: EventVolumeRow[],
 ): EventVolumeInputEvent[] {
-  return rows.map((row) => ({
-    id: row.id,
-    status: row.status,
-    eventDate: row.event_date,
-    bookedAt: row.booked_at,
-  }));
+  return rows
+    .filter((row) => !rowIsHistoricalImport(row))
+    .map((row) => ({
+      id: row.id,
+      status: row.status,
+      eventDate: row.event_date,
+      bookedAt: row.booked_at,
+    }));
 }
 
 /**
@@ -44,7 +60,9 @@ export async function evaluateVenueEventVolume(input: {
   // practice_run_id is added by 20270128120000_practice_runs.sql.
   const { data, error } = await admin
     .from("events")
-    .select("id, status, event_date, booked_at, practice_run_id, exclude_from_business_reporting")
+    .select(
+      "id, status, event_date, booked_at, practice_run_id, exclude_from_business_reporting, clients(is_historical_import)",
+    )
     .eq("venue_id", input.venueId)
     .is("practice_run_id", null)
     .eq("exclude_from_business_reporting", false);

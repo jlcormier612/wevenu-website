@@ -42,11 +42,18 @@ export type PackageSectionFinancialOpts = {
   taxAmount?: number;
   /** Final agreed total; defaults to totalAmount argument for backcompat. */
   finalTotal?: number;
+  /**
+   * When false, the initial payment is a booking retainer that must not reduce
+   * the rental / agreed total (Oehme Oasis). Default true = deposit allocation.
+   */
+  initialPaymentAppliesToBalance?: boolean;
+  /** Optional venue-written retainer language (shown when appliesToBalance is false). */
+  initialPaymentCopy?: string | null;
 };
 
 /**
  * Contract merge package section — package price, optional discount/tax, final total,
- * and deposit as a payment allocation (not a price reduction).
+ * and either a deposit allocation (toward rental) or a non-crediting booking retainer.
  */
 export function formatPackageSection(
   name: string,
@@ -92,13 +99,23 @@ export function formatPackageSection(
   lines.push(`Agreed total: $${finalTotal.toFixed(2)}`);
   const deposit = opts?.depositAmount ?? 0;
   if (deposit > 0) {
-    lines.push(`Deposit (payment allocation): $${deposit.toFixed(2)}`);
-    lines.push(`Remaining after deposit: $${remainingAmount(finalTotal, deposit).toFixed(2)}`);
+    const appliesToBalance = opts?.initialPaymentAppliesToBalance !== false;
+    if (appliesToBalance) {
+      lines.push(`Deposit (payment allocation): $${deposit.toFixed(2)}`);
+      lines.push(`Remaining after deposit: $${remainingAmount(finalTotal, deposit).toFixed(2)}`);
+    } else {
+      // Booking retainer — owed separately; must never invent "remaining after deposit".
+      lines.push(
+        `Booking retainer: $${deposit.toFixed(2)} (does not apply toward venue rental)`,
+      );
+      const copy = opts?.initialPaymentCopy?.trim();
+      if (copy) lines.push(copy);
+    }
   }
   return lines.join("\n");
 }
 
-/** Build formatPackageSection opts from a CommercialSelection. */
+/** Build formatPackageSection opts from a CommercialSelection (+ optional venue prefs). */
 export function packageSectionOptsFromSelection(
   selection: Pick<
     CommercialSelection,
@@ -112,6 +129,10 @@ export function packageSectionOptsFromSelection(
     | "totalAmount"
     | "depositAmount"
   >,
+  prefs?: {
+    initialPaymentAppliesToBalance?: boolean;
+    initialPaymentCopy?: string | null;
+  },
 ): PackageSectionFinancialOpts {
   return {
     packageAmount: selection.packageAmount,
@@ -123,6 +144,8 @@ export function packageSectionOptsFromSelection(
     taxAmount: selection.taxAmount,
     finalTotal: selection.totalAmount,
     depositAmount: selection.depositAmount,
+    initialPaymentAppliesToBalance: prefs?.initialPaymentAppliesToBalance,
+    initialPaymentCopy: prefs?.initialPaymentCopy,
   };
 }
 

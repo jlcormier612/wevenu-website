@@ -42,6 +42,29 @@ describe("contract payment terms before a schedule exists", () => {
     );
   });
 
+  it("lists booking retainer separately and keeps full rental plan (Oehme)", () => {
+    const text = configuredPaymentTermsSummary({
+      prefs: {
+        remainingBalanceMode: "final",
+        defaultSchedulePresetId: null,
+        defaultCustomSchedule: null,
+        initialPaymentAppliesToBalance: false,
+      },
+      contractedTotal: 5450,
+      depositAmount: 1000,
+      formatAmount: fmt,
+    });
+    assert.ok(text);
+    assert.match(
+      text!,
+      /Booking retainer: \$1000\.00 — due at signing \(does not apply toward venue rental\)/,
+    );
+    // Retainer must not shrink rental — full contracted total remains on the plan.
+    assert.match(text!, /\$5450\.00/);
+    assert.doesNotMatch(text!, /\$4450/);
+    assert.doesNotMatch(text!, /^• Deposit:/m);
+  });
+
   it("returns nothing without a contracted total", () => {
     assert.equal(
       configuredPaymentTermsSummary({

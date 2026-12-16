@@ -159,7 +159,7 @@ export async function POST(request: Request) {
 
   const { data: rows, error: eventsError } = await admin
     .from("events")
-    .select("id, status, event_date, booked_at")
+    .select("id, status, event_date, booked_at, clients(is_historical_import)")
     .eq("venue_id", venue.id);
   if (eventsError) {
     return NextResponse.json({ error: eventsError.message }, { status: 500 });

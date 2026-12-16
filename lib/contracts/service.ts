@@ -622,11 +622,15 @@ export async function buildContractMergeData(opts: {
     if (selection) {
       packageFromSelection = true;
       const { packageSectionOptsFromSelection } = await import("@/lib/commercial-selections/constants");
+      const bookingPrefs = venue?.commercialBookingPrefs;
       packageSection = formatPackageSection(
         selection.name,
         selection.totalAmount,
         selection.includedItems,
-        packageSectionOptsFromSelection(selection),
+        packageSectionOptsFromSelection(selection, {
+          initialPaymentAppliesToBalance: bookingPrefs?.initialPaymentAppliesToBalance,
+          initialPaymentCopy: bookingPrefs?.initialPaymentCopy,
+        }),
       );
       if (selection.includedItems.length > 0) {
         includedItemsSummary = selection.includedItems

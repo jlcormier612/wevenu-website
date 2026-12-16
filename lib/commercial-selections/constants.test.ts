@@ -37,10 +37,30 @@ describe("Selected Package money helpers", () => {
     assert.match(text, /Tables × 10 ea/);
     assert.match(text, /\$3200\.00/);
     const withDeposit = formatPackageSection("Garden Package", 3200, [], { depositAmount: 800 });
-    assert.match(withDeposit, /Deposit: \$800\.00/);
-    assert.match(withDeposit, /Remaining: \$2400\.00/);
+    assert.match(withDeposit, /Deposit \(payment allocation\): \$800\.00/);
+    assert.match(withDeposit, /Remaining after deposit: \$2400\.00/);
     const noDeposit = formatPackageSection("Garden Package", 3200, [], { depositAmount: 0 });
-    assert.doesNotMatch(noDeposit, /Deposit:/);
+    assert.doesNotMatch(noDeposit, /Deposit \(payment allocation\):/);
+  });
+
+  it("formats booking retainer without inventing remaining-after-deposit (Oehme)", () => {
+    const text = formatPackageSection("Friday Wedding Rental — 2027 Peak", 5450, [], {
+      packageAmount: 5450,
+      finalTotal: 5450,
+      depositAmount: 1000,
+      initialPaymentAppliesToBalance: false,
+      initialPaymentCopy:
+        "BOOKING RETAINER: $1,000 does NOT apply toward the venue rental invoice.",
+    });
+    assert.match(text, /Agreed total: \$5450\.00/);
+    assert.match(
+      text,
+      /Booking retainer: \$1000\.00 \(does not apply toward venue rental\)/,
+    );
+    assert.match(text, /BOOKING RETAINER: \$1,000 does NOT apply/);
+    assert.doesNotMatch(text, /Deposit \(payment allocation\)/);
+    assert.doesNotMatch(text, /Remaining after deposit/);
+    assert.doesNotMatch(text, /\$4450/);
   });
 });
 
