@@ -8,28 +8,32 @@
  * re-fetches real server data for whichever report is currently open, and
  * the range survives navigating between report tabs (ReportTabs preserves
  * the current search params on every tab link).
+ *
+ * Period changes use a full document navigation (not soft router.push alone).
+ * Soft client navigations previously updated this control's optimistic label
+ * to "This Year" while Overview/Sales bodies stayed on This Month — Oehme
+ * showed 6 December leads under a Jan–Dec header despite 206 inquiry-dated
+ * leads across 2026.
  */
 import * as React from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   DATE_RANGE_PRESETS,
+  reportingPeriodHref,
   resolveDateRangeFromParams,
   type DateRangePreset,
 } from "@/lib/reporting/date-range";
 import { SaveReportButton } from "@/components/reporting/save-report-button";
 
 export function DateRangeControl({ current, label }: { current: DateRangePreset; label: string }) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  // Live URL wins over server props so the Select updates as soon as
-  // router.push changes `?range=` — even while a Suspense report body is
-  // still resolving (Overview previously kept This Month frozen until the
-  // slow RSC island finished).
+  // Live URL wins over server props so the Select matches the address bar
+  // even if a parent RSC prop is briefly stale during tab switches.
   const live = resolveDateRangeFromParams({
     range: searchParams.get("range") ?? current,
     from: searchParams.get("from") ?? undefined,
@@ -50,42 +54,29 @@ export function DateRangeControl({ current, label }: { current: DateRangePreset;
   const customOpen = activePreset === "custom";
   const [customFrom, setCustomFrom] = React.useState(searchParams.get("from") ?? "");
   const [customTo, setCustomTo] = React.useState(searchParams.get("to") ?? "");
-  const [pendingPreset, setPendingPreset] = React.useState<DateRangePreset | null>(null);
 
   React.useEffect(() => {
     setCustomFrom(searchParams.get("from") ?? "");
     setCustomTo(searchParams.get("to") ?? "");
-    setPendingPreset(null);
   }, [searchParams]);
-
-  const displayPreset = pendingPreset ?? activePreset;
 
   function applyPreset(preset: DateRangePreset) {
     if (!preset) return;
-    setPendingPreset(preset);
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("range", preset);
-    if (preset !== "custom") {
-      params.delete("from");
-      params.delete("to");
-    }
-    router.push(`${pathname}?${params.toString()}`);
+    // Full navigation so every report Server Component re-reads searchParams
+    // and recomputes metrics for the selected window. Soft push left bodies
+    // on the previous month while this control looked updated.
+    window.location.assign(reportingPeriodHref(pathname, searchParams, preset));
   }
 
   function applyCustom() {
     if (!customFrom || !customTo) return;
-    setPendingPreset("custom");
-    const params = new URLSearchParams(searchParams.toString());
-    params.set("range", "custom");
-    params.set("from", customFrom);
-    params.set("to", customTo);
-    router.push(`${pathname}?${params.toString()}`);
+    window.location.assign(
+      reportingPeriodHref(pathname, searchParams, "custom", {
+        from: customFrom,
+        to: customTo,
+      }),
+    );
   }
-
-  const showingLabel =
-    pendingPreset && pendingPreset !== "custom"
-      ? resolveDateRangeFromParams({ range: pendingPreset }).label
-      : activeLabel;
 
   return (
     <div
@@ -93,7 +84,7 @@ export function DateRangeControl({ current, label }: { current: DateRangePreset;
       data-htc-phase10="reporting-date-toolbar"
     >
       <Select
-        value={displayPreset}
+        value={activePreset}
         onValueChange={(v) => {
           if (typeof v !== "string" || !v) return;
           applyPreset(v as DateRangePreset);
@@ -134,10 +125,10 @@ export function DateRangeControl({ current, label }: { current: DateRangePreset;
         </div>
       )}
       {/* Brief §13 — the active window is always spelled out, never left for the venue to infer from a preset name alone. */}
-      <span className="text-sm text-muted-foreground">Showing {showingLabel}</span>
+      <span className="text-sm text-muted-foreground">Showing {activeLabel}</span>
       <SaveReportButton
         pathname={pathname}
-        preset={displayPreset}
+        preset={activePreset}
         customFrom={customFrom || undefined}
         customTo={customTo || undefined}
       />

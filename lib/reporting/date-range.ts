@@ -142,6 +142,29 @@ export function reportingHref(
   return qs ? `${path}?${qs}` : path;
 }
 
+/**
+ * Period-control navigation target: set `range` (and custom bounds) while
+ * preserving unrelated report query params such as `grain`.
+ */
+export function reportingPeriodHref(
+  pathname: string,
+  searchParams: URLSearchParams,
+  preset: DateRangePreset,
+  custom?: { from?: string; to?: string },
+): string {
+  const params = new URLSearchParams(searchParams.toString());
+  params.set("range", preset);
+  if (preset === "custom") {
+    if (custom?.from) params.set("from", custom.from);
+    if (custom?.to) params.set("to", custom.to);
+  } else {
+    params.delete("from");
+    params.delete("to");
+  }
+  const qs = params.toString();
+  return qs ? `${pathname}?${qs}` : pathname;
+}
+
 /** Percentage change, direction-agnostic — the caller decides whether "up" is good or bad (Outstanding Balance going up is bad news). */
 export function percentChange(current: number, previous: number): { pct: number | null; direction: "up" | "down" | "flat" } {
   if (previous === 0) {
