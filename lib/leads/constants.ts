@@ -46,7 +46,9 @@ export const LEAD_SOURCES: Option[] = [
   { value: "here_comes_the_guide",  label: "Here Comes the Guide" },
   { value: "instagram",             label: "Instagram" },
   { value: "facebook",              label: "Facebook" },
+  { value: "tiktok",                label: "TikTok" },
   { value: "google",                label: "Google" },
+  { value: "chatgpt_ai",            label: "ChatGPT / AI" },
   { value: "email",                 label: "Direct Email" },
   { value: "phone",                 label: "Phone Call" },
   { value: "walk_in",               label: "Walk-in" },
@@ -124,7 +126,49 @@ const SOURCE_KEY_ALIASES: Record<string, string> = {
   theknot: "the_knot",
   herecomestheguide: "here_comes_the_guide",
   hctg: "here_comes_the_guide",
+  tik_tok: "tiktok",
+  chatgpt: "chatgpt_ai",
+  chat_gpt: "chatgpt_ai",
+  chatgptai: "chatgpt_ai",
+  chat_ai: "chatgpt_ai",
+  ai_chat: "chatgpt_ai",
+  personal_referral: "referral",
 };
+
+/**
+ * Fuzzy / contains rules for import and free-text labels that are not exact
+ * vocabulary matches. Order matters — more specific social/AI checks before
+ * broad referral. Keep original wording when the raw label differs from the
+ * canonical display name so reporting can still show the venue's phrasing
+ * in source_data.original_source_label.
+ */
+function resolveLeadSourceKeyFuzzy(normalized: string): string | null {
+  if (normalized.includes("tiktok") || normalized.includes("tik_tok")) return "tiktok";
+  if (
+    normalized.includes("chatgpt")
+    || normalized.includes("chat_gpt")
+    || normalized.includes("chat_ai")
+    || normalized === "ai"
+    || normalized === "openai"
+    || normalized.includes("generative_ai")
+  ) {
+    return "chatgpt_ai";
+  }
+  if (normalized.includes("referral")) return "referral";
+  if (normalized.includes("instagram") || normalized === "ig") return "instagram";
+  if (normalized.includes("facebook") || normalized === "fb") return "facebook";
+  if (normalized.includes("wedding_wire") || normalized.includes("weddingwire")) return "wedding_wire";
+  if (normalized.includes("the_knot") || normalized.includes("theknot")) return "the_knot";
+  if (normalized.includes("zola")) return "zola";
+  if (normalized.includes("here_comes_the_guide") || normalized.includes("hctg")) {
+    return "here_comes_the_guide";
+  }
+  if (normalized.includes("walk_in") || normalized.includes("walkin")) return "walk_in";
+  if (normalized.includes("website") || normalized.includes("web_form") || normalized.includes("webform")) {
+    return "website";
+  }
+  return null;
+}
 
 export function sourceLabel(value: string | null): string {
   if (!value) return "";
@@ -136,24 +180,39 @@ export function sourceLabel(value: string | null): string {
 
 /**
  * Resolves free-text source values (e.g. from a CSV export of another CRM —
- * "The Knot", "website-form", "Referral!") against the registered source
- * vocabulary. leads.source is now a real, enforced foreign key (Lead Intake
- * architecture) — an unrecognized value would otherwise fail the whole
- * import row. Falls back to "other" rather than dropping the row, and never
- * discards the original text: the caller stores it in source_data so
- * nothing is silently lost.
+ * "The Knot", "website-form", "Personal Referral") against the registered
+ * source vocabulary. leads.source is a real FK — unrecognized values would
+ * otherwise fail the import row. Falls back to "other" rather than dropping
+ * the row, and never discards the original text: the caller stores it in
+ * source_data so nothing is silently lost.
  *
- * Also normalizes legacy marketplace identifiers (weddingwire → wedding_wire).
+ * Exact / alias match first, then contains-style family rules (referral,
+ * TikTok, ChatGPT/AI, common marketplace variants).
  */
 export function resolveLeadSourceKey(rawValue: string | null | undefined): { key: string; originalLabel: string | null } {
   const trimmed = rawValue?.trim();
   if (!trimmed) return { key: "", originalLabel: null };
-  const normalized = trimmed.toLowerCase().replace(/[\s-]+/g, "_");
+  const normalized = trimmed.toLowerCase().replace(/[\s\-./]+/g, "_").replace(/_+/g, "_");
   const aliased = SOURCE_KEY_ALIASES[normalized] ?? normalized;
-  const match = LEAD_SOURCES.find(
-    (s) => s.value === aliased || s.value === normalized || s.label.toLowerCase() === trimmed.toLowerCase(),
+  const exact = LEAD_SOURCES.find(
+    (s) =>
+      s.value === aliased
+      || s.value === normalized
+      || s.label.toLowerCase() === trimmed.toLowerCase(),
   );
-  return match ? { key: match.value, originalLabel: null } : { key: "other", originalLabel: trimmed };
+  if (exact) {
+    const canonicalLabel = exact.label.toLowerCase();
+    const keepOriginal = trimmed.toLowerCase() !== canonicalLabel && trimmed.toLowerCase() !== exact.value;
+    return { key: exact.value, originalLabel: keepOriginal ? trimmed : null };
+  }
+  const fuzzy = resolveLeadSourceKeyFuzzy(normalized);
+  if (fuzzy) {
+    const canonical = LEAD_SOURCES.find((s) => s.value === fuzzy);
+    const keepOriginal =
+      !canonical || trimmed.toLowerCase() !== canonical.label.toLowerCase();
+    return { key: fuzzy, originalLabel: keepOriginal ? trimmed : null };
+  }
+  return { key: "other", originalLabel: trimmed };
 }
 
 export function formatDate(iso: string | null | undefined): string {

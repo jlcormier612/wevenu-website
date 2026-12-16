@@ -101,4 +101,10 @@ describe("blank manual create vs explicit other", () => {
     assert.deepEqual(resolveLeadSourceKey("   "), { key: "", originalLabel: null });
     assert.deepEqual(resolveLeadSourceKey(null), { key: "", originalLabel: null });
   });
+
+  it("reports TikTok and ChatGPT / AI with stable labels", () => {
+    assert.equal(reportingSourceDisplayLabel("tiktok"), "TikTok");
+    assert.equal(reportingSourceDisplayLabel("chatgpt_ai"), "ChatGPT / AI");
+    assert.equal(reportingSourceDisplayLabel("referral"), "Referral");
+  });
 });

@@ -54,6 +54,29 @@ describe("resolveLeadSourceKey marketplace aliases", () => {
     assert.deepEqual(resolveLeadSourceKey(""), { key: "", originalLabel: null });
     assert.deepEqual(resolveLeadSourceKey(null), { key: "", originalLabel: null });
   });
+
+  it("maps TikTok, ChatGPT/AI, and referral-family free text onto registered keys", () => {
+    assert.deepEqual(resolveLeadSourceKey("Tiktok"), { key: "tiktok", originalLabel: null });
+    assert.deepEqual(resolveLeadSourceKey("TikTok"), { key: "tiktok", originalLabel: null });
+    assert.deepEqual(resolveLeadSourceKey("Found on TikTok"), {
+      key: "tiktok",
+      originalLabel: "Found on TikTok",
+    });
+    assert.deepEqual(resolveLeadSourceKey("ChatGPT/AI"), {
+      key: "chatgpt_ai",
+      originalLabel: "ChatGPT/AI",
+    });
+    assert.deepEqual(resolveLeadSourceKey("Personal Referral"), {
+      key: "referral",
+      originalLabel: "Personal Referral",
+    });
+    assert.deepEqual(resolveLeadSourceKey("Friend referral"), {
+      key: "referral",
+      originalLabel: "Friend referral",
+    });
+    assert.equal(sourceLabel("tiktok"), "TikTok");
+    assert.equal(sourceLabel("chatgpt_ai"), "ChatGPT / AI");
+  });
 });
 
 describe("classifyMarketplaceAttribution", () => {
