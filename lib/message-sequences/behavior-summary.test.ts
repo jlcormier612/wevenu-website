@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import {
   AUTOMATION_STOPS_SUMMARY,
   CLIENT_AUTOMATION_STOPS_SUMMARY,
+  MANUAL_AUTOMATION_STOPS_SUMMARY,
   automationStopsSummaryForTrigger,
   buildAutomationBehaviorSummary,
 } from "@/lib/message-sequences/behavior-summary";
@@ -52,8 +53,11 @@ describe("automationStopsSummaryForTrigger", () => {
     assert.match(CLIENT_AUTOMATION_STOPS_SUMMARY, /you stop them/);
   });
 
-  it("keeps booking/Lost language for manual automations", () => {
-    assert.equal(automationStopsSummaryForTrigger(null), AUTOMATION_STOPS_SUMMARY);
+  it("omits “when they book” for manual automations but keeps Lost", () => {
+    assert.equal(automationStopsSummaryForTrigger(null), MANUAL_AUTOMATION_STOPS_SUMMARY);
+    assert.doesNotMatch(MANUAL_AUTOMATION_STOPS_SUMMARY, /when they book/i);
+    assert.match(MANUAL_AUTOMATION_STOPS_SUMMARY, /Lost/);
+    assert.match(MANUAL_AUTOMATION_STOPS_SUMMARY, /reply to a message/);
   });
 });
 
