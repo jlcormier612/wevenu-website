@@ -64,6 +64,36 @@ export function isActiveQueueLead(lead: Lead): boolean {
   return isOpenLeadLifecycle(lead.salesStage ?? lead.status);
 }
 
+/**
+ * Leads Stage filter matching. `new_inquiry` also includes `outreach_sent`
+ * so the list chip can fold first-touch into New Inquiry without remapping
+ * stored sales_stage values.
+ */
+export function matchesLeadsListStatusFilter(
+  stage: string | null | undefined,
+  statusFilter: string,
+): boolean {
+  if (statusFilter === "all" || statusFilter === "lost") return true;
+  if (statusFilter === "new_inquiry") {
+    return stage === "new_inquiry" || stage === "outreach_sent";
+  }
+  return stage === statusFilter;
+}
+
+/** Chip display: hide Outreach Sent and add its count into New Inquiry. */
+export function foldOutreachSentIntoNewInquiryCounts(
+  counts: ReadonlyMap<string, number> | Record<string, number>,
+): Map<string, number> {
+  const map =
+    counts instanceof Map
+      ? new Map(counts)
+      : new Map(Object.entries(counts).map(([k, v]) => [k, Number(v ?? 0)]));
+  const outreach = map.get("outreach_sent") ?? 0;
+  map.set("new_inquiry", (map.get("new_inquiry") ?? 0) + outreach);
+  map.delete("outreach_sent");
+  return map;
+}
+
 export function sortLeadsForList(leads: Lead[], sort: LeadsListSort): Lead[] {
   return [...leads].sort((a, b) => {
     switch (sort) {
@@ -121,6 +151,7 @@ export function buildEventTypeCounts(allLeads: readonly Lead[]): Array<[string, 
 export function filterLeadsForList(
   allLeads: readonly Lead[],
   params: LeadsListParams,
+  nowMs: number = Date.now(),
 ): Lead[] {
   const outcome = params.outcome ?? "active";
   const statusFilter = params.status ?? (outcome === "lost" ? "lost" : "all");
@@ -139,13 +170,15 @@ export function filterLeadsForList(
 
   const base = queue.filter((l) => {
     if (statusFilter !== "all" && statusFilter !== "lost") {
-      if ((l.salesStage ?? l.status) !== statusFilter) return false;
+      if (!matchesLeadsListStatusFilter(l.salesStage ?? l.status, statusFilter)) {
+        return false;
+      }
     }
     if (eventTypeFilter !== "all") {
       if (normalizeEventType(l.eventType) !== eventTypeFilter) return false;
     }
     if (attention === "stale_contact") {
-      if (!isStaleWithoutContact(l)) return false;
+      if (!isStaleWithoutContact(l, nowMs)) return false;
     }
     if (attention === "open") {
       if (

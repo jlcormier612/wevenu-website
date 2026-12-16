@@ -48,7 +48,7 @@ import { LeadUnseenIndicator } from "@/components/leads/lead-unseen-indicator";
 import { LeadMessageAttentionIndicator } from "@/components/leads/lead-message-attention-indicator";
 import type { LeadMessageAttention } from "@/lib/leads/message-attention";
 import type { LeadsListAttention, LeadsListSort } from "@/lib/leads/list-query";
-import { LEADS_PAGE_SIZE } from "@/lib/leads/list-query";
+import { foldOutreachSentIntoNewInquiryCounts, LEADS_PAGE_SIZE } from "@/lib/leads/list-query";
 import {
   appendLeadWindow,
   buildLeadsListHref,
@@ -410,13 +410,20 @@ export function LeadList({
   const statusCounts = React.useMemo(() => {
     const map = new Map<string, number>(Object.entries(statusCountsIn));
     if (!map.has("booked")) map.set("booked", currentBookedCount);
-    return map;
+    // Fold Outreach Sent into New Inquiry for chip display only — stored
+    // sales_stage / reporting keys stay unchanged.
+    return foldOutreachSentIntoNewInquiryCounts(map);
   }, [statusCountsIn, currentBookedCount]);
 
   type StageChip = { key: string; label: string; kind: "active" | "booked" | "lost" };
   const activeChips: StageChip[] = [
     { key: "all", label: "All", kind: "active" },
-    ...LEAD_STATUSES.filter((s) => (ACTIVE_STATUSES as readonly string[]).includes(s.value)).map((s) => ({
+    ...LEAD_STATUSES.filter(
+      (s) =>
+        (ACTIVE_STATUSES as readonly string[]).includes(s.value) &&
+        // Hidden chip: outreach_sent folds into New Inquiry filter + count.
+        s.value !== "outreach_sent",
+    ).map((s) => ({
       key: s.value,
       label: s.label,
       kind: "active" as const,

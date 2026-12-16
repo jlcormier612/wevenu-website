@@ -243,6 +243,7 @@ describe("Phase 1A paged Leads query matches today's list semantics", () => {
     const cases: Array<Parameters<typeof filterLeadsForList>[1]> = [
       { outcome: "active", status: "tour_scheduled" },
       { outcome: "active", status: "outreach_sent" },
+      { outcome: "active", status: "new_inquiry" },
       { outcome: "lost" },
       { outcome: "active", eventType: "wedding" },
       { outcome: "active", eventType: "corporate" },
@@ -266,7 +267,7 @@ describe("Phase 1A paged Leads query matches today's list semantics", () => {
       },
     ];
     for (const params of cases) {
-      const expected = ids(filterLeadsForList(indexed, params));
+      const expected = ids(filterLeadsForList(indexed, params, NOW));
       const page = selectLeadsListPage(population, { ...params, pageSize: 500 }, NOW);
       assert.deepEqual(ids(page.leads), expected, JSON.stringify(params));
       assert.equal(page.totalMatching, expected.length);
