@@ -153,44 +153,6 @@ export async function searchInboxPeople(query: string): Promise<
   ];
   if (digits.length >= 3) clientOr.push(`phone.ilike.%${digits}%`);
 
-  // Quieter Inbox discovery: skip archived relationships and inactive leads
-  // (Lost / Cancelled). Matches CRM list defaults — not a hard permission gate.
-  const { data: archivedRels } = await supabase
-    .from("venue_customer_relationships")
-    .select("id")
-    .eq("venue_id", venue.id)
-    .not("archived_at", "is", null);
-  const archivedIds = ((archivedRels ?? []) as Array<{ id: string }>).map((r) => r.id);
-
-  let leadQuery = supabase
-    .from("leads")
-    .select(
-      "id, relationship_id, first_name, last_name, email, phone, partner_first_name, partner_last_name, partner_email",
-    )
-    .eq("venue_id", venue.id)
-    .is("merged_into_lead_id", null)
-    .not("relationship_id", "is", null)
-    .not("sales_stage", "in", "(lost,cancelled)")
-    .or(leadOr.join(","));
-  let clientQuery = supabase
-    .from("clients")
-    .select(
-      "id, relationship_id, first_name, last_name, email, phone, partner_first_name, partner_last_name, partner_email",
-    )
-    .eq("venue_id", venue.id)
-    .not("relationship_id", "is", null)
-    .or(clientOr.join(","));
-  if (archivedIds.length > 0) {
-    const archivedIn = `(${archivedIds.join(",")})`;
-    leadQuery = leadQuery.not("relationship_id", "in", archivedIn);
-    clientQuery = clientQuery.not("relationship_id", "in", archivedIn);
-  }
-
-  const [{ data: leadRows }, { data: clientRows }] = await Promise.all([
-    leadQuery.order("updated_at", { ascending: false }).limit(20),
-    clientQuery.order("updated_at", { ascending: false }).limit(20),
-  ]);
-
   type PersonRow = {
     id: string;
     relationship_id: string | null;
@@ -202,6 +164,44 @@ export async function searchInboxPeople(query: string): Promise<
     partner_last_name: string | null;
     partner_email: string | null;
   };
+
+  // Quieter Inbox discovery: skip archived relationships and inactive leads
+  // (Lost / Cancelled). Matches CRM list defaults — not a hard permission gate.
+  const { data: archivedRels } = await supabase
+    .from("venue_customer_relationships")
+    .select("id")
+    .eq("venue_id", venue.id)
+    .not("archived_at", "is", null);
+  const archivedIds = ((archivedRels ?? []) as Array<{ id: string }>).map((r) => r.id);
+  const archivedIn = archivedIds.length > 0 ? `(${archivedIds.join(",")})` : null;
+
+  const leadBase = supabase
+    .from("leads")
+    .select(
+      "id, relationship_id, first_name, last_name, email, phone, partner_first_name, partner_last_name, partner_email",
+    )
+    .eq("venue_id", venue.id)
+    .is("merged_into_lead_id", null)
+    .not("relationship_id", "is", null)
+    .not("sales_stage", "in", "(lost,cancelled)")
+    .or(leadOr.join(","));
+  const clientBase = supabase
+    .from("clients")
+    .select(
+      "id, relationship_id, first_name, last_name, email, phone, partner_first_name, partner_last_name, partner_email",
+    )
+    .eq("venue_id", venue.id)
+    .not("relationship_id", "is", null)
+    .or(clientOr.join(","));
+
+  const [{ data: leadRows }, { data: clientRows }] = await Promise.all([
+    archivedIn
+      ? leadBase.not("relationship_id", "in", archivedIn).order("updated_at", { ascending: false }).limit(20).returns<PersonRow[]>()
+      : leadBase.order("updated_at", { ascending: false }).limit(20).returns<PersonRow[]>(),
+    archivedIn
+      ? clientBase.not("relationship_id", "in", archivedIn).order("updated_at", { ascending: false }).limit(20).returns<PersonRow[]>()
+      : clientBase.order("updated_at", { ascending: false }).limit(20).returns<PersonRow[]>(),
+  ]);
 
   const leads = ((leadRows ?? []) as PersonRow[])
     .filter((r) => r.relationship_id)
