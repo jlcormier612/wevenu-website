@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { listRelationshipConversations } from "@/lib/conversations/service";
+import {
+  ensureSharedRelationshipConversation,
+  listRelationshipConversations,
+} from "@/lib/conversations/service";
 import { ensurePartnerContactOption } from "@/lib/conversations/partner-participant-options";
 import { SELECTABLE_PARTICIPANT_CONTACT_STATUSES } from "@/lib/conversations/participant-contact-eligibility";
 import { getCommunicationMode } from "@/lib/communication/mode";
@@ -163,4 +166,22 @@ export async function GET(
   };
 
   return NextResponse.json({ ok: true, conversations, participantOptions, channelReadiness });
+}
+
+/** Start the everyday Couple (shared) thread without sending a message yet. */
+export async function POST(
+  _request: Request,
+  context: { params: Promise<{ relationshipId: string }> },
+) {
+  const { relationshipId } = await context.params;
+  if (!relationshipId) {
+    return NextResponse.json({ ok: false, message: "Missing relationship." }, { status: 400 });
+  }
+
+  const result = await ensureSharedRelationshipConversation(relationshipId);
+  if (!result.ok) {
+    const status = result.message === "Not authorized." ? 403 : 400;
+    return NextResponse.json({ ok: false, message: result.message }, { status });
+  }
+  return NextResponse.json({ ok: true, conversation: result.conversation });
 }

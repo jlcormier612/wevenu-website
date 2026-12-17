@@ -677,6 +677,77 @@ export async function listRelationshipConversations(relationshipId: string) {
   return out;
 }
 
+/**
+ * Ensure the everyday Couple (shared) thread exists for a relationship so staff
+ * can open the normal Email / Text / Portal composer from an empty Conversation
+ * tab. Does not send a message — Inbox still requires a real message before the
+ * thread appears in the main Inbox list.
+ */
+export async function ensureSharedRelationshipConversation(relationshipId: string): Promise<
+  | {
+      ok: true;
+      conversation: {
+        id: string;
+        audienceMode: string;
+        title: string | null;
+        lastMessageAt: string | null;
+        venueUnread: number;
+      };
+    }
+  | { ok: false; message: string }
+> {
+  if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
+  if (!relationshipId.trim()) return { ok: false, message: "Missing relationship." };
+
+  const venue = await getCurrentVenue();
+  if (!venue) return { ok: false, message: "Venue not found." };
+
+  const actor = await (await import("@/lib/conversations/staff-conversation-access-load")).loadStaffConversationActor();
+  if (!actor?.hasMessagingSend) return { ok: false, message: "Not authorized." };
+
+  const supabase = await createClient();
+  // Tenant check via lead/client rows (venue-scoped) rather than relationships table shape.
+  const [{ data: leadHit }, { data: clientHit }] = await Promise.all([
+    supabase
+      .from("leads")
+      .select("id")
+      .eq("venue_id", venue.id)
+      .eq("relationship_id", relationshipId)
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("clients")
+      .select("id")
+      .eq("venue_id", venue.id)
+      .eq("relationship_id", relationshipId)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (!leadHit && !clientHit) return { ok: false, message: "Relationship not found." };
+
+  const { findOrCreateVenueCoupleConversation } = await import(
+    "@/lib/conversations/venue-couple-conversation"
+  );
+  const conversationId = await findOrCreateVenueCoupleConversation(
+    supabase,
+    venue.id,
+    relationshipId,
+  );
+  if (!conversationId) return { ok: false, message: "Could not start conversation." };
+
+  const { AUDIENCE_RELATIONSHIP_SHARED } = await import("@/lib/conversations/audience");
+  return {
+    ok: true,
+    conversation: {
+      id: conversationId,
+      audienceMode: AUDIENCE_RELATIONSHIP_SHARED,
+      title: null,
+      lastMessageAt: null,
+      venueUnread: 0,
+    },
+  };
+}
+
 export async function createSelectedRelationshipConversation(input: {
   relationshipId: string;
   title?: string | null;

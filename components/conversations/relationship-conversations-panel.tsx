@@ -241,6 +241,34 @@ export function RelationshipConversationsPanel({
     smsProvisioned: channelReadiness.smsProvisioned,
   }) && !channelDisabledReason;
 
+  async function startSharedConversation() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/conversations/relationship/${relationshipId}`, {
+        method: "POST",
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        conversation?: RelationshipConversationRow;
+        message?: string;
+      };
+      if (!res.ok || !json.ok || !json.conversation?.id) {
+        setError(json.message ?? "Could not start conversation.");
+        return;
+      }
+      const row = json.conversation;
+      setConversations((prev) => (
+        prev.some((c) => c.id === row.id) ? prev : [row, ...prev]
+      ));
+      selectConversation(row.id);
+    } catch {
+      setError("Could not start conversation. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function sendFirstMessage() {
     const participants = selectedParticipants;
     if (!canSendFirstMessage(participants.length, draft)) {
@@ -317,14 +345,6 @@ export function RelationshipConversationsPanel({
     );
   }
 
-  if (!conversations.length) {
-    return (
-      <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-        No conversation yet.
-      </div>
-    );
-  }
-
   const selectedPreview = selectedParticipants.map((p) => p.label);
 
   return (
@@ -344,29 +364,35 @@ export function RelationshipConversationsPanel({
             New conversation
           </button>
         </div>
-        <ul className="flex-1 overflow-y-auto">
-          {conversations.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                onClick={() => selectConversation(c.id)}
-                className={`flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm ${
-                  c.id === activeId && !composing ? "bg-muted" : "hover:bg-muted/60"
-                }`}
-              >
-                <span className="flex items-center justify-between gap-2">
-                  <span className="truncate font-medium">{threadLabel(c)}</span>
-                  <span className="shrink-0 rounded-sm bg-muted-foreground/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
-                    {badge(c.audienceMode)}
+        {conversations.length === 0 ? (
+          <p className="px-3 py-3 text-xs text-muted-foreground">
+            No threads yet — start one to email, text, or message through the portal.
+          </p>
+        ) : (
+          <ul className="flex-1 overflow-y-auto">
+            {conversations.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  onClick={() => selectConversation(c.id)}
+                  className={`flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm ${
+                    c.id === activeId && !composing ? "bg-muted" : "hover:bg-muted/60"
+                  }`}
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium">{threadLabel(c)}</span>
+                    <span className="shrink-0 rounded-sm bg-muted-foreground/10 px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                      {badge(c.audienceMode)}
+                    </span>
                   </span>
-                </span>
-                {c.venueUnread > 0 ? (
-                  <span className="text-[11px] text-muted-foreground">{c.venueUnread} unread</span>
-                ) : null}
-              </button>
-            </li>
-          ))}
-        </ul>
+                  {c.venueUnread > 0 ? (
+                    <span className="text-[11px] text-muted-foreground">{c.venueUnread} unread</span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </aside>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -537,8 +563,40 @@ export function RelationshipConversationsPanel({
             onAuthoritativeSendSuccess={onAuthoritativeSendSuccess}
           />
         ) : (
-          <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-            Select a conversation.
+          <div
+            className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-10 text-center"
+            data-htc-start-conversation-empty="true"
+          >
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-foreground">No conversation yet</p>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                Start a conversation to email, text, or send a portal message from this record.
+              </p>
+            </div>
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                className="rounded-sm bg-foreground px-3 py-1.5 text-sm text-background disabled:opacity-50"
+                onClick={() => void startSharedConversation()}
+                disabled={busy}
+                data-htc-start-conversation="true"
+              >
+                {busy ? "Starting…" : "Start conversation"}
+              </button>
+              <button
+                type="button"
+                className="rounded-sm border border-border px-3 py-1.5 text-sm disabled:opacity-50"
+                onClick={() => {
+                  setError(null);
+                  setComposing(true);
+                }}
+                disabled={busy}
+                data-htc-new-conversation-empty="true"
+              >
+                New private conversation
+              </button>
+            </div>
           </div>
         )}
       </div>
