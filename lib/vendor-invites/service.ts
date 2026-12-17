@@ -1,8 +1,44 @@
 import { createClient } from "@/integrations/supabase/server";
 import { sendEmail } from "@/lib/email/send";
-import { buildVendorInviteHtml, buildVendorInviteText } from "@/lib/email/vendor-invite";
 import type { VendorActionResult } from "@/lib/vendors/types";
-import { publicAppOrigin } from "@/lib/env";
+import {
+  buildVendorInviteEmailContent,
+  vendorInviteAcceptUrl,
+  vendorInvitePreviewAcceptUrl,
+  type VendorInviteEmailContent,
+} from "@/lib/vendor-invites/preview";
+
+/**
+ * Preview only — does not upsert an invitation or send email.
+ * Manual "Send Invite" must show this before calling sendVendorInvite.
+ */
+export async function previewVendorInvite(
+  venueName: string,
+  vendorId: string,
+): Promise<{ ok: true; preview: VendorInviteEmailContent } | { ok: false; message: string }> {
+  const supabase = await createClient();
+
+  const { data: vendor, error: vErr } = await supabase
+    .from("vendors")
+    .select("id, business_name, email, claim_token, is_claimed")
+    .eq("id", vendorId)
+    .maybeSingle();
+
+  if (vErr || !vendor) return { ok: false, message: "Vendor not found." };
+  if (vendor.is_claimed) return { ok: false, message: "This vendor has already claimed their profile." };
+  if (!vendor.email) return { ok: false, message: "Vendor has no email address. Add one first." };
+  if (!vendor.claim_token) return { ok: false, message: "No claim token available for this vendor." };
+
+  return {
+    ok: true,
+    preview: buildVendorInviteEmailContent({
+      to: vendor.email,
+      vendorName: vendor.business_name,
+      venueName,
+      acceptUrl: vendorInvitePreviewAcceptUrl(),
+    }),
+  };
+}
 
 /**
  * The invite send, factored out of the manual "Send Invite" button
@@ -30,8 +66,13 @@ export async function sendVendorInvite(
   if (!vendor.email) return { ok: false, message: "Vendor has no email address. Add one first." };
   if (!vendor.claim_token) return { ok: false, message: "No claim token available for this vendor." };
 
-  const appUrl = publicAppOrigin();
-  const acceptUrl = `${appUrl}/vendor/accept?token=${vendor.claim_token}`;
+  const acceptUrl = vendorInviteAcceptUrl(vendor.claim_token);
+  const content = buildVendorInviteEmailContent({
+    to: vendor.email,
+    vendorName: vendor.business_name,
+    venueName,
+    acceptUrl,
+  });
 
   await supabase.from("vendor_invitations").upsert(
     {
@@ -46,10 +87,10 @@ export async function sendVendorInvite(
   );
 
   const result = await sendEmail({
-    to: vendor.email,
-    subject: `${venueName} has included you as a vendor on Hello to Cheers`,
-    text: buildVendorInviteText({ vendorName: vendor.business_name, venueName, acceptUrl }),
-    html: buildVendorInviteHtml({ vendorName: vendor.business_name, venueName, acceptUrl }),
+    to: content.to,
+    subject: content.subject,
+    text: content.text,
+    html: content.html,
     category: "vendor_invite",
     priority: "critical",
   });

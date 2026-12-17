@@ -7,16 +7,23 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ExternalLink, Globe, Mail, Pencil, Phone, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { deleteVendorAction, reactivateVendorAction, sendVendorInviteAction } from "@/app/(app)/vendors/actions";
+import {
+  deleteVendorAction,
+  previewVendorInviteAction,
+  reactivateVendorAction,
+  sendVendorInviteAction,
+} from "@/app/(app)/vendors/actions";
 import { DocumentWorkspace } from "@/components/document-workspace/document-workspace";
 import { VendorCategoryBadge } from "@/components/vendors/vendor-category-badge";
 import { VendorConversationRollup } from "@/components/vendors/vendor-conversation-rollup";
+import { VendorInvitePreviewOverlay } from "@/components/vendors/vendor-invite-preview-overlay";
 import { VendorReviews } from "@/components/vendors/vendor-reviews";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatPhoneDisplay, toE164 } from "@/lib/sms/phone";
+import type { VendorInviteEmailContent } from "@/lib/vendor-invites/preview";
 import { formatTime } from "@/lib/vendors/constants";
 import type { VendorReview, VendorWithEvents } from "@/lib/vendors/types";
 import type { WorkspaceDocument } from "@/lib/document-workspace/types";
@@ -34,16 +41,44 @@ export function VendorDetail({
   const router = useRouter();
   const [deletePending, startDelete] = React.useTransition();
   const [reactivatePending, startReactivate] = React.useTransition();
-  const [inviteSent, setInviteSent]   = React.useState(false);
-  const [invitePending, startInvite]  = React.useTransition();
+  const [inviteSent, setInviteSent] = React.useState(false);
+  const [invitePending, startInvite] = React.useTransition();
+  const [previewOpen, setPreviewOpen] = React.useState(false);
+  const [previewLoading, setPreviewLoading] = React.useState(false);
+  const [preview, setPreview] = React.useState<VendorInviteEmailContent | null>(null);
   const isInactive = vendor.status === "inactive";
 
-  function handleSendInvite() {
+  function closeInvitePreview() {
+    if (invitePending) return;
+    setPreviewOpen(false);
+    setPreview(null);
+    setPreviewLoading(false);
+  }
+
+  async function openInvitePreview() {
+    if (previewLoading || invitePending || inviteSent) return;
+    setPreviewLoading(true);
+    setPreview(null);
+    setPreviewOpen(true);
+    const result = await previewVendorInviteAction(vendor.id);
+    setPreviewLoading(false);
+    if (!result.ok) {
+      setPreviewOpen(false);
+      toast.error(result.message ?? "Could not prepare invite preview.");
+      return;
+    }
+    setPreview(result.preview);
+  }
+
+  function confirmSendInvite() {
+    if (!preview || invitePending || inviteSent) return;
     startInvite(async () => {
       const result = await sendVendorInviteAction(vendor.id);
       if (result.ok) {
         toast.success("Invite sent to " + vendor.email + ".");
         setInviteSent(true);
+        setPreviewOpen(false);
+        setPreview(null);
       } else {
         toast.error(result.message ?? "Could not send invite.");
       }
@@ -96,10 +131,22 @@ export function VendorDetail({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {vendor.email && !vendor.isClaimed && (
-            <Button variant="outline" size="sm" onClick={handleSendInvite} disabled={invitePending || inviteSent}
-              title="Gives this vendor their own login to the Vendor Portal — separate from assigning them to a specific event.">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={openInvitePreview}
+              disabled={previewLoading || invitePending || inviteSent}
+              title="Preview the Vendor Portal invitation before it sends — separate from assigning them to a specific event."
+              data-testid="open-vendor-invite-preview"
+            >
               <Mail className="mr-1 h-3.5 w-3.5" />
-              {inviteSent ? "Invite Sent" : invitePending ? "Sending…" : "Send Invite"}
+              {inviteSent
+                ? "Invite Sent"
+                : previewLoading
+                  ? "Preparing…"
+                  : invitePending
+                    ? "Sending…"
+                    : "Send Invite"}
             </Button>
           )}
           <Button variant="outline" size="sm" render={<Link href={`/vendors/${vendor.id}/edit`} />}>
@@ -276,6 +323,14 @@ export function VendorDetail({
           />
         </TabsContent>
       </Tabs>
+
+      <VendorInvitePreviewOverlay
+        open={previewOpen}
+        preview={preview}
+        sending={invitePending}
+        onBack={closeInvitePreview}
+        onConfirmSend={confirmSendInvite}
+      />
     </div>
   );
 }
