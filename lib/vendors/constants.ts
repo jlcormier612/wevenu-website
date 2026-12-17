@@ -42,6 +42,8 @@ export const VENDOR_CATEGORIES: Option[] = [
   { value: "cake",           label: "Cake & Desserts" },
   { value: "decor",          label: "Decor & Lighting" },
   { value: "photo_booth",    label: "Photo Booth" },
+  { value: "insurance",      label: "Insurance" },
+  { value: "planner",        label: "Planner / Coordinator" },
   { value: "other",          label: "Other" },
 ];
 
