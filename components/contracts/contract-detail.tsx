@@ -56,6 +56,11 @@ import { venueCalendarDateFromValue } from "@/lib/venue/timezone";
 import { resolveContractBrandPresentation, type ContractBrandingSnapshot } from "@/lib/contracts/branding";
 import { renderExecutedContractContent } from "@/lib/contracts/executed-content";
 import {
+  fillCompletedInitialsAnchors,
+  parseClientInitialsAnchors,
+  presentInitialsAnchorsForSigning,
+} from "@/lib/contracts/initials-anchors";
+import {
   anyClientHasSigned,
   CONTRACT_SIGNATURE_CONSENT_TEXT,
   deriveContractSigningUiState,
@@ -732,7 +737,9 @@ export function ContractDetail({
                     status: contract.status,
                     initialsEvidence: contract.initialsEvidence,
                   })
-                : contract.content}
+                : contract.initialsEvidence?.length
+                  ? fillCompletedInitialsAnchors(contract.content, contract.initialsEvidence)
+                  : presentInitialsAnchorsForSigning(contract.content)}
             </div>
           </CardContent>
         </Card>
@@ -792,10 +799,16 @@ export function ContractDetail({
                   status: contract.status,
                   initialsEvidence: contract.initialsEvidence,
                 })
-              : contract.content
+              : contract.initialsEvidence?.length
+                ? fillCompletedInitialsAnchors(contract.content, contract.initialsEvidence)
+                : presentInitialsAnchorsForSigning(contract.content)
           }
           brand={resolveContractBrandPresentation(contract.brandingSnapshot, venueBrand)}
-          signatureSlot={contract.status === "signed" ? undefined : <SignForm preview />}
+          signatureSlot={
+            contract.status === "signed" ? undefined : (
+              <SignForm preview initialsAnchors={parseClientInitialsAnchors(contract.content)} />
+            )
+          }
         />
       </ArtifactReviewOverlay>
 

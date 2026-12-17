@@ -202,8 +202,9 @@ export function TemplateForm({ template }: { template?: ContractTemplate | null 
               className="htc-merge-field-chip rounded-lg border border-border px-3 py-2 cursor-pointer"
               data-testid="template-insert-client-initials"
               onClick={() => {
-                const label = window.prompt("Label for this initials spot (e.g. Cancellation policy)", "") ?? "";
-                const { token } = allocateClientInitialsToken(input.content, label);
+                const raw = window.prompt("Label for this initials spot (e.g. Cancellation policy)", "");
+                if (raw === null) return;
+                const { token } = allocateClientInitialsToken(input.content, raw);
                 setInput((prev) => ({ ...prev, content: `${prev.content}${token}` }));
                 navigator.clipboard?.writeText(token).then(() => toast.success(`Inserted ${token}`)).catch(() => {});
               }}

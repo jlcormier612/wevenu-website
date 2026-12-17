@@ -35,10 +35,39 @@ async function withFilledSignedContractContent(documents: PortalDoc[]): Promise<
 
   const admin = createAdminClient();
   const ids = signedContracts.map((d) => d.id!);
-  const { data: rows } = await admin
-    .from("contract_signers")
-    .select("contract_id, signer_type, signer_name, signed_at, is_required")
-    .in("contract_id", ids);
+  const [{ data: rows }, initialsRes] = await Promise.all([
+    admin
+      .from("contract_signers")
+      .select("contract_id, signer_type, signer_name, signed_at, is_required")
+      .in("contract_id", ids),
+    admin
+      .from("contract_signer_initials")
+      .select("contract_id, anchor_key, initials_text, contract_signers(signer_name)")
+      .in("contract_id", ids),
+  ]);
+
+  const initialsByContract = new Map<string, {
+    anchorKey: string;
+    initialsText: string;
+    signerName: string | null;
+  }[]>();
+  if (!initialsRes.error) {
+    for (const r of (initialsRes.data ?? []) as {
+      contract_id: string;
+      anchor_key: string;
+      initials_text: string;
+      contract_signers: { signer_name: string | null } | { signer_name: string | null }[] | null;
+    }[]) {
+      const signer = Array.isArray(r.contract_signers) ? r.contract_signers[0] : r.contract_signers;
+      const list = initialsByContract.get(r.contract_id) ?? [];
+      list.push({
+        anchorKey: r.anchor_key,
+        initialsText: r.initials_text,
+        signerName: signer?.signer_name ?? null,
+      });
+      initialsByContract.set(r.contract_id, list);
+    }
+  }
 
   const byContract = new Map<string, {
     signerType: "venue" | "client";
@@ -71,7 +100,10 @@ async function withFilledSignedContractContent(documents: PortalDoc[]): Promise<
     if (signers.length === 0) return doc;
     return {
       ...doc,
-      content: renderExecutedContractContent(doc.content, signers, { status: "signed" }),
+      content: renderExecutedContractContent(doc.content, signers, {
+        status: "signed",
+        initialsEvidence: initialsByContract.get(doc.id),
+      }),
     };
   });
 }

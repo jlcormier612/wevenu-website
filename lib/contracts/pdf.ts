@@ -22,6 +22,11 @@ import { Document, Page, Text, View, Image, StyleSheet, Font, renderToBuffer } f
 import { resolvePdfBrandColors } from "@/lib/collateral/pdf-brand";
 import { resolveContractBrandPresentation } from "@/lib/contracts/branding";
 import { renderExecutedContractContent } from "@/lib/contracts/executed-content";
+import {
+  fillCompletedInitialsAnchors,
+  presentInitialsAnchorsForSigning,
+  type ContractInitialsEvidence,
+} from "@/lib/contracts/initials-anchors";
 import type { SignatureEvidence } from "@/lib/contracts/signature-blocks";
 import type { Contract } from "@/lib/contracts/types";
 import type { Venue } from "@/lib/venue/types";
@@ -120,14 +125,19 @@ function ContractPdfDocument({
     brandFields?.website ?? venue.website,
   ].filter(Boolean).join("  ·  ");
   const logoUrl = brandFields?.logoUrl ?? venue.logoUrl;
-  const bodyContent = renderExecutedContractContent(contract.content, signers, {
-    status: contract.status,
-    initialsEvidence:
-      "initialsEvidence" in contract
-        ? (contract as { initialsEvidence?: import("@/lib/contracts/initials-anchors").ContractInitialsEvidence[] })
-            .initialsEvidence
-        : undefined,
-  });
+  const initialsEvidence =
+    "initialsEvidence" in contract
+      ? (contract as { initialsEvidence?: ContractInitialsEvidence[] }).initialsEvidence
+      : undefined;
+  const bodyContent =
+    contract.status === "signed"
+      ? renderExecutedContractContent(contract.content, signers, {
+          status: contract.status,
+          initialsEvidence,
+        })
+      : initialsEvidence?.length
+        ? fillCompletedInitialsAnchors(contract.content, initialsEvidence)
+        : presentInitialsAnchorsForSigning(contract.content);
   const completedSigners = signers.filter((s) => s.signedAt);
 
   return (

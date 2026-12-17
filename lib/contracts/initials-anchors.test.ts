@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
 
 import { mergeContent } from "@/lib/shared-merge/tokens";
@@ -81,5 +83,35 @@ describe("client initials anchors", () => {
     );
     // Stored body unchanged by helpers (callers pass copies).
     assert.match(stored, /\{\{client_initials:deposit\}\}/);
+  });
+
+  it("cancelling the initials prompt does not insert a token in builder or template form", () => {
+    const root = process.cwd();
+    const builder = readFileSync(path.join(root, "components/contracts/contract-builder.tsx"), "utf8");
+    const templateForm = readFileSync(path.join(root, "components/contracts/template-form.tsx"), "utf8");
+    assert.match(builder, /if \(raw === null\) return;/);
+    assert.match(templateForm, /if \(raw === null\) return;/);
+  });
+
+  it("renders initials marks and preview anchors across builder overlays, detail, PDF, and portal documents", () => {
+    const root = process.cwd();
+    const builder = readFileSync(path.join(root, "components/contracts/contract-builder.tsx"), "utf8");
+    const detail = readFileSync(path.join(root, "components/contracts/contract-detail.tsx"), "utf8");
+    const pdf = readFileSync(path.join(root, "lib/contracts/pdf.ts"), "utf8");
+    const portalDocs = readFileSync(path.join(root, "app/api/portal/documents/route.ts"), "utf8");
+
+    assert.equal((builder.match(/presentInitialsAnchorsForSigning\(previewContent/g) ?? []).length, 2);
+    assert.equal((builder.match(/<SignForm preview initialsAnchors=\{parseClientInitialsAnchors\(/g) ?? []).length, 2);
+    assert.equal(builder.includes("content={previewContent ?? \"\"}"), false);
+
+    assert.match(detail, /fillCompletedInitialsAnchors\(contract\.content/);
+    assert.match(detail, /presentInitialsAnchorsForSigning\(contract\.content\)/);
+    assert.match(detail, /<SignForm preview initialsAnchors=\{parseClientInitialsAnchors\(contract\.content\)\}/);
+
+    assert.match(pdf, /presentInitialsAnchorsForSigning\(contract\.content\)/);
+    assert.match(pdf, /fillCompletedInitialsAnchors\(contract\.content, initialsEvidence\)/);
+
+    assert.match(portalDocs, /contract_signer_initials/);
+    assert.match(portalDocs, /initialsEvidence: initialsByContract\.get\(doc\.id\)/);
   });
 });

@@ -27,7 +27,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { clientDisplayName } from "@/lib/clients/constants";
 import type { Client } from "@/lib/clients/types";
 import { DEFERRED_MERGE_FIELD_KEYS, MERGE_FIELDS } from "@/lib/contracts/constants";
-import { allocateClientInitialsToken } from "@/lib/contracts/initials-anchors";
+import {
+  allocateClientInitialsToken,
+  parseClientInitialsAnchors,
+  presentInitialsAnchorsForSigning,
+} from "@/lib/contracts/initials-anchors";
 import type { ContractErrors, ContractTemplate } from "@/lib/contracts/types";
 import type { ClientContact } from "@/lib/contacts/types";
 import type { ContractSigner } from "@/lib/contracts/signers";
@@ -226,11 +230,12 @@ export function ContractBuilder({
   }
 
   function insertInitialsField() {
-    const label =
+    const raw =
       typeof window !== "undefined"
-        ? window.prompt("Label for this initials spot (e.g. Cancellation policy)", "") ?? ""
+        ? window.prompt("Label for this initials spot (e.g. Cancellation policy)", "")
         : "";
-    const { token } = allocateClientInitialsToken(content, label);
+    if (raw === null) return;
+    const { token } = allocateClientInitialsToken(content, raw);
     insertTokenAtCursor(token);
   }
 
@@ -666,9 +671,11 @@ export function ContractBuilder({
       >
         <ContractSigningArtifact
           title={title || "Contract preview"}
-          content={previewContent ?? ""}
+          content={presentInitialsAnchorsForSigning(previewContent ?? "")}
           brand={brand}
-          signatureSlot={<SignForm preview />}
+          signatureSlot={
+            <SignForm preview initialsAnchors={parseClientInitialsAnchors(previewContent ?? "")} />
+          }
         />
       </ArtifactReviewOverlay>
 
@@ -712,9 +719,11 @@ export function ContractBuilder({
         >
           <ContractSigningArtifact
             title={title || draft?.title || "Contract"}
-            content={previewContent ?? ""}
+            content={presentInitialsAnchorsForSigning(previewContent ?? "")}
             brand={brand}
-            signatureSlot={<SignForm preview />}
+            signatureSlot={
+              <SignForm preview initialsAnchors={parseClientInitialsAnchors(previewContent ?? "")} />
+            }
           />
         </ArtifactReviewOverlay>
       )}
