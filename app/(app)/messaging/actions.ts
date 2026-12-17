@@ -44,6 +44,20 @@ export async function searchInboxFilterEventsAction(query: string): Promise<Arra
   return conversations.searchInboxFilterEvents(query);
 }
 
+/** Venue-scoped lead/client people search for Inbox partial queries. */
+export async function searchInboxPeopleAction(
+  query: string,
+): Promise<import("@/lib/conversations/inbox-people-search").InboxPersonResult[]> {
+  return conversations.searchInboxPeople(query);
+}
+
+/** Ensure Couple (shared) thread exists so Inbox can open compose without sending. */
+export async function ensureSharedRelationshipConversationAction(
+  relationshipId: string,
+): Promise<Awaited<ReturnType<typeof conversations.ensureSharedRelationshipConversation>>> {
+  return conversations.ensureSharedRelationshipConversation(relationshipId);
+}
+
 export async function getInboxFilterEventLabelAction(eventId: string): Promise<string | null> {
   return conversations.getInboxFilterEventLabel(eventId);
 }

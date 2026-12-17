@@ -104,6 +104,172 @@ export async function listInboxFilterEvents(): Promise<Array<{
   return [];
 }
 
+/**
+ * Venue-scoped lead/client people search for Inbox (partial name/email/phone).
+ * Does not create conversations. Returns existing shared thread ids when present.
+ */
+export async function searchInboxPeople(query: string): Promise<
+  import("@/lib/conversations/inbox-people-search").InboxPersonResult[]
+> {
+  if (!isSupabaseConfigured) return [];
+  const {
+    mergeInboxPeopleResults,
+    normalizeInboxPeopleQuery,
+    personDisplayName,
+    shouldRunInboxPeopleSearch,
+  } = await import("@/lib/conversations/inbox-people-search");
+  if (!shouldRunInboxPeopleSearch(query)) return [];
+
+  const venue = await getCurrentVenue();
+  if (!venue) return [];
+  const gate = await (await import("@/lib/authorization/membership")).requireCapability(
+    "messaging.view",
+  );
+  if (!gate.ok) return [];
+
+  const q = normalizeInboxPeopleQuery(query);
+  const term = `%${q.replace(/[%_,]/g, "")}%`;
+  if (term === "%%") return [];
+  const digits = q.replace(/\D/g, "");
+  const supabase = await createClient();
+
+  const leadOr = [
+    `first_name.ilike.${term}`,
+    `last_name.ilike.${term}`,
+    `email.ilike.${term}`,
+    `partner_first_name.ilike.${term}`,
+    `partner_last_name.ilike.${term}`,
+    `partner_email.ilike.${term}`,
+  ];
+  if (digits.length >= 3) leadOr.push(`phone.ilike.%${digits}%`);
+
+  const clientOr = [
+    `first_name.ilike.${term}`,
+    `last_name.ilike.${term}`,
+    `email.ilike.${term}`,
+    `partner_first_name.ilike.${term}`,
+    `partner_last_name.ilike.${term}`,
+    `partner_email.ilike.${term}`,
+  ];
+  if (digits.length >= 3) clientOr.push(`phone.ilike.%${digits}%`);
+
+  type PersonRow = {
+    id: string;
+    relationship_id: string | null;
+    first_name: string | null;
+    last_name: string | null;
+    email: string | null;
+    phone: string | null;
+    partner_first_name: string | null;
+    partner_last_name: string | null;
+    partner_email: string | null;
+  };
+
+  // Quieter Inbox discovery: skip archived relationships and inactive leads
+  // (Lost / Cancelled). Matches CRM list defaults — not a hard permission gate.
+  const { data: archivedRels } = await supabase
+    .from("venue_customer_relationships")
+    .select("id")
+    .eq("venue_id", venue.id)
+    .not("archived_at", "is", null);
+  const archivedIds = ((archivedRels ?? []) as Array<{ id: string }>).map((r) => r.id);
+  const archivedIn = archivedIds.length > 0 ? `(${archivedIds.join(",")})` : null;
+
+  const leadBase = supabase
+    .from("leads")
+    .select(
+      "id, relationship_id, first_name, last_name, email, phone, partner_first_name, partner_last_name, partner_email",
+    )
+    .eq("venue_id", venue.id)
+    .is("merged_into_lead_id", null)
+    .not("relationship_id", "is", null)
+    .not("sales_stage", "in", "(lost,cancelled)")
+    .or(leadOr.join(","));
+  const clientBase = supabase
+    .from("clients")
+    .select(
+      "id, relationship_id, first_name, last_name, email, phone, partner_first_name, partner_last_name, partner_email",
+    )
+    .eq("venue_id", venue.id)
+    .not("relationship_id", "is", null)
+    .or(clientOr.join(","));
+
+  const [{ data: leadRows }, { data: clientRows }] = await Promise.all([
+    archivedIn
+      ? leadBase.not("relationship_id", "in", archivedIn).order("updated_at", { ascending: false }).limit(20).returns<PersonRow[]>()
+      : leadBase.order("updated_at", { ascending: false }).limit(20).returns<PersonRow[]>(),
+    archivedIn
+      ? clientBase.not("relationship_id", "in", archivedIn).order("updated_at", { ascending: false }).limit(20).returns<PersonRow[]>()
+      : clientBase.order("updated_at", { ascending: false }).limit(20).returns<PersonRow[]>(),
+  ]);
+
+  const leads = ((leadRows ?? []) as PersonRow[])
+    .filter((r) => r.relationship_id)
+    .map((r) => ({
+      kind: "lead" as const,
+      id: r.id,
+      relationshipId: r.relationship_id!,
+      displayName: personDisplayName({
+        firstName: r.first_name,
+        lastName: r.last_name,
+        partnerFirstName: r.partner_first_name,
+        partnerLastName: r.partner_last_name,
+        email: r.email,
+        fallback: "Lead",
+      }),
+      email: r.email,
+      phone: r.phone,
+      conversationId: null as string | null,
+    }));
+
+  const clients = ((clientRows ?? []) as PersonRow[])
+    .filter((r) => r.relationship_id)
+    .map((r) => ({
+      kind: "client" as const,
+      id: r.id,
+      relationshipId: r.relationship_id!,
+      displayName: personDisplayName({
+        firstName: r.first_name,
+        lastName: r.last_name,
+        partnerFirstName: r.partner_first_name,
+        partnerLastName: r.partner_last_name,
+        email: r.email,
+        fallback: "Client",
+      }),
+      email: r.email,
+      phone: r.phone,
+      conversationId: null as string | null,
+    }));
+
+  const merged = mergeInboxPeopleResults(leads, clients).slice(0, 25);
+  if (merged.length === 0) return [];
+
+  const relationshipIds = [...new Set(merged.map((p) => p.relationshipId))];
+  const { AUDIENCE_RELATIONSHIP_SHARED } = await import("@/lib/conversations/audience");
+  const { VENUE_COUPLE_CONVERSATION_KIND } = await import(
+    "@/lib/conversations/venue-couple-conversation"
+  );
+  const { data: convRows } = await supabase
+    .from("conversations")
+    .select("id, relationship_id")
+    .eq("venue_id", venue.id)
+    .eq("conversation_kind", VENUE_COUPLE_CONVERSATION_KIND)
+    .eq("audience_mode", AUDIENCE_RELATIONSHIP_SHARED)
+    .in("relationship_id", relationshipIds);
+
+  const conversationByRelationship = new Map<string, string>();
+  for (const row of (convRows ?? []) as Array<{ id: string; relationship_id: string }>) {
+    if (!conversationByRelationship.has(row.relationship_id)) {
+      conversationByRelationship.set(row.relationship_id, row.id);
+    }
+  }
+
+  return merged.map((p) => ({
+    ...p,
+    conversationId: conversationByRelationship.get(p.relationshipId) ?? null,
+  }));
+}
+
 export async function getInboxFilterEventLabel(eventId: string): Promise<string | null> {
   if (!isSupabaseConfigured || !eventId) return null;
   const venue = await getCurrentVenue();
@@ -675,6 +841,77 @@ export async function listRelationshipConversations(relationshipId: string) {
     out.push(row);
   }
   return out;
+}
+
+/**
+ * Ensure the everyday Couple (shared) thread exists for a relationship so staff
+ * can open the normal Email / Text / Portal composer from an empty Conversation
+ * tab. Does not send a message — Inbox still requires a real message before the
+ * thread appears in the main Inbox list.
+ */
+export async function ensureSharedRelationshipConversation(relationshipId: string): Promise<
+  | {
+      ok: true;
+      conversation: {
+        id: string;
+        audienceMode: string;
+        title: string | null;
+        lastMessageAt: string | null;
+        venueUnread: number;
+      };
+    }
+  | { ok: false; message: string }
+> {
+  if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
+  if (!relationshipId.trim()) return { ok: false, message: "Missing relationship." };
+
+  const venue = await getCurrentVenue();
+  if (!venue) return { ok: false, message: "Venue not found." };
+
+  const actor = await (await import("@/lib/conversations/staff-conversation-access-load")).loadStaffConversationActor();
+  if (!actor?.hasMessagingSend) return { ok: false, message: "Not authorized." };
+
+  const supabase = await createClient();
+  // Tenant check via lead/client rows (venue-scoped) rather than relationships table shape.
+  const [{ data: leadHit }, { data: clientHit }] = await Promise.all([
+    supabase
+      .from("leads")
+      .select("id")
+      .eq("venue_id", venue.id)
+      .eq("relationship_id", relationshipId)
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("clients")
+      .select("id")
+      .eq("venue_id", venue.id)
+      .eq("relationship_id", relationshipId)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  if (!leadHit && !clientHit) return { ok: false, message: "Relationship not found." };
+
+  const { findOrCreateVenueCoupleConversation } = await import(
+    "@/lib/conversations/venue-couple-conversation"
+  );
+  const conversationId = await findOrCreateVenueCoupleConversation(
+    supabase,
+    venue.id,
+    relationshipId,
+  );
+  if (!conversationId) return { ok: false, message: "Could not start conversation." };
+
+  const { AUDIENCE_RELATIONSHIP_SHARED } = await import("@/lib/conversations/audience");
+  return {
+    ok: true,
+    conversation: {
+      id: conversationId,
+      audienceMode: AUDIENCE_RELATIONSHIP_SHARED,
+      title: null,
+      lastMessageAt: null,
+      venueUnread: 0,
+    },
+  };
 }
 
 export async function createSelectedRelationshipConversation(input: {

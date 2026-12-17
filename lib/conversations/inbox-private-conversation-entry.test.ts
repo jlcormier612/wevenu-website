@@ -37,6 +37,12 @@ describe("Inbox private conversation entry (customer-facing)", () => {
     assert.match(panel, /participantOptions/);
   });
 
+  it("empty Conversation state exposes Start conversation for first contact", () => {
+    assert.match(panel, /data-htc-start-conversation/);
+    assert.match(panel, /Start conversation/);
+    assert.match(panel, /ensureShared|startSharedConversation|\/api\/conversations\/relationship\//);
+  });
+
   it("Lead/Client tab still uses the same panel", () => {
     assert.match(tab, /RelationshipConversationsPanel/);
   });

@@ -57,8 +57,12 @@ export function RelationshipConversationTab({
 
   if (!conversationId) {
     return (
-      <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-        No conversation yet.
+      <div
+        className="flex h-40 flex-col items-center justify-center gap-1 px-4 text-center text-sm text-muted-foreground"
+        data-htc-start-conversation-empty="true"
+      >
+        <p className="font-medium text-foreground">No conversation yet</p>
+        <p>Open this record from a lead or client with a relationship to start messaging.</p>
       </div>
     );
   }
