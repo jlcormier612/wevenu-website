@@ -8,14 +8,17 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Filter, Paperclip, Search, X } from "lucide-react";
+import { Filter, Paperclip, Plus, Search, X } from "lucide-react";
+import { toast } from "sonner";
 
 import {
+  clearConversationNeedsResponseAction,
+  ensureSharedRelationshipConversationAction,
   getConversationInboxPageAction,
   getInboxFilterEventLabelAction,
   resolveInboxCategoryAction,
   searchInboxFilterEventsAction,
-  clearConversationNeedsResponseAction,
+  searchInboxPeopleAction,
 } from "@/app/(app)/messaging/actions";
 import { CHANNEL_META, ConversationThread } from "@/components/conversations/conversation-thread";
 import { RelationshipConversationsPanel } from "@/components/conversations/relationship-conversations-panel";
@@ -40,6 +43,10 @@ import {
   type InboxSort,
 } from "@/lib/conversations/inbox-filters";
 import { formatInboxListEventCue } from "@/lib/conversations/inbox-header";
+import {
+  shouldRunInboxPeopleSearch,
+  type InboxPersonResult,
+} from "@/lib/conversations/inbox-people-search";
 import {
   selectionAfterInboxCategoryChange,
   selectionAfterInboxListReplace,
@@ -250,8 +257,17 @@ export function ConversationInbox({
   const [eventSearchResults, setEventSearchResults] = React.useState<InboxEventOption[]>([]);
   const [eventSearchPending, setEventSearchPending] = React.useState(false);
   const [selectedEventLabel, setSelectedEventLabel] = React.useState<string | null>(null);
+  const [peopleResults, setPeopleResults] = React.useState<InboxPersonResult[]>([]);
+  const [peoplePending, setPeoplePending] = React.useState(false);
+  const [newMessageOpen, setNewMessageOpen] = React.useState(false);
+  const [newMessageQuery, setNewMessageQuery] = React.useState("");
+  const [newMessageDebounced, setNewMessageDebounced] = React.useState("");
+  const [newMessagePeople, setNewMessagePeople] = React.useState<InboxPersonResult[]>([]);
+  const [newMessagePeoplePending, setNewMessagePeoplePending] = React.useState(false);
+  const [startingPersonId, setStartingPersonId] = React.useState<string | null>(null);
   const deepLinkResolved = React.useRef<string | null>(null);
   const listLoadGeneration = React.useRef(0);
+  const newMessageInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Deep link: select the matching category for ?conversation=
   React.useEffect(() => {
@@ -289,6 +305,66 @@ export function ConversationInbox({
     const t = setTimeout(() => setSearchDebounced(search), 250);
     return () => clearTimeout(t);
   }, [search]);
+
+  React.useEffect(() => {
+    const t = setTimeout(() => setNewMessageDebounced(newMessageQuery), 250);
+    return () => clearTimeout(t);
+  }, [newMessageQuery]);
+
+  React.useEffect(() => {
+    if (!shouldRunInboxPeopleSearch(searchDebounced) || category === "vendors") {
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      setPeoplePending(true);
+      void searchInboxPeopleAction(searchDebounced)
+        .then((rows) => {
+          if (cancelled) return;
+          setPeopleResults(rows);
+          setPeoplePending(false);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setPeopleResults([]);
+          setPeoplePending(false);
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [searchDebounced, category]);
+
+  React.useEffect(() => {
+    if (!newMessageOpen || !shouldRunInboxPeopleSearch(newMessageDebounced)) {
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(() => {
+      setNewMessagePeoplePending(true);
+      void searchInboxPeopleAction(newMessageDebounced)
+        .then((rows) => {
+          if (cancelled) return;
+          setNewMessagePeople(rows);
+          setNewMessagePeoplePending(false);
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setNewMessagePeople([]);
+          setNewMessagePeoplePending(false);
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [newMessageOpen, newMessageDebounced]);
+
+  React.useEffect(() => {
+    if (!newMessageOpen) return;
+    newMessageInputRef.current?.focus();
+  }, [newMessageOpen]);
 
   React.useEffect(() => {
     const q = eventSearch.trim();
@@ -460,6 +536,68 @@ export function ConversationInbox({
     ? totalNeedsResponse
     : items.filter((c) => needsResponseForRow(c, needsResponseOverrides)).length;
 
+  const peopleVisible = category !== "vendors" && (
+    shouldRunInboxPeopleSearch(searchDebounced) || newMessageOpen
+  );
+
+  async function openInboxPerson(person: InboxPersonResult) {
+    const personKey = `${person.kind}:${person.id}`;
+    setStartingPersonId(personKey);
+    try {
+      let conversationId = person.conversationId;
+      if (!conversationId) {
+        const ensured = await ensureSharedRelationshipConversationAction(person.relationshipId);
+        if (!ensured.ok) {
+          toast.error(ensured.message || "Could not start conversation.");
+          return;
+        }
+        conversationId = ensured.conversation.id;
+      }
+
+      const nextCategory: InboxCategory = person.kind === "client" ? "clients" : "leads";
+      setCategory(nextCategory);
+      setFilters((f) => ({ ...f, relationship: inboxRelationshipParam(nextCategory) }));
+
+      const summary: ConversationSummary = {
+        id: conversationId,
+        relationshipId: person.relationshipId,
+        displayName: person.displayName,
+        lastMessageAt: null,
+        venueUnread: 0,
+        contactUnread: 0,
+        latestMessage: null,
+        assignedStaffId: null,
+        assignedStaffName: null,
+        leadId: person.kind === "lead" ? person.id : null,
+        clientId: person.kind === "client" ? person.id : null,
+        searchEmail: person.email,
+        searchPhone: person.phone,
+        conversationKind: "venue_couple",
+        audienceMode: "relationship_shared",
+      };
+      coupleContextRef.current = {
+        relationshipId: person.relationshipId,
+        leadId: summary.leadId,
+        clientId: summary.clientId,
+      };
+      setItems((prev) => (prev.some((c) => c.id === conversationId) ? prev : [summary, ...prev]));
+      setActiveId(conversationId);
+      setNewMessageOpen(false);
+      setNewMessageQuery("");
+      setNewMessagePeople([]);
+      // Keep ?conversation= so list reloads (category switch) do not drop the new thread.
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("conversation", conversationId);
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      deepLinkResolved.current = conversationId;
+    } catch {
+      toast.error("Could not start conversation. Please try again.");
+    } finally {
+      setStartingPersonId(null);
+    }
+  }
+
   function markConversationOpened(conversationId: string, needsResponse: boolean) {
     const priorUnread = items.find((c) => c.id === conversationId)?.venueUnread ?? 0;
     setItems((prev) => prev.map((c) => (
@@ -586,11 +724,29 @@ export function ConversationInbox({
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, email, phone, or event…"
-              aria-label="Search inbox conversations"
+              placeholder="Search conversations or people…"
+              aria-label="Search inbox conversations and people"
+              data-htc-inbox-search="true"
               className="h-9 w-full rounded-lg border border-[color:var(--htc-border-warm)] bg-card pl-8 pr-3 text-sm"
             />
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              setNewMessageOpen((open) => !open);
+              setNewMessageQuery("");
+              setNewMessagePeople([]);
+            }}
+            aria-expanded={newMessageOpen}
+            data-htc-inbox-new-message="true"
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs ${
+              newMessageOpen
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-muted-foreground"
+            }`}
+          >
+            <Plus className="h-3.5 w-3.5" /> New message
+          </button>
           <button
             type="button"
             onClick={() => setFiltersOpen((o) => !o)}
@@ -609,6 +765,72 @@ export function ConversationInbox({
             )}
           </button>
         </div>
+        {newMessageOpen ? (
+          <div
+            className="space-y-2 rounded-lg border border-border bg-muted/20 p-3"
+            data-htc-inbox-new-message-panel="true"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                New message
+              </p>
+              <button
+                type="button"
+                className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  setNewMessageOpen(false);
+                  setNewMessageQuery("");
+                  setNewMessagePeople([]);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Find a lead or client, then open their conversation to email, text, or send a portal message.
+            </p>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                ref={newMessageInputRef}
+                value={newMessageQuery}
+                onChange={(e) => setNewMessageQuery(e.target.value)}
+                placeholder="Search by name, email, or phone…"
+                aria-label="Search people for a new message"
+                data-htc-inbox-new-message-search="true"
+                className="h-9 w-full rounded-lg border border-border bg-background pl-8 pr-3 text-sm"
+              />
+            </div>
+            {newMessagePeoplePending ? (
+              <p className="text-xs text-muted-foreground">Searching…</p>
+            ) : shouldRunInboxPeopleSearch(newMessageDebounced) && newMessagePeople.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No matching leads or clients.</p>
+            ) : (
+              <ul className="max-h-48 space-y-1 overflow-y-auto">
+                {newMessagePeople.map((person) => {
+                  const key = `${person.kind}:${person.id}`;
+                  return (
+                    <li key={key}>
+                      <button
+                        type="button"
+                        disabled={startingPersonId === key}
+                        onClick={() => void openInboxPerson(person)}
+                        className="flex w-full flex-col rounded-md px-2 py-1.5 text-left hover:bg-muted disabled:opacity-50"
+                      >
+                        <span className="truncate text-sm font-medium text-foreground">{person.displayName}</span>
+                        <span className="truncate text-[11px] text-muted-foreground">
+                          {person.kind === "client" ? "Client" : "Lead"}
+                          {person.email ? ` · ${person.email}` : ""}
+                          {person.conversationId ? " · Existing conversation" : " · Start conversation"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ) : null}
       </div>
 
       {chips.length > 0 && (
@@ -913,50 +1135,108 @@ export function ConversationInbox({
                 Try again
               </button>
             </div>
-          ) : items.length === 0 ? (
-            <div className="space-y-2 p-4">
-              {hasActiveFilters ? (
-                <>
-                  <p className="text-sm font-medium text-heading">No matching conversations</p>
-                  <p className="text-xs text-muted-foreground">
-                    Nothing matches this search or filter. Clear them to see more.
-                  </p>
-                  <button type="button" onClick={clearAllFilters} className="text-xs font-medium text-primary hover:underline">
-                    Clear search and filters
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm font-medium text-heading">No conversations yet</p>
-                  <p className="text-xs text-muted-foreground">
-                    When someone emails, texts, or messages through the portal, it will show up here.
-                  </p>
-                </>
-              )}
-            </div>
           ) : (
             <>
-              {items.map((c) => (
-                <ConversationRow
-                  key={c.id}
-                  conversation={c}
-                  isActive={c.id === activeId}
-                  needsResponse={needsResponseForRow(c, needsResponseOverrides)}
-                  timeLabel={formatListTime(c.lastMessageAt, nowMs)}
-                  kindLabel={inboxListKindLabel(category)}
-                  onClick={() => setActiveId(c.id)}
-                  onNoResponseNeeded={() => void markNoResponseNeeded(c.id)}
-                />
-              ))}
-              {hasMore && (
-                <button
-                  type="button"
-                  disabled={loadingMore}
-                  onClick={() => void loadPage("append")}
-                  className="w-full px-4 py-3 text-center text-xs font-medium text-primary hover:underline disabled:opacity-50"
-                >
-                  {loadingMore ? "Loading…" : "Load more"}
-                </button>
+              {peopleVisible && shouldRunInboxPeopleSearch(searchDebounced) ? (
+                <div className="border-b border-border/60" data-htc-inbox-people-results="true">
+                  <p className="px-4 pt-3 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    People
+                  </p>
+                  {peoplePending ? (
+                    <p className="px-4 py-2 text-xs text-muted-foreground">Searching people…</p>
+                  ) : peopleResults.length === 0 ? (
+                    <p className="px-4 py-2 text-xs text-muted-foreground">No matching leads or clients.</p>
+                  ) : (
+                    <ul>
+                      {peopleResults.map((person) => {
+                        const key = `${person.kind}:${person.id}`;
+                        return (
+                          <li key={key}>
+                            <button
+                              type="button"
+                              disabled={startingPersonId === key}
+                              onClick={() => void openInboxPerson(person)}
+                              className="flex w-full flex-col gap-0.5 px-4 py-2.5 text-left hover:bg-muted/60 disabled:opacity-50"
+                            >
+                              <span className="truncate text-sm font-medium text-foreground">
+                                {person.displayName}
+                              </span>
+                              <span className="truncate text-[11px] text-muted-foreground">
+                                {person.kind === "client" ? "Client" : "Lead"}
+                                {person.email ? ` · ${person.email}` : ""}
+                                {person.conversationId ? " · Open conversation" : " · Start conversation"}
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              ) : null}
+
+              {items.length === 0 ? (
+                <div className="space-y-2 p-4">
+                  {hasActiveFilters ? (
+                    <>
+                      <p className="text-sm font-medium text-heading">No matching conversations</p>
+                      <p className="text-xs text-muted-foreground">
+                        {peopleResults.length > 0
+                          ? "No conversation threads match — pick someone under People to start messaging."
+                          : "Nothing matches this search or filter. Clear them to see more."}
+                      </p>
+                      {peopleResults.length === 0 ? (
+                        <button type="button" onClick={clearAllFilters} className="text-xs font-medium text-primary hover:underline">
+                          Clear search and filters
+                        </button>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-medium text-heading">No conversations yet</p>
+                      <p className="text-xs text-muted-foreground">
+                        Use New message to email, text, or send a portal message — or wait for someone to write in.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setNewMessageOpen(true)}
+                        className="text-xs font-medium text-primary hover:underline"
+                      >
+                        New message
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {shouldRunInboxPeopleSearch(searchDebounced) && category !== "vendors" ? (
+                    <p className="px-4 pt-3 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Conversations
+                    </p>
+                  ) : null}
+                  {items.map((c) => (
+                    <ConversationRow
+                      key={c.id}
+                      conversation={c}
+                      isActive={c.id === activeId}
+                      needsResponse={needsResponseForRow(c, needsResponseOverrides)}
+                      timeLabel={formatListTime(c.lastMessageAt, nowMs)}
+                      kindLabel={inboxListKindLabel(category)}
+                      onClick={() => setActiveId(c.id)}
+                      onNoResponseNeeded={() => void markNoResponseNeeded(c.id)}
+                    />
+                  ))}
+                  {hasMore && (
+                    <button
+                      type="button"
+                      disabled={loadingMore}
+                      onClick={() => void loadPage("append")}
+                      className="w-full px-4 py-3 text-center text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                    >
+                      {loadingMore ? "Loading…" : "Load more"}
+                    </button>
+                  )}
+                </>
               )}
             </>
           )}
