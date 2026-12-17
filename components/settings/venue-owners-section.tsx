@@ -191,11 +191,16 @@ export function VenueOwnersSection({
   }
 
   async function handleInviteLater(owner: StaffMember) {
+    const wasPending = owner.ownerInvitePending;
     setInvitingId(owner.id);
     const result = await inviteRecordedOwnerAction(owner.id);
     setInvitingId(null);
     if (result.ok) {
-      toast.success(`Invitation sent to ${owner.email ?? owner.name}`);
+      toast.success(
+        wasPending
+          ? `Invitation resent to ${owner.email ?? owner.name}`
+          : `Invitation sent to ${owner.email ?? owner.name}`,
+      );
       setOwners((prev) =>
         prev.map((p) =>
           p.id === owner.id
@@ -273,6 +278,8 @@ export function VenueOwnersSection({
                   owner.isOwner &&
                   !owner.acceptedAt &&
                   !owner.ownerInvitePending;
+                const canResendInvite =
+                  canManage && owner.ownerInvitePending && !owner.acceptedAt;
                 const canCancelInvite =
                   canManage && owner.ownerInvitePending && !owner.acceptedAt;
                 const canRemove =
@@ -309,8 +316,21 @@ export function VenueOwnersSection({
                           size="sm"
                           disabled={invitingId === owner.id}
                           onClick={() => handleInviteLater(owner)}
+                          data-testid="owner-invite"
                         >
                           {invitingId === owner.id ? "Sending…" : "Invite"}
+                        </Button>
+                      )}
+                      {canResendInvite && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={invitingId === owner.id}
+                          onClick={() => handleInviteLater(owner)}
+                          data-testid="owner-resend-invite"
+                        >
+                          {invitingId === owner.id ? "Sending…" : "Resend"}
                         </Button>
                       )}
                       {canCancelInvite && (
@@ -319,6 +339,7 @@ export function VenueOwnersSection({
                           variant="ghost"
                           size="sm"
                           onClick={() => setRemoving(owner)}
+                          data-testid="owner-cancel-invite"
                         >
                           Cancel invite
                         </Button>

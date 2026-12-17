@@ -40,12 +40,14 @@ export type LegalAcceptanceMethod =
   | "Venue Signup"
   | "Couple Invitation"
   | "Vendor Invitation"
+  | "Team Invitation"
   | "Version Update";
 
 export const LEGAL_ACCEPTANCE_METHODS = [
   "Venue Signup",
   "Couple Invitation",
   "Vendor Invitation",
+  "Team Invitation",
   "Version Update",
 ] as const satisfies readonly LegalAcceptanceMethod[];
 

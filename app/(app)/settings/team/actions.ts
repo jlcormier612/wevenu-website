@@ -6,6 +6,7 @@ import {
   inviteRecordedOwner,
   recordOwnerMember,
   removeStaffMember,
+  resendStaffInvitation,
   transferVenueOwnership,
   updateStaffAccess,
   updateStaffRole,
@@ -53,11 +54,23 @@ export async function recordOwnerMemberAction(input: {
   return result as TeamActionResult;
 }
 
-/** Invite a recorded (not-yet-invited) Owner to HTC. */
+/** Invite or resend an Owner invitation (rotates token when already pending). */
 export async function inviteRecordedOwnerAction(
   staffId: string,
 ): Promise<TeamActionResult> {
   const result = await inviteRecordedOwner(staffId);
+  if ("ok" in result && result.ok) {
+    revalidatePath("/settings/team");
+    revalidatePath("/settings/business");
+  }
+  return result as TeamActionResult;
+}
+
+/** Resend a pending team-member invitation. */
+export async function resendTeamInviteAction(
+  staffId: string,
+): Promise<TeamActionResult> {
+  const result = await resendStaffInvitation(staffId);
   if ("ok" in result && result.ok) {
     revalidatePath("/settings/team");
     revalidatePath("/settings/business");

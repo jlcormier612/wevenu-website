@@ -42,6 +42,7 @@ import {
   inviteTeamMemberAction,
   inviteRecordedOwnerAction,
   removeTeamMemberAction,
+  resendTeamInviteAction,
   updateTeamMemberAccessAction,
 } from "@/app/(app)/settings/team/actions";
 import { LibraryDeleteConfirmDialog } from "@/components/library/library-delete-confirm-dialog";
@@ -229,6 +230,10 @@ export function TeamRoster({
                 member.isOwner &&
                 !member.acceptedAt &&
                 !member.ownerInvitePending;
+              const canResendOwner =
+                actorIsOwner &&
+                member.ownerInvitePending &&
+                !member.acceptedAt;
               return (
               <div
                 key={member.id}
@@ -241,19 +246,24 @@ export function TeamRoster({
                   </p>
                   <p className="text-xs text-muted-foreground">{state}</p>
                 </div>
-                {canInviteOwner ? (
+                {(canInviteOwner || canResendOwner) ? (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className="shrink-0"
                     disabled={invitingOwnerId === member.id}
+                    data-testid={canResendOwner ? "owner-resend-invite" : "owner-invite"}
                     onClick={async () => {
                       setInvitingOwnerId(member.id);
                       const result = await inviteRecordedOwnerAction(member.id);
                       setInvitingOwnerId(null);
                       if (result.ok) {
-                        toast.success(`Invitation sent to ${member.email ?? member.name}`);
+                        toast.success(
+                          canResendOwner
+                            ? `Invitation resent to ${member.email ?? member.name}`
+                            : `Invitation sent to ${member.email ?? member.name}`,
+                        );
                         setMembers((prev) =>
                           prev.map((m) =>
                             m.id === member.id
@@ -270,7 +280,11 @@ export function TeamRoster({
                       }
                     }}
                   >
-                    {invitingOwnerId === member.id ? "Sending…" : "Invite"}
+                    {invitingOwnerId === member.id
+                      ? "Sending…"
+                      : canResendOwner
+                        ? "Resend"
+                        : "Invite"}
                   </Button>
                 ) : null}
               </div>
@@ -359,7 +373,7 @@ export function TeamRoster({
           {staffPending.map((member) => (
             <div
               key={member.id}
-              className="flex items-center gap-3 border-b py-2 opacity-70 last:border-0"
+              className="flex items-center gap-3 border-b py-2 last:border-0"
             >
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted/50 text-xs font-semibold text-muted-foreground">
                 {initials(member.name)}
@@ -373,6 +387,35 @@ export function TeamRoster({
               <span className="inline-flex items-center rounded bg-yellow-50 px-2 py-0.5 text-xs font-medium text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400">
                 Invited
               </span>
+              {canInvite && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0"
+                  disabled={invitingOwnerId === member.id}
+                  data-testid="staff-resend-invite"
+                  onClick={async () => {
+                    setInvitingOwnerId(member.id);
+                    const result = await resendTeamInviteAction(member.id);
+                    setInvitingOwnerId(null);
+                    if (result.ok) {
+                      toast.success(`Invitation resent to ${member.email ?? member.name}`);
+                      setMembers((prev) =>
+                        prev.map((m) =>
+                          m.id === member.id
+                            ? { ...m, invitedAt: new Date().toISOString() }
+                            : m,
+                        ),
+                      );
+                    } else {
+                      toast.error(result.error ?? "Could not resend invitation");
+                    }
+                  }}
+                >
+                  {invitingOwnerId === member.id ? "Sending…" : "Resend"}
+                </Button>
+              )}
               {canRemove && (
                 <Button
                   variant="ghost"

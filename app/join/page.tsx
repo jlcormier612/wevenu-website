@@ -4,7 +4,6 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { signOutToAcceptInviteAction } from "@/app/join/actions";
 import { peekPendingInvitationEmail } from "@/lib/team/invitation-peek";
 import { acceptTeamInvitation } from "@/lib/team/service";
-import { safeLoginEmailPrefill } from "@/lib/auth/login-email-prefill";
 import {
   Card,
   CardContent,
@@ -13,6 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { AuthBrandFrame } from "@/components/auth/auth-brand-shell";
+import { TeamJoinUnauthPanel } from "@/components/team/team-join-unauth-panel";
 import Link from "next/link";
 
 interface Props {
@@ -38,27 +38,33 @@ export default async function JoinPage({ searchParams }: Props) {
     );
   }
 
-  // Check if authenticated
   if (isSupabaseConfigured) {
     const supabase = await createClient();
     const { data: { user } } = await supabase.auth.getUser();
+    const invitedEmail = await peekPendingInvitationEmail(token);
 
     if (!user) {
-      // `/login` only ever reads `?next=` (see components/auth/login-form.tsx
-      // + app/auth/actions.ts's safeInternalNextPath) — the same mechanism
-      // /vendor/accept relies on to return an invitation claimer to the
-      // right place after signing in. This previously used `?redirect=`,
-      // a param /login never reads, silently stranding every invitee here.
-      const invitedEmail = safeLoginEmailPrefill(
-        await peekPendingInvitationEmail(token),
+      // First-time invitees create an account here (product /login has no signup).
+      // Existing accounts can still choose Sign in to join.
+      return (
+        <AuthBrandFrame>
+          <Card data-testid="team-join-unauth">
+            <CardHeader className="text-center">
+              <CardTitle>Join your venue</CardTitle>
+              <CardDescription>
+                {invitedEmail
+                  ? `You were invited at ${invitedEmail}. Create your account or sign in to continue.`
+                  : "Create your account or sign in to accept this invitation."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <TeamJoinUnauthPanel token={token} inviteEmail={invitedEmail} />
+            </CardContent>
+          </Card>
+        </AuthBrandFrame>
       );
-      const login = new URLSearchParams();
-      login.set("next", `/join?token=${token}`);
-      if (invitedEmail) login.set("email", invitedEmail);
-      redirect(`/login?${login.toString()}`);
     }
 
-    // Accept the invitation
     const result = await acceptTeamInvitation(token);
 
     if (result.ok) {
@@ -66,9 +72,6 @@ export default async function JoinPage({ searchParams }: Props) {
     }
 
     if (result.error === "email_mismatch") {
-      const invitedEmail = safeLoginEmailPrefill(
-        await peekPendingInvitationEmail(token),
-      );
       const currentEmail = user.email?.trim().toLowerCase() || "";
       return (
         <AuthBrandFrame>
