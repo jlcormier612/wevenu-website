@@ -8,7 +8,6 @@ import { toast } from "sonner";
 
 import {
   saveBrandAction,
-  saveBusinessHoursAction,
   saveOwnerAction,
   saveVenueInfoAction,
   saveVenueProfileAction,
@@ -20,7 +19,6 @@ import { ImageUpload } from "@/components/ui/image-upload";
 import { Input } from "@/components/ui/input";
 import {
   BrandStep,
-  BusinessHoursStep,
   VenueDetailsStep,
   VenueInfoStep,
 } from "@/components/setup/setup-steps";
@@ -48,15 +46,13 @@ import {
 } from "@/components/ui/card";
 import type { SaveSectionResult } from "@/lib/venue/service";
 import type {
-  BusinessHourInput,
   VenueSetupErrors,
   VenueSetupInput,
 } from "@/lib/venue/types";
 
 function focusRenderedError(key: string) {
-  const id = key.startsWith("hours.")
-    ? `hours-${key.slice("hours.".length)}-open`
-    : key === "currency"
+  const id =
+    key === "currency"
       ? "settings-currency"
       : key === "weekStartsOn"
         ? "settings-week-start"
@@ -163,26 +159,7 @@ export function VenueSettings({
     [],
   );
 
-  const setHour = React.useCallback(
-    (dayOfWeek: number, patch: Partial<BusinessHourInput>) => {
-      setInput((prev) => ({
-        ...prev,
-        businessHours: prev.businessHours.map((h) =>
-          h.dayOfWeek === dayOfWeek ? { ...h, ...patch } : h,
-        ),
-      }));
-      setErrors((prev) => {
-        const key = `hours.${dayOfWeek}`;
-        if (!(key in prev)) return prev;
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
-    },
-    [],
-  );
-
-  const stepProps = { input, errors, set, setHour };
+  const stepProps = { input, errors, set };
 
   /** Dispatch a server action, surface the validator's own message, and move to a rendered field. */
   async function save(
@@ -244,15 +221,6 @@ export function VenueSettings({
         }
       >
         <VenueDetailsStep {...stepProps} />
-      </SettingsSection>
-
-      {/* 3 — Business hours */}
-      <SettingsSection
-        title="Business hours"
-        description="When your venue is open for business. These are your venue's general business hours — when your venue is open and available for business. Your tour availability is set separately, so you don't need to schedule tour times here."
-        onSave={() => save(saveBusinessHoursAction, (key) => key.startsWith("hours."))}
-      >
-        <BusinessHoursStep {...stepProps} />
       </SettingsSection>
 
       {fromSetupHub ? (

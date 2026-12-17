@@ -24,13 +24,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { inkOn, readableInk } from "@/lib/theme/public-form-surface";
 import { cn } from "@/lib/utils";
 import { normalizeVenuePhoneInput } from "@/lib/sms/phone";
 import {
   CURRENCIES,
-  DAYS_OF_WEEK,
   type Option,
   TIME_ZONES,
   VENUE_TYPES,
@@ -79,14 +77,6 @@ export const STEP_META: Record<
     whatWereDoing: "Set your venue's type, capacity, and time zone.",
     whyItMatters: "These drive availability, scheduling, and how your venue is categorized.",
     whatYouNeed: "Your venue type, maximum guest capacity, and the time zone you operate in.",
-    whatHappensNext: "Next, set your regular business hours.",
-  },
-  "business-hours": {
-    title: "Business hours",
-    description: "When your venue is open for business.",
-    whatWereDoing: "Set your venue's general business hours.",
-    whyItMatters: "These are your venue's general business hours — when your venue is open and available for business. Your tour availability is set separately, so you don't need to schedule tour times here.",
-    whatYouNeed: "Your open and close times for each day of the week.",
     whatHappensNext: "Next, choose your brand colors.",
   },
   brand: {
@@ -162,7 +152,8 @@ export type StepProps = {
     key: K,
     value: VenueSetupInput[K],
   ) => void;
-  setHour: (dayOfWeek: number, patch: Partial<BusinessHourInput>) => void;
+  /** Retained for HQ/legacy payloads; not used by customer Settings UI. */
+  setHour?: (dayOfWeek: number, patch: Partial<BusinessHourInput>) => void;
   goToStep?: (step: SetupStepId) => void;
 };
 
@@ -515,71 +506,6 @@ export function VenueDetailsStep({ input, errors, set }: StepProps) {
   );
 }
 
-// ---- Business hours ---------------------------------------------------------
-
-export function BusinessHoursStep({ input, errors, setHour }: StepProps) {
-  const byDay = new Map(input.businessHours.map((h) => [h.dayOfWeek, h]));
-  return (
-    <div className="space-y-3">
-      {DAYS_OF_WEEK.map((day) => {
-        const h = byDay.get(day.value);
-        if (!h) return null;
-        const error = errors[`hours.${day.value}`];
-        return (
-          <div
-            key={day.value}
-            className="rounded-lg border border-border p-3"
-          >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3">
-                <Switch
-                  checked={h.isOpen}
-                  onCheckedChange={(c) => setHour(day.value, { isOpen: c })}
-                  aria-label={`${day.label} open`}
-                />
-                <span className="w-24 text-sm font-medium text-heading">
-                  {day.label}
-                </span>
-              </div>
-              {h.isOpen ? (
-                <div className="flex items-center gap-2">
-                  <Input
-                    id={`hours-${day.value}-open`}
-                    type="time"
-                    value={h.openTime}
-                    aria-label={`${day.label} opening time`}
-                    aria-invalid={error ? true : undefined}
-                    onChange={(e) =>
-                      setHour(day.value, { openTime: e.target.value })
-                    }
-                    className="w-32"
-                  />
-                  <span className="text-sm text-muted-foreground">to</span>
-                  <Input
-                    type="time"
-                    value={h.closeTime}
-                    aria-label={`${day.label} closing time`}
-                    aria-invalid={error ? true : undefined}
-                    onChange={(e) =>
-                      setHour(day.value, { closeTime: e.target.value })
-                    }
-                    className="w-32"
-                  />
-                </div>
-              ) : (
-                <span className="text-sm text-muted-foreground">Closed</span>
-              )}
-            </div>
-            {error ? (
-              <p className="mt-2 text-xs text-foreground">{error}</p>
-            ) : null}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 // ---- Brand ------------------------------------------------------------------
 
 const COLOR_ROLES: {
@@ -869,13 +795,6 @@ function ReadyToGoSummary({ ownerFirstName }: { ownerFirstName: string }) {
   );
 }
 
-function formatHours(input: VenueSetupInput): string {
-  const byDay = new Map(input.businessHours.map((h) => [h.dayOfWeek, h]));
-  const open = DAYS_OF_WEEK.filter((d) => byDay.get(d.value)?.isOpen);
-  if (open.length === 0) return "Closed all week";
-  return `${open.length} day${open.length === 1 ? "" : "s"} open`;
-}
-
 export function ReviewStep({ input, goToStep }: StepProps) {
   const address = [
     input.addressLine1,
@@ -906,10 +825,6 @@ export function ReviewStep({ input, goToStep }: StepProps) {
         />
         <SummaryRow label="Capacity" value={input.capacity} />
         <SummaryRow label="Time zone" value={labelFor(TIME_ZONES, input.timezone)} />
-      </ReviewSection>
-
-      <ReviewSection title="Business hours" step="business-hours" goToStep={goToStep}>
-        <SummaryRow label="Schedule" value={formatHours(input)} />
       </ReviewSection>
 
       <ReviewSection title="Brand" step="brand" goToStep={goToStep}>

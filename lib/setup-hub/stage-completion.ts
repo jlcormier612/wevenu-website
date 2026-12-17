@@ -1,8 +1,10 @@
 /**
  * Setup Hub category completion — satisfied outcomes from authoritative data.
  * Not visit history. ready_to_invite_couples is independent and is not used here.
+ *
+ * Business hours are intentionally not part of completeness — they do not drive
+ * tours, messaging, or bookings (tour availability is separate).
  */
-import type { BusinessHourInput } from "@/lib/venue/types";
 import type { SpaceOperatingMode } from "@/lib/venue-spaces/uses";
 import { CHANNEL_HAS_VERIFICATION } from "@/lib/setup-hub/types";
 import type { LeadCaptureChannelState, SetupHubState } from "@/lib/setup-hub/types";
@@ -16,27 +18,21 @@ export function isYourVenueBasicsReady(facts: YourVenueFacts): boolean {
   return filled(facts.name) && filled(facts.email) && filled(facts.phone);
 }
 
-/** Fields named by the Your Venue card — not Venue Guide, type, capacity, or legal name. */
+/** Fields named by the Your Venue card — not Venue Guide, type, capacity, legal name, or hours. */
 export type YourVenueFacts = {
   name: string | null | undefined;
   email: string | null | undefined;
   phone: string | null | undefined;
-  businessHours: readonly BusinessHourInput[];
   logoUrl: string | null | undefined;
   heroImageUrl: string | null | undefined;
   primaryColor: string | null | undefined;
 };
-
-export function hasConfiguredBusinessHours(hours: readonly BusinessHourInput[]): boolean {
-  return hours.some((h) => h.isOpen && Boolean(h.openTime?.trim()) && Boolean(h.closeTime?.trim()));
-}
 
 export function isYourVenueComplete(facts: YourVenueFacts): boolean {
   return (
     filled(facts.name) &&
     filled(facts.email) &&
     filled(facts.phone) &&
-    hasConfiguredBusinessHours(facts.businessHours) &&
     filled(facts.logoUrl) &&
     filled(facts.heroImageUrl) &&
     filled(facts.primaryColor)

@@ -166,9 +166,9 @@ export function SetupHubOverview({
       hrefLabel: STAGE_COPY["your-venue"].destinationLabel,
       status: yourVenueStatus,
       detail: yourVenueDone
-        ? "Venue name, contact details, business hours, logo, hero image, and brand colors are in place."
+        ? "Venue name, contact details, logo, hero image, and brand colors are in place."
         : yourVenueBasics
-          ? "Basics are in place — add hours and branding when you're ready to invite clients."
+          ? "Basics are in place — add branding when you're ready to invite clients."
           : "Open Business & Brand to add your venue name and contact details.",
       required: STAGE_COPY["your-venue"].required,
     },
