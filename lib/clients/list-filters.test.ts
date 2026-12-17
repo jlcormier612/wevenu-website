@@ -6,10 +6,14 @@ import {
   CLIENT_LIST_FILTERS,
   clientListFilterHref,
   clientListRowKind,
+  clientMatchesEventYear,
   clientMatchesListFilter,
   comingUpHorizonEnd,
   countClientListFilters,
+  deriveClientListYears,
+  eventDateYear,
   parseClientListFilter,
+  parseClientListYear,
   type ClientListFilterRecord,
 } from "@/lib/clients/list-filters";
 
@@ -198,6 +202,73 @@ describe("clientListRowKind", () => {
   });
 });
 
+describe("event year filter", () => {
+  it("parses calendar years and rejects relative or junk values", () => {
+    assert.equal(parseClientListYear("2027"), 2027);
+    assert.equal(parseClientListYear("2028"), 2028);
+    assert.equal(parseClientListYear(null), null);
+    assert.equal(parseClientListYear(""), null);
+    assert.equal(parseClientListYear("this-year"), null);
+    assert.equal(parseClientListYear("27"), null);
+    assert.equal(parseClientListYear("2027-06"), null);
+  });
+
+  it("reads the calendar year from eventDate", () => {
+    assert.equal(eventDateYear("2027-06-17"), 2027);
+    assert.equal(eventDateYear("2028-01-01"), 2028);
+    assert.equal(eventDateYear(null), null);
+    assert.equal(eventDateYear(""), null);
+  });
+
+  it("null year matches everyone; a selected year requires a matching eventDate", () => {
+    const dated = client({ id: "a", eventDate: "2027-06-17" });
+    const other = client({ id: "b", eventDate: "2028-01-01" });
+    const undated = client({ id: "c", eventDate: null });
+    assert.equal(clientMatchesEventYear(dated, null), true);
+    assert.equal(clientMatchesEventYear(undated, null), true);
+    assert.equal(clientMatchesEventYear(dated, 2027), true);
+    assert.equal(clientMatchesEventYear(other, 2027), false);
+    assert.equal(clientMatchesEventYear(undated, 2027), false);
+  });
+
+  it("derives available years from the list and updates as dates change", () => {
+    assert.deepEqual(
+      deriveClientListYears([
+        client({ id: "a", eventDate: "2028-01-01" }),
+        client({ id: "b", eventDate: "2027-06-17" }),
+        client({ id: "c", eventDate: "2027-12-01" }),
+        client({ id: "d", eventDate: null }),
+      ]),
+      [2027, 2028],
+    );
+    assert.deepEqual(deriveClientListYears([client({ id: "x", eventDate: null })]), []);
+  });
+
+  it("composes with operational buckets in pill counts", () => {
+    const membership = ctx({ bookedClientIds: new Set(["y27", "y28", "past26"]) });
+    const rows = [
+      client({ id: "y27", eventDate: "2027-06-17" }),
+      client({ id: "y28", eventDate: "2028-08-12" }),
+      client({ id: "past26", eventDate: "2026-08-01" }),
+      client({ id: "contact", eventDate: null }),
+    ];
+    const allYears = countClientListFilters(rows, membership, null);
+    const only2027 = countClientListFilters(rows, membership, 2027);
+    assert.equal(allYears.all, 2); // y27 + y28
+    assert.equal(allYears.past, 1);
+    assert.equal(only2027.all, 1); // y27 only
+    assert.equal(only2027.past, 0);
+    assert.equal(
+      clientMatchesListFilter(rows[0], "all", membership) && clientMatchesEventYear(rows[0], 2027),
+      true,
+    );
+    assert.equal(
+      clientMatchesListFilter(rows[1], "all", membership) && clientMatchesEventYear(rows[1], 2027),
+      false,
+    );
+  });
+});
+
 describe("Needs Attention conditions", () => {
   it("uses past-due payment, past-due required tasks, and needs_response — not unread or unsigned contracts", () => {
     const src = readFileSync(new URL("./repository.ts", import.meta.url), "utf8");
@@ -217,5 +288,13 @@ describe("Needs Attention conditions", () => {
     assert.match(list, /formatClientAttentionPrimary/);
     assert.match(list, /attention-reason-/);
     assert.match(list, /attentionByClientId/);
+  });
+
+  it("Clients list exposes a year select wired to soft-URL year", () => {
+    const list = readFileSync(new URL("../../components/clients/client-list.tsx", import.meta.url), "utf8");
+    assert.match(list, /clients-year-filter/);
+    assert.match(list, /deriveClientListYears/);
+    assert.match(list, /clientMatchesEventYear/);
+    assert.match(list, /setYear/);
   });
 });

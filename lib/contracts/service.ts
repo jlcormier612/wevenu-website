@@ -1642,6 +1642,7 @@ export async function signContractByToken(
   token: string,
   signerName: string,
   consent: boolean,
+  initials: { key: string; label?: string; text: string }[] = [],
 ): Promise<{ ok: boolean; message?: string; clientId?: string | null; celebrated?: boolean; fullyExecuted?: boolean }> {
   if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
   if (!signerName.trim()) return { ok: false, message: "Please enter your full name." };
@@ -1666,8 +1667,21 @@ export async function signContractByToken(
     return { ok: false, message: "This contract is not available for signing." };
   }
 
+  const { validateInitialsCompletions } = await import("@/lib/contracts/initials-anchors");
+  const initialsGate = validateInitialsCompletions(contractRow.content, initials);
+  if (!initialsGate.ok) return { ok: false, message: initialsGate.message };
+
   const contentHash = hashContractContent(contractRow.content);
   const isLegacy = contractRow.tokenSigner?.legacy === true || !contractRow.tokenSigner?.id;
+
+  // Initials evidence is stored only on the per-signer RPC path.
+  if (isLegacy && initialsGate.normalized.length > 0) {
+    return {
+      ok: false,
+      message:
+        "This agreement uses an older signing link that cannot record initials. Please ask the venue for a new signing link.",
+    };
+  }
 
   if (!isLegacy) {
     if (contractRow.tokenSigner?.signerType === "venue") {
@@ -1685,12 +1699,20 @@ export async function signContractByToken(
       p_consent: consent,
       p_consent_text: CONTRACT_SIGNATURE_CONSENT_TEXT,
       p_content_hash: contentHash,
+      p_initials: initialsGate.normalized.map((n) => ({
+        key: n.key,
+        label: n.label,
+        text: n.text,
+      })),
     });
     if (error) return { ok: false, message: error.message };
     const result = data as { ok: boolean; celebrated?: boolean; fully_executed?: boolean; reason?: string } | null;
     if (!result?.ok) {
       if (result?.reason === "content_hash_mismatch") {
         return { ok: false, message: "This agreement could not be completed because its content no longer matches what was signed. Please contact the venue." };
+      }
+      if (result?.reason === "initials_required" || result?.reason === "initials_invalid") {
+        return { ok: false, message: "Please complete every required initials field before signing." };
       }
       return { ok: false, message: "This contract is not available for signing." };
     }

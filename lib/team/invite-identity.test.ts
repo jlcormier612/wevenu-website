@@ -69,6 +69,12 @@ describe("accept_team_invitation identity boundary", () => {
     assert.doesNotMatch(joinPage, /acceptTeamInvitation\(token\)[\s\S]*Switch account[\s\S]*acceptTeamInvitation/);
   });
 
+  it("unauthenticated invitees get create-account (not login-only redirect)", () => {
+    assert.match(joinPage, /TeamJoinUnauthPanel/);
+    assert.match(joinActions, /createTeamAccountAndAcceptAction/);
+    assert.doesNotMatch(joinPage, /redirect\(`\/login\?\$\{login/);
+  });
+
   it("invitation cannot be replayed after a successful consume", () => {
     assert.match(sql, /invite_token = null/);
     assert.match(sql, /accepted_at is null/);

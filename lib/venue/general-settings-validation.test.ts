@@ -8,6 +8,7 @@ import {
   sectionSaveNotice,
   validateGeneralSettings,
   validateStep,
+  validateVenueSetup,
 } from "./validation";
 
 function card() {
@@ -108,7 +109,7 @@ describe("existing section rules", () => {
       { dayOfWeek: 0, isOpen: true, openTime: "22:00", closeTime: "09:00" },
     ];
     assert.equal(
-      validateStep("business-hours", hours)["hours.0"],
+      validateVenueSetup(hours)["hours.0"],
       "Closing time must be after opening time.",
     );
   });

@@ -7,8 +7,9 @@ export async function signContractAction(
   token: string,
   signerName: string,
   consent: boolean,
+  initials: { key: string; label?: string; text: string }[] = [],
 ): Promise<{ ok: boolean; message?: string; celebrated?: boolean }> {
-  const result = await signContractByToken(token, signerName, consent);
+  const result = await signContractByToken(token, signerName, consent, initials);
   if (result.ok && result.clientId) {
     // Refresh the linked lead's commitment score — contract signed = milestone.
     // clientId comes from signContractByToken's own token-validated lookup

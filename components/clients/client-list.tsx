@@ -34,19 +34,24 @@ import {
 import {
   CLIENT_LIST_FILTERS,
   clientListRowKind,
+  clientMatchesEventYear,
   clientMatchesListFilter,
   countClientListFilters,
+  deriveClientListYears,
   isPortalActivationFilter,
   parseClientListFilter,
+  parseClientListYear,
   comingUpHorizonEnd,
   type ClientListFilterKey,
 } from "@/lib/clients/list-filters";
 import {
-  clientsFilterHref,
+  clientsListHref,
   filterFromPopState,
   resolveClientListFilter,
+  resolveClientListYear,
   shouldPersistStickyFilter,
   softClientsHistoryState,
+  yearFromPopState,
 } from "@/lib/clients/soft-url";
 import {
   formatClientAttentionPrimary,
@@ -119,6 +124,7 @@ export function ClientList({
   const searchParams = useSearchParams();
   const navPending = useNavigationPending();
   const urlFilter = parseClientListFilter(searchParams.get("filter"));
+  const urlYear = parseClientListYear(searchParams.get("year"));
   const [query, setQuery] = React.useState("");
   const [storedFilter, setStoredFilter] = React.useState<ClientListFilterKey>(() => {
     const saved = loadSavedFilter();
@@ -127,25 +133,43 @@ export function ClientList({
   });
   /** Soft-URL committed filter — wins over stale useSearchParams after history sync. */
   const [softCommitted, setSoftCommitted] = React.useState<ClientListFilterKey | null>(null);
+  /** Soft-URL year — `undefined` means “not soft-committed yet” (fall back to URL). */
+  const [softYear, setSoftYear] = React.useState<number | null | undefined>(undefined);
   const [sort, setSort] = React.useState<SortKey>("event_asc");
   const filter = resolveClientListFilter({
     softCommitted,
     urlFilter,
     stickyFilter: storedFilter,
   });
+  const year = resolveClientListYear({ softCommitted: softYear, urlYear });
   const portalMode = isPortalActivationFilter(filter);
   const searchParamsKey = searchParams.toString();
 
   // Real App Router navigations (Dashboard / Booked→Clients deep-links) update
   // searchParams — adopt them and clear soft commit so URL wins explicitly.
   React.useEffect(() => {
-    if (!urlFilter) return;
-    setSoftCommitted(urlFilter);
-    if (shouldPersistStickyFilter(urlFilter)) {
-      setStoredFilter(urlFilter);
-      persistFilter(urlFilter);
+    if (urlFilter) {
+      setSoftCommitted(urlFilter);
+      if (shouldPersistStickyFilter(urlFilter)) {
+        setStoredFilter(urlFilter);
+        persistFilter(urlFilter);
+      }
     }
-  }, [urlFilter, searchParamsKey]);
+    setSoftYear(urlYear);
+  }, [urlFilter, urlYear, searchParamsKey]);
+
+  const pushClientsSoftUrl = React.useCallback((
+    nextFilter: ClientListFilterKey,
+    nextYear: number | null,
+  ) => {
+    const href = clientsListHref(pathname, searchParamsKey, {
+      filter: nextFilter,
+      year: nextYear,
+    });
+    const state = softClientsHistoryState(nextFilter, nextYear);
+    // Soft-URL: History API only — no router.replace / layout remount.
+    window.history.pushState(state, "", href);
+  }, [pathname, searchParamsKey]);
 
   const setFilter = React.useCallback((next: ClientListFilterKey) => {
     setSoftCommitted(next);
@@ -153,21 +177,34 @@ export function ClientList({
       setStoredFilter(next);
       persistFilter(next);
     }
-    const href = clientsFilterHref(pathname, searchParamsKey, next);
-    const state = softClientsHistoryState(next);
-    // Soft-URL: History API only — no router.replace / layout remount.
-    window.history.pushState(state, "", href);
-  }, [pathname, searchParamsKey]);
+    pushClientsSoftUrl(next, year);
+  }, [pushClientsSoftUrl, year]);
+
+  const setYear = React.useCallback((next: number | null) => {
+    setSoftYear(next);
+    pushClientsSoftUrl(filter, next);
+  }, [pushClientsSoftUrl, filter]);
+
+  const clearListFilters = React.useCallback(() => {
+    setQuery("");
+    setSoftCommitted("all");
+    setStoredFilter("all");
+    persistFilter("all");
+    setSoftYear(null);
+    pushClientsSoftUrl("all", null);
+  }, [pushClientsSoftUrl]);
 
   React.useEffect(() => {
     function onPopState(event: PopStateEvent) {
-      const next =
+      const nextFilter =
         filterFromPopState(event.state, window.location.search) ??
         storedFilter;
-      setSoftCommitted(next);
-      if (shouldPersistStickyFilter(next)) {
-        setStoredFilter(next);
-        persistFilter(next);
+      const nextYear = yearFromPopState(event.state, window.location.search);
+      setSoftCommitted(nextFilter);
+      setSoftYear(nextYear);
+      if (shouldPersistStickyFilter(nextFilter)) {
+        setStoredFilter(nextFilter);
+        persistFilter(nextFilter);
       }
     }
     window.addEventListener("popstate", onPopState);
@@ -181,10 +218,29 @@ export function ClientList({
     [today, comingUpOut, attentionClientIds, bookedClientIds],
   );
 
+  const availableYears = React.useMemo(() => deriveClientListYears(clients), [clients]);
+
+  // If the selected year disappears from data, fall back to all years.
+  React.useEffect(() => {
+    if (year != null && availableYears.length > 0 && !availableYears.includes(year)) {
+      setSoftYear(null);
+      pushClientsSoftUrl(filter, null);
+    }
+  }, [year, availableYears, filter, pushClientsSoftUrl]);
+
+  const yearSelectItems = React.useMemo(
+    () => [
+      { value: "all", label: "All years" },
+      ...availableYears.map((y) => ({ value: String(y), label: String(y) })),
+    ],
+    [availableYears],
+  );
+
   const filtered = React.useMemo(() => {
     const q = query.toLowerCase().trim();
     const base = clients.filter((c) => {
       if (!clientMatchesListFilter(c, filter, filterCtx)) return false;
+      if (!clientMatchesEventYear(c, year)) return false;
       if (!q) return true;
       return [c.firstName, c.lastName, c.partnerFirstName, c.partnerLastName, c.email, c.eventType]
         .some((v) => v?.toLowerCase().includes(q));
@@ -209,9 +265,12 @@ export function ClientList({
       }
     });
     return sorted;
-  }, [clients, query, filter, sort, filterCtx, portalMode, portalActivationByClientId]);
+  }, [clients, query, filter, year, sort, filterCtx, portalMode, portalActivationByClientId]);
 
-  const counts = React.useMemo(() => countClientListFilters(clients, filterCtx), [clients, filterCtx]);
+  const counts = React.useMemo(
+    () => countClientListFilters(clients, filterCtx, year),
+    [clients, filterCtx, year],
+  );
 
   // A wedding happening today is the one fact the pills don't already say.
   const weddingDayToday = React.useMemo(
@@ -225,6 +284,7 @@ export function ClientList({
       data-testid="clients-list-root"
       data-clients-soft-filter={softCommitted != null ? "1" : "0"}
       data-clients-filter={filter}
+      data-clients-year={year == null ? "all" : String(year)}
     >
       {portalMode && portalActivationProgress ? (
         <div
@@ -269,6 +329,26 @@ export function ClientList({
             <Input value={query} onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by client or event type…" className="border-[color:var(--htc-border-warm)] bg-card pl-9" />
           </div>
+          {availableYears.length > 0 ? (
+            <Select
+              value={year == null ? "all" : String(year)}
+              onValueChange={(v) => setYear(v === "all" ? null : Number(v))}
+              items={yearSelectItems}
+            >
+              <SelectTrigger
+                className="h-9 w-full border-[color:var(--htc-border-warm)] bg-card sm:w-36 text-sm text-muted-foreground"
+                data-testid="clients-year-filter"
+                aria-label="Filter by event year"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {yearSelectItems.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : null}
           <Select value={sort} onValueChange={(v) => setSort(v as SortKey)} items={SORT_OPTIONS}>
             <SelectTrigger className="h-9 w-full border-[color:var(--htc-border-warm)] bg-card sm:w-52 text-sm text-muted-foreground">
               <SelectValue />
@@ -348,7 +428,7 @@ export function ClientList({
               .
             </p>
           ) : null}
-          <Button variant="link" size="sm" className="mt-1" onClick={() => { setQuery(""); setFilter("all"); }}>Clear filters</Button>
+          <Button variant="link" size="sm" className="mt-1" onClick={clearListFilters}>Clear filters</Button>
         </div>
       )}
 

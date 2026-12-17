@@ -27,6 +27,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { clientDisplayName } from "@/lib/clients/constants";
 import type { Client } from "@/lib/clients/types";
 import { DEFERRED_MERGE_FIELD_KEYS, MERGE_FIELDS } from "@/lib/contracts/constants";
+import {
+  allocateClientInitialsToken,
+  parseClientInitialsAnchors,
+  presentInitialsAnchorsForSigning,
+} from "@/lib/contracts/initials-anchors";
 import type { ContractErrors, ContractTemplate } from "@/lib/contracts/types";
 import type { ClientContact } from "@/lib/contacts/types";
 import type { ContractSigner } from "@/lib/contracts/signers";
@@ -202,9 +207,7 @@ export function ContractBuilder({
     });
   }
 
-  function insertSmartField(key: string) {
-    if ((DEFERRED_MERGE_FIELD_KEYS as readonly string[]).includes(key)) return;
-    const token = `{{${key}}}`;
+  function insertTokenAtCursor(token: string) {
     const el = contentRef.current;
     if (!el) {
       setContent((c) => `${c}${token}`);
@@ -219,6 +222,21 @@ export function ContractBuilder({
       const pos = start + token.length;
       el.setSelectionRange(pos, pos);
     });
+  }
+
+  function insertSmartField(key: string) {
+    if ((DEFERRED_MERGE_FIELD_KEYS as readonly string[]).includes(key)) return;
+    insertTokenAtCursor(`{{${key}}}`);
+  }
+
+  function insertInitialsField() {
+    const raw =
+      typeof window !== "undefined"
+        ? window.prompt("Label for this initials spot (e.g. Cancellation policy)", "")
+        : "";
+    if (raw === null) return;
+    const { token } = allocateClientInitialsToken(content, raw);
+    insertTokenAtCursor(token);
   }
 
   async function resolvePreview(): Promise<string | null> {
@@ -602,6 +620,17 @@ export function ContractBuilder({
             Click to insert a field at the cursor. Only values with a source at contract time are listed. They resolve on Preview and Send — not while you edit.
           </p>
           <div className="space-y-2">
+            <button
+              type="button"
+              className="htc-merge-field-chip w-full rounded-lg border border-border px-3 py-2 text-left"
+              onClick={insertInitialsField}
+              data-testid="insert-client-initials"
+            >
+              <p className="font-mono text-xs font-medium text-primary">{`{{client_initials:…}}`}</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Required initials spot — couples must initial here before they can sign
+              </p>
+            </button>
             {MERGE_FIELDS.map((f) => (
               <button
                 key={f.key}
@@ -642,9 +671,11 @@ export function ContractBuilder({
       >
         <ContractSigningArtifact
           title={title || "Contract preview"}
-          content={previewContent ?? ""}
+          content={presentInitialsAnchorsForSigning(previewContent ?? "")}
           brand={brand}
-          signatureSlot={<SignForm preview />}
+          signatureSlot={
+            <SignForm preview initialsAnchors={parseClientInitialsAnchors(previewContent ?? "")} />
+          }
         />
       </ArtifactReviewOverlay>
 
@@ -688,9 +719,11 @@ export function ContractBuilder({
         >
           <ContractSigningArtifact
             title={title || draft?.title || "Contract"}
-            content={previewContent ?? ""}
+            content={presentInitialsAnchorsForSigning(previewContent ?? "")}
             brand={brand}
-            signatureSlot={<SignForm preview />}
+            signatureSlot={
+              <SignForm preview initialsAnchors={parseClientInitialsAnchors(previewContent ?? "")} />
+            }
           />
         </ArtifactReviewOverlay>
       )}

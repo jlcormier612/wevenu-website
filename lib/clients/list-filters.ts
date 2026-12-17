@@ -166,10 +166,54 @@ export function clientListRowKind(
 export function countClientListFilters(
   clients: ClientListFilterRecord[],
   ctx: ClientListFilterContext,
+  year: number | null = null,
 ): Record<Exclude<ClientListFilterKey, "portal_activation">, number> {
   const counts = {} as Record<Exclude<ClientListFilterKey, "portal_activation">, number>;
   for (const { key } of CLIENT_LIST_FILTERS) {
-    counts[key] = clients.filter((c) => clientMatchesListFilter(c, key, ctx)).length;
+    counts[key] = clients.filter(
+      (c) => clientMatchesListFilter(c, key, ctx) && clientMatchesEventYear(c, year),
+    ).length;
   }
   return counts;
+}
+
+/** Calendar year from an ISO event date (YYYY-MM-DD). Invalid / missing → null. */
+export function eventDateYear(eventDate: string | null | undefined): number | null {
+  if (!eventDate || eventDate.length < 4) return null;
+  const y = Number(eventDate.slice(0, 4));
+  if (!Number.isInteger(y) || y < 1000 || y > 9999) return null;
+  return y;
+}
+
+/**
+ * Secondary Clients list year filter. `null` = all years.
+ * Rows without a usable event date never match a selected year.
+ */
+export function clientMatchesEventYear(
+  client: Pick<ClientListFilterRecord, "eventDate">,
+  year: number | null,
+): boolean {
+  if (year == null) return true;
+  return eventDateYear(client.eventDate) === year;
+}
+
+/** Distinct event-date years present in the list, ascending. Auto-updates as data changes. */
+export function deriveClientListYears(
+  clients: Pick<ClientListFilterRecord, "eventDate">[],
+): number[] {
+  const years = new Set<number>();
+  for (const c of clients) {
+    const y = eventDateYear(c.eventDate);
+    if (y != null) years.add(y);
+  }
+  return [...years].sort((a, b) => a - b);
+}
+
+/** Parse `?year=` — accepts a 4-digit calendar year only. */
+export function parseClientListYear(value: string | null | undefined): number | null {
+  if (!value) return null;
+  if (!/^\d{4}$/.test(value)) return null;
+  const y = Number(value);
+  if (!Number.isInteger(y) || y < 1000 || y > 9999) return null;
+  return y;
 }

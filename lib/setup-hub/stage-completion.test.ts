@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
-import type { BusinessHourInput } from "@/lib/venue/types";
 import {
   isBringYourBusinessComplete,
   isCalendarAvailabilityComplete,
@@ -16,20 +15,11 @@ import {
   type YourVenueFacts,
 } from "@/lib/setup-hub/stage-completion";
 
-const openHours: BusinessHourInput[] = [
-  { dayOfWeek: 1, isOpen: true, openTime: "09:00", closeTime: "17:00" },
-];
-
-const closedHours: BusinessHourInput[] = [
-  { dayOfWeek: 1, isOpen: false, openTime: "", closeTime: "" },
-];
-
 function venueFacts(partial: Partial<YourVenueFacts> = {}): YourVenueFacts {
   return {
     name: "Willow",
     email: "hello@willow.test",
     phone: "555-0100",
-    businessHours: openHours,
     logoUrl: "https://cdn.example.com/logo.png",
     heroImageUrl: "https://cdn.example.com/hero.jpg",
     primaryColor: "#4A3F35",
@@ -49,11 +39,11 @@ describe("Your Venue completion", () => {
     assert.equal(isYourVenueComplete(venueFacts({ logoUrl: null })), false);
     assert.equal(isYourVenueComplete(venueFacts({ heroImageUrl: " " })), false);
     assert.equal(isYourVenueComplete(venueFacts({ primaryColor: null })), false);
-    assert.equal(isYourVenueComplete(venueFacts({ businessHours: closedHours })), false);
   });
 
-  it("does not require Venue Guide, legal name, venue type, or capacity", () => {
+  it("does not require business hours, Venue Guide, legal name, venue type, or capacity", () => {
     const facts = venueFacts();
+    assert.equal("businessHours" in facts, false);
     assert.equal("story" in facts, false);
     assert.equal("businessName" in facts, false);
     assert.equal("venueType" in facts, false);
@@ -70,7 +60,17 @@ describe("Your Venue completion", () => {
     assert.doesNotMatch(overview, /Venue Guide/);
     const fn = readFileSync(resolve("lib/setup-hub/stage-completion.ts"), "utf8");
     const yourVenueFn = fn.slice(fn.indexOf("export function isYourVenueComplete"), fn.indexOf("export function isCalendarAvailabilityComplete"));
-    assert.doesNotMatch(yourVenueFn, /reviewedAt|readyToInviteCouples|story|venueGuide/);
+    assert.doesNotMatch(yourVenueFn, /reviewedAt|readyToInviteCouples|story|venueGuide|businessHours|hasConfiguredBusinessHours/);
+  });
+
+  it("Settings Business & Brand no longer exposes a Business hours section", () => {
+    const settings = readFileSync(resolve("components/settings/venue-settings.tsx"), "utf8");
+    assert.doesNotMatch(settings, /Business hours/);
+    assert.doesNotMatch(settings, /BusinessHoursStep|saveBusinessHoursAction/);
+    assert.doesNotMatch(
+      readFileSync(resolve("lib/venue/validation.ts"), "utf8"),
+      /"business-hours"/,
+    );
   });
 });
 

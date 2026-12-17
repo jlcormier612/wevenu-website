@@ -403,11 +403,18 @@ export async function saveVenueProfileSection(
   });
 }
 
-/** Save: all seven business-hours rows via upsert. */
+/**
+ * Persist business-hours rows for authorized backend paths (e.g. HQ).
+ * Not exposed in venue Settings / Setup Hub UI.
+ */
 export async function saveBusinessHoursSection(
   input: VenueSetupInput,
 ): Promise<SaveSectionResult> {
-  const errors = validateStep("business-hours", input);
+  const all = validateVenueSetup(input);
+  const errors: VenueSetupErrors = {};
+  for (const [key, message] of Object.entries(all)) {
+    if (key.startsWith("hours.")) errors[key] = message;
+  }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return withVenue(async (supabase, venueId) => {
     await repository.upsertBusinessHours(supabase, venueId, input.businessHours);

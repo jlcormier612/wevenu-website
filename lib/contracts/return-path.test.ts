@@ -23,7 +23,7 @@ describe("signing confirmation uses greetingFirstName", () => {
     const src = readFileSync(resolve("app/sign/[token]/sign-form.tsx"), "utf8");
     assert.match(src, /greetingFirstName/);
     assert.match(src, /Thank you, \{thankYouName\}/);
-    assert.match(src, /signContractAction\(token, name, consent\)/);
+    assert.match(src, /signContractAction\(token, name, consent, initials\)/);
     assert.doesNotMatch(src, /Thank you, \{name\}\./);
   });
 });

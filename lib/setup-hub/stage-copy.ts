@@ -32,7 +32,7 @@ function fromCrosswalk(
 
 export const STAGE_COPY: Record<SetupStageKey, StageCopy> = {
   "your-venue": fromCrosswalk("your-venue", {
-    what: "Start with your venue name and contact details. Add business hours, logo, hero image, and brand colors when you're ready.",
+    what: "Start with your venue name and contact details. Add logo, hero image, and brand colors when you're ready.",
     why: "Spaces and contact info help Hello to Cheers know where events happen. Branding shows on emails, contracts, and client pages — polish it anytime.",
     whatToDo: "Open Business & Brand. Name and contact are enough to keep going; logo and hero can wait until before you invite clients.",
   }),

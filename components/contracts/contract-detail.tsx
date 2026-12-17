@@ -56,6 +56,11 @@ import { venueCalendarDateFromValue } from "@/lib/venue/timezone";
 import { resolveContractBrandPresentation, type ContractBrandingSnapshot } from "@/lib/contracts/branding";
 import { renderExecutedContractContent } from "@/lib/contracts/executed-content";
 import {
+  fillCompletedInitialsAnchors,
+  parseClientInitialsAnchors,
+  presentInitialsAnchorsForSigning,
+} from "@/lib/contracts/initials-anchors";
+import {
   anyClientHasSigned,
   CONTRACT_SIGNATURE_CONSENT_TEXT,
   deriveContractSigningUiState,
@@ -728,8 +733,13 @@ export function ContractDetail({
           <CardContent>
             <div className="rounded-lg border border-border bg-background p-6 font-sans text-sm text-foreground whitespace-pre-wrap leading-relaxed">
               {contract.status === "signed"
-                ? renderExecutedContractContent(contract.content, signers, { status: contract.status })
-                : contract.content}
+                ? renderExecutedContractContent(contract.content, signers, {
+                    status: contract.status,
+                    initialsEvidence: contract.initialsEvidence,
+                  })
+                : contract.initialsEvidence?.length
+                  ? fillCompletedInitialsAnchors(contract.content, contract.initialsEvidence)
+                  : presentInitialsAnchorsForSigning(contract.content)}
             </div>
           </CardContent>
         </Card>
@@ -785,11 +795,20 @@ export function ContractDetail({
           title={contract.title}
           content={
             contract.status === "signed"
-              ? renderExecutedContractContent(contract.content, signers, { status: contract.status })
-              : contract.content
+              ? renderExecutedContractContent(contract.content, signers, {
+                  status: contract.status,
+                  initialsEvidence: contract.initialsEvidence,
+                })
+              : contract.initialsEvidence?.length
+                ? fillCompletedInitialsAnchors(contract.content, contract.initialsEvidence)
+                : presentInitialsAnchorsForSigning(contract.content)
           }
           brand={resolveContractBrandPresentation(contract.brandingSnapshot, venueBrand)}
-          signatureSlot={contract.status === "signed" ? undefined : <SignForm preview />}
+          signatureSlot={
+            contract.status === "signed" ? undefined : (
+              <SignForm preview initialsAnchors={parseClientInitialsAnchors(contract.content)} />
+            )
+          }
         />
       </ArtifactReviewOverlay>
 

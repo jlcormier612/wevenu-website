@@ -39,7 +39,8 @@ export function isValidTime(value: string): boolean {
 export const SETUP_STEPS = [
   "venue-info",
   "venue-details",
-  "business-hours",
+  // Business hours removed from customer setup/settings — they do not drive
+  // tours, messaging, or bookings. Rows may still exist in DB / HQ payloads.
   "brand",
   "owner",
   // Pre-Launch Commercial Readiness, Initiative 1 (2026-08-03) — Guided
@@ -75,7 +76,6 @@ export const STEP_FIELDS: Record<SetupStepId, string[]> = {
     "country",
   ],
   "venue-details": ["venueType", "capacity", "timezone"],
-  "business-hours": ["businessHours"],
   brand: ["primaryColor", "secondaryColor", "accentColor", "neutralColor"],
   owner: ["ownerFullName", "ownerEmail", "ownerTitle", "currency", "weekStartsOn"],
   "bring-your-business": [],
@@ -108,7 +108,6 @@ export type SetupStageId = (typeof SETUP_STAGES)[number]["id"];
 export const STAGE_FOR_STEP: Record<SetupStepId, SetupStageId> = {
   "venue-info": "venue",
   "venue-details": "venue",
-  "business-hours": "venue",
   brand: "venue",
   owner: "venue",
   "bring-your-business": "bring-your-business",

@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { createVendor, deleteVendor_, reactivateVendor_ } from "@/lib/vendors/service";
-import { sendVendorInvite } from "@/lib/vendor-invites/service";
+import { previewVendorInvite, sendVendorInvite } from "@/lib/vendor-invites/service";
+import type { VendorInviteEmailContent } from "@/lib/vendor-invites/preview";
 import { getCurrentVenue } from "@/lib/venue/service";
 import type { CreateVendorResult, VendorActionResult, VendorInput } from "@/lib/vendors/types";
 
@@ -23,6 +24,15 @@ export async function reactivateVendorAction(vendorId: string): Promise<VendorAc
   const result = await reactivateVendor_(vendorId);
   if (result.ok) { revalidatePath("/vendors"); revalidatePath(`/vendors/${vendorId}`); }
   return result;
+}
+
+/** Preview only — does not insert an invitation or send email. */
+export async function previewVendorInviteAction(
+  vendorId: string,
+): Promise<{ ok: true; preview: VendorInviteEmailContent } | { ok: false; message: string }> {
+  const venue = await getCurrentVenue();
+  if (!venue) return { ok: false, message: "Session expired." };
+  return previewVendorInvite(venue.name, vendorId);
 }
 
 export async function sendVendorInviteAction(vendorId: string): Promise<VendorActionResult & { method?: string }> {

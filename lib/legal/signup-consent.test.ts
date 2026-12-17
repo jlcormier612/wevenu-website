@@ -129,6 +129,24 @@ describe("account-creation paths require signup legal UI + server enforcement", 
     );
   });
 
+  it("team join invite signup mounts venue consent and rejects without it", () => {
+    const teamJoinForm = readFileSync(
+      "components/team/team-join-signup-form.tsx",
+      "utf8",
+    );
+    const joinActions = readFileSync("app/join/actions.ts", "utf8");
+    const teamService = readFileSync("lib/team/service.ts", "utf8");
+    assert.match(teamJoinForm, /SignupLegalConsent/);
+    assert.match(teamJoinForm, /audience="venue"/);
+    assert.match(joinActions, /requireSignupLegalAccepted\(\s*"venue"/);
+    assert.match(joinActions, /recordVenueSubscriptionLegalAcceptances/);
+    assert.match(teamService, /if \(!options\?\.legalAccepted\)/);
+    assert.match(
+      teamService,
+      /Please agree to the Terms of Service and Privacy Policy/,
+    );
+  });
+
   it("venue activate UI + enrollment activate require legalAccepted", () => {
     assert.match(venueActivateForm, /name="legalAccepted"/);
     assert.match(venueActivateForm, /type="checkbox"/);

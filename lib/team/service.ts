@@ -19,8 +19,9 @@ import {
   requireOwner,
   rowToMembershipAccess,
 } from "@/lib/authorization/membership";
+import { createAdminClient } from "@/integrations/supabase/admin";
 import { createClient } from "@/integrations/supabase/server";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isSupabaseConfigured, publicAppOrigin } from "@/lib/env";
 import { getCurrentVenue } from "@/lib/venue/service";
 import { sendEmail } from "@/lib/email/send";
 import {
@@ -34,6 +35,7 @@ import {
   canSetupPurchaserEstablishOwners,
   getEnrollmentOwnershipForVenue,
 } from "@/lib/onboarding/initial-ownership";
+import { peekPendingInvitationEmail } from "@/lib/team/invitation-peek";
 import type {
   StaffAccessUpdate,
   StaffInviteInput,
@@ -42,6 +44,67 @@ import type {
   TeamActionResult,
 } from "./types";
 import { staffEligibleForAssignment } from "./staff-eligibility";
+
+function teamInviteAcceptUrl(inviteToken: string): string {
+  return `${publicAppOrigin()}/join?token=${inviteToken}`;
+}
+
+async function deliverTeamInviteEmail(input: {
+  to: string;
+  memberName: string;
+  venueName: string;
+  acceptUrl: string;
+  isOwnerInvite: boolean;
+  accessTitleLabel?: string;
+  administratorName?: string;
+}): Promise<void> {
+  if (input.isOwnerInvite) {
+    await sendEmail({
+      to: input.to,
+      subject: `You're invited as an Owner of ${input.venueName} on Hello to Cheers`,
+      text: buildOwnerInviteText({
+        memberName: input.memberName,
+        venueName: input.venueName,
+        acceptUrl: input.acceptUrl,
+        administratorName: input.administratorName ?? "Your team",
+      }),
+      html: buildOwnerInviteHtml({
+        memberName: input.memberName,
+        venueName: input.venueName,
+        acceptUrl: input.acceptUrl,
+        administratorName: input.administratorName ?? "Your team",
+      }),
+      category: "team_invite",
+      priority: "critical",
+    });
+    return;
+  }
+  await sendEmail({
+    to: input.to,
+    subject: `You're invited to join ${input.venueName} on Hello to Cheers`,
+    text: buildTeamInviteText({
+      memberName: input.memberName,
+      venueName: input.venueName,
+      acceptUrl: input.acceptUrl,
+      accessTitleLabel: input.accessTitleLabel ?? "staff",
+    }),
+    html: buildTeamInviteHtml({
+      memberName: input.memberName,
+      venueName: input.venueName,
+      acceptUrl: input.acceptUrl,
+      accessTitleLabel: input.accessTitleLabel ?? "staff",
+    }),
+    category: "team_invite",
+    priority: "critical",
+  });
+}
+
+function friendlyInviteIdentityError(message: string): string {
+  if (/hq_operator_staff_identity_locked/i.test(message)) {
+    return "This operator session cannot change ownership identity. Invite and resend are allowed; changing email or ownership is not.";
+  }
+  return message;
+}
 
 async function withVenue<T>(
   fn: (supabase: Awaited<ReturnType<typeof createClient>>, venueId: string) => Promise<T>,
@@ -364,9 +427,9 @@ export async function inviteStaffMember(input: StaffInviteInput): Promise<TeamAc
     if (error) return { ok: false, error: error.message };
 
     const staff = rowToStaffMember(data as Record<string, unknown>);
-
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-    const acceptUrl = `${appUrl}/join?token=${staff.inviteToken}`;
+    if (!staff.inviteToken) {
+      return { ok: false, error: "Invitation could not be created. Please try again." };
+    }
 
     const { data: venue } = await supabase
       .from("venues")
@@ -374,49 +437,18 @@ export async function inviteStaffMember(input: StaffInviteInput): Promise<TeamAc
       .eq("id", venueId)
       .single();
     const venueName = venue?.name ?? "Your venue";
-
     const actorMembership = await getActiveVenueMembership();
     const adminName = actorMembership?.fullName ?? "Your team";
 
-    if (designateOwner) {
-      await sendEmail({
-        to: email,
-        subject: `You're invited as an Owner of ${venueName} on Hello to Cheers`,
-        text: buildOwnerInviteText({
-          memberName: input.name,
-          venueName,
-          acceptUrl,
-          administratorName: adminName,
-        }),
-        html: buildOwnerInviteHtml({
-          memberName: input.name,
-          venueName,
-          acceptUrl,
-          administratorName: adminName,
-        }),
-        category: "team_invite",
-        priority: "critical",
-      });
-    } else {
-      await sendEmail({
-        to: email,
-        subject: `You're invited to join ${venueName} on Hello to Cheers`,
-        text: buildTeamInviteText({
-          memberName: input.name,
-          venueName,
-          acceptUrl,
-          accessTitleLabel: accessTitle,
-        }),
-        html: buildTeamInviteHtml({
-          memberName: input.name,
-          venueName,
-          acceptUrl,
-          accessTitleLabel: accessTitle,
-        }),
-        category: "team_invite",
-        priority: "critical",
-      });
-    }
+    await deliverTeamInviteEmail({
+      to: email,
+      memberName: input.name,
+      venueName,
+      acceptUrl: teamInviteAcceptUrl(staff.inviteToken),
+      isOwnerInvite: designateOwner,
+      accessTitleLabel: accessTitle,
+      administratorName: adminName,
+    });
 
     void recordEngagementEvent({
       venueId,
@@ -536,8 +568,8 @@ export async function recordOwnerMember(input: {
 }
 
 /**
- * Send an Owner invitation for someone already recorded as Owner
- * (is_owner, not yet accepted, no pending invite).
+ * Send or resend an Owner invitation for someone already recorded as Owner
+ * (is_owner, not yet accepted). Resend rotates the invite token.
  */
 export async function inviteRecordedOwner(staffId: string): Promise<TeamActionResult> {
   return withVenue(async (supabase, venueId) => {
@@ -576,10 +608,7 @@ export async function inviteRecordedOwner(staffId: string): Promise<TeamActionRe
     if (member.acceptedAt) {
       return { ok: false, error: "This Owner already has Hello to Cheers access." };
     }
-    if (member.ownerInvitePending) {
-      return { ok: false, error: "An invitation is already pending for this Owner." };
-    }
-    if (!member.isOwner) {
+    if (!member.isOwner && !member.ownerInvitePending) {
       return { ok: false, error: "This person is not recorded as an Owner." };
     }
     if (!member.email) {
@@ -599,18 +628,13 @@ export async function inviteRecordedOwner(staffId: string): Promise<TeamActionRe
       .single();
 
     if (error) {
-      if (error.message.includes("venue_staff_one_pending_owner_invite")) {
-        return {
-          ok: false,
-          error: "Another Owner invitation is already pending. Cancel it before sending a new one.",
-        };
-      }
-      return { ok: false, error: error.message };
+      return { ok: false, error: friendlyInviteIdentityError(error.message) };
     }
 
     const staff = rowToStaffMember(updated as Record<string, unknown>);
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "";
-    const acceptUrl = `${appUrl}/join?token=${staff.inviteToken}`;
+    if (!staff.inviteToken) {
+      return { ok: false, error: "Invitation could not be created. Please try again." };
+    }
 
     const { data: venue } = await supabase
       .from("venues")
@@ -621,23 +645,13 @@ export async function inviteRecordedOwner(staffId: string): Promise<TeamActionRe
     const actorMembership = await getActiveVenueMembership();
     const adminName = actorMembership?.fullName ?? "Your team";
 
-    await sendEmail({
+    await deliverTeamInviteEmail({
       to: member.email,
-      subject: `You're invited as an Owner of ${venueName} on Hello to Cheers`,
-      text: buildOwnerInviteText({
-        memberName: member.name,
-        venueName,
-        acceptUrl,
-        administratorName: adminName,
-      }),
-      html: buildOwnerInviteHtml({
-        memberName: member.name,
-        venueName,
-        acceptUrl,
-        administratorName: adminName,
-      }),
-      category: "team_invite",
-      priority: "critical",
+      memberName: member.name,
+      venueName,
+      acceptUrl: teamInviteAcceptUrl(staff.inviteToken),
+      isOwnerInvite: true,
+      administratorName: adminName,
     });
 
     void recordEngagementEvent({
@@ -651,6 +665,192 @@ export async function inviteRecordedOwner(staffId: string): Promise<TeamActionRe
 
     return { ok: true, staffId: staff.id };
   }) as Promise<TeamActionResult>;
+}
+
+/**
+ * Resend a pending non-owner team invitation (rotates invite token).
+ */
+export async function resendStaffInvitation(staffId: string): Promise<TeamActionResult> {
+  return withVenue(async (supabase, venueId) => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return { ok: false, error: "Session expired." };
+
+    const actor = await getActiveTeamActor();
+    if (!actor) return { ok: false, error: "Session expired." };
+
+    const inviteGate = await requireCapability(
+      "team.invite",
+      "You do not have permission to invite team members.",
+    );
+    if (!inviteGate.ok && !actor.isOwner) {
+      return { ok: false, error: inviteGate.error };
+    }
+
+    const { data: target } = await supabase
+      .from("venue_staff")
+      .select(STAFF_SELECT)
+      .eq("id", staffId)
+      .eq("venue_id", venueId)
+      .maybeSingle();
+    if (!target) return { ok: false, error: "Team member not found." };
+
+    const member = rowToStaffMember(target as Record<string, unknown>);
+    if (!member.isActive) return { ok: false, error: "Team member not found." };
+    if (member.acceptedAt) {
+      return { ok: false, error: "This person already has Hello to Cheers access." };
+    }
+    if (member.isOwner || member.ownerInvitePending) {
+      return inviteRecordedOwner(staffId);
+    }
+    if (!member.email) {
+      return { ok: false, error: "This person needs an email address before they can be invited." };
+    }
+
+    const { data: updated, error } = await supabase
+      .from("venue_staff")
+      .update({
+        invited_at: new Date().toISOString(),
+        invited_by: user.id,
+        invite_token: crypto.randomUUID(),
+      })
+      .eq("id", staffId)
+      .select(STAFF_SELECT)
+      .single();
+
+    if (error) {
+      return { ok: false, error: friendlyInviteIdentityError(error.message) };
+    }
+
+    const staff = rowToStaffMember(updated as Record<string, unknown>);
+    if (!staff.inviteToken) {
+      return { ok: false, error: "Invitation could not be created. Please try again." };
+    }
+
+    const { data: venue } = await supabase
+      .from("venues")
+      .select("name")
+      .eq("id", venueId)
+      .single();
+    const venueName = venue?.name ?? "Your venue";
+
+    await deliverTeamInviteEmail({
+      to: member.email,
+      memberName: member.name,
+      venueName,
+      acceptUrl: teamInviteAcceptUrl(staff.inviteToken),
+      isOwnerInvite: false,
+      accessTitleLabel: member.accessTitle,
+    });
+
+    void recordEngagementEvent({
+      venueId,
+      eventType: "team.member_invited",
+      actorType: "venue_user",
+      actorId: user.id,
+      entityType: "venue_staff",
+      entityId: staff.id,
+    });
+
+    return { ok: true, staffId: staff.id };
+  }) as Promise<TeamActionResult>;
+}
+
+/**
+ * Create a Supabase auth user for an invited teammate and sign them in.
+ * Product /login has no signup — invitees create accounts here, then accept.
+ */
+async function createAndSignInTeamAccount(
+  email: string,
+  password: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const admin = createAdminClient();
+  const { error: createErr } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+  });
+  if (createErr && !createErr.message.toLowerCase().includes("already been registered")) {
+    return { ok: false, error: createErr.message };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user: existing },
+  } = await supabase.auth.getUser();
+  if (
+    existing?.email &&
+    existing.email.trim().toLowerCase() !== email.trim().toLowerCase()
+  ) {
+    await supabase.auth.signOut();
+  }
+
+  const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
+  if (signInErr) {
+    return {
+      ok: false,
+      error: createErr
+        ? "An account with this email already exists. Please sign in instead."
+        : signInErr.message,
+    };
+  }
+  return { ok: true };
+}
+
+export type CreateTeamAccountResult =
+  | { ok: true; venueId?: string }
+  | { ok: false; error: string; signedIn?: boolean };
+
+/**
+ * Invite accept create-account path: create/sign-in, then bind the team invite.
+ */
+export async function createTeamAccountAndAccept(
+  token: string,
+  email: string,
+  password: string,
+  options?: { legalAccepted?: boolean },
+): Promise<CreateTeamAccountResult> {
+  if (!isSupabaseConfigured) return { ok: false, error: "Backend not configured." };
+  if (!options?.legalAccepted) {
+    return {
+      ok: false,
+      error: "Please agree to the Terms of Service and Privacy Policy to continue.",
+    };
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail || !normalizedEmail.includes("@")) {
+    return { ok: false, error: "Enter a valid email address." };
+  }
+  if (password.length < 8) {
+    return { ok: false, error: "Password must be at least 8 characters." };
+  }
+
+  const invitedEmail = await peekPendingInvitationEmail(token);
+  if (!invitedEmail) {
+    return { ok: false, error: "This invitation link is invalid or has already been used." };
+  }
+  if (invitedEmail !== normalizedEmail) {
+    return { ok: false, error: "Use the email address this invitation was sent to." };
+  }
+
+  const signedIn = await createAndSignInTeamAccount(normalizedEmail, password);
+  if (!signedIn.ok) return signedIn;
+
+  const accepted = await acceptTeamInvitation(token);
+  if (!accepted.ok) {
+    return {
+      ok: false,
+      error: accepted.error === "email_mismatch"
+        ? "Use the email address this invitation was sent to."
+        : accepted.error === "already_a_member"
+          ? "You're already an active team member at this venue."
+          : "This invitation link is invalid or has already been used.",
+      signedIn: true,
+    };
+  }
+  return { ok: true, venueId: accepted.venueId };
 }
 
 export async function acceptTeamInvitation(

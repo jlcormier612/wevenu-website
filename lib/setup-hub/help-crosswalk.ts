@@ -60,7 +60,7 @@ export const SETUP_HELP_CROSSWALK: readonly SetupHelpCrosswalkRow[] = [
     ...help("where-do-my-venue-colors-actually-show-up"),
     required: true,
     canBeNotApplicable: false,
-    completionSignal: "Authoritative venue fields named by the card: name, email, phone, business hours, logo, hero, brand colors. Not Venue Guide. Not your_venue_reviewed_at.",
+    completionSignal: "Authoritative venue fields named by the card: name, email, phone, logo, hero, brand colors. Not business hours. Not Venue Guide. Not your_venue_reviewed_at.",
   },
   {
     stage: "calendar-availability",

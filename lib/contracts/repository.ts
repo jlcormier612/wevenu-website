@@ -355,21 +355,41 @@ export async function getContractsForClient(
 }
 
 export async function getContract(client: DbClient, venueId: string, id: string): Promise<ContractWithDetails | null> {
-  const [cRes, aRes, sRes] = await Promise.all([
+  const [cRes, aRes, sRes, iRes] = await Promise.all([
     client.from("contracts")
       .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, email, event_date), events(event_date)")
       .eq("id", id).eq("venue_id", venueId).maybeSingle<ContractRow>(),
     client.from("contract_activities").select("*").eq("contract_id", id).order("created_at", { ascending: false }),
     client.from("contract_signers").select("*").eq("contract_id", id).eq("venue_id", venueId).order("sign_order").order("created_at"),
+    client
+      .from("contract_signer_initials")
+      .select("anchor_key, initials_text, signer_id, contract_signers(signer_name)")
+      .eq("contract_id", id)
+      .eq("venue_id", venueId),
   ]);
   if (cRes.error) throw cRes.error;
   if (aRes.error) throw aRes.error;
   if (sRes.error) throw sRes.error;
+  // Table may not exist until Sandbox/Prod migration is applied — treat as empty.
+  if (iRes.error && !/does not exist|schema cache/i.test(iRes.error.message)) throw iRes.error;
   if (!cRes.data) return null;
+  const initialsEvidence = ((iRes.data ?? []) as {
+    anchor_key: string;
+    initials_text: string;
+    contract_signers: { signer_name: string | null } | { signer_name: string | null }[] | null;
+  }[]).map((row) => {
+    const signer = Array.isArray(row.contract_signers) ? row.contract_signers[0] : row.contract_signers;
+    return {
+      anchorKey: row.anchor_key,
+      initialsText: row.initials_text,
+      signerName: signer?.signer_name ?? null,
+    };
+  });
   return {
     ...mapContract(cRes.data as unknown as ContractRow),
     activities: (aRes.data as ActRow[]).map(mapActivity),
     signers: (sRes.data as SignerRow[]).map(mapSigner),
+    initialsEvidence,
   };
 }
 

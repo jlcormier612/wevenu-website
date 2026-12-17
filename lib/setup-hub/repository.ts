@@ -221,18 +221,25 @@ export async function getReadyToInviteCouples(client: DbClient, venueId: string)
 }
 
 export async function markWelcomeExplored(client: DbClient, venueId: string): Promise<void> {
-  const { error } = await client.from("venue_setup_hub_state")
+  // Ensure a hub row exists (update alone succeeds with 0 rows and looks like a no-op).
+  await getOrCreateState(client, venueId);
+  const { data, error } = await client.from("venue_setup_hub_state")
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     .update({ welcome_explored_at: new Date().toISOString() } as any)
-    .eq("venue_id", venueId);
+    .eq("venue_id", venueId)
+    .select("venue_id");
   if (error) {
     // Phase A migration not applied yet — surface clearly to callers.
+    const raw = error.message ?? "";
     throw Object.assign(error, {
       message:
-        error.message?.includes("welcome_explored_at")
+        /welcome_explored_at|column/i.test(raw)
           ? "Phase A schema not applied: welcome_explored_at missing on venue_setup_hub_state"
-          : error.message,
+          : raw || "mark_welcome_failed",
     });
+  }
+  if (!data?.length) {
+    throw new Error("Could not save setup welcome progress for this venue.");
   }
 }
 

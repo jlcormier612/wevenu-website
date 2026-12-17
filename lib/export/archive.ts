@@ -296,7 +296,7 @@ export function collectExportFiles(collections: Record<string, unknown>, venueId
 /** Owner-facing spreadsheets. Nested bodies stay in Technical-Backup JSON. */
 const CSV_VIEWS: Record<string, { folder: string; file: string; omit: readonly string[] }> = {
   venues: { folder: "Business-Overview", file: "venue-profile.csv", omit: [] },
-  venue_business_hours: { folder: "Business-Overview", file: "business-hours.csv", omit: [] },
+  // Business hours omitted from customer export — not operationally used.
   venue_spaces: { folder: "Business-Overview", file: "spaces.csv", omit: [] },
   venue_capacity_rules: { folder: "Business-Overview", file: "capacity.csv", omit: [] },
   venue_schedule_item_types: { folder: "Business-Overview", file: "schedule-item-types.csv", omit: [] },
