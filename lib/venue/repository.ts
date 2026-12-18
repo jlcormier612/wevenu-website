@@ -347,11 +347,18 @@ export async function updateVenueFields(
   venueId: string,
   patch: Record<string, unknown>,
 ): Promise<void> {
+  // PostgREST returns HTTP 204 with no error when RLS filters out all rows.
+  // Require a returned id so blocked saves surface an error instead of silently dropping.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (client.from("venues") as any)
+  const { data, error } = await (client.from("venues") as any)
     .update(patch)
-    .eq("id", venueId);
+    .eq("id", venueId)
+    .select("id")
+    .maybeSingle();
   if (error) throw error;
+  if (!data?.id) {
+    throw new Error("Could not save venue settings. Please check your permissions or refresh and try again.");
+  }
 }
 
 /** Upsert all seven business-hours rows (RLS enforced via venue ownership). */

@@ -300,7 +300,15 @@ async function withVenue(
   const venue = await repository.getVenueForCurrentUser(supabase);
   if (!venue)
     return { ok: false, errors: {}, message: "Venue not found." };
-  return fn(supabase, venue.id);
+  try {
+    return await fn(supabase, venue.id);
+  } catch (err) {
+    return {
+      ok: false,
+      errors: {},
+      message: err instanceof Error ? err.message : "Could not save venue settings.",
+    };
+  }
 }
 
 function normalizeUrl(value: string): string {

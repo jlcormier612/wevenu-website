@@ -17,11 +17,13 @@ export async function updateHoldBlocksAvailabilityAction(
   const venue = await getCurrentVenue();
   if (!venue) return { ok: false, message: "No venue found." };
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("venues")
     .update({ hold_blocks_availability: holdBlocksAvailability })
-    .eq("id", venue.id);
-  if (error) return { ok: false, message: "Could not save this availability preference." };
+    .eq("id", venue.id)
+    .select("id")
+    .maybeSingle();
+  if (error || !data?.id) return { ok: false, message: "Could not save this availability preference." };
   revalidatePath("/settings/availability");
   revalidatePath("/calendar");
   return { ok: true };
@@ -68,11 +70,13 @@ export async function updateAllowToursDuringBookedEventsAction(
   const venue = await getCurrentVenue();
   if (!venue) return { ok: false, message: "No venue found." };
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("venues")
     .update({ allow_tours_during_booked_events: allow })
-    .eq("id", venue.id);
-  if (error) return { ok: false, message: "Could not save this availability preference." };
+    .eq("id", venue.id)
+    .select("id")
+    .maybeSingle();
+  if (error || !data?.id) return { ok: false, message: "Could not save this availability preference." };
   revalidatePath("/settings/availability");
   revalidatePath("/calendar");
   return { ok: true };
