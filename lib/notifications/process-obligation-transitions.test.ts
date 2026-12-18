@@ -7,23 +7,30 @@ type Row = Record<string, unknown>;
 type Filter =
   | { op: "eq"; col: string; val: unknown }
   | { op: "in"; col: string; val: unknown[] }
-  | { op: "lt"; col: string; val: string };
+  | { op: "lt"; col: string; val: string }
+  | { op: "lte"; col: string; val: string };
 
 /**
  * Records the writes processObligationTransitions issues and answers its
  * reads from those rows. This is not a live database.
  */
-function createTransitionStub(lines: Row[]) {
+function createTransitionStub(
+  lines: Row[],
+  options: { timezones?: Record<string, string | null>; contracts?: Row[] } = {},
+) {
   const reminders: Row[] = [];
   const paymentUpdates: Array<{ payload: Row; filters: Filter[] }> = [];
   const reminderUpdates: Array<{ payload: Row; filters: Filter[] }> = [];
   const reminderInserts: Row[] = [];
+  const contractUpdates: Array<{ payload: Row; filters: Filter[] }> = [];
   const notifications: Row[] = [];
+  let venueLookupCount = 0;
 
   function matches(row: Row, filters: Filter[]) {
     return filters.every((filter) => {
       if (filter.op === "eq") return row[filter.col] === filter.val;
       if (filter.op === "in") return filter.val.includes(row[filter.col]);
+      if (filter.op === "lte") return String(row[filter.col]) <= filter.val;
       return String(row[filter.col]) < filter.val;
     });
   }
@@ -33,6 +40,15 @@ function createTransitionStub(lines: Row[]) {
     let op: "select" | "insert" | "update" = "select";
     let payload: Row | null = null;
     const run = () => {
+      if (table === "venues" && op === "select") {
+        venueLookupCount++;
+        const idFilter = filters.find((f) => f.op === "eq" && f.col === "id");
+        const venueId = idFilter ? String(idFilter.val) : "";
+        if (options.timezones && venueId in options.timezones) {
+          return { data: { timezone: options.timezones[venueId] }, error: null };
+        }
+        return { data: null, error: null };
+      }
       if (table === "payment_line_items" && op === "select") {
         return { data: lines.filter((row) => matches(row, filters)), error: null };
       }
@@ -59,8 +75,12 @@ function createTransitionStub(lines: Row[]) {
       if (table === "venue_reminder_cadence") {
         return { data: null, error: null };
       }
-      if (table === "contracts") {
-        return { data: [], error: null };
+      if (table === "contracts" && op === "select") {
+        return { data: (options.contracts ?? []).filter((row) => matches(row, filters)), error: null };
+      }
+      if (table === "contracts" && op === "update") {
+        contractUpdates.push({ payload: payload ?? {}, filters: [...filters] });
+        return { data: null, error: null };
       }
       return { data: [], error: null };
     };
@@ -71,9 +91,10 @@ function createTransitionStub(lines: Row[]) {
       eq(col: string, val: unknown) { filters.push({ op: "eq", col, val }); return builder; },
       in(col: string, val: unknown[]) { filters.push({ op: "in", col, val }); return builder; },
       lt(col: string, val: string) { filters.push({ op: "lt", col, val }); return builder; },
-      lte() { return builder; },
+      lte(col: string, val: string) { filters.push({ op: "lte", col, val }); return builder; },
       is() { return builder; },
       not() { return builder; },
+      order() { return builder; },
       limit() { return builder; },
       maybeSingle() { return Promise.resolve(run()); },
       then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
@@ -95,7 +116,9 @@ function createTransitionStub(lines: Row[]) {
     paymentUpdates,
     reminderUpdates,
     reminderInserts,
+    contractUpdates,
     notifications,
+    getVenueLookupCount: () => venueLookupCount,
   };
 }
 
@@ -157,5 +180,61 @@ describe("processObligationTransitions", () => {
     assert.equal(db.notifications.length, 1);
     assert.equal(owing.status, "partially_paid");
     assert.equal(zero.status, "partially_paid");
+  });
+
+  it("evaluates payment overdue against the venue timezone, not midnight UTC", async () => {
+    const line = {
+      id: "line-dec17",
+      venue_id: "venue-central",
+      schedule_id: "schedule-1",
+      label: "50% installment",
+      amount: 2874.88,
+      paid_amount: 0,
+      refunded_amount: 0,
+      due_date: "2026-12-17",
+      status: "pending",
+      payment_schedules: { event_id: "event-1" },
+    };
+    const db = createTransitionStub([line], {
+      timezones: { "venue-central": "America/Chicago" },
+    });
+
+    // 2026-12-18 00:05Z = 2026-12-17 6:05 PM CST — still Dec 17 at the venue.
+    const beforeLocalMidnight = await processObligationTransitions(
+      db.client,
+      new Date("2026-12-18T00:05:00Z"),
+    );
+    assert.equal(beforeLocalMidnight.processed, 0);
+    assert.equal(db.paymentUpdates.length, 0);
+    assert.equal(db.notifications.length, 0);
+
+    // 2026-12-18 06:05Z = 2026-12-18 12:05 AM CST — now Dec 18 at the venue.
+    const afterLocalMidnight = await processObligationTransitions(
+      db.client,
+      new Date("2026-12-18T06:05:00Z"),
+    );
+    assert.equal(afterLocalMidnight.sent, 1);
+    assert.equal(db.paymentUpdates.length, 1);
+    assert.equal(db.paymentUpdates[0]?.payload.status, "overdue");
+    assert.equal(db.notifications.length, 1);
+    assert.equal(db.notifications[0]?.p_type, "payment_overdue");
+  });
+
+  it("evaluates contract expiration and 3-day attention window in the venue timezone and caches lookups", async () => {
+    const db = createTransitionStub([], {
+      timezones: { "venue-central": "America/Chicago" },
+      contracts: [
+        { id: "c-today", venue_id: "venue-central", event_id: "e1", title: "Due Today", status: "sent", expires_at: "2026-12-17" },
+        { id: "c-4days", venue_id: "venue-central", event_id: "e2", title: "Four Days Out", status: "sent", expires_at: "2026-12-21" },
+      ],
+    });
+
+    // 2026-12-18 00:05Z = 2026-12-17 6:05 PM CST.
+    // c-today is NOT expired yet; c-4days is 4 local days away (only 3 in UTC) so skipped.
+    const res = await processObligationTransitions(db.client, new Date("2026-12-18T00:05:00Z"));
+    assert.equal(res.sent, 1);
+    assert.equal(db.notifications.length, 1);
+    assert.equal(db.notifications[0]?.p_title, "Contract needs a signature soon");
+    assert.equal(db.getVenueLookupCount(), 1);
   });
 });

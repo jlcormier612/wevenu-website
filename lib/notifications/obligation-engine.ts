@@ -34,7 +34,7 @@ import {
 } from "@/lib/notifications/payment-reminder-eligibility";
 import { emptyProcessResult, type ProcessResult } from "@/lib/notifications/types";
 import { cadenceIntervalDays, type CadenceLabel } from "@/lib/notifications/obligations";
-import { getVenueTimezone } from "@/lib/venue/timezone";
+import { getVenueTimezone, venueToday } from "@/lib/venue/timezone";
 
 function throwIfSendFailed(
   sendResult: Awaited<ReturnType<typeof sendEmail>>,
@@ -409,15 +409,36 @@ async function processContractReminders(
   }
 }
 
+function addCalendarDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 // ── Overdue / attention detection — fires the venue notification + first recurring reminder ──
 
 export async function processObligationTransitions(
   // Tests pass a stub. Cron and Settings omit it and keep the service client.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: any = getServiceClient(),
+  now: Date = new Date(),
 ): Promise<ProcessResult> {
   const result: ProcessResult = emptyProcessResult();
-  const today = new Date().toISOString().slice(0, 10);
+  const nowIso = now.toISOString();
+  // Query a 1-day-wide UTC candidate window so no timezone (UTC-12..UTC+14) is
+  // missed, then enforce the exact calendar-date check in each venue's own zone.
+  const utcToday = nowIso.slice(0, 10);
+  const utcPaymentCandidateCutoff = addCalendarDays(utcToday, 1);
+  const utcContractCandidateCutoff = addCalendarDays(utcToday, 4);
+
+  const venueTodayCache = new Map<string, string>();
+  async function getLocalToday(venueId: string): Promise<string> {
+    const cached = venueTodayCache.get(venueId);
+    if (cached) return cached;
+    const tz = await getVenueTimezone(supabase, venueId);
+    const localDate = venueToday(tz, now);
+    venueTodayCache.set(venueId, localDate);
+    return localDate;
+  }
 
   // Pending lines flip to overdue. Partially paid lines keep that status and
   // start the same overdue reminder series once. The existing reminder row is
@@ -427,7 +448,8 @@ export async function processObligationTransitions(
     .from("payment_line_items")
     .select("id, venue_id, schedule_id, label, amount, paid_amount, refunded_amount, due_date, status, payment_schedules ( event_id )")
     .in("status", ["pending", "partially_paid"])
-    .lt("due_date", today)
+    .lt("due_date", utcPaymentCandidateCutoff)
+    .order("due_date", { ascending: true })
     .limit(BATCH_SIZE);
 
   if (paymentError) { result.errors.push(`Overdue payment fetch error: ${paymentError.message}`); }
@@ -437,6 +459,8 @@ export async function processObligationTransitions(
     paid_amount: number | null; refunded_amount: number | null; due_date: string; status: string;
     payment_schedules: { event_id: string | null }[] | { event_id: string | null } | null;
   }[]) {
+    const localToday = await getLocalToday(item.venue_id);
+    if (!(item.due_date < localToday)) continue;
     let hasExistingOverdueReminder = false;
     if (item.status === "partially_paid") {
       const { data: existingOverdue } = await supabase
@@ -512,22 +536,25 @@ export async function processObligationTransitions(
 
   // Contracts: sent + unsigned + expires within 3 days (or already expired).
   // attention_notified_at is the idempotency guard — fires exactly once.
-  const attentionThreshold = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
   const { data: attentionContracts, error: contractError } = await supabase
     .from("contracts")
     .select("id, venue_id, event_id, title, expires_at")
     .eq("status", "sent")
     .is("attention_notified_at", null)
     .not("expires_at", "is", null)
-    .lte("expires_at", attentionThreshold)
+    .lte("expires_at", utcContractCandidateCutoff)
+    .order("expires_at", { ascending: true })
     .limit(BATCH_SIZE);
 
   if (contractError) { result.errors.push(`Contract attention fetch error: ${contractError.message}`); }
 
   for (const contract of (attentionContracts ?? []) as { id: string; venue_id: string; event_id: string | null; title: string; expires_at: string }[]) {
+    const localToday = await getLocalToday(contract.venue_id);
+    const localAttentionThreshold = addCalendarDays(localToday, 3);
+    if (contract.expires_at > localAttentionThreshold) continue;
     result.processed++;
     try {
-      const expired = contract.expires_at < today;
+      const expired = contract.expires_at < localToday;
       const { error: notifyError } = await supabase.rpc("create_venue_notification", {
         p_venue_id: contract.venue_id,
         p_event_id: contract.event_id,
