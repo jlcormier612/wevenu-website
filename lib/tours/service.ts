@@ -820,8 +820,12 @@ export async function updateTourSettings(patch: Partial<Omit<TourSettings, "tour
     if (fee <= 0) return { ok: false };
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabase.from("venues") as any).update(dbPatch).eq("id", venue.id);
-  return { ok: !error };
+  const { data, error } = await (supabase.from("venues") as any)
+    .update(dbPatch)
+    .eq("id", venue.id)
+    .select("id")
+    .maybeSingle();
+  return { ok: !error && !!data?.id };
 }
 
 // ── Weekly availability + exceptions (Tour Scheduling Completion) ------------
