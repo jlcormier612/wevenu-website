@@ -33,7 +33,7 @@ import {
 } from "@/lib/notifications/tour-reminder-email";
 import { buildReminderEmail } from "@/lib/notifications/templates";
 import { determineChannel, emptyProcessResult, type NotificationRole, type ProcessResult } from "@/lib/notifications/types";
-import { getVenueTimezone } from "@/lib/venue/timezone";
+import { getVenueTimezone, venueToday } from "@/lib/venue/timezone";
 
 const BATCH_SIZE = 50;  // reminders per run
 
@@ -373,6 +373,11 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
   return result;
 }
 
+function addCalendarDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 /**
  * Escalation sweep (Planning Release Readiness Fixes, Fix #2).
  *
@@ -384,17 +389,32 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
  * mechanism Automation and the Platform Event framework already use.
  * escalated_at makes this idempotent: a task escalates exactly once.
  */
-export async function processEscalations(): Promise<ProcessResult> {
+export async function processEscalations(
+  // Tests pass a stub. Cron omits it and keeps the service client.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any = getServiceClient(),
+  now: Date = new Date(),
+): Promise<ProcessResult> {
   const result: ProcessResult = emptyProcessResult();
-  const supabase = getServiceClient();
-  const today = new Date().toISOString().slice(0, 10);
+
+  const venueTodayCache = new Map<string, string>();
+  async function getLocalToday(venueId: string): Promise<string> {
+    const cached = venueTodayCache.get(venueId);
+    if (cached) return cached;
+    const tz = await getVenueTimezone(supabase, venueId);
+    const localDate = venueToday(tz, now);
+    venueTodayCache.set(venueId, localDate);
+    return localDate;
+  }
 
   const { data: tasks, error } = await supabase
     .from("event_tasks")
     .select("id, venue_id, event_id, title, due_date, escalation_after_days")
     .not("escalation_after_days", "is", null)
+    .not("due_date", "is", null)
     .is("escalated_at", null)
     .not("status", "in", "(complete,waived)")
+    .order("due_date", { ascending: true })
     .limit(BATCH_SIZE);
 
   if (error) { result.errors.push(`Fetch error: ${error.message}`); return result; }
@@ -403,9 +423,10 @@ export async function processEscalations(): Promise<ProcessResult> {
   for (const task of tasks as EscalationTaskRow[]) {
     result.processed++;
     try {
-      const escalateOn = new Date(task.due_date);
-      escalateOn.setDate(escalateOn.getDate() + task.escalation_after_days);
-      if (escalateOn.toISOString().slice(0, 10) > today) { result.skipped++; continue; }
+      if (!task.due_date) { result.skipped++; continue; }
+      const localToday = await getLocalToday(task.venue_id);
+      const escalateOn = addCalendarDays(task.due_date.slice(0, 10), task.escalation_after_days);
+      if (escalateOn > localToday) { result.skipped++; continue; }
 
       const { error: notifyError } = await supabase.rpc("create_venue_notification", {
         p_venue_id: task.venue_id,
@@ -435,7 +456,7 @@ type EscalationTaskRow = {
   venue_id: string;
   event_id: string;
   title: string;
-  due_date: string;
+  due_date: string | null;
   escalation_after_days: number;
 };
 
