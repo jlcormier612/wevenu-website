@@ -49,7 +49,6 @@ describe("parseClientListFilter / href", () => {
   it("accepts the operational buckets and maps the removed ones", () => {
     assert.deepEqual(CLIENT_LIST_FILTERS.map((f) => f.key), [
       "all",
-      "contacts",
       "coming_up",
       "needs_attention",
       "cancelled",
@@ -57,7 +56,6 @@ describe("parseClientListFilter / href", () => {
     ]);
     assert.deepEqual(CLIENT_LIST_FILTERS.map((f) => f.label), [
       "All Bookings",
-      "Contacts",
       "Coming up",
       "Needs Attention",
       "Cancelled",
@@ -67,6 +65,7 @@ describe("parseClientListFilter / href", () => {
       assert.equal(parseClientListFilter(key), key);
       assert.equal(clientListFilterHref(key), `/clients?filter=${key}`);
     }
+    assert.equal(parseClientListFilter("contacts"), "all");
     assert.equal(parseClientListFilter("upcoming"), "all");
     assert.equal(parseClientListFilter("booked_business"), "all");
     assert.equal(parseClientListFilter("wedding_week"), "coming_up");
@@ -100,26 +99,14 @@ describe("All Bookings", () => {
   });
 });
 
-describe("Contacts", () => {
-  it("shows unbooked clients, including imported people with no event", () => {
+describe("Unbooked people", () => {
+  it("does not place an unbooked client in any Clients bucket", () => {
     const booked = ctx({ bookedClientIds: new Set(["booked"]) });
     const imported = client({ id: "imported", eventDate: null });
     const datedUnbooked = client({ id: "dated", eventDate: "2027-06-01" });
-    const bookedClient = client({ id: "booked", eventDate: "2027-06-01" });
-    const cancelled = client({ id: "gone", status: "cancelled", eventDate: null });
-    assert.equal(clientMatchesListFilter(imported, "contacts", booked), true);
-    assert.equal(clientMatchesListFilter(datedUnbooked, "contacts", booked), true);
-    assert.equal(clientMatchesListFilter(bookedClient, "contacts", booked), false);
-    assert.equal(clientMatchesListFilter(cancelled, "contacts", booked), false);
     assert.equal(clientMatchesListFilter(imported, "all", booked), false);
-  });
-
-  it("does not treat a contact as a booked event", () => {
-    const booked = ctx({ bookedClientIds: new Set() });
-    const contact = client({ id: "ava", eventDate: null });
-    assert.equal(clientMatchesListFilter(contact, "contacts", booked), true);
-    assert.equal(clientMatchesListFilter(contact, "all", booked), false);
-    assert.equal(clientMatchesListFilter(contact, "coming_up", booked), false);
+    assert.equal(clientMatchesListFilter(datedUnbooked, "all", booked), false);
+    assert.equal(clientMatchesListFilter(imported, "coming_up", booked), false);
   });
 });
 
@@ -181,12 +168,8 @@ describe("Needs Attention, Past, and Cancelled", () => {
 });
 
 describe("clientListRowKind", () => {
-  it("labels an imported contact Contact, a booked future event Booked, and a complete past date Past", () => {
+  it("labels a booked future event Booked and a complete past date Past", () => {
     const membership = ctx({ bookedClientIds: new Set(["booked", "past"]) });
-    assert.equal(
-      clientListRowKind(client({ id: "contact", eventDate: "2020-01-01" }), membership),
-      "contact",
-    );
     assert.equal(
       clientListRowKind(client({ id: "booked", eventDate: "2028-08-12" }), membership),
       "booked",

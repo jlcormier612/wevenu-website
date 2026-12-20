@@ -500,7 +500,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
           "Workspace started. Preparing it does not reserve their date. You decide when they are Booked.",
         );
       }
-      router.push(`/clients/${result.clientId}${result.eventId ? `?eventId=${result.eventId}` : ""}`);
+      router.refresh();
     } else {
       toast.error(result.message ?? "Could not start the booking file.");
     }
@@ -527,9 +527,9 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
     });
   }
 
-  function confirmMarkAsBooked(occupancy: ConfirmedBookingOccupancy) {
+  function confirmMarkAsBooked(occupancy: ConfirmedBookingOccupancy, pipelineStageId?: string) {
     startLifecycle(async () => {
-      const result = await returnLeadToBookedAction(lead.id, occupancy);
+      const result = await returnLeadToBookedAction(lead.id, occupancy, pipelineStageId);
       if (!result.ok) {
         toast.error(result.message ?? "Could not mark this relationship Booked.");
         return;
@@ -747,7 +747,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
       <LeadLifecycleConfirmDialog
         open={confirmMoveBackOpen}
         title="Move this lead back to the Sales Pipeline?"
-        description="This changes the sales stage only when the client is not booked. A booked client stays booked until you cancel the event. The client, event, documents, messages, and financial information stay in place."
+        description="Use this only when the lead was marked booked by mistake and there is no booked event. A real booking stays booked until the event is cancelled. This does not send a message."
         confirmLabel="Move Back to Sales Pipeline"
         confirming={lifecyclePending}
         onCancel={() => setConfirmMoveBackOpen(false)}
@@ -764,6 +764,9 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
           setBookingDraftError(null);
         }}
         onConfirm={confirmMarkAsBooked}
+        bookedColumns={(venueStages ?? [])
+          .filter((stage) => stage.canonicalStage === "booked")
+          .map((stage) => ({ id: stage.id, label: stage.name }))}
       />
       <LostReasonDialog
         open={lostMove != null}
@@ -783,6 +786,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
           setBookingDraftError(null);
         }}
         onConfirm={confirmBookedFromStage}
+        lockedBookedColumnId={bookedMove?.targetKey ?? null}
       />
       <TourScheduleRoot leadId={lead.id} tourAppointments={tourAppointments} now={now} venueTimezone={venueTimezone}>
       {/* Header: identity → actions → sales & availability → space prefs */}
@@ -1029,7 +1033,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
                 }
                 data-testid="continue-booking-setup-action"
               >
-                Continue setup
+                Continue booking
               </Button>
             ) : null}
             {/* Booked leads keep View original lead from the client workspace; this returns there. */}
@@ -1045,6 +1049,17 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
                 data-testid="view-booking-workspace-action"
               >
                 View booking
+              </Button>
+            ) : null}
+            {isBookingStarted ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={lifecyclePending}
+                onClick={() => setConfirmMoveBackOpen(true)}
+                data-testid="move-back-to-sales-action"
+              >
+                Move back to Sales Pipeline
               </Button>
             ) : null}
             {!previouslyConverted && currentStage !== "lost" ? (

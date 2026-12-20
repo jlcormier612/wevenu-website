@@ -44,10 +44,10 @@ describe("Delete vs Lost", () => {
     assert.match(svc, /removeLifecycleEventsFor/);
   });
 
-  it("clears client lifecycle stamps so a leadless backfill cannot resurrect the Booking", () => {
+  it("removes the linked booking workspace when a lead is deleted", () => {
     assert.match(svc, /applyLeadRecordDeletion/);
-    assert.match(svc, /lifecycle_booked_at: null/);
-    assert.match(svc, /lifecycle_booking_origin: null/);
+    assert.match(svc, /removeDeletableClientWorkspace/);
+    assert.match(svc, /booking workspace and any unsigned contracts/);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import { ClientList } from "@/components/clients/client-list";
@@ -57,9 +58,13 @@ async function ClientsListIsland() {
     };
   }
 
+  const bookedOrCancelled = clients.filter(
+    (client) => client.status === "cancelled" || bookedIds.has(client.id),
+  );
+
   return (
     <ClientList
-      clients={clients}
+      clients={bookedOrCancelled}
       attentionClientIds={attentionClientIds}
       attentionByClientId={Object.fromEntries(attentionByClientId)}
       bookedClientIds={bookedIds}
@@ -73,13 +78,19 @@ async function ClientsListIsland() {
   );
 }
 
-export default function ClientsPage() {
+export default async function ClientsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ filter?: string }>;
+}) {
+  const params = await searchParams;
+  if (params.filter === "contacts") redirect("/leads");
   return (
     <div className="htc-hospitality-page space-y-4 sm:space-y-6" data-testid="clients-streaming-root">
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Clients"
-          description="All Bookings is the active book. Contacts are clients without a booking yet. Coming up is event dates from today through the next 30 days. Needs Attention is an active booking with a past-due payment, a past-due required task, or a message that needs a response — the primary reason shows on each row. Cancelled and Past are history."
+          description="All Bookings is the active book. People who have not booked stay on Leads. Coming up is event dates from today through the next 30 days. Needs Attention is an active booking with a past-due payment, a past-due required task, or a message that needs a response — the primary reason shows on each row. Cancelled and Past are history."
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Button

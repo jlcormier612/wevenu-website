@@ -52,7 +52,7 @@ import {
   type ImportMatchRecord,
 } from "@/lib/import/venue-controlled-match";
 import { normalizeImportAmount, normalizeImportDate } from "@/lib/import/preview-integrity";
-import { LEAD_BOOKED_STATUS_HOLD, parseImportedLeadSalesStage } from "@/lib/import/lead-import";
+import { importedLeadStatusHold } from "@/lib/import/lead-import";
 import { resolveSpaceId } from "@/lib/migration/resolve-refs";
 import { evaluateCutoverPrerequisites } from "@/lib/setup-hub/bring-your-business";
 import { createLeadForVenue, listImportMatchRecordsForVenue } from "@/lib/leads/service";
@@ -291,9 +291,9 @@ export async function importLeadsForVenueAction(
       estimatedBudget: budgetNorm.value,
     };
 
-    const bookedStatus = parseImportedLeadSalesStage(normalizedLead.salesStage);
-    if (bookedStatus.kind === "booked") {
-      errors.push({ row: i + 1, message: LEAD_BOOKED_STATUS_HOLD, kind: "error" });
+    const statusHold = importedLeadStatusHold(normalizedLead.salesStage);
+    if (statusHold) {
+      errors.push({ row: i + 1, message: statusHold, kind: "error" });
       continue;
     }
 

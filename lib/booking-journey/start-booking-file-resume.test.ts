@@ -18,7 +18,7 @@ const bookingLifecycle = readFileSync(resolve(root, "lib/leads/booking-lifecycle
 describe("Continue setup resume CTA", () => {
   it("surfaces Continue setup when a linked client exists and the lead is not Booked", () => {
     assert.match(detail, /data-testid="continue-booking-setup-action"/);
-    assert.match(detail, /Continue setup/);
+    assert.match(detail, /Continue booking/);
     assert.match(detail, /previouslyConverted && !isBookingStarted && currentStage !== "lost"/);
     assert.match(detail, /href=\{`\/clients\/\$\{lead\.linkedClientId\}/);
   });
@@ -46,6 +46,9 @@ describe("Continue setup resume CTA", () => {
     const convert = clientsSvc.slice(clientsSvc.indexOf("export async function convertLeadToClient"));
     assert.match(convert, /markConvertedClientAsBookingFile/);
     assert.doesNotMatch(convert, /updateLeadSalesStage/);
+    assert.match(convert, /ownerKind: "lead"/);
+    assert.doesNotMatch(convert, /ownerKind: "client"/);
+    assert.match(detail, /router\.refresh\(\)/);
   });
 
   it("pre-booking client workspace reuses FloorPlanWorkspace and EventVendorsSection", () => {

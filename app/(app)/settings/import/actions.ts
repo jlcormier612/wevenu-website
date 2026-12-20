@@ -53,7 +53,7 @@ import {
 } from "@/lib/import/preview-integrity";
 import type { InventoryImportRow, PackageImportRow } from "@/lib/import/utils";
 import { createCategory, createItem as createInventoryItem, findActiveDuplicateInventoryItem, getCategories } from "@/lib/inventory/service";
-import { LEAD_BOOKED_STATUS_HOLD, parseImportedLeadSalesStage } from "@/lib/import/lead-import";
+import { importedLeadStatusHold } from "@/lib/import/lead-import";
 import { createLead, listImportMatchRecords, listImportMatchRecordsForVenue } from "@/lib/leads/service";
 import { proposeFieldMapping, proposeStructuredRows } from "@/lib/luv/import-assist";
 import { addPackageItems, createPackage, findActiveDuplicatePackage } from "@/lib/packages/service";
@@ -563,9 +563,9 @@ export async function importLeadsAction(
       estimatedBudget: budgetNorm.value,
     };
 
-    const bookedStatus = parseImportedLeadSalesStage(normalizedLead.salesStage);
-    if (bookedStatus.kind === "booked") {
-      errors.push({ row: i + 1, message: LEAD_BOOKED_STATUS_HOLD, kind: "error" });
+    const statusHold = importedLeadStatusHold(normalizedLead.salesStage);
+    if (statusHold) {
+      errors.push({ row: i + 1, message: statusHold, kind: "error" });
       continue;
     }
 
