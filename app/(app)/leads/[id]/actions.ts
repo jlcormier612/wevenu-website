@@ -173,11 +173,12 @@ export async function moveLeadBackToSalesPipelineAction(
 export async function returnLeadToBookedAction(
   leadId: string,
   occupancy?: import("@/lib/booking-journey/confirmed-occupancy").ConfirmedBookingOccupancy,
+  pipelineStageId?: string | null,
 ): Promise<
   | { ok: true; clientId: string; eventId: string | null; newlyBooked: boolean }
   | { ok: false; message: string }
 > {
-  const result = await returnLeadToBooked(leadId, occupancy);
+  const result = await returnLeadToBooked(leadId, occupancy, pipelineStageId);
   if (result.ok) {
     revalidateLead(leadId);
     revalidatePath(`/clients`);

@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import type { ClientListRowKind } from "@/lib/clients/list-filters";
 import type { ClientStatus } from "@/lib/clients/types";
 
-export type ClientStatusBadgeKind = "booked" | "past" | "cancelled" | "contact";
+export type ClientStatusBadgeKind = "booked" | "past" | "cancelled" | "lead";
 
 /**
  * Presentation for relationship status chips.
@@ -17,7 +17,7 @@ export function clientStatusBadgeKind(input: {
   if (input.clientStatus === "cancelled") return "cancelled";
   if (input.membershipKind === "past") return "past";
   if (input.membershipKind === "current") return "booked";
-  return "contact";
+  return "lead";
 }
 
 export function ClientListStatusBadge({ kind }: { kind: ClientListRowKind }) {
@@ -26,9 +26,6 @@ export function ClientListStatusBadge({ kind }: { kind: ClientListRowKind }) {
   }
   if (kind === "past") {
     return <Badge variant="outline">Past</Badge>;
-  }
-  if (kind === "contact") {
-    return <Badge variant="outline">Contact</Badge>;
   }
   return <Badge variant="accent">Booked</Badge>;
 }
@@ -52,5 +49,5 @@ export function ClientStatusBadge({
     /* Eucalyptus chip — dark text on soft botanical wash (not green text). */
     return <Badge variant="accent">Booked</Badge>;
   }
-  return <Badge variant="outline">Contact</Badge>;
+  return <Badge variant="outline">Lead</Badge>;
 }

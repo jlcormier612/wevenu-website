@@ -38,9 +38,9 @@ describe("Clients Soft-URL helpers", () => {
       resolveClientListFilter({
         softCommitted: null,
         urlFilter: null,
-        stickyFilter: "contacts",
+        stickyFilter: "all",
       }),
-      "contacts",
+      "all",
     );
   });
 

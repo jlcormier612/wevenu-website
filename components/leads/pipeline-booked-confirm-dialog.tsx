@@ -41,13 +41,17 @@ export function PipelineBookedConfirmDialog({
   loadError = null,
   onCancel,
   onConfirm,
+  bookedColumns = [],
+  lockedBookedColumnId = null,
 }: {
   open: boolean;
   confirming?: boolean;
   draft: BookingConfirmationDraft | null;
   loadError?: string | null;
   onCancel: () => void;
-  onConfirm: (occupancy: ConfirmedBookingOccupancy) => void;
+  onConfirm: (occupancy: ConfirmedBookingOccupancy, pipelineStageId?: string) => void;
+  bookedColumns?: { id: string; label: string }[];
+  lockedBookedColumnId?: string | null;
 }) {
   const [eventDate, setEventDate] = React.useState("");
   const [eventEndDate, setEventEndDate] = React.useState("");
@@ -60,6 +64,8 @@ export function PipelineBookedConfirmDialog({
   const [showMissing, setShowMissing] = React.useState(false);
   const [acknowledgeIncomplete, setAcknowledgeIncomplete] = React.useState(false);
   const [assignedStaffId, setAssignedStaffId] = React.useState("");
+  const [bookedColumnId, setBookedColumnId] = React.useState("");
+  const chooseBookedColumn = !lockedBookedColumnId && bookedColumns.length > 1;
   const panelRef = React.useRef<HTMLDivElement>(null);
   /** Live draft refresh must not wipe an Event team member already chosen this open. */
   const eventAssigneeSeededRef = React.useRef(false);
@@ -132,6 +138,11 @@ export function PipelineBookedConfirmDialog({
 
   function submit() {
     if (!draft) return;
+    if (chooseBookedColumn && !bookedColumnId) {
+      setFormError("Choose which booked column this relationship belongs in.");
+      setShowMissing(true);
+      return;
+    }
     const message = currentError;
     if (message) {
       setFormError(message);
@@ -156,7 +167,7 @@ export function PipelineBookedConfirmDialog({
       ...occupancy,
       sourceHoldDates: draft.sourceHoldDates,
       assignedStaffId: assignedStaffId.trim() || null,
-    });
+    }, lockedBookedColumnId || bookedColumnId || bookedColumns[0]?.id);
   }
 
   const blocked = !draft || !!loadError;
@@ -208,6 +219,20 @@ export function PipelineBookedConfirmDialog({
 
           {draft && (
             <>
+              {chooseBookedColumn ? (
+                <Field label="Booked column" htmlFor="booking-confirm-column" required>
+                  <Select value={bookedColumnId} onValueChange={setBookedColumnId}>
+                    <SelectTrigger id="booking-confirm-column" data-testid="booking-confirm-column">
+                      <SelectValue placeholder="Choose a booked column" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {bookedColumns.map((column) => (
+                        <SelectItem key={column.id} value={column.id}>{column.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              ) : null}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Event date" htmlFor="booking-confirm-date" required>
                   <Input

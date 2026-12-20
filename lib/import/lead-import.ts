@@ -51,3 +51,13 @@ export function parseImportedLeadSalesStage(raw: string | null | undefined): Imp
 
 export const LEAD_BOOKED_STATUS_HOLD =
   "Booked customers belong in Clients and their events, not Leads. A preferred date is not a booking.";
+
+export const LEAD_UNKNOWN_STATUS_HOLD =
+  "This lead status does not match a Hello to Cheers stage. The row was held so you can decide how it should be saved.";
+
+export function importedLeadStatusHold(raw: string | null | undefined): string | null {
+  const parsed = parseImportedLeadSalesStage(raw);
+  if (parsed.kind === "booked") return LEAD_BOOKED_STATUS_HOLD;
+  if (parsed.kind === "unknown") return LEAD_UNKNOWN_STATUS_HOLD;
+  return null;
+}

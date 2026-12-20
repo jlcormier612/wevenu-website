@@ -228,11 +228,10 @@ describe("Setup Hub starting choice + guide page", () => {
     assert.match(layout, /onboarding\/white-glove\//);
   });
 
-  it("keeps the live Contacts list filter without treating it as a Client import success path", () => {
+  it("does not keep a Contacts bucket on the Clients list", () => {
     const list = readFileSync(join(process.cwd(), "components/clients/client-list.tsx"), "utf8");
-    assert.match(list, /imported-contacts-hint/);
-    assert.match(list, /setFilter\("contacts"\)/);
-    assert.match(list, /They are not booked events/);
+    assert.doesNotMatch(list, /imported-contacts-hint/);
+    assert.doesNotMatch(list, /setFilter\("contacts"\)/);
     assert.doesNotMatch(list, /people you imported/);
     const wizard = readFileSync(join(process.cwd(), "components/settings/import-wizard.tsx"), "utf8");
     assert.doesNotMatch(wizard, /Bring over their events next/);

@@ -70,6 +70,80 @@ async function clientHasFinancialHistory(
   return (contracts?.length ?? 0) > 0 || (payments?.length ?? 0) > 0;
 }
 
+async function removeDeletableClientWorkspace(
+  supabase: Db,
+  venueId: string,
+  clientId: string,
+  leadId: string | null,
+): Promise<DeleteResult> {
+  if (await clientHasFinancialHistory(supabase, venueId, clientId)) {
+    return {
+      ok: false,
+      message: "This record has a signed contract or collected payments, so it cannot be deleted.",
+    };
+  }
+
+  if (leadId) {
+    const { data: client } = await supabase
+      .from("clients")
+      .select("relationship_id")
+      .eq("id", clientId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{ relationship_id: string | null }>();
+    if (client?.relationship_id) {
+      const { setVenueCoupleInboxOwner } = await import("@/lib/conversations/inbox-ownership-write");
+      await setVenueCoupleInboxOwner(supabase, {
+        venueId,
+        relationshipId: client.relationship_id,
+        ownerKind: "lead",
+        leadId,
+      });
+    }
+  }
+
+  const { error: contractError } = await supabase
+    .from("contracts")
+    .delete()
+    .eq("venue_id", venueId)
+    .eq("client_id", clientId)
+    .neq("status", "signed");
+  if (contractError) return { ok: false, message: formatClientDeleteFailureMessage(contractError) };
+
+  const { error: selectionError } = await supabase
+    .from("commercial_selections")
+    .delete()
+    .eq("venue_id", venueId)
+    .eq("client_id", clientId);
+  if (selectionError) return { ok: false, message: formatClientDeleteFailureMessage(selectionError) };
+
+  const { data: events } = await supabase
+    .from("events")
+    .select("id")
+    .eq("venue_id", venueId)
+    .eq("client_id", clientId);
+  for (const event of (events ?? []) as { id: string }[]) {
+    const { error: eventError } = await supabase
+      .from("events")
+      .delete()
+      .eq("id", event.id)
+      .eq("venue_id", venueId);
+    if (eventError) {
+      return {
+        ok: false,
+        message: "This record has related planning history that could not be removed automatically. The record was not deleted.",
+      };
+    }
+  }
+
+  const { error: clientError } = await supabase
+    .from("clients")
+    .delete()
+    .eq("id", clientId)
+    .eq("venue_id", venueId);
+  if (clientError) return { ok: false, message: formatClientDeleteFailureMessage(clientError) };
+  return { ok: true };
+}
+
 async function removeLifecycleEventsFor(
   supabase: Db,
   venueId: string,
@@ -112,7 +186,7 @@ function confirmationLines(name: string, impact: DeleteImpact): string[] {
     lines.push("The client workspace and any contracts or payments stay in place.");
   }
   if (impact.removesClient) {
-    lines.push("The client workspace will be removed.");
+    lines.push("The booking workspace and any unsigned contracts, selections, and events for this person will also be deleted.");
   }
   if (impact.financialsKept) {
     lines.push("Signed contracts and collected payments are kept and are not deleted.");
@@ -150,16 +224,23 @@ export async function previewDeleteLead(leadId: string): Promise<DeletePreview> 
     const hasFinancials = client
       ? await clientHasFinancialHistory(supabase, venueId, client.id)
       : false;
+    if (hasFinancials) {
+      return {
+        ok: false,
+        message:
+          "This lead has a signed contract or collected payments, so it cannot be deleted. Keep the real record.",
+      } as const;
+    }
 
     const impact: DeleteImpact = {
       removesLead: true,
-      removesClient: false,
+      removesClient: !!client,
       removesBookingHistory: !!booking,
       leadCountDelta: -1,
       bookingHistoryRemoved: !!booking,
       conversionAffected: true,
-      clientWorkspaceKept: !!client,
-      financialsKept: hasFinancials,
+      clientWorkspaceKept: false,
+      financialsKept: false,
     };
     return {
       ok: true as const,
@@ -267,17 +348,8 @@ export async function applyLeadRecordDeletion(
     .eq("entity_id", leadId);
 
   if (client) {
-    // clients.lead_id becomes NULL on lead delete. If lifecycle stamps stay,
-    // a leadless-client backfill would recreate first_booked for this workspace.
-    const { error: stampError } = await supabase
-      .from("clients")
-      .update({
-        lifecycle_booked_at: null,
-        lifecycle_booking_origin: null,
-      })
-      .eq("id", client.id)
-      .eq("venue_id", venueId);
-    if (stampError) return { ok: false, message: stampError.message };
+    const workspace = await removeDeletableClientWorkspace(supabase, venueId, client.id, leadId);
+    if (!workspace.ok) return workspace;
   }
 
   const { error, count } = await supabase
@@ -387,28 +459,8 @@ export async function deleteClientRecord(clientId: string): Promise<DeleteResult
       clientId,
     });
 
-    const { data: events } = await supabase
-      .from("events")
-      .select("id")
-      .eq("venue_id", venueId)
-      .eq("client_id", clientId);
-    for (const event of (events ?? []) as { id: string }[]) {
-      const { error: eventError } = await supabase
-        .from("events")
-        .delete()
-        .eq("id", event.id)
-        .eq("venue_id", venueId);
-      if (eventError) {
-        return {
-          ok: false as const,
-          message:
-            "This record has related planning history that could not be removed automatically. Do not mark it Lost — keep the real record and delete only an extra inquiry. The client was not deleted.",
-        };
-      }
-    }
-
     if (client.lead_id) {
-      // Same active-visibility side effects as lead delete (tours + drafts).
+      // Lead delete now removes the linked booking workspace as well.
       const leadDelete = await applyLeadRecordDeletion(supabase, venueId, client.lead_id);
       if (!leadDelete.ok) {
         return {
@@ -416,19 +468,11 @@ export async function deleteClientRecord(clientId: string): Promise<DeleteResult
           message: `${leadDelete.message} The client was not deleted.`,
         };
       }
+      return { ok: true as const };
     }
 
-    const { error } = await supabase
-      .from("clients")
-      .delete()
-      .eq("id", clientId)
-      .eq("venue_id", venueId);
-    if (error) {
-      return {
-        ok: false as const,
-        message: formatClientDeleteFailureMessage(error),
-      };
-    }
+    const workspace = await removeDeletableClientWorkspace(supabase, venueId, clientId, null);
+    if (!workspace.ok) return workspace;
     return { ok: true as const };
   });
   return result as DeleteResult;

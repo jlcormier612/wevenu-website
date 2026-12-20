@@ -4,14 +4,14 @@ import { describe, it } from "node:test";
 import { clientStatusBadgeKind } from "@/components/clients/client-status-badge";
 
 describe("clientStatusBadgeKind", () => {
-  it("does not label planning / unbooked contacts as Booked", () => {
+  it("does not label planning / unbooked people as Booked", () => {
     assert.equal(
       clientStatusBadgeKind({ clientStatus: "planning", membershipKind: null }),
-      "contact",
+      "lead",
     );
     assert.equal(
       clientStatusBadgeKind({ clientStatus: "booking", membershipKind: null }),
-      "contact",
+      "lead",
     );
   });
 

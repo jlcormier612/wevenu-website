@@ -167,7 +167,6 @@ type OperationalClientListCounts = Record<Exclude<ClientListFilterKey, "portal_a
 
 const EMPTY_CLIENT_LIST_COUNTS: OperationalClientListCounts = {
   all: 0,
-  contacts: 0,
   coming_up: 0,
   needs_attention: 0,
   cancelled: 0,
@@ -190,7 +189,10 @@ export async function getClientListFilterCounts(): Promise<OperationalClientList
     repo.getClientAttentionFlags(supabase, venue.id, today),
     getCanonicallyBookedClientIds(),
   ]);
-  return countClientListFilters(clients, {
+  const bookedOrCancelled = clients.filter(
+    (client) => client.status === "cancelled" || bookedIds.has(client.id),
+  );
+  return countClientListFilters(bookedOrCancelled, {
     today,
     comingUpOut: comingUpHorizonEnd(today),
     attentionClientIds,
@@ -586,7 +588,7 @@ export async function convertLeadToClient(
   lead: Lead,
   opts?: { spaceId?: string; commercialOnly?: boolean },
 ): Promise<CreateClientResult> {
-  const commercialOnly = opts?.commercialOnly === true;
+  void opts?.commercialOnly;
   const spaceId = opts?.spaceId?.trim() || "";
   // Preparing a client does not create an occupying Event. The Booked
   // transition creates that Event from the client's preferred date.
@@ -629,21 +631,12 @@ export async function convertLeadToClient(
         const { setVenueCoupleInboxOwner } = await import(
           "@/lib/conversations/inbox-ownership-write"
         );
-        if (commercialOnly) {
-          await setVenueCoupleInboxOwner(supabase, {
-            venueId,
-            relationshipId: lead.relationshipId,
-            ownerKind: "lead",
-            leadId: lead.id,
-          });
-        } else {
-          await setVenueCoupleInboxOwner(supabase, {
-            venueId,
-            relationshipId: lead.relationshipId,
-            ownerKind: "client",
-            clientId: existingClient.id,
-          });
-        }
+        await setVenueCoupleInboxOwner(supabase, {
+          venueId,
+          relationshipId: lead.relationshipId,
+          ownerKind: "lead",
+          leadId: lead.id,
+        });
       }
       if (eventId) {
         const eventDate = lead.eventDate || new Date().toISOString().slice(0, 10);
@@ -676,21 +669,12 @@ export async function convertLeadToClient(
             const { setVenueCoupleInboxOwner } = await import(
               "@/lib/conversations/inbox-ownership-write"
             );
-            if (commercialOnly) {
-              await setVenueCoupleInboxOwner(supabase, {
-                venueId,
-                relationshipId: lead.relationshipId,
-                ownerKind: "lead",
-                leadId: lead.id,
-              });
-            } else {
-              await setVenueCoupleInboxOwner(supabase, {
-                venueId,
-                relationshipId: lead.relationshipId,
-                ownerKind: "client",
-                clientId: raceClient.id,
-              });
-            }
+            await setVenueCoupleInboxOwner(supabase, {
+              venueId,
+              relationshipId: lead.relationshipId,
+              ownerKind: "lead",
+              leadId: lead.id,
+            });
           }
           return { ok: true, clientId: raceClient.id, eventId: raceEventId, invitationSent: false } as CreateClientResult;
         }
@@ -719,27 +703,18 @@ export async function convertLeadToClient(
 
     await markConvertedClientAsBookingFile(supabase, venueId, clientId);
 
-    // Inbox ownership: commercial-only keeps the lead conversation under Leads.
-    // Start booking file / full convert moves the venue_couple thread to Clients.
+    // Starting the booking workspace does not make this person a Client.
+    // The conversation stays with the Lead until the relationship is booked.
     if (lead.relationshipId) {
       const { setVenueCoupleInboxOwner } = await import(
         "@/lib/conversations/inbox-ownership-write"
       );
-      if (commercialOnly) {
-        await setVenueCoupleInboxOwner(supabase, {
-          venueId,
-          relationshipId: lead.relationshipId,
-          ownerKind: "lead",
-          leadId: lead.id,
-        });
-      } else {
-        await setVenueCoupleInboxOwner(supabase, {
-          venueId,
-          relationshipId: lead.relationshipId,
-          ownerKind: "client",
-          clientId,
-        });
-      }
+      await setVenueCoupleInboxOwner(supabase, {
+        venueId,
+        relationshipId: lead.relationshipId,
+        ownerKind: "lead",
+        leadId: lead.id,
+      });
     }
 
     if (eventId) {

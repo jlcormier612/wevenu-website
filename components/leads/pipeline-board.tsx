@@ -79,6 +79,7 @@ export function PipelineBoard({
   const [overrides, setOverrides] = React.useState<Record<string, string>>({});
   const [pendingLeadIds, setPendingLeadIds] = React.useState<Set<string>>(new Set());
   const [draggingLeadId, setDraggingLeadId] = React.useState<string | null>(null);
+  const draggingLeadIdRef = React.useRef<string | null>(null);
   const [dragOverStage, setDragOverStage] = React.useState<string | null>(null);
   const [confirmMove, setConfirmMove] = React.useState<{
     leadId: string;
@@ -144,8 +145,9 @@ export function PipelineBoard({
     });
   }
 
-  function handleDrop(targetKey: string) {
-    const leadId = draggingLeadId;
+  function handleDrop(targetKey: string, droppedLeadId?: string) {
+    const leadId = droppedLeadId || draggingLeadIdRef.current || draggingLeadId;
+    draggingLeadIdRef.current = null;
     setDraggingLeadId(null);
     setDragOverStage(null);
     if (!leadId) return;
@@ -154,6 +156,11 @@ export function PipelineBoard({
     const targetMeta = columnsMeta.find((c) => c.key === targetKey);
     const currentMeta = columnsMeta.find((c) => c.key === currentKeyByLead[leadId]);
     if (!targetMeta) return;
+
+    if (isBookedColumn(currentMeta ?? { key: "", label: "" }) && isBookedColumn(targetMeta)) {
+      commitMove(leadId, targetKey, "skip");
+      return;
+    }
 
     if (isBookedColumn(currentMeta ?? { key: "", label: "" }) && !isLostColumn(targetMeta)) {
       toast.error("Open this lead and use Move back to Sales Pipeline.");
@@ -251,10 +258,14 @@ export function PipelineBoard({
               key={stage.key}
               onDragOver={(e) => {
                 e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
                 setDragOverStage(stage.key);
               }}
               onDragLeave={() => setDragOverStage((p) => (p === stage.key ? null : p))}
-              onDrop={() => handleDrop(stage.key)}
+              onDrop={(e) => {
+                e.preventDefault();
+                handleDrop(stage.key, e.dataTransfer.getData("text/plain"));
+              }}
               className="htc-pipeline-column"
               data-drag-target={isDragTarget ? "true" : undefined}
               data-pipeline-stage={stage.key}
@@ -295,8 +306,15 @@ export function PipelineBoard({
                     role="link"
                     tabIndex={0}
                     draggable
-                    onDragStart={() => setDraggingLeadId(lead.id)}
-                    onDragEnd={() => setDraggingLeadId(null)}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", lead.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      draggingLeadIdRef.current = lead.id;
+                      setDraggingLeadId(lead.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingLeadId(null);
+                    }}
                     onClick={() => router.push(`/leads/${lead.id}`)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") router.push(`/leads/${lead.id}`);
@@ -359,6 +377,7 @@ export function PipelineBoard({
           setBookingDraftError(null);
         }}
         onConfirm={confirmBooked}
+        lockedBookedColumnId={bookedMove?.targetKey ?? null}
       />
     </>
   );

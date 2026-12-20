@@ -624,6 +624,11 @@ export async function createLead(
 ): Promise<CreateLeadResult> {
   const errors = validateLeadInput(input);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
+  if (trustTier === "import") {
+    const { importedLeadStatusHold } = await import("@/lib/import/lead-import");
+    const hold = importedLeadStatusHold(input.salesStage);
+    if (hold) return { ok: false, message: hold };
+  }
   const result = await withVenue((supabase, venueId) => createLeadCore(supabase, venueId, input, trustTier, historicalImport));
   return result as CreateLeadResult;
 }
@@ -642,6 +647,9 @@ export async function createLeadForVenue(venueId: string, input: LeadInput, hist
   if (!actor) return { ok: false, message: "Not signed in as an HQ admin." };
   const errors = validateLeadInput(input);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
+  const { importedLeadStatusHold } = await import("@/lib/import/lead-import");
+  const hold = importedLeadStatusHold(input.salesStage);
+  if (hold) return { ok: false, message: hold };
   const admin = createAdminClient();
   return createLeadCore(admin, venueId, input, "import", historicalImport);
 }
@@ -850,7 +858,23 @@ export async function updateLeadPipelineStage(
         return { ok: false, message: "That stage has an invalid reporting category." } as LeadActionResult;
       }
       const kind = transitionKindForCanonical(stage.canonical_stage);
+      const { data: currentLead } = await supabase
+        .from("leads")
+        .select("sales_stage")
+        .eq("id", leadId)
+        .eq("venue_id", venueId)
+        .maybeSingle<{ sales_stage: string | null }>();
       if (kind === "booked") {
+        if (currentLead?.sales_stage === "booked") {
+          const { error: columnError } = await supabase
+            .from("leads")
+            .update({ pipeline_stage_id: stage.id })
+            .eq("id", leadId)
+            .eq("venue_id", venueId)
+            .eq("sales_stage", "booked");
+          if (columnError) throw columnError;
+          return { ok: true } as LeadActionResult;
+        }
         return {
           ok: false,
           message: "Moving to Booked requires confirmation — use Confirm Booked move.",
@@ -862,12 +886,6 @@ export async function updateLeadPipelineStage(
           message: "Marking a lead Lost requires a lost reason.",
         } as LeadActionResult;
       }
-      const { data: currentLead } = await supabase
-        .from("leads")
-        .select("sales_stage")
-        .eq("id", leadId)
-        .eq("venue_id", venueId)
-        .maybeSingle<{ sales_stage: string | null }>();
       const fallback = currentLead?.sales_stage && isSalesStage(currentLead.sales_stage)
         ? currentLead.sales_stage
         : "new_inquiry";
@@ -1165,7 +1183,10 @@ export async function moveLeadBackToSalesPipeline(leadId: string): Promise<LeadA
         } as LeadActionResult;
       }
     }
-    return updateLeadSalesStage(leadId, SALES_PIPELINE_RETURN_STAGE, { allowLeaveBooked: true });
+    return updateLeadSalesStage(leadId, SALES_PIPELINE_RETURN_STAGE, {
+      allowLeaveBooked: true,
+      customerMessages: "skip",
+    });
   });
   return result as LeadActionResult;
 }
@@ -1218,9 +1239,49 @@ export async function leaveActiveBookedPipeline(
  * (even if sales_stage was left on booked) calls bookClient.
  * Same canonical bookClient transition as pipeline Mark as Booked.
  */
+async function resolveBookedPipelineStageId(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  requested: string | null | undefined,
+): Promise<{ ok: true; pipelineStageId: string | null } | { ok: false; message: string }> {
+  const { data: template, error: templateError } = await supabase
+    .from("pipeline_templates")
+    .select("id")
+    .eq("venue_id", venueId)
+    .eq("is_active", true)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ id: string }>();
+  if (templateError) throw templateError;
+  if (!template) return { ok: true, pipelineStageId: null };
+
+  const { data: bookedStages, error } = await supabase
+    .from("pipeline_stages")
+    .select("id, sort_order")
+    .eq("venue_id", venueId)
+    .eq("pipeline_template_id", template.id)
+    .eq("canonical_stage", "booked")
+    .order("sort_order", { ascending: true });
+  if (error) throw error;
+  const stages = (bookedStages ?? []) as { id: string; sort_order: number }[];
+  if (stages.length === 0) return { ok: true, pipelineStageId: null };
+
+  if (requested) {
+    if (!stages.some((stage) => stage.id === requested)) {
+      return { ok: false, message: "Choose a booked column on this venue’s pipeline." };
+    }
+    return { ok: true, pipelineStageId: requested };
+  }
+  if (stages.length > 1) {
+    return { ok: false, message: "Choose which booked column this relationship belongs in." };
+  }
+  return { ok: true, pipelineStageId: stages[0].id };
+}
+
 export async function returnLeadToBooked(
   leadId: string,
   occupancy?: import("@/lib/booking-journey/confirmed-occupancy").ConfirmedBookingOccupancy,
+  pipelineStageId?: string | null,
 ): Promise<
   | { ok: true; clientId: string; eventId: string | null; newlyBooked: boolean }
   | { ok: false; message: string }
@@ -1274,6 +1335,9 @@ export async function returnLeadToBooked(
     );
     if (occupancyError) return { ok: false as const, message: occupancyError };
 
+    const column = await resolveBookedPipelineStageId(supabase, venueId, pipelineStageId);
+    if (!column.ok) return column;
+
     const { bookClient } = await import("@/lib/booking-journey/book-client");
     const booked = await bookClient(supabase, {
       venueId,
@@ -1282,6 +1346,7 @@ export async function returnLeadToBooked(
       source: "manual",
       spaceId: occupancy.spaceId,
       confirmedOccupancy: occupancy,
+      pipelineStageId: column.pipelineStageId,
     });
     if (!booked.ok) return { ok: false as const, message: booked.message };
     if (booked.eventId) {

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
-import { LEAD_BOOKED_STATUS_HOLD, parseImportedLeadSalesStage } from "./lead-import";
+import { LEAD_BOOKED_STATUS_HOLD, LEAD_UNKNOWN_STATUS_HOLD, importedLeadStatusHold, parseImportedLeadSalesStage } from "./lead-import";
 
 const csvImport = readFileSync(resolve("app/(app)/settings/import/actions.ts"), "utf8");
 const csvLeads = csvImport.slice(
@@ -24,6 +24,15 @@ describe("parseImportedLeadSalesStage", () => {
 
   it("does not invent a stage from unknown text", () => {
     assert.deepEqual(parseImportedLeadSalesStage("warm"), { kind: "unknown", raw: "warm" });
+    assert.equal(importedLeadStatusHold("warm"), LEAD_UNKNOWN_STATUS_HOLD);
+    assert.equal(importedLeadStatusHold("booked"), LEAD_BOOKED_STATUS_HOLD);
+    assert.equal(importedLeadStatusHold("New Inquiry"), null);
+  });
+});
+
+describe("lead import status holds", () => {
+  it("holds unknown and booked lead statuses before the row is saved", () => {
+    assert.match(csvLeads, /importedLeadStatusHold/);
   });
 });
 
