@@ -100,7 +100,7 @@ function computeTotals(schedule: PortalPaymentSchedule) {
 
 function nextUnpaidItem(items: PortalPaymentItem[]): PortalPaymentItem | null {
   const open = items
-    .filter((i) => i.status === "pending" || i.status === "overdue" || i.status === "processing")
+    .filter((i) => (i.status === "pending" || i.status === "overdue" || i.status === "processing") && i.amount > 0)
     .sort((a, b) => {
       if (!a.dueDate && !b.dueDate) return a.sortOrder - b.sortOrder;
       if (!a.dueDate) return 1;
@@ -419,7 +419,7 @@ function PaymentTimeline({
                         {formatMoney(scheduleRowPrimaryAmount(item))}
                       </p>
                       <StatusPill status={item.status} dueDate={item.dueDate} />
-                      {onlinePaymentsReady && (item.status === "pending" || item.status === "overdue") && (
+                      {onlinePaymentsReady && (item.status === "pending" || item.status === "overdue") && item.amount > 0 && (
                         <div><PayNowButton token={token} itemId={item.id} paidTotal={paidTotal} /></div>
                       )}
                     </div>

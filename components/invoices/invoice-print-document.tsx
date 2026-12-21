@@ -296,6 +296,12 @@ export function InvoicePrintDocument({
               <span>Balance Remaining</span>
               <span>{formatCurrency(invoice.balanceDue)}</span>
             </div>
+            {paidToDate - invoice.total > 0.009 && (
+              <div className="flex justify-between text-gray-700" data-testid="invoice-print-overpaid">
+                <span>Overpaid</span>
+                <span>{formatCurrency(paidToDate - invoice.total)}</span>
+              </div>
+            )}
             <div
               className={`flex justify-between font-semibold pt-1 ${dueNowAmount != null && dueNowAmount > 0 ? "" : invoice.balanceDue <= 0 ? "text-green-700" : ""}`}
               style={dueNowAmount != null && dueNowAmount > 0 ? { color: accentOnWhite } : undefined}

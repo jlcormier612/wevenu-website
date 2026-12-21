@@ -67,6 +67,19 @@ export function computeInvoiceBalanceDue(
 }
 
 /**
+ * Amount collected above the invoice total. Balance due stays floored at 0;
+ * this is the separate overpaid figure shown until the venue refunds or credits it.
+ * A revision never refunds on its own.
+ */
+export function computeInvoiceOverpaid(
+  invoiceTotal: number,
+  scheduleLines: readonly BalanceLine[],
+): number {
+  const netPaid = computeNetPaid(scheduleLines);
+  return Math.max(0, Math.round((netPaid - Number(invoiceTotal)) * 100) / 100);
+}
+
+/**
  * Authoritative invoice payment status from balance + net paid.
  * - paid: balance is zero
  * - partially_paid: some money retained and balance remains

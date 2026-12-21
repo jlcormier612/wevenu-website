@@ -39,7 +39,11 @@ export function isInstallmentCurrentlyDue(dueDate: string | null, today: string)
 export function pickNextOpenPaymentLine<T extends AmountDueNowLine & { sortOrder?: number }>(
   lines: T[],
 ): T | null {
-  const open = lines.filter((l) => OPEN_STATUSES.has(l.status));
+  const open = lines.filter((l) => {
+    if (!OPEN_STATUSES.has(l.status)) return false;
+    const paid = l.status === "partially_paid" ? Number(l.paidAmount ?? 0) : 0;
+    return Math.max(0, Math.round((Number(l.amount) - paid) * 100) / 100) > 0;
+  });
   if (open.length === 0) return null;
   return [...open].sort((a, b) => {
     const ad = a.dueDate ?? "9999-99-99";

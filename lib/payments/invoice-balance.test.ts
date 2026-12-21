@@ -7,6 +7,7 @@ import {
   computeActivePlanTotal,
   computeCancelledPlanAmount,
   computeInvoiceBalanceDue,
+  computeInvoiceOverpaid,
   computeNetPaid,
   deriveInvoicePaymentStatus,
 } from "@/lib/payments/invoice-balance";
@@ -385,6 +386,16 @@ describe("partial payment invoice status + plan overview", () => {
     assert.equal(overview.remainingAmount, 24000);
     assert.match(overview.summaryLine, /Partially Paid/);
     assert.match(overview.summaryLine, /1 of 4 installments paid/);
+  });
+
+  it("shows overpaid when collected money is above a revised total", () => {
+    const lines = [
+      { amount: 600, status: "paid", paidAmount: 600, refundedAmount: 0 },
+      { amount: 0, status: "pending", paidAmount: null, refundedAmount: null },
+    ];
+    assert.equal(computeInvoiceBalanceDue(500, lines), 0);
+    assert.equal(computeInvoiceOverpaid(500, lines), 100);
+    assert.equal(computeNetPaid(lines), 600);
   });
 
   it("final payment reaches Paid with zero balance", () => {
