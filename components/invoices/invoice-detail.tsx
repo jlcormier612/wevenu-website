@@ -23,9 +23,8 @@ import { AdjustPaymentPlanDialog } from "@/components/invoices/adjust-payment-pl
 import { ApplyPostPaymentCreditDialog } from "@/components/invoices/apply-post-payment-credit-dialog";
 import { CreditOverpaymentDialog } from "@/components/invoices/credit-overpayment-dialog";
 import {
-  creditedOverpaymentFromActivities,
   openPlanRemaining,
-  unresolvedOverpaid,
+  unresolvedOverpaidFromActivities,
 } from "@/lib/invoices/issued-revision";
 import { computeInvoiceOverpaid } from "@/lib/payments/invoice-balance";
 import { EventOrderDriftBanner } from "@/components/invoices/event-order-drift-banner";
@@ -197,7 +196,7 @@ export function InvoiceDetail({
       refundedAmount: line.refundedAmount ?? null,
     })),
   );
-  const unresolved = unresolvedOverpaid(overpaid, creditedOverpaymentFromActivities(invoice.activities));
+  const unresolved = unresolvedOverpaidFromActivities(overpaid, invoice.activities);
   const openRemaining = scheduleLines
     ? openPlanRemaining(scheduleLines.map((line) => ({
         id: line.id ?? line.label,

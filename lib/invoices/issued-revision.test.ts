@@ -7,10 +7,12 @@ import {
 } from "@/lib/payments/invoice-balance";
 import {
   creditedOverpaymentFromActivities,
+  creditsAppliedToCurrentOverpayment,
   openPlanRemaining,
   overpaymentCreditDescription,
   planIssuedRevisionAlignment,
   unresolvedOverpaid,
+  unresolvedOverpaidFromActivities,
 } from "@/lib/invoices/issued-revision";
 
 const paid = {
@@ -93,5 +95,32 @@ describe("issued invoice revision", () => {
       { type: "overpayment_credited", title: "Overpayment credited: $25.00", description: "Held as client credit" },
     ]);
     assert.equal(credited, 25);
+  });
+
+  it("a partial credit still reduces the overpayment that is currently open", () => {
+    const activities = [
+      { type: "overpayment_credited", title: "Overpayment credited: $40.00", description: "Held as client credit", createdAt: "2026-12-21T15:00:00.000Z" },
+    ];
+    assert.equal(creditsAppliedToCurrentOverpayment(activities), 40);
+    assert.equal(unresolvedOverpaidFromActivities(100, activities), 60);
+  });
+
+  it("an earlier credit does not hide a later overpayment after the first one was cleared", () => {
+    const activities = [
+      { type: "overpayment_credited", title: "Overpayment credited: $100.00", description: "Sandbox revision proof credit", createdAt: "2026-12-21T15:00:00.000Z" },
+      { type: "invoice_revised", title: "Invoice revised: line item updated", description: null, createdAt: "2026-12-21T15:10:00.000Z" },
+      { type: "overpayment_cleared", title: "Overpayment no longer outstanding", description: null, createdAt: "2026-12-21T15:10:01.000Z" },
+      { type: "invoice_revised", title: "Invoice revised: line item updated", description: null, createdAt: "2026-12-21T15:20:00.000Z" },
+    ];
+    assert.equal(creditedOverpaymentFromActivities(activities), 100);
+    assert.equal(creditsAppliedToCurrentOverpayment(activities), 0);
+    assert.equal(unresolvedOverpaidFromActivities(50, activities), 50);
+  });
+
+  it("a refund that only shrinks the overpayment keeps the earlier credit applied", () => {
+    const activities = [
+      { type: "overpayment_credited", title: "Overpayment credited: $40.00", description: "Held as client credit", createdAt: "2026-12-21T15:00:00.000Z" },
+    ];
+    assert.equal(unresolvedOverpaidFromActivities(60, activities), 20);
   });
 });

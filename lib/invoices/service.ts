@@ -371,6 +371,46 @@ export async function addLineItem(invoiceId: string, input: InvoiceLineItemInput
   return result as AddLineItemResult;
 }
 
+/**
+ * When the invoice is no longer overpaid, close any credit that settled the
+ * previous overpayment. A later overpayment must be shown on its own.
+ */
+export async function settleClosedOverpaymentCycle(
+  c: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  invoiceId: string,
+): Promise<void> {
+  const invoice = await repo.getInvoice(c, venueId, invoiceId);
+  if (!invoice || invoice.status === "draft" || invoice.status === "void") return;
+  const { data: schedules } = await c.from("payment_schedules").select("id").eq("invoice_id", invoiceId).eq("venue_id", venueId);
+  const scheduleIds = (schedules ?? []).map((row: { id: string }) => row.id);
+  let lines: Array<{ amount: number; status: string; paidAmount: number | null; refundedAmount: number | null }> = [];
+  if (scheduleIds.length > 0) {
+    const { data: items } = await c.from("payment_line_items")
+      .select("amount, status, paid_amount, refunded_amount")
+      .in("schedule_id", scheduleIds);
+    lines = ((items ?? []) as Array<{ amount: number; status: string; paid_amount: number | null; refunded_amount: number | null }>).map((item) => ({
+      amount: Number(item.amount),
+      status: item.status,
+      paidAmount: item.paid_amount != null ? Number(item.paid_amount) : null,
+      refundedAmount: item.refunded_amount != null ? Number(item.refunded_amount) : null,
+    }));
+  }
+  const { computeInvoiceOverpaid } = await import("@/lib/payments/invoice-balance");
+  const { hasOpenOverpaymentCredit } = await import("@/lib/invoices/issued-revision");
+  if (computeInvoiceOverpaid(invoice.total, lines) > 0.009) return;
+  if (!hasOpenOverpaymentCredit(invoice.activities)) return;
+  const latest = await repo.getInvoice(c, venueId, invoiceId);
+  if (!latest || !hasOpenOverpaymentCredit(latest.activities)) return;
+  await repo.insertActivity(
+    c,
+    venueId,
+    invoiceId,
+    "overpayment_cleared",
+    "Overpayment no longer outstanding",
+  );
+}
+
 async function finishIssuedInvoiceRevision(
   c: Awaited<ReturnType<typeof createClient>>,
   venueId: string,
@@ -379,6 +419,7 @@ async function finishIssuedInvoiceRevision(
 ): Promise<void> {
   const { alignIssuedInvoicePaymentPlan } = await import("@/lib/payments/service");
   await alignIssuedInvoicePaymentPlan(c, venueId, invoiceId);
+  await settleClosedOverpaymentCycle(c, venueId, invoiceId);
   await enqueueInvoiceSyncIfNotDraft(c, venueId, invoiceId);
   await repo.insertActivity(c, venueId, invoiceId, "invoice_revised", activityTitle);
 }
@@ -423,6 +464,7 @@ export async function reviseIssuedInvoiceAddLine(
   const result = await withVenue(async (c, venueId) => {
     const guard = await assertIssuedInvoiceRevisable(c, venueId, invoiceId);
     if (guard) return guard as AddLineItemResult;
+    await settleClosedOverpaymentCycle(c, venueId, invoiceId);
     if (input.type === "tax" && input.taxRatePercent) {
       const existing = await repo.getInvoice(c, venueId, invoiceId);
       if (existing?.lineItems.some((l) => l.type === "tax" && l.taxRateMode === "percent")) {
@@ -447,6 +489,7 @@ export async function reviseIssuedInvoiceRemoveLine(
   const result = await withVenue(async (c, venueId) => {
     const guard = await assertIssuedInvoiceRevisable(c, venueId, invoiceId);
     if (guard) return guard;
+    await settleClosedOverpaymentCycle(c, venueId, invoiceId);
     const outcome = await repo.removeLineItem(c, venueId, invoiceId, itemId);
     if (!outcome.ok) return { ok: false, message: outcome.message } as InvoiceActionResult;
     await repo.afterLineItemMutation(c, venueId, invoiceId);
@@ -471,6 +514,7 @@ export async function reviseIssuedInvoiceUpdateLine(
   const result = await withVenue(async (c, venueId) => {
     const guard = await assertIssuedInvoiceRevisable(c, venueId, invoiceId);
     if (guard) return guard;
+    await settleClosedOverpaymentCycle(c, venueId, invoiceId);
     const item = await repo.updateLineItem(c, venueId, invoiceId, itemId, { description, quantity, unitPrice });
     if (!item) return { ok: false, message: "Line item not found." } as InvoiceActionResult;
     await finishIssuedInvoiceRevision(c, venueId, invoiceId, `Invoice revised: ${description}`);
@@ -511,13 +555,10 @@ export async function creditIssuedInvoiceOverpayment(
       }));
     }
     const { computeInvoiceOverpaid } = await import("@/lib/payments/invoice-balance");
-    const {
-      creditedOverpaymentFromActivities,
-      unresolvedOverpaid,
-    } = await import("@/lib/invoices/issued-revision");
-    const unresolved = unresolvedOverpaid(
+    const { unresolvedOverpaidFromActivities } = await import("@/lib/invoices/issued-revision");
+    const unresolved = unresolvedOverpaidFromActivities(
       computeInvoiceOverpaid(invoice.total, lines),
-      creditedOverpaymentFromActivities(invoice.activities),
+      invoice.activities,
     );
     if (amount - unresolved > 0.009) {
       return { ok: false, message: "Credit cannot exceed the unresolved overpayment." } as InvoiceActionResult;
