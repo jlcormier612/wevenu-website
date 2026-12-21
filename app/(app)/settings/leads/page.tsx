@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shell/module-placeholder";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { WebsiteFormsSection } from "@/components/settings/website-forms-section";
 import { CommercialBookingPrefsSection } from "@/components/settings/commercial-booking-prefs-section";
+import { PaymentFeesSection } from "@/components/settings/payment-fees-section";
 import { PlanningCapabilitiesSection } from "@/components/settings/planning-capabilities-section";
 import {
   Card,
@@ -95,6 +96,22 @@ export default async function LeadsBookingSettingsPage({
           <CardContent>
             <CommercialBookingPrefsSection
               initial={venue.commercialBookingPrefs ?? DEFAULT_COMMERCIAL_BOOKING_PREFS}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {venue && (
+        <Card id="payment-fees">
+          <CardHeader>
+            <CardTitle className="text-base">Payment fees</CardTitle>
+            <CardDescription>
+              Optional card and Venmo/Zelle fees. Both start off. Existing invoices and receipts stay as they are until you turn a fee on.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <PaymentFeesSection
+              initialPrefs={venue.commercialBookingPrefs ?? DEFAULT_COMMERCIAL_BOOKING_PREFS}
             />
           </CardContent>
         </Card>

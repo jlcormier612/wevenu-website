@@ -79,6 +79,12 @@ export type PaymentLineItem = {
   stripePaymentIntentId: string | null;
   stripeCheckoutSessionId: string | null;
   stripePaymentMethodType: "card" | "us_bank_account" | null;
+  /** Method fee collected with this payment; not part of invoice balance. */
+  methodFeeAmount: number;
+  methodFeeKind: "card" | "venmo_zelle" | null;
+  methodFeeRefundedAmount: number;
+  pendingMethodFeeAmount: number;
+  pendingMethodFeeKind: "card" | "venmo_zelle" | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -149,6 +155,9 @@ export type MarkPaidInput = {
    * installment must not create a second financial movement.
    */
   idempotencyKey?: string;
+  /** Method fee stored separately from the installment paid amount. */
+  methodFeeAmount?: number;
+  methodFeeKind?: "card" | "venmo_zelle" | null;
 };
 
 export type OfflinePaymentRecordResult = {

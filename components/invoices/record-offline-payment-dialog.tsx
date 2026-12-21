@@ -20,6 +20,12 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { offlineRecordMethodOptions, paymentMethodLabel } from "@/lib/payments/constants";
+import {
+  DEFAULT_PAYMENT_FEES_PREFS,
+  feeForOfflineMethod,
+  methodFeeLabel,
+  type VenuePaymentFeesPrefs,
+} from "@/lib/payments/method-fees";
 import { formatCurrency } from "@/lib/invoices/constants";
 
 type InstallmentOption = {
@@ -42,6 +48,7 @@ export function RecordOfflinePaymentDialog({
   onOpenChange,
   onRecorded,
   acceptedMethods,
+  paymentFees,
 }: {
   invoiceId: string;
   open: boolean;
@@ -49,6 +56,7 @@ export function RecordOfflinePaymentDialog({
   onRecorded: () => void;
   /** Venue-accepted offline methods (check/cash/ach/other). Falls back to all offline methods. */
   acceptedMethods?: string[] | null;
+  paymentFees?: VenuePaymentFeesPrefs | null;
 }) {
   const [loading, setLoading] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -75,8 +83,13 @@ export function RecordOfflinePaymentDialog({
     () => offlineRecordMethodOptions(acceptedMethods),
     [acceptedMethods],
   );
+  const fees = paymentFees ?? DEFAULT_PAYMENT_FEES_PREFS;
 
   const selected = installments.find((i) => i.id === itemId) ?? null;
+  const amountNumPreview = parseFloat(paidAmount.replace(/[$,]/g, ""));
+  const feePreview = Number.isFinite(amountNumPreview) && amountNumPreview > 0
+    ? feeForOfflineMethod(fees, amountNumPreview, method)
+    : { feeAmount: 0, feeKind: null as const, totalReceived: 0 };
 
   React.useEffect(() => {
     if (!open) return;
@@ -133,6 +146,7 @@ export function RecordOfflinePaymentDialog({
     submitLock.current = true;
     setSubmitting(true);
     try {
+      const fee = feeForOfflineMethod(fees, amountNum, method);
       const result = await recordOfflineInstallmentPaymentAction({
         invoiceId,
         scheduleId,
@@ -143,6 +157,8 @@ export function RecordOfflinePaymentDialog({
         paidDate,
         notes,
         idempotencyKey,
+        methodFeeAmount: fee.feeAmount,
+        methodFeeKind: fee.feeKind,
       });
       if (!result.ok) {
         toast.error(result.message ?? "Could not record this payment.");
@@ -257,15 +273,29 @@ export function RecordOfflinePaymentDialog({
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1.5">
-                  <Label className="text-xs">Reference / note <span className="font-normal text-muted-foreground">(optional)</span></Label>
-                  <Input
-                    value={reference}
-                    onChange={(e) => setReference(e.target.value)}
-                    placeholder="Check #, ACH confirmation…"
-                    disabled={submitting}
-                  />
+              </div>
+              {feePreview.feeAmount > 0 && feePreview.feeKind ? (
+                <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground space-y-1">
+                  <p>Installment: {money(Number.isFinite(amountNumPreview) ? amountNumPreview : 0)}</p>
+                  <p>
+                    {methodFeeLabel(feePreview.feeKind)}: {money(feePreview.feeAmount)}
+                  </p>
+                  <p className="font-medium">
+                    Total received: {money(feePreview.totalReceived)}
+                  </p>
+                  <p className="text-muted-foreground">
+                    The installment is marked paid for the installment amount. The fee is stored separately.
+                  </p>
                 </div>
+              ) : null}
+              <div className="space-y-1.5">
+                <Label className="text-xs">Reference / note <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                <Input
+                  value={reference}
+                  onChange={(e) => setReference(e.target.value)}
+                  placeholder="Check #, ACH confirmation…"
+                  disabled={submitting}
+                />
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Internal note <span className="font-normal text-muted-foreground">(optional)</span></Label>

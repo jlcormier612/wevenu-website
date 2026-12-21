@@ -43,6 +43,11 @@ type ItemRow = {
   stripe_payment_intent_id: string | null;
   stripe_checkout_session_id: string | null;
   stripe_payment_method_type: "card" | "us_bank_account" | null;
+  method_fee_amount?: number | null;
+  method_fee_kind?: "card" | "venmo_zelle" | null;
+  method_fee_refunded_amount?: number | null;
+  pending_method_fee_amount?: number | null;
+  pending_method_fee_kind?: "card" | "venmo_zelle" | null;
   created_at: string; updated_at: string;
 };
 
@@ -84,6 +89,11 @@ function mapItem(r: ItemRow): PaymentLineItem {
     stripePaymentIntentId: r.stripe_payment_intent_id ?? null,
     stripeCheckoutSessionId: r.stripe_checkout_session_id ?? null,
     stripePaymentMethodType: r.stripe_payment_method_type ?? null,
+    methodFeeAmount: Number(r.method_fee_amount ?? 0),
+    methodFeeKind: r.method_fee_kind ?? null,
+    methodFeeRefundedAmount: Number(r.method_fee_refunded_amount ?? 0),
+    pendingMethodFeeAmount: Number(r.pending_method_fee_amount ?? 0),
+    pendingMethodFeeKind: r.pending_method_fee_kind ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
@@ -448,6 +458,9 @@ export async function markItemPaid(
   const newStatus: "partially_paid" | "paid" = fullyPaid ? "paid" : "partially_paid";
   const installmentRemaining = Math.max(0, Math.round((due - paidAmountTotal) * 100) / 100);
 
+  const feeAmount = Math.max(0, Number(input.methodFeeAmount ?? 0));
+  const feeKind = feeAmount > 0 ? (input.methodFeeKind ?? null) : null;
+
   // Optimistic lock on current status (+ paid_amount for partials) so concurrent
   // double-submit cannot both apply money. Idempotency key stored on success.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -459,6 +472,15 @@ export async function markItemPaid(
       payment_method: input.paymentMethod || null,
       reference_number: input.referenceNumber.trim() || null,
       notes: input.notes.trim() || null,
+      ...(feeAmount > 0
+        ? {
+            method_fee_amount: feeAmount,
+            method_fee_kind: feeKind,
+            method_fee_refunded_amount: 0,
+          }
+        : {}),
+      pending_method_fee_amount: 0,
+      pending_method_fee_kind: null,
       ...(idempotencyKey ? { offline_idempotency_key: idempotencyKey } : {}),
     })
     .eq("id", itemId)
@@ -504,10 +526,16 @@ export async function setCheckoutSession(
   venueId: string,
   itemId: string,
   stripeCheckoutSessionId: string,
+  pendingFee?: { amount: number; kind: "card" | "venmo_zelle" | null },
 ): Promise<void> {
+  const feeAmount = Math.max(0, Number(pendingFee?.amount ?? 0));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (client.from("payment_line_items") as any)
-    .update({ stripe_checkout_session_id: stripeCheckoutSessionId })
+    .update({
+      stripe_checkout_session_id: stripeCheckoutSessionId,
+      pending_method_fee_amount: feeAmount,
+      pending_method_fee_kind: feeAmount > 0 ? (pendingFee?.kind ?? null) : null,
+    })
     .eq("id", itemId).eq("venue_id", venueId);
   if (error) throw error;
 }
@@ -558,19 +586,34 @@ export async function markItemPaidFromStripe(
   input: { paidAmount: number; stripePaymentIntentId: string; stripeCheckoutSessionId?: string; stripePaymentMethodType: "card" | "us_bank_account" },
 ): Promise<{ ok: true; alreadyPaid: boolean } | { ok: false; message: string }> {
   const { data: item } = await client.from("payment_line_items")
-    .select("status").eq("id", itemId).eq("venue_id", venueId).maybeSingle<{ status: string }>();
+    .select("status, amount, pending_method_fee_amount, pending_method_fee_kind")
+    .eq("id", itemId).eq("venue_id", venueId)
+    .maybeSingle<{
+      status: string;
+      amount: number;
+      pending_method_fee_amount: number | null;
+      pending_method_fee_kind: "card" | "venmo_zelle" | null;
+    }>();
   if (!item) return { ok: false, message: "Payment not found." };
   if (item.status === "paid") return { ok: true, alreadyPaid: true };
   if (item.status === "cancelled") return { ok: false, message: "This payment was cancelled and can't be marked as received." };
 
+  // Installment paid_amount stays the contracted installment; pending fee moves to method_fee_*.
+  const installmentAmount = Number(item.amount);
+  const pendingFee = Math.max(0, Number(item.pending_method_fee_amount ?? 0));
   const patch: Record<string, unknown> = {
     status: "paid",
     paid_at: new Date().toISOString(),
-    paid_amount: input.paidAmount,
+    paid_amount: installmentAmount,
     payment_method: "stripe",
     reference_number: input.stripePaymentIntentId,
     stripe_payment_intent_id: input.stripePaymentIntentId,
     stripe_payment_method_type: input.stripePaymentMethodType,
+    method_fee_amount: pendingFee,
+    method_fee_kind: pendingFee > 0 ? item.pending_method_fee_kind : null,
+    method_fee_refunded_amount: 0,
+    pending_method_fee_amount: 0,
+    pending_method_fee_kind: null,
   };
   if (input.stripeCheckoutSessionId) patch.stripe_checkout_session_id = input.stripeCheckoutSessionId;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -657,13 +700,27 @@ export async function refundLineItem(
   refundAmount: number,
   reason?: string,
 ): Promise<
-  | { ok: true; newStatus: PaymentLineItem["status"]; newRefundedTotal: number; paidAmount: number }
+  | {
+      ok: true;
+      newStatus: PaymentLineItem["status"];
+      newRefundedTotal: number;
+      paidAmount: number;
+      feeRefundedNow: number;
+      stripeRefundTotal: number;
+    }
   | { ok: false; message: string }
 > {
   const { data: item } = await client.from("payment_line_items")
-    .select("status, paid_amount, amount, refunded_amount")
+    .select("status, paid_amount, amount, refunded_amount, method_fee_amount, method_fee_refunded_amount")
     .eq("id", itemId).eq("venue_id", venueId)
-    .maybeSingle<{ status: string; paid_amount: number | null; amount: number; refunded_amount: number | null }>();
+    .maybeSingle<{
+      status: string;
+      paid_amount: number | null;
+      amount: number;
+      refunded_amount: number | null;
+      method_fee_amount: number | null;
+      method_fee_refunded_amount: number | null;
+    }>();
   if (!item) return { ok: false, message: "Payment not found." };
   if (item.status !== "paid" && item.status !== "partially_refunded") {
     return { ok: false, message: "Only a collected payment can be refunded." };
@@ -676,6 +733,12 @@ export async function refundLineItem(
   }
   const newRefundedTotal = alreadyRefunded + refundAmount;
   const newStatus: PaymentLineItem["status"] = newRefundedTotal >= collected - 0.001 ? "refunded" : "partially_refunded";
+  // Full refund of the installment returns the remaining method fee with it.
+  const feeCollected = Math.max(0, Number(item.method_fee_amount ?? 0));
+  const feeAlreadyRefunded = Math.max(0, Number(item.method_fee_refunded_amount ?? 0));
+  const feeRefundable = Math.max(0, feeCollected - feeAlreadyRefunded);
+  const feeRefundedNow = newStatus === "refunded" ? feeRefundable : 0;
+  const stripeRefundTotal = Math.round((refundAmount + feeRefundedNow) * 100) / 100;
   // Conditional update: refuse if another refund landed between read and write
   // so two concurrent refunds cannot silently overwrite each other's total.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -685,6 +748,9 @@ export async function refundLineItem(
       refunded_amount: newRefundedTotal,
       refunded_at: new Date().toISOString(),
       refund_reason: reason?.trim() || null,
+      ...(feeRefundedNow > 0
+        ? { method_fee_refunded_amount: feeAlreadyRefunded + feeRefundedNow }
+        : {}),
     })
     .eq("id", itemId).eq("venue_id", venueId)
     .in("status", ["paid", "partially_refunded"]);
@@ -701,7 +767,14 @@ export async function refundLineItem(
       message: "This payment was updated by someone else. Refresh and try again.",
     };
   }
-  return { ok: true, newStatus, newRefundedTotal, paidAmount: collected };
+  return {
+    ok: true,
+    newStatus,
+    newRefundedTotal,
+    paidAmount: collected,
+    feeRefundedNow,
+    stripeRefundTotal,
+  };
 }
 
 export async function cancelLineItem(client: DbClient, venueId: string, itemId: string): Promise<void> {

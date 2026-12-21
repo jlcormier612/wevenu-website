@@ -27,17 +27,16 @@ const PREFERENCE_OFFLINE_METHODS = ["check", "cash", "bank_transfer", "other"];
 /**
  * Methods a coordinator may record against. Uses Venue Payment Collection
  * Preferences. Online-only or missing offline methods fall back to the
- * preference offline set (check, cash, ACH, other) — not card, Venmo, or Stripe.
+ * preference offline set (check, cash, ACH, other) — not card or Stripe.
+ * Venmo / Zelle is always offered so Phase 2 fee recording stays available.
  */
 export function offlineRecordMethodOptions(acceptedMethods?: string[] | null): Option[] {
   const accepted = (acceptedMethods ?? [])
     .map((m) => (m === "ach" ? "bank_transfer" : m))
     .filter((m) => m !== "online");
   const allowed = accepted.length > 0 ? accepted : PREFERENCE_OFFLINE_METHODS;
-  const filtered = PAYMENT_METHODS.filter((m) => allowed.includes(m.value));
-  return filtered.length > 0
-    ? filtered
-    : PAYMENT_METHODS.filter((m) => PREFERENCE_OFFLINE_METHODS.includes(m.value));
+  const include = new Set([...allowed, "venmo"]);
+  return PAYMENT_METHODS.filter((m) => include.has(m.value));
 }
 
 export const STATUS_LABEL: Record<PaymentItemStatus, string> = {

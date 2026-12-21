@@ -98,6 +98,12 @@ describe("issued invoice revision keeps collected money and blocks zero-dollar c
     assert.doesNotMatch(fn, /refundLineItem/);
   });
 
+  it("plan alignment sets schedule total to the invoice total after refunds", () => {
+    const fn = body(payments, "export async function alignIssuedInvoicePaymentPlan(", "\nexport async function ");
+    assert.match(fn, /updateScheduleTotalAmount\(\s*supabase,\s*venueId,\s*schedule\.id,\s*Number\(invoice\.total\)\s*\)/);
+    assert.doesNotMatch(fn, /syncScheduleTotalFromActiveLines/);
+  });
+
   it("a refund realigns the unpaid plan after an overpayment revision", () => {
     const fn = body(payments, "export async function refundLineItem_(", "\n/**\n * After an issued invoice total changes");
     assert.match(fn, /alignIssuedInvoicePaymentPlan/);

@@ -15,6 +15,13 @@ import {
   normalizeCustomScheduleTemplate,
   type CustomScheduleTemplate,
 } from "@/lib/payments/custom-default-schedule";
+import {
+  DEFAULT_PAYMENT_FEES_PREFS,
+  normalizePaymentFeesPrefs,
+  type VenuePaymentFeesPrefs,
+} from "@/lib/payments/method-fees";
+
+export type { VenuePaymentFeesPrefs };
 
 export type AgreementMethod = "offer" | "contract" | "either";
 /** @deprecated Always agreement_first. Kept for backcompat reads only. */
@@ -116,6 +123,11 @@ export type VenueCommercialBookingPrefs = {
   defaultTaxPercent: number | null;
   /** Venue wants discount lines on invoices / Selected Package terms. */
   useDiscounts: boolean;
+  /**
+   * Phase 2 — card and Venmo/Zelle payment-method fees.
+   * Both start off; rates stay blank until entered; acknowledgment required to enable.
+   */
+  paymentFees: VenuePaymentFeesPrefs;
 };
 
 export const DEFAULT_COMMERCIAL_BOOKING_PREFS: VenueCommercialBookingPrefs = {
@@ -137,6 +149,7 @@ export const DEFAULT_COMMERCIAL_BOOKING_PREFS: VenueCommercialBookingPrefs = {
   useTaxes: false,
   defaultTaxPercent: null,
   useDiscounts: false,
+  paymentFees: { ...DEFAULT_PAYMENT_FEES_PREFS },
 };
 
 function normalizeAcceptedPaymentMethods(
@@ -278,6 +291,7 @@ export function normalizeCommercialBookingPrefs(
     useTaxes: asBool(src.useTaxes, DEFAULT_COMMERCIAL_BOOKING_PREFS.useTaxes),
     defaultTaxPercent: normalizeDefaultTaxPercent(src.defaultTaxPercent),
     useDiscounts: asBool(src.useDiscounts, DEFAULT_COMMERCIAL_BOOKING_PREFS.useDiscounts),
+    paymentFees: normalizePaymentFeesPrefs(src.paymentFees),
   };
 }
 

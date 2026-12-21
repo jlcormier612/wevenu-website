@@ -276,6 +276,7 @@ export function BookingJourneyPanel({
           onOpenChange={setRecordDepositOpen}
           onRecorded={() => router.refresh()}
           acceptedMethods={journey.prefs.acceptedPaymentMethods}
+          paymentFees={journey.prefs.paymentFees}
         />
       ) : null}
 
