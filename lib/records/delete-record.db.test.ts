@@ -94,25 +94,64 @@ describe("Delete lead with downstream records", () => {
         insert into public.venues (id, owner_user_id, name, timezone)
         values ('${venueId}', '${ownerId}', 'Delete Verify Venue', 'America/New_York')
         on conflict (id) do nothing;
+        insert into public.venue_staff (
+          venue_id, user_id, full_name, email, role, is_owner, access_title, title_basis, accepted_at, is_active, invite_token
+        )
+        select '${venueId}', '${ownerId}', 'Delete Verify Owner', 'delete-verify-owner@example.test',
+          'owner', true, 'administrator', 'administrator', now(), true, null
+        where not exists (
+          select 1 from public.venue_staff
+          where venue_id = '${venueId}' and user_id = '${ownerId}'
+        );
         insert into public.venue_customer_relationships (id, venue_id, email, first_name, last_name)
-        values ('${relId}', '${venueId}', 'delete-verify@example.com', 'Delete', 'Verify');
+        values ('${relId}', '${venueId}', 'delete-verify@example.test', 'Delete', 'Verify');
         insert into public.leads (
           id, venue_id, first_name, last_name, email, status, sales_stage,
-          first_booked_at, acquisition_source, relationship_id
+          acquisition_source, relationship_id
         ) values (
-          '${leadId}', '${venueId}', 'Delete', 'Verify', 'delete-verify@example.com',
-          'won', 'booked', '2026-01-15T12:00:00Z', 'website', '${relId}'
+          '${leadId}', '${venueId}', 'Delete', 'Verify', 'delete-verify@example.test',
+          'new', 'proposal_sent', 'website', '${relId}'
         );
         insert into public.clients (
           id, venue_id, lead_id, first_name, last_name, email, status,
-          relationship_id, lifecycle_booked_at, lifecycle_booking_origin
+          relationship_id, event_date
         ) values (
           '${clientId}', '${venueId}', '${leadId}', 'Delete', 'Verify',
-          'delete-verify@example.com', 'planning', '${relId}',
-          '2026-01-15T12:00:00Z', 'pipeline'
+          'delete-verify@example.test', 'planning', '${relId}',
+          '2025-06-01'
         );
         insert into public.events (id, venue_id, client_id, name, event_date, status)
         values ('${eventId}', '${venueId}', '${clientId}', 'Delete Verify Wedding', '2025-06-01', 'complete');
+        select set_config('request.jwt.claim.sub', '${ownerId}', true);
+        select set_config('request.jwt.claim.role', 'authenticated', true);
+        select set_config(
+          'request.jwt.claims',
+          json_build_object('sub', '${ownerId}', 'role', 'authenticated')::text,
+          true
+        );
+        do $$
+        declare
+          v_result jsonb;
+        begin
+          v_result := public.book_relationship(
+            p_venue_id := '${venueId}'::uuid,
+            p_client_id := '${clientId}'::uuid,
+            p_name := 'Delete Verify Wedding',
+            p_event_type := 'wedding',
+            p_event_date := date '2025-06-01',
+            p_confirmed_occupancy := null
+          );
+          if coalesce(v_result ->> 'ok', '') is distinct from 'true' then
+            raise exception 'delete fixture book_relationship failed: %', v_result;
+          end if;
+        end $$;
+        update public.leads
+          set first_booked_at = '2026-01-15T12:00:00Z'
+          where id = '${leadId}' and venue_id = '${venueId}';
+        update public.clients
+          set lifecycle_booked_at = '2026-01-15T12:00:00Z',
+              lifecycle_booking_origin = 'pipeline'
+          where id = '${clientId}' and venue_id = '${venueId}';
         insert into public.lifecycle_booking_events (
           venue_id, lead_id, client_id, origin, event_kind, occurred_at, acquisition_source
         ) values
