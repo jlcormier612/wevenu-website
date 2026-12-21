@@ -3,6 +3,7 @@
 import * as React from "react";
 
 import { useRouter } from "next/navigation";
+import { ArrowUpDown, Search, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -16,11 +17,23 @@ import {
 } from "@/app/(app)/leads/[id]/actions";
 import type { BookingConfirmationDraft } from "@/lib/booking-journey/confirmation-draft";
 import type { ConfirmedBookingOccupancy } from "@/lib/booking-journey/confirmed-occupancy";
+import { Input } from "@/components/ui/input";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import { LostReasonDialog } from "@/components/leads/lost-reason-dialog";
 import { PipelineAutomationConfirmDialog } from "@/components/leads/pipeline-automation-confirm";
 import { PipelineBookedConfirmDialog } from "@/components/leads/pipeline-booked-confirm-dialog";
 import { PipelineTourCompletedDialog } from "@/components/leads/pipeline-tour-completed-dialog";
+import {
+  BOARD_SORT_OPTIONS,
+  DEFAULT_BOARD_FILTERS,
+  boardFiltersAreActive,
+  buildBoardEventTypeCounts,
+  filterAndSortLeadsForBoard,
+} from "@/lib/leads/board-filters";
 import { eventTypeLabel, formatCurrency, formatDate, leadDisplayName } from "@/lib/leads/constants";
+import type { LeadsListSort } from "@/lib/leads/list-query";
 import type { LostReasonValue } from "@/lib/leads/lost-reasons";
 import { resolveTransitionKind } from "@/lib/leads/pipeline-stage-transition";
 import {
@@ -34,6 +47,13 @@ import type { CanonicalStage, PipelineStage } from "@/lib/pipeline-templates/typ
 import { SALES_STAGE_META, type SalesStage } from "@/lib/leads/sales-stages";
 import type { Lead } from "@/lib/leads/types";
 import type { StageChangeMessagePlan } from "@/lib/message-sequences/confirm-preview";
+import {
+  IDLE_CHIP,
+  IDLE_CHIP_COUNT,
+  SELECTED_CHIP,
+  SELECTED_CHIP_COUNT,
+} from "@/lib/ui/selected-state";
+import { cn } from "@/lib/utils";
 
 type BoardColumn = {
   key: string;
@@ -85,6 +105,17 @@ export function PipelineBoard({
   const usingVenueStages = (venueStages?.length ?? 0) > 0;
   const columnsMeta = usingVenueStages ? venueColumns(venueStages!) : fixedColumns();
 
+  const [query, setQuery] = React.useState(DEFAULT_BOARD_FILTERS.q);
+  const [eventType, setEventType] = React.useState(DEFAULT_BOARD_FILTERS.eventType);
+  const [sort, setSort] = React.useState<LeadsListSort>(DEFAULT_BOARD_FILTERS.sort);
+  const eventTypeCounts = React.useMemo(() => buildBoardEventTypeCounts(leads), [leads]);
+  const filters = React.useMemo(() => ({ q: query, eventType, sort }), [query, eventType, sort]);
+  const visibleLeads = React.useMemo(
+    () => filterAndSortLeadsForBoard(leads, filters),
+    [leads, filters],
+  );
+  const filtersActive = boardFiltersAreActive(filters);
+
   const [overrides, setOverrides] = React.useState<Record<string, string>>({});
   const [pendingLeadIds, setPendingLeadIds] = React.useState<Set<string>>(new Set());
   const [draggingLeadId, setDraggingLeadId] = React.useState<string | null>(null);
@@ -120,7 +151,7 @@ export function PipelineBoard({
     if (usingVenueStages) {
       const grouped = groupLeadsByVenueStage(
         venueStages!,
-        leads.map((lead) => ({
+        visibleLeads.map((lead) => ({
           ...lead,
           pipelineStageId: overrides[lead.id] ?? lead.pipelineStageId,
         })),
@@ -133,7 +164,7 @@ export function PipelineBoard({
 
     const cols = new Map<string, Lead[]>();
     for (const s of SALES_STAGE_META) cols.set(s.value, []);
-    for (const lead of leads) {
+    for (const lead of visibleLeads) {
       const stage = (overrides[lead.id] ?? lead.salesStage ?? lead.status) as SalesStage;
       if (cols.has(stage)) {
         cols.get(stage)!.push(lead);
@@ -141,7 +172,7 @@ export function PipelineBoard({
       }
     }
     return { columns: cols, currentKeyByLead: currentByLead };
-  }, [leads, overrides, usingVenueStages, venueStages]);
+  }, [visibleLeads, overrides, usingVenueStages, venueStages]);
 
   function commitMove(leadId: string, targetKey: string, customerMessages?: "send" | "skip") {
     setOverrides((p) => ({ ...p, [leadId]: targetKey }));
@@ -336,6 +367,94 @@ export function PipelineBoard({
 
   return (
     <>
+      <div className="htc-hospitality-toolbar space-y-3" data-testid="pipeline-board-filters">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name, email, event type…"
+              className="border-[color:var(--htc-border-warm)] bg-card pl-9"
+              aria-label="Search board leads"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground" />
+            <Select
+              value={sort}
+              onValueChange={(value) => {
+                if (value) setSort(value as LeadsListSort);
+              }}
+              items={BOARD_SORT_OPTIONS}
+            >
+              <SelectTrigger className="h-9 w-44 border-[color:var(--htc-border-warm)] bg-card text-sm text-muted-foreground">
+                <SelectValue placeholder="Most Recent" />
+              </SelectTrigger>
+              <SelectContent>
+                {BOARD_SORT_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {eventTypeCounts.length > 1 && (
+          <div className="flex flex-wrap gap-1.5 items-center">
+            <span className="text-xs text-muted-foreground font-medium mr-0.5">
+              <SlidersHorizontal className="inline h-3 w-3 mr-1" />Type:
+            </span>
+            <button
+              type="button"
+              onClick={() => setEventType("all")}
+              className={cn(
+                "inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                eventType === "all" ? SELECTED_CHIP : IDLE_CHIP,
+              )}
+            >
+              All
+            </button>
+            {eventTypeCounts.map(([type, count]) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setEventType(type)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                  eventType === type ? SELECTED_CHIP : IDLE_CHIP,
+                )}
+              >
+                {eventTypeLabel(type)}
+                <span className={cn(
+                  "rounded-full px-1.5 py-px text-[10px] font-semibold",
+                  eventType === type ? SELECTED_CHIP_COUNT : IDLE_CHIP_COUNT,
+                )}>{count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {filtersActive && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery(DEFAULT_BOARD_FILTERS.q);
+              setEventType(DEFAULT_BOARD_FILTERS.eventType);
+              setSort(DEFAULT_BOARD_FILTERS.sort);
+            }}
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors underline-offset-2 hover:underline"
+          >
+            Clear filters
+          </button>
+        )}
+
+        {filtersActive && visibleLeads.length === 0 && (
+          <p className="text-xs text-muted-foreground" data-testid="pipeline-board-filter-empty">
+            No leads match these filters.
+          </p>
+        )}
+      </div>
       <div className="htc-pipeline-board" data-htc-pipeline-board="">
         {columnsMeta.map((stage) => {
           const stageLeads = columns.get(stage.key) ?? [];
