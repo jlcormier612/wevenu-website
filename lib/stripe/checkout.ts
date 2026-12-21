@@ -48,6 +48,7 @@ export async function createPortalCheckoutSession(token: string, itemId: string)
   if (ctx.error === "not_payable") return { ok: false, message: "This payment has already been handled." };
   if (ctx.error === "stripe_not_connected") return { ok: false, message: "Your venue hasn't connected online payments yet." };
   if (!ctx.chargesEnabled) return { ok: false, message: "Your venue's payment account isn't ready to accept charges yet." };
+  if (!(Number(ctx.itemAmount) > 0)) return { ok: false, message: "This payment has already been handled." };
 
   const customerId = await ensureStripeCustomer(ctx.venueId, ctx.clientId, ctx.stripeAccountId);
   if (!customerId) return { ok: false, message: "Could not prepare checkout." };

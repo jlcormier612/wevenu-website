@@ -282,6 +282,8 @@ export async function handleChargeRefunded(
   if (schedule?.invoice_id) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await paymentsRepo.reconcileInvoiceBalance(admin as any, item.venue_id, schedule.invoice_id);
+    const { alignIssuedInvoicePaymentPlan } = await import("@/lib/payments/service");
+    await alignIssuedInvoicePaymentPlan(admin as any, item.venue_id, schedule.invoice_id);
   }
 }
 

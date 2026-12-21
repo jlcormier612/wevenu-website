@@ -114,6 +114,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
               status: i.status,
               obligationKind: i.obligationKind,
               paidAmount: i.paidAmount,
+              refundedAmount: i.refundedAmount,
               stripeCheckoutSessionId: i.stripeCheckoutSessionId,
               stripePaymentIntentId: i.stripePaymentIntentId,
             }))

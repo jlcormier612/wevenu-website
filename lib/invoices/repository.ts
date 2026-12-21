@@ -529,6 +529,57 @@ export async function removeLineItem(client: DbClient, venueId: string, invoiceI
   return { ok: true };
 }
 
+/** Update a stored invoice line, then refresh percent tax and totals. */
+export async function updateLineItem(
+  client: DbClient,
+  venueId: string,
+  invoiceId: string,
+  itemId: string,
+  input: { description: string; quantity: number; unitPrice: number },
+): Promise<InvoiceLineItem | null> {
+  const { data: existing } = await client.from("invoice_line_items")
+    .select("id, type, tax_rate_mode, tax_rate_value, discount_type, discount_value")
+    .eq("id", itemId)
+    .eq("invoice_id", invoiceId)
+    .eq("venue_id", venueId)
+    .maybeSingle<{
+      id: string;
+      type: InvoiceLineItem["type"];
+      tax_rate_mode: "percent" | "fixed" | null;
+      tax_rate_value: number | string | null;
+      discount_type: "fixed" | "percent" | null;
+      discount_value: number | string | null;
+    }>();
+  if (!existing) return null;
+
+  const quantity = input.quantity > 0 ? input.quantity : 1;
+  let unitPrice = input.unitPrice;
+  if (existing.type === "tax" && existing.tax_rate_mode === "percent" && existing.tax_rate_value != null) {
+    const { data: storedLines } = await client.from("invoice_line_items")
+      .select("id, type, amount").eq("invoice_id", invoiceId);
+    const rollup = ((storedLines ?? []) as Array<{ id: string; type: InvoiceLineItem["type"]; amount: number }>)
+      .filter((line) => line.id !== itemId)
+      .map((line) => ({ type: line.type, amount: Number(line.amount) }));
+    unitPrice = exclusiveTaxAmountFromRollup(rollup, existing.tax_rate_value).taxAmount;
+  }
+  const amount = parseFloat((quantity * unitPrice).toFixed(2));
+  const { error } = await client.from("invoice_line_items")
+    .update({
+      description: input.description.trim(),
+      quantity,
+      unit_price: unitPrice,
+      amount,
+    })
+    .eq("id", itemId)
+    .eq("venue_id", venueId);
+  if (error) throw error;
+  await refreshPercentTaxLines(client, venueId, invoiceId);
+  await recomputeInvoiceTotals(client, venueId, invoiceId);
+  const { data: fresh } = await client.from("invoice_line_items")
+    .select("*").eq("id", itemId).maybeSingle<LineItemRow>();
+  return fresh ? mapItem(fresh) : null;
+}
+
 /** After remove: refresh percent tax (caller supplies EO projections when draft-linked). */
 export async function afterLineItemMutation(
   client: DbClient,

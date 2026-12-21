@@ -9,7 +9,9 @@ import { toast } from "sonner";
 
 import {
   previewInvoiceAndPaymentPlanAction,
+  previewRevisedInvoiceAndPaymentPlanAction,
   sendInvoiceAndPaymentPlanAction,
+  sendRevisedInvoiceAndPaymentPlanAction,
   updateInvoiceDisplayNameAction,
   updateInvoiceStatusAction,
   type InvoiceAndPaymentPlanPreview,
@@ -19,6 +21,13 @@ import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import { ArtifactReviewOverlay } from "@/components/artifacts/artifact-review-overlay";
 import { AdjustPaymentPlanDialog } from "@/components/invoices/adjust-payment-plan-dialog";
 import { ApplyPostPaymentCreditDialog } from "@/components/invoices/apply-post-payment-credit-dialog";
+import { CreditOverpaymentDialog } from "@/components/invoices/credit-overpayment-dialog";
+import {
+  creditedOverpaymentFromActivities,
+  openPlanRemaining,
+  unresolvedOverpaid,
+} from "@/lib/invoices/issued-revision";
+import { computeInvoiceOverpaid } from "@/lib/payments/invoice-balance";
 import { EventOrderDriftBanner } from "@/components/invoices/event-order-drift-banner";
 import { InvoiceLineItemsEditor } from "@/components/invoices/invoice-line-items-editor";
 import { RecordOfflinePaymentDialog } from "@/components/invoices/record-offline-payment-dialog";
@@ -123,6 +132,7 @@ export function InvoiceDetail({
     status: string;
     obligationKind?: import("@/lib/payments/types").PaymentObligationKind | null;
     paidAmount?: number | null;
+    refundedAmount?: number | null;
     stripeCheckoutSessionId?: string | null;
     stripePaymentIntentId?: string | null;
   }[] | null;
@@ -156,6 +166,10 @@ export function InvoiceDetail({
   const [recordPaymentOpen, setRecordPaymentOpen] = React.useState(false);
   const [creditOpen, setCreditOpen] = React.useState(false);
   const [adjustPlanOpen, setAdjustPlanOpen] = React.useState(false);
+  const [revising, setRevising] = React.useState(false);
+  const [creditOverpaymentOpen, setCreditOverpaymentOpen] = React.useState(false);
+  const [revisedSendOpen, setRevisedSendOpen] = React.useState(false);
+  const revisedSinceSend = invoice.activities.some((row) => row.type === "invoice_revised");
   const humanTitle = invoiceHumanLabel({
     displayName: invoice.displayName,
     invoiceNumber: invoice.invoiceNumber,
@@ -174,8 +188,30 @@ export function InvoiceDetail({
     ? paidToDate
     : Math.max(0, invoice.total - invoice.balanceDue);
   const scheduledTotal = scheduleLines ? scheduledPlanTotal(scheduleLines) : 0;
+  const overpaid = computeInvoiceOverpaid(
+    invoice.total,
+    (scheduleLines ?? []).map((line) => ({
+      amount: line.amount,
+      status: line.status,
+      paidAmount: line.paidAmount ?? null,
+      refundedAmount: line.refundedAmount ?? null,
+    })),
+  );
+  const unresolved = unresolvedOverpaid(overpaid, creditedOverpaymentFromActivities(invoice.activities));
+  const openRemaining = scheduleLines
+    ? openPlanRemaining(scheduleLines.map((line) => ({
+        id: line.id ?? line.label,
+        label: line.label,
+        amount: line.amount,
+        paidAmount: line.paidAmount ?? null,
+        status: line.status,
+        dueDate: line.dueDate,
+      })))
+    : 0;
   const planMismatch = Boolean(
-    scheduleLines && scheduleLines.length > 0 && !planTotalsReconcile(scheduledTotal, invoice.total),
+    scheduleLines && scheduleLines.length > 0
+    && !planTotalsReconcile(scheduledTotal, invoice.total)
+    && !(overpaid > 0.009 && openRemaining <= 0.009 && invoice.balanceDue <= 0.009),
   );
   const planHasActivity = Boolean(
     scheduleLines && scheduleHasPaymentActivity(scheduleLines, status),
@@ -193,6 +229,9 @@ export function InvoiceDetail({
   const hasOpenOfflineInstallment = Boolean(
     scheduleLines?.some((l) =>
       (l.status === "pending" || l.status === "overdue" || l.status === "partially_paid")
+      && (l.status === "partially_paid"
+        ? Math.max(0, l.amount - Number(l.paidAmount ?? 0)) > 0.009
+        : l.amount > 0.009)
       && !l.stripePaymentIntentId
     ),
   );
@@ -246,6 +285,42 @@ export function InvoiceDetail({
     });
   }
 
+  function openRevisedSendReview() {
+    startEmail(async () => {
+      const result = await previewRevisedInvoiceAndPaymentPlanAction(invoice.id);
+      if (!result.ok || !("preview" in result)) {
+        toast.error(!result.ok ? (result.message ?? "Could not prepare the revised invoice.") : "Could not prepare the revised invoice.");
+        return;
+      }
+      setSendPreview(result.preview);
+      setRevisedSendOpen(true);
+    });
+  }
+
+  function sendRevisedInvoiceAndPaymentPlan() {
+    if (sendLock || emailPending) return;
+    setSendLock(true);
+    startEmail(async () => {
+      try {
+        const result = await sendRevisedInvoiceAndPaymentPlanAction(invoice.id);
+        if (!result.ok) {
+          toast.error(result.message ?? "Could not send the revised invoice.");
+          return;
+        }
+        if ("method" in result && result.method === "mailto" && result.mailtoUrl) {
+          window.open(result.mailtoUrl, "_blank");
+          toast.success("Your email app opened. Hello to Cheers did not send this email.");
+        } else {
+          toast.success("Revised invoice and payment plan sent.");
+        }
+        setRevisedSendOpen(false);
+        router.refresh();
+      } finally {
+        setSendLock(false);
+      }
+    });
+  }
+
   function sendInvoiceAndPaymentPlan() {
     if (sendLock || emailPending || paymentRequestSent) return;
     setSendLock(true);
@@ -295,6 +370,14 @@ export function InvoiceDetail({
         onOpenChange={setRecordPaymentOpen}
         onRecorded={() => router.refresh()}
         acceptedMethods={venue.commercialBookingPrefs?.acceptedPaymentMethods ?? null}
+      />
+      <CreditOverpaymentDialog
+        key={creditOverpaymentOpen ? `open-${unresolved}` : "closed"}
+        invoiceId={invoice.id}
+        open={creditOverpaymentOpen}
+        unresolved={unresolved}
+        onOpenChange={setCreditOverpaymentOpen}
+        onCredited={() => router.refresh()}
       />
       <ApplyPostPaymentCreditDialog
         invoiceId={invoice.id}
@@ -408,6 +491,28 @@ export function InvoiceDetail({
               Apply credit
             </Button>
           )}
+          {(status === "sent" || status === "partially_paid" || status === "paid") && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setRevising((open) => !open)}
+              data-testid="revise-issued-invoice"
+            >
+              {revising ? "Done revising" : "Revise invoice"}
+            </Button>
+          )}
+          {unresolved > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setCreditOverpaymentOpen(true)}
+              data-testid="credit-invoice-overpayment"
+            >
+              Credit overpayment
+            </Button>
+          )}
           {showAdjustPlan && (
             <Button
               type="button"
@@ -436,10 +541,22 @@ export function InvoiceDetail({
               </Button>
             )
           )}
-          {invoice.clientId && status !== "void" && linkedScheduleId && paymentRequestSent && (
+          {invoice.clientId && status !== "void" && linkedScheduleId && paymentRequestSent && !revisedSinceSend && (
             <p className="text-xs text-muted-foreground self-center" data-testid="payment-request-already-sent">
               Sent. A new send is not available for this invoice.
             </p>
+          )}
+          {invoice.clientId && linkedScheduleId && paymentRequestSent && revisedSinceSend && (status === "sent" || status === "partially_paid" || status === "paid") && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={openRevisedSendReview}
+              disabled={emailPending}
+              data-testid="send-revised-invoice"
+            >
+              <Mail className="mr-1 h-3.5 w-3.5" /> Send revised invoice
+            </Button>
           )}
           {status !== "void" && status !== "paid" && (
             <Button type="button" variant="outline" size="sm"
@@ -479,6 +596,11 @@ export function InvoiceDetail({
             <div>
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance Remaining</p>
               <p className="text-xl font-semibold text-heading">{formatCurrency(invoice.balanceDue)}</p>
+              {unresolved > 0 && (
+                <p className="text-xs text-muted-foreground mt-0.5" data-testid="invoice-overpaid">
+                  Overpaid {formatCurrency(unresolved)}. Refund or credit this amount.
+                </p>
+              )}
               {cancelledPlanAmount > 0 && (
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {formatCurrency(cancelledPlanAmount)} cancelled on the payment plan
@@ -544,7 +666,9 @@ export function InvoiceDetail({
               ? "Lines tagged “Event Order” update automatically from this event's Event Order. Add packages or custom line items for anything else."
               : status === "draft"
                 ? "Add packages from your catalog or enter custom line items."
-                : "Invoice is locked — edit is only available in Draft status."}
+                : revising
+                  ? "Revision updates this invoice and the unpaid payment plan. Collected payments stay unchanged. Saving does not email the client."
+                  : "Invoice is locked until you choose Revise invoice."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -555,6 +679,7 @@ export function InvoiceDetail({
             invoiceStatus={status}
             lineTypes={invoiceLineTypesForVenue(venue.commercialBookingPrefs)}
             defaultTaxPercent={venue.commercialBookingPrefs?.defaultTaxPercent ?? null}
+            revisionMode={revising}
           />
         </CardContent>
       </Card>
@@ -842,6 +967,46 @@ export function InvoiceDetail({
               {sendPreview.payableNow
                 ? `This sends to ${sendPreview.recipient} with a link to view the invoice and payment plan. When an installment is due, they can pay ${sendPreview.amountDueNow} from that page. The client does not need a planning portal invitation.`
                 : `This sends to ${sendPreview.recipient} with a link to view the invoice and payment plan. Nothing is presented as payable now.`}
+            </p>
+          )}
+          <div className="bg-white py-8">
+            <InvoicePrintDocument
+              invoice={invoice}
+              venue={venue}
+              amountDueNow={amountDueNow}
+              paidToDateOverride={paidToDate}
+              cancelledPlanAmount={cancelledPlanAmount}
+              scheduleLines={scheduleLines}
+              paymentInstructions={scheduleNotes ?? invoice.notes}
+              venuePaymentInstructions={
+                venue.commercialBookingPrefs?.clientPaymentInstructions ?? null
+              }
+            />
+          </div>
+        </div>
+      </ArtifactReviewOverlay>
+
+      <ArtifactReviewOverlay
+        open={revisedSendOpen}
+        eyebrow="Revised invoice and payment plan"
+        title="Preview and send revision"
+        onBack={() => setRevisedSendOpen(false)}
+        primary={
+          <Button
+            type="button"
+            size="sm"
+            disabled={emailPending || sendLock}
+            onClick={sendRevisedInvoiceAndPaymentPlan}
+            data-testid="confirm-send-revised-invoice"
+          >
+            {emailPending || sendLock ? "Sending…" : "Send"}
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          {sendPreview && (
+            <p className="mx-auto max-w-3xl text-sm text-muted-foreground px-4">
+              This sends the revised invoice to {sendPreview.recipient}. Saving the revision did not email the client. The signed contract stays unchanged.
             </p>
           )}
           <div className="bg-white py-8">

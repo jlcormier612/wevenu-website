@@ -915,11 +915,112 @@ export async function refundLineItem_(
       .select("invoice_id").eq("id", scheduleId).maybeSingle<{ invoice_id: string | null }>();
     if (sch?.invoice_id) {
       await repo.reconcileInvoiceBalance(supabase, venueId, sch.invoice_id);
+      await alignIssuedInvoicePaymentPlan(supabase, venueId, sch.invoice_id);
     }
 
     return { ok: true } as PaymentActionResult;
   });
   return result as PaymentActionResult;
+}
+
+/**
+ * After an issued invoice total changes, keep unpaid installments equal to
+ * the balance still owed. Paid receipts are not rewritten. A zero balance
+ * sets unpaid amounts to zero so nothing further is collected. Does not send.
+ */
+export async function alignIssuedInvoicePaymentPlan(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  invoiceId: string,
+): Promise<void> {
+  const { planIssuedRevisionAlignment } = await import("@/lib/invoices/issued-revision");
+  const { computeInvoiceBalanceDue } = await import("@/lib/payments/invoice-balance");
+  const { getInvoice: getInvoiceRow } = await import("@/lib/invoices/repository");
+  const invoice = await getInvoiceRow(supabase, venueId, invoiceId);
+  if (!invoice || invoice.status === "draft" || invoice.status === "void") return;
+
+  const { data: scheduleRow } = await supabase.from("payment_schedules")
+    .select("id")
+    .eq("venue_id", venueId)
+    .eq("invoice_id", invoiceId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ id: string }>();
+  if (!scheduleRow) return;
+
+  const schedule = await repo.getSchedule(supabase, venueId, scheduleRow.id);
+  if (!schedule) return;
+  if (schedule.lineItems.some((line) => line.status === "processing")) return;
+
+  const balanceDue = computeInvoiceBalanceDue(invoice.total, schedule.lineItems);
+  const alignment = planIssuedRevisionAlignment({
+    balanceDue,
+    lines: schedule.lineItems.map((line) => ({
+      id: line.id,
+      label: line.label,
+      amount: line.amount,
+      paidAmount: line.paidAmount ?? null,
+      status: line.status,
+      dueDate: line.dueDate,
+    })),
+  });
+
+  for (const itemId of alignment.closePartialIds) {
+    const line = schedule.lineItems.find((item) => item.id === itemId);
+    if (!line || line.status !== "partially_paid") continue;
+    const paid = Number(line.paidAmount ?? 0);
+    const outcome = await repo.updateLineItem(supabase, venueId, line.id, {
+      label: line.label,
+      amount: String(paid),
+      dueDate: line.dueDate ?? "",
+      obligationKind: line.obligationKind ?? undefined,
+    });
+    if (!outcome.ok) continue;
+    await supabase.from("payment_line_items")
+      .update({ status: "paid" })
+      .eq("id", line.id)
+      .eq("venue_id", venueId);
+    await cancelRemindersForPaymentLineItem(supabase, venueId, line.id);
+  }
+
+  for (const update of alignment.amountUpdates) {
+    const line = schedule.lineItems.find((item) => item.id === update.id);
+    if (!line) continue;
+    const outcome = await repo.updateLineItem(supabase, venueId, line.id, {
+      label: line.label,
+      amount: String(update.amount),
+      dueDate: line.dueDate ?? "",
+      obligationKind: line.obligationKind ?? undefined,
+    });
+    if (!outcome.ok) continue;
+    if (update.amount <= 0.009) {
+      await cancelRemindersForPaymentLineItem(supabase, venueId, line.id);
+    } else if (line.dueDate) {
+      const cadence = await getReminderCadence();
+      await createRemindersForPaymentLineItem(supabase, venueId, line.id, line.dueDate, cadence);
+    }
+  }
+
+  if (alignment.addAmount != null && alignment.addAmount > 0.009) {
+    const { data: maxSort } = await supabase.from("payment_line_items")
+      .select("sort_order")
+      .eq("schedule_id", schedule.id)
+      .order("sort_order", { ascending: false })
+      .limit(1);
+    const nextSort = ((maxSort?.[0] as { sort_order?: number } | undefined)?.sort_order ?? -1) + 1;
+    const today = venueToday(await getVenueTimezone(supabase, venueId));
+    const item = await repo.insertLineItem(supabase, venueId, schedule.id, {
+      label: "Remaining balance",
+      amount: String(alignment.addAmount),
+      dueDate: today,
+      obligationKind: "final",
+    }, nextSort);
+    const cadence = await getReminderCadence();
+    await createRemindersForPaymentLineItem(supabase, venueId, item.id, today, cadence);
+  }
+
+  await repo.syncScheduleTotalFromActiveLines(supabase, venueId, schedule.id);
+  await repo.reconcileInvoiceBalance(supabase, venueId, invoiceId);
 }
 
 export async function cancelLineItem_(itemId: string): Promise<PaymentActionResult> {

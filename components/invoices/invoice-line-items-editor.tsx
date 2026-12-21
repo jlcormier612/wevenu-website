@@ -7,7 +7,13 @@ import { toast } from "sonner";
 
 import { useRouter } from "next/navigation";
 
-import { addLineItemAction, removeLineItemAction } from "@/app/(app)/invoices/actions";
+import {
+  addLineItemAction,
+  removeLineItemAction,
+  reviseIssuedInvoiceAddLineAction,
+  reviseIssuedInvoiceRemoveLineAction,
+  reviseIssuedInvoiceUpdateLineAction,
+} from "@/app/(app)/invoices/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -25,8 +31,14 @@ const EMPTY_INPUT: InvoiceLineItemInput = {
 };
 
 function LineItemRow({
-  item, onRemove, removing,
-}: { item: InvoiceLineItem; onRemove: () => void; removing: boolean }) {
+  item, onRemove, removing, editable, onSave,
+}: {
+  item: InvoiceLineItem;
+  onRemove: () => void;
+  removing: boolean;
+  editable: boolean;
+  onSave?: (input: { description: string; quantity: string; unitPrice: string }) => void;
+}) {
   // Booking Financial Architecture Phase 3a: a line traced back to an Event
   // Order is a live projection, not something this editor owns — it isn't
   // even a real invoice_line_items row yet. Never removable from here;
@@ -38,6 +50,25 @@ function LineItemRow({
       : item.type === "tax" && item.taxRateMode === "percent" && item.taxRateValue != null
         ? `${item.taxRateValue}% applied`
         : null;
+  const [editing, setEditing] = React.useState(false);
+  const [description, setDescription] = React.useState(item.description);
+  const [quantity, setQuantity] = React.useState(String(item.quantity));
+  const [unitPrice, setUnitPrice] = React.useState(String(item.unitPrice));
+
+  if (editing && editable && onSave) {
+    return (
+      <div className="grid gap-2 py-2 border-b border-border last:border-0 text-sm">
+        <Input value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Description" />
+        <div className="flex gap-2">
+          <Input value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity" />
+          <Input value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} aria-label="Unit price" />
+          <Button type="button" size="sm" onClick={() => { onSave({ description, quantity, unitPrice }); setEditing(false); }}>Save</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="group grid grid-cols-[1fr_auto_auto_auto_auto] gap-2 items-center py-2 border-b border-border last:border-0 text-sm">
       <span className="text-foreground">
@@ -48,13 +79,23 @@ function LineItemRow({
       <span className="text-muted-foreground text-right w-12">{item.quantity}×</span>
       <span className="text-muted-foreground text-right w-20">{formatCurrency(item.unitPrice)}</span>
       <span className="font-medium text-right w-20">{formatCurrency(item.amount)}</span>
-      {isProjected ? (
+      {!editable ? (
         <span className="w-7" />
       ) : (
-        <button type="button" onClick={onRemove} disabled={removing}
-          className="opacity-0 group-hover:opacity-100 rounded p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-opacity" aria-label="Remove">
-          {removing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-        </button>
+        <span className="flex w-14 justify-end gap-1">
+          {onSave && (
+            <button type="button" onClick={() => setEditing(true)}
+              className="rounded p-1 text-muted-foreground hover:bg-muted" aria-label="Edit line">
+              Edit
+            </button>
+          )}
+          {!isProjected && (
+            <button type="button" onClick={onRemove} disabled={removing}
+              className="opacity-0 group-hover:opacity-100 rounded p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-opacity" aria-label="Remove">
+              {removing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+            </button>
+          )}
+        </span>
       )}
     </div>
   );
@@ -67,6 +108,7 @@ export function InvoiceLineItemsEditor({
   invoiceStatus,
   lineTypes = LINE_ITEM_TYPES,
   defaultTaxPercent = null,
+  revisionMode = false,
 }: {
   invoiceId: string;
   initialItems: InvoiceLineItem[];
@@ -75,6 +117,8 @@ export function InvoiceLineItemsEditor({
   lineTypes?: { value: InvoiceLineItemType; label: string }[];
   /** Venue Invoice Adjustments default tax rate — prefills new Tax lines only. */
   defaultTaxPercent?: number | null;
+  /** Issued-invoice revision. Saving does not email the client. */
+  revisionMode?: boolean;
 }) {
   // See lib/hooks/use-synced-state.ts — the invoice-status control on this
   // same page calls router.refresh() on status change, and Event-Order-
@@ -85,7 +129,7 @@ export function InvoiceLineItemsEditor({
   const [input, setInput] = React.useState<InvoiceLineItemInput>(EMPTY_INPUT);
   const [addPending, startAdd] = React.useTransition();
   const [removingId, setRemovingId] = React.useState<string | null>(null);
-  const isEditable = invoiceStatus === "draft";
+  const isEditable = invoiceStatus === "draft" || revisionMode;
 
   function handlePackagePick(pkg: Package) {
     setInput({
@@ -99,7 +143,9 @@ export function InvoiceLineItemsEditor({
 
   function handleAdd() {
     startAdd(async () => {
-      const result = await addLineItemAction(invoiceId, input);
+      const result = revisionMode
+        ? await reviseIssuedInvoiceAddLineAction(invoiceId, input)
+        : await addLineItemAction(invoiceId, input);
       if (result.ok) {
         setItems((p) => [...p, result.item]);
         setInput(EMPTY_INPUT);
@@ -111,7 +157,9 @@ export function InvoiceLineItemsEditor({
 
   async function handleRemove(itemId: string) {
     setRemovingId(itemId);
-    const result = await removeLineItemAction(invoiceId, itemId);
+    const result = revisionMode
+      ? await reviseIssuedInvoiceRemoveLineAction(invoiceId, itemId)
+      : await removeLineItemAction(invoiceId, itemId);
     setRemovingId(null);
     if (result.ok) {
       setItems((p) => p.filter((i) => i.id !== itemId));
@@ -156,7 +204,14 @@ export function InvoiceLineItemsEditor({
           {items.map((item) => (
             <LineItemRow key={item.id} item={item}
               onRemove={() => handleRemove(item.id)}
-              removing={removingId === item.id} />
+              removing={removingId === item.id}
+              editable={isEditable}
+              onSave={revisionMode ? (next) => {
+                void reviseIssuedInvoiceUpdateLineAction(invoiceId, item.id, next).then((result) => {
+                  if (!result.ok) toast.error(result.message ?? "Could not update line item.");
+                  else router.refresh();
+                });
+              } : undefined} />
           ))}
         </div>
       )}
@@ -289,7 +344,9 @@ export function InvoiceLineItemsEditor({
                 Invoice adjustments
               </p>
               <p className="text-xs text-muted-foreground">
-                Add a discount or exclusive tax line on this draft invoice. Rates and amounts are saved on the line so later Settings changes do not rewrite them.
+                {revisionMode
+                  ? "Add a discount or exclusive tax line. Rates and amounts are saved on the line so later Settings changes do not rewrite them. Saving does not email the client."
+                  : "Add a discount or exclusive tax line on this draft invoice. Rates and amounts are saved on the line so later Settings changes do not rewrite them."}
               </p>
               <div className="flex flex-wrap gap-2">
                 {lineTypes.some((t) => t.value === "discount") ? (

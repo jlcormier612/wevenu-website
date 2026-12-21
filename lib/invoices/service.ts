@@ -371,6 +371,170 @@ export async function addLineItem(invoiceId: string, input: InvoiceLineItemInput
   return result as AddLineItemResult;
 }
 
+async function finishIssuedInvoiceRevision(
+  c: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  invoiceId: string,
+  activityTitle: string,
+): Promise<void> {
+  const { alignIssuedInvoicePaymentPlan } = await import("@/lib/payments/service");
+  await alignIssuedInvoicePaymentPlan(c, venueId, invoiceId);
+  await enqueueInvoiceSyncIfNotDraft(c, venueId, invoiceId);
+  await repo.insertActivity(c, venueId, invoiceId, "invoice_revised", activityTitle);
+}
+
+async function assertIssuedInvoiceRevisable(
+  c: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  invoiceId: string,
+): Promise<InvoiceActionResult | null> {
+  const invoice = await repo.getInvoice(c, venueId, invoiceId);
+  if (!invoice) return { ok: false, message: "Invoice not found." };
+  if (invoice.status === "draft") {
+    return { ok: false, message: "Draft invoices are edited directly, not revised." };
+  }
+  if (invoice.status === "void") {
+    return { ok: false, message: "A voided invoice cannot be revised." };
+  }
+  if (invoice.status !== "sent" && invoice.status !== "partially_paid" && invoice.status !== "paid") {
+    return { ok: false, message: "Only a sent, partially paid, or paid invoice can be revised." };
+  }
+  const { data: schedules } = await c.from("payment_schedules").select("id").eq("invoice_id", invoiceId).eq("venue_id", venueId);
+  const scheduleIds = (schedules ?? []).map((row: { id: string }) => row.id);
+  if (scheduleIds.length > 0) {
+    const { data: processing } = await c.from("payment_line_items")
+      .select("id")
+      .in("schedule_id", scheduleIds)
+      .eq("status", "processing")
+      .limit(1);
+    if (processing && processing.length > 0) {
+      return { ok: false, message: "Wait until the payment in progress finishes before revising this invoice." };
+    }
+  }
+  return null;
+}
+
+/** Add a charge to an issued invoice. Does not email the client or change collected payments. */
+export async function reviseIssuedInvoiceAddLine(
+  invoiceId: string,
+  input: InvoiceLineItemInput,
+): Promise<AddLineItemResult> {
+  if (!input.description.trim()) return { ok: false, errors: { description: "Description is required." } };
+  const result = await withVenue(async (c, venueId) => {
+    const guard = await assertIssuedInvoiceRevisable(c, venueId, invoiceId);
+    if (guard) return guard as AddLineItemResult;
+    if (input.type === "tax" && input.taxRatePercent) {
+      const existing = await repo.getInvoice(c, venueId, invoiceId);
+      if (existing?.lineItems.some((l) => l.type === "tax" && l.taxRateMode === "percent")) {
+        return {
+          ok: false,
+          message: "This invoice already has a percent tax line. Remove it before adding another.",
+        } as AddLineItemResult;
+      }
+    }
+    const item = await repo.addLineItem(c, venueId, invoiceId, input);
+    await finishIssuedInvoiceRevision(c, venueId, invoiceId, `Invoice revised: added ${input.description.trim()}`);
+    return { ok: true, item } as AddLineItemResult;
+  });
+  return result as AddLineItemResult;
+}
+
+/** Remove a charge from an issued invoice. Does not email the client or change collected payments. */
+export async function reviseIssuedInvoiceRemoveLine(
+  invoiceId: string,
+  itemId: string,
+): Promise<InvoiceActionResult> {
+  const result = await withVenue(async (c, venueId) => {
+    const guard = await assertIssuedInvoiceRevisable(c, venueId, invoiceId);
+    if (guard) return guard;
+    const outcome = await repo.removeLineItem(c, venueId, invoiceId, itemId);
+    if (!outcome.ok) return { ok: false, message: outcome.message } as InvoiceActionResult;
+    await repo.afterLineItemMutation(c, venueId, invoiceId);
+    await finishIssuedInvoiceRevision(c, venueId, invoiceId, "Invoice revised: line item removed");
+    return { ok: true } as InvoiceActionResult;
+  });
+  return result as InvoiceActionResult;
+}
+
+/** Change a stored charge on an issued invoice. Does not email the client or change collected payments. */
+export async function reviseIssuedInvoiceUpdateLine(
+  invoiceId: string,
+  itemId: string,
+  input: { description: string; quantity: string; unitPrice: string },
+): Promise<InvoiceActionResult> {
+  const description = input.description.trim();
+  const quantity = parseFloat(input.quantity);
+  const unitPrice = parseFloat(input.unitPrice.replace(/[$,]/g, ""));
+  if (!description) return { ok: false, message: "Description is required." };
+  if (!Number.isFinite(quantity) || quantity <= 0) return { ok: false, message: "Quantity must be greater than zero." };
+  if (!Number.isFinite(unitPrice)) return { ok: false, message: "Enter a valid unit price." };
+  const result = await withVenue(async (c, venueId) => {
+    const guard = await assertIssuedInvoiceRevisable(c, venueId, invoiceId);
+    if (guard) return guard;
+    const item = await repo.updateLineItem(c, venueId, invoiceId, itemId, { description, quantity, unitPrice });
+    if (!item) return { ok: false, message: "Line item not found." } as InvoiceActionResult;
+    await finishIssuedInvoiceRevision(c, venueId, invoiceId, `Invoice revised: ${description}`);
+    return { ok: true } as InvoiceActionResult;
+  });
+  return result as InvoiceActionResult;
+}
+
+/**
+ * Record that an overpayment is held as a credit. Does not refund money
+ * and does not email the client.
+ */
+export async function creditIssuedInvoiceOverpayment(
+  invoiceId: string,
+  input: { amount: number; description: string },
+): Promise<InvoiceActionResult> {
+  const description = input.description.trim();
+  const amount = Number(input.amount);
+  if (!description) return { ok: false, message: "Credit description is required." };
+  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, message: "Credit amount must be greater than zero." };
+  const result = await withVenue(async (c, venueId) => {
+    const guard = await assertIssuedInvoiceRevisable(c, venueId, invoiceId);
+    if (guard) return guard;
+    const invoice = await repo.getInvoice(c, venueId, invoiceId);
+    if (!invoice) return { ok: false, message: "Invoice not found." } as InvoiceActionResult;
+    const { data: schedules } = await c.from("payment_schedules").select("id").eq("invoice_id", invoiceId).eq("venue_id", venueId);
+    const scheduleIds = (schedules ?? []).map((row: { id: string }) => row.id);
+    let lines: Array<{ amount: number; status: string; paidAmount: number | null; refundedAmount: number | null }> = [];
+    if (scheduleIds.length > 0) {
+      const { data: items } = await c.from("payment_line_items")
+        .select("amount, status, paid_amount, refunded_amount")
+        .in("schedule_id", scheduleIds);
+      lines = ((items ?? []) as Array<{ amount: number; status: string; paid_amount: number | null; refunded_amount: number | null }>).map((item) => ({
+        amount: Number(item.amount),
+        status: item.status,
+        paidAmount: item.paid_amount != null ? Number(item.paid_amount) : null,
+        refundedAmount: item.refunded_amount != null ? Number(item.refunded_amount) : null,
+      }));
+    }
+    const { computeInvoiceOverpaid } = await import("@/lib/payments/invoice-balance");
+    const {
+      creditedOverpaymentFromActivities,
+      unresolvedOverpaid,
+    } = await import("@/lib/invoices/issued-revision");
+    const unresolved = unresolvedOverpaid(
+      computeInvoiceOverpaid(invoice.total, lines),
+      creditedOverpaymentFromActivities(invoice.activities),
+    );
+    if (amount - unresolved > 0.009) {
+      return { ok: false, message: "Credit cannot exceed the unresolved overpayment." } as InvoiceActionResult;
+    }
+    await repo.insertActivity(
+      c,
+      venueId,
+      invoiceId,
+      "overpayment_credited",
+      `Overpayment credited: $${amount.toFixed(2)}`,
+      description,
+    );
+    return { ok: true } as InvoiceActionResult;
+  });
+  return result as InvoiceActionResult;
+}
+
 export async function removeLineItem(invoiceId: string, itemId: string): Promise<InvoiceActionResult> {
   const result = await withVenue(async (c, venueId) => {
     const guard = await assertInvoiceEditable(c, venueId, invoiceId);

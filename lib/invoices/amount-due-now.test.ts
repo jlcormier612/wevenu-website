@@ -57,6 +57,14 @@ describe("resolveAmountDueNow", () => {
     assert.equal(resolveAmountDueNow({ balanceDue: 0, scheduleLines: [] }).kind, "paid_in_full");
   });
 
+  it("skips a zero-amount unpaid installment so it cannot be collected", () => {
+    const next = pickNextOpenPaymentLine([
+      { amount: 0, dueDate: "2026-09-01", status: "pending", label: "Closed remainder" },
+      { amount: 250, dueDate: "2026-10-17", status: "pending", label: "Remaining" },
+    ]);
+    assert.equal(next?.label, "Remaining");
+  });
+
   it("picks earliest due open line", () => {
     const next = pickNextOpenPaymentLine([
       { amount: 2400, dueDate: "2026-10-17", status: "pending", label: "Remaining" },

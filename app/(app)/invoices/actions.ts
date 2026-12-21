@@ -8,9 +8,13 @@ import {
   applyPostPaymentCredit,
   createAmendedInvoice,
   createInvoice,
+  creditIssuedInvoiceOverpayment,
   dismissEventOrderDrift,
   removeLineItem,
   revertInvoiceToDraft,
+  reviseIssuedInvoiceAddLine,
+  reviseIssuedInvoiceRemoveLine,
+  reviseIssuedInvoiceUpdateLine,
   updateInvoiceDisplayName,
   updateInvoiceStatus,
 } from "@/lib/invoices/service";
@@ -58,6 +62,52 @@ export async function addLineItemAction(invoiceId: string, input: InvoiceLineIte
     revalidatePath(`/invoices/${invoiceId}`);
     revalidatePath("/payments");
   }
+  return result;
+}
+
+export async function reviseIssuedInvoiceAddLineAction(
+  invoiceId: string,
+  input: InvoiceLineItemInput,
+): Promise<AddLineItemResult> {
+  const result = await reviseIssuedInvoiceAddLine(invoiceId, input);
+  if (result.ok) {
+    revalidatePath(`/invoices/${invoiceId}`);
+    revalidatePath("/payments");
+  }
+  return result;
+}
+
+export async function reviseIssuedInvoiceRemoveLineAction(
+  invoiceId: string,
+  itemId: string,
+): Promise<InvoiceActionResult> {
+  const result = await reviseIssuedInvoiceRemoveLine(invoiceId, itemId);
+  if (result.ok) {
+    revalidatePath(`/invoices/${invoiceId}`);
+    revalidatePath("/payments");
+  }
+  return result;
+}
+
+export async function reviseIssuedInvoiceUpdateLineAction(
+  invoiceId: string,
+  itemId: string,
+  input: { description: string; quantity: string; unitPrice: string },
+): Promise<InvoiceActionResult> {
+  const result = await reviseIssuedInvoiceUpdateLine(invoiceId, itemId, input);
+  if (result.ok) {
+    revalidatePath(`/invoices/${invoiceId}`);
+    revalidatePath("/payments");
+  }
+  return result;
+}
+
+export async function creditIssuedInvoiceOverpaymentAction(
+  invoiceId: string,
+  input: { amount: number; description: string },
+): Promise<InvoiceActionResult> {
+  const result = await creditIssuedInvoiceOverpayment(invoiceId, input);
+  if (result.ok) revalidatePath(`/invoices/${invoiceId}`);
   return result;
 }
 
@@ -304,8 +354,8 @@ export async function previewRevisedInvoiceAndPaymentPlanAction(
   if (!venue) return { ok: false, message: "Invoice or venue not found." };
   const loaded = await loadInvoiceOutboundContext(invoiceId, { publish: false });
   if (!loaded.ok) return loaded;
-  if (loaded.ctx.invoice.status !== "sent" && loaded.ctx.invoice.status !== "partially_paid") {
-    return { ok: false, message: "Only a sent or partially paid invoice can send a revised plan." };
+  if (loaded.ctx.invoice.status !== "sent" && loaded.ctx.invoice.status !== "partially_paid" && loaded.ctx.invoice.status !== "paid") {
+    return { ok: false, message: "Only a sent, partially paid, or paid invoice can send a revised plan." };
   }
   const email = emailFromContext(loaded.ctx, emailBrandFromVenue(venue));
   const { createAdminClient } = await import("@/integrations/supabase/admin");
@@ -331,8 +381,8 @@ export async function sendRevisedInvoiceAndPaymentPlanAction(
     if (!venue) return { ok: false, message: "Invoice or venue not found." };
     const loaded = await loadInvoiceOutboundContext(invoiceId, { publish: true });
     if (!loaded.ok) return loaded;
-    if (loaded.ctx.invoice.status !== "sent" && loaded.ctx.invoice.status !== "partially_paid") {
-      return { ok: false, message: "Only a sent or partially paid invoice can send a revised plan." };
+    if (loaded.ctx.invoice.status !== "sent" && loaded.ctx.invoice.status !== "partially_paid" && loaded.ctx.invoice.status !== "paid") {
+      return { ok: false, message: "Only a sent, partially paid, or paid invoice can send a revised plan." };
     }
     const email = emailFromContext(loaded.ctx, emailBrandFromVenue(venue));
     const revisedSubject = email.subject.startsWith("Updated:")

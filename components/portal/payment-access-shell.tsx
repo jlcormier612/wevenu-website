@@ -173,7 +173,7 @@ export function PaymentAccessShell({
   // Bound email link → that obligation only (if still open).
   // Unbound → amount-due-now (venue business day), never a future installment.
   let payableLine: ScheduleLine | null = null;
-  if (boundLine && !isClosed(boundLine.status)) {
+  if (boundLine && !isClosed(boundLine.status) && Number(boundLine.amount) > 0) {
     payableLine = boundLine;
   } else if (!requestedItemId && data?.businessToday) {
     const due = resolveAmountDueNow({
