@@ -118,7 +118,7 @@ describe("tour send previews use the real email builders", () => {
     // Confirmation email requires a booked slot — do not pass nullable scheduled_at.
     const confirmEmailBlock = updateFn.slice(
       updateFn.indexOf("// Confirmation email needs a booked slot"),
-      updateFn.indexOf("if (status === \"cancelled\" || status === \"no_show\")"),
+      updateFn.indexOf("if ((status === \"cancelled\" || status === \"no_show\") && !staffCorrection)"),
     );
     assert.match(confirmEmailBlock, /const scheduledAt = appt\.scheduled_at/);
     assert.match(confirmEmailBlock, /if \(scheduledAt\)[\s\S]*sendTourConfirmation/);
