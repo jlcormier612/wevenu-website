@@ -1083,14 +1083,6 @@ function occupancyCommitError(err: unknown): string | null {
   return null;
 }
 
-async function venueRequiresEventSpace(client: AnyDbClient, venueId: string): Promise<boolean> {
-  const { data } = await client.from("venue_capacity_rules")
-    .select("max_simultaneous_events")
-    .eq("venue_id", venueId)
-    .maybeSingle<{ max_simultaneous_events: number }>();
-  return (data?.max_simultaneous_events ?? 1) >= 2;
-}
-
 async function datedEventImportBlockedMessage(client: AnyDbClient, venueId: string): Promise<string | null> {
   const [{ count }, { data: rules }] = await Promise.all([
     client.from("venue_spaces").select("id", { count: "exact", head: true }).eq("venue_id", venueId).eq("is_active", true),
@@ -1125,19 +1117,13 @@ async function commitOneRecord(
       if (!n.eventDate?.trim()) {
         return {
           ok: false,
-          error: "Client import needs a confirmed event date. Import this person as a Lead if they have not booked.",
+          error: "Add the confirmed event date and import again. If they have not booked, import them as a Lead.",
         };
       }
       const asHistorical = isPastEventDate(n.eventDate);
-      const requiresSpace = !asHistorical && await venueRequiresEventSpace(client, session.venueId);
       const space = await resolveSpaceId(client, session.venueId, n.spaceId, n.spaceName);
-      if (requiresSpace) {
-        if (!space.ok) return { ok: false, error: pastConflictForReview(n.eventDate, space.error) };
-        if (!space.spaceId) {
-          return { ok: false, error: pastConflictForReview(n.eventDate, "Assign an Event Space before importing this dated Event. This venue can host more than one event at the same time.") };
-        }
-      } else if (!asHistorical && !space.ok && (n.spaceId || n.spaceName)) {
-        return space;
+      if (!asHistorical && !space.ok && (n.spaceId || n.spaceName)) {
+        return { ok: false, error: pastConflictForReview(n.eventDate, `${space.error} Correct the space name and import this row again.`) };
       }
       const input = toClientInput({ ...n, spaceId: space.ok ? space.spaceId : null });
       const result = isAdmin
@@ -1315,15 +1301,9 @@ async function commitOneRecord(
       const asHistorical = !!n.importAsHistoricalRecord && isPastEventDate(n.eventDate);
       const clientRef = await resolveClientIdByEmail(client, session.venueId, n.clientId, n.clientEmail);
       if (!clientRef.ok) return clientRef;
-      const requiresSpace = !asHistorical && await venueRequiresEventSpace(client, session.venueId);
       const space = await resolveSpaceId(client, session.venueId, n.spaceId, n.spaceName);
-      if (requiresSpace) {
-        if (!space.ok) return { ok: false, error: pastConflictForReview(n.eventDate, space.error) };
-        if (!space.spaceId) {
-          return { ok: false, error: pastConflictForReview(n.eventDate, "Assign an Event Space before importing this dated Event. This venue can host more than one event at the same time.") };
-        }
-      } else if (!asHistorical && !space.ok) {
-        return { ok: false, error: pastConflictForReview(n.eventDate, space.error) };
+      if (!asHistorical && !space.ok && (n.spaceId || n.spaceName)) {
+        return { ok: false, error: pastConflictForReview(n.eventDate, `${space.error} Correct the space name and import this row again.`) };
       }
       const input: EventInput = {
         name: n.name,

@@ -29,6 +29,7 @@ export const ACTIVE_STATUSES: SalesStage[] = [
   "outreach_sent",
   "enrolled_in_sequence",
   "tour_scheduled",
+  "tour_completed",
   "proposal_sent",
 ];
 

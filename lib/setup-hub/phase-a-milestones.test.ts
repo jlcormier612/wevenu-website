@@ -111,6 +111,10 @@ describe("buildPhaseAMilestones", () => {
     assert.equal(cards[0]?.key, "makeHtcYours");
     assert.equal(cards[1]?.key, "protectCalendar");
     assert.equal(cards[0]?.description, "Make Hello to Cheers feel like home. Add your venue details, personalize your brand, and tailor your booking and planning experience to the way you work.");
+    assert.equal(
+      cards[2]?.description,
+      "Set up the receiving workspace before you bring data into it. Your Event Spaces, lead pipeline stages, and tour availability decide where imported leads, tours, and bookings will land. If those are not ready, rows can be held, land in the wrong stage, or stay off the calendar.",
+    );
     assert.equal(cards[1]?.actionLabel, "Set up your calendar");
     assert.equal(cards[3]?.status, "not_started");
   });

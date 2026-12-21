@@ -1,7 +1,6 @@
 /**
  * Canonical Standard sales pipeline — product baseline for every new venue.
- * Venue-facing stage names/order/colors/probabilities are locked here.
- * Source of truth matches the saved Sandbox Standard configuration.
+ * Venue-facing stage names match the lead-list categories until a venue customizes.
  */
 import type { CanonicalStage } from "@/lib/pipeline-templates/types";
 import { PIPELINE_STAGE_COLORS } from "@/lib/pipeline-templates/constants";
@@ -16,7 +15,6 @@ const SWATCH = {
   heritageSage: PIPELINE_STAGE_COLORS[0].value, // #5D6F5D
   forestSage: PIPELINE_STAGE_COLORS[1].value, // #4F5F4F
   softSage: PIPELINE_STAGE_COLORS[2].value, // #B9D1C2
-  warmTaupe: PIPELINE_STAGE_COLORS[3].value, // #B8AEA1
   linen: PIPELINE_STAGE_COLORS[4].value, // #DED6CA
   dustyRose: PIPELINE_STAGE_COLORS[5].value, // #D8A7AA
 } as const;
@@ -30,16 +28,16 @@ export type StandardPipelineStageDef = {
 
 /**
  * Locked Standard stages (active pipeline columns).
- * Probabilities: 10, 20, 50, 60, 85, 70, 95, 0
- * Colors: Soft Sage, Forest Sage, Soft Sage, Linen, Warm Taupe, Forest Sage, Heritage Sage, Dusty Rose
+ * Matches the lead-list categories. Outreach Sent stays folded into New Inquiry.
+ * Probabilities: 10, 20, 50, 55, 60, 95, 0
+ * Colors: Soft Sage, Forest Sage, Soft Sage, Forest Sage, Linen, Heritage Sage, Dusty Rose
  */
 export const STANDARD_PIPELINE_STAGES: readonly StandardPipelineStageDef[] = [
   { name: "New Inquiry", canonicalStage: "inquiry", probability: 10, color: SWATCH.softSage },
-  { name: "In Workflow", canonicalStage: "inquiry", probability: 20, color: SWATCH.forestSage },
+  { name: "In Follow-Up", canonicalStage: "decision", probability: 20, color: SWATCH.forestSage },
   { name: "Tour Scheduled", canonicalStage: "tour", probability: 50, color: SWATCH.softSage },
-  { name: "Custom Proposal", canonicalStage: "proposal", probability: 60, color: SWATCH.linen },
-  { name: "Contract Sent", canonicalStage: "proposal", probability: 85, color: SWATCH.warmTaupe },
-  { name: "Follow-Up", canonicalStage: "decision", probability: 70, color: SWATCH.forestSage },
+  { name: "Tour Completed", canonicalStage: "tour", probability: 55, color: SWATCH.forestSage },
+  { name: "Proposal Sent", canonicalStage: "proposal", probability: 60, color: SWATCH.linen },
   { name: "Booked", canonicalStage: "booked", probability: 95, color: SWATCH.heritageSage },
   { name: "Lost", canonicalStage: "lost", probability: 0, color: SWATCH.dustyRose },
 ] as const;

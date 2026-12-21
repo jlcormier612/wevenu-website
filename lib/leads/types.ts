@@ -26,7 +26,7 @@ export type ActivityType =
 export type Lead = {
   id: string;
   venueId: string;
-  /** Authoritative Sales Pipeline stage (seven fixed stages). */
+  /** Authoritative Sales Pipeline stage. */
   salesStage: SalesStage;
   /**
    * Venue-facing pipeline stage from the active Pipeline Template.

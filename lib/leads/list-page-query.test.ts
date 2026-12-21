@@ -339,6 +339,7 @@ describe("resolved list stage matches the index mapper", () => {
     assert.equal(resolvedListSalesStage("cancelled", "won"), "cancelled");
     assert.equal(resolvedListSalesStage("booked", "new"), "booked");
     assert.equal(resolvedListSalesStage("tour_scheduled", null), "tour_scheduled");
+    assert.equal(resolvedListSalesStage("tour_completed", null), "tour_completed");
     assert.equal(resolvedListSalesStage(null, "qualified"), "outreach_sent");
     assert.equal(resolvedListSalesStage(null, "won"), "booked");
     assert.equal(resolvedListSalesStage(null, "cancelled"), "lost");

@@ -31,7 +31,7 @@ describe("evaluateCutoverPrerequisites", () => {
   it("blocks dated Events when multi-space capacity has no spaces", () => {
     const r = evaluateCutoverPrerequisites({ spacesCount: 0, hasCapacityRules: true, maxSimultaneousEvents: 2 });
     assert.equal(r.readyForDatedEvents, false);
-    assert.match(r.message ?? "", /Event Spaces/i);
+    assert.match(r.message ?? "", /Event Space/i);
   });
 
   it("allows import when single-space capacity and no spaces yet", () => {

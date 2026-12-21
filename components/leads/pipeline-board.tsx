@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import {
+  completeTourFromPipelineAction,
   confirmPipelineBookedMoveAction,
   getBookingConfirmationDraftAction,
+  getOccupyingToursForLeadAction,
   markLeadLostAction,
   updateLeadPipelineStageAction,
   wouldEnrollOnPipelineStageMoveAction,
@@ -17,9 +19,16 @@ import type { ConfirmedBookingOccupancy } from "@/lib/booking-journey/confirmed-
 import { LostReasonDialog } from "@/components/leads/lost-reason-dialog";
 import { PipelineAutomationConfirmDialog } from "@/components/leads/pipeline-automation-confirm";
 import { PipelineBookedConfirmDialog } from "@/components/leads/pipeline-booked-confirm-dialog";
+import { PipelineTourCompletedDialog } from "@/components/leads/pipeline-tour-completed-dialog";
 import { eventTypeLabel, formatCurrency, formatDate, leadDisplayName } from "@/lib/leads/constants";
 import type { LostReasonValue } from "@/lib/leads/lost-reasons";
 import { resolveTransitionKind } from "@/lib/leads/pipeline-stage-transition";
+import {
+  isTourCompletedDropTarget,
+  tourCompletedDragCopy,
+  tourCompletedDragPrompt,
+  type OccupyingTourForDrag,
+} from "@/lib/leads/tour-completed-drag";
 import { groupLeadsByVenueStage } from "@/lib/pipeline-templates/resolve-lead-stage";
 import type { CanonicalStage, PipelineStage } from "@/lib/pipeline-templates/types";
 import { SALES_STAGE_META, type SalesStage } from "@/lib/leads/sales-stages";
@@ -92,6 +101,19 @@ export function PipelineBoard({
   const [bookingDraftError, setBookingDraftError] = React.useState<string | null>(null);
   const bookingDraftLeadRef = React.useRef<string | null>(null);
   const [lifecyclePending, setLifecyclePending] = React.useState(false);
+  const [tourCompletedMove, setTourCompletedMove] = React.useState<{
+    leadId: string;
+    targetKey: string;
+    leadName: string;
+    tours: OccupyingTourForDrag[];
+  } | null>(null);
+
+  const tourCompletedCopy = React.useMemo(() => {
+    if (!tourCompletedMove) return null;
+    const prompt = tourCompletedDragPrompt(tourCompletedMove.tours);
+    if (prompt.kind === "none") return null;
+    return tourCompletedDragCopy({ leadName: tourCompletedMove.leadName, prompt });
+  }, [tourCompletedMove]);
 
   const { columns, currentKeyByLead } = React.useMemo(() => {
     const currentByLead: Record<string, string> = {};
@@ -189,6 +211,40 @@ export function PipelineBoard({
       return;
     }
 
+    if (isTourCompletedDropTarget({ targetKey, venueStages: usingVenueStages ? venueStages : null })) {
+      const lead = leads.find((row) => row.id === leadId);
+      setPendingLeadIds((p) => new Set(p).add(leadId));
+      void getOccupyingToursForLeadAction(leadId).then((loaded) => {
+        setPendingLeadIds((p) => {
+          const n = new Set(p);
+          n.delete(leadId);
+          return n;
+        });
+        if (!loaded.ok) {
+          toast.error(loaded.message ?? "Could not check this lead's tours.");
+          return;
+        }
+        const prompt = tourCompletedDragPrompt(loaded.tours);
+        if (prompt.kind === "none") {
+          continueNormalMove(leadId, targetKey);
+          return;
+        }
+        setTourCompletedMove({
+          leadId,
+          targetKey,
+          leadName: lead
+            ? leadDisplayName(lead.firstName, lead.lastName, lead.partnerFirstName, lead.partnerLastName)
+            : "This lead",
+          tours: loaded.tours,
+        });
+      });
+      return;
+    }
+
+    continueNormalMove(leadId, targetKey);
+  }
+
+  function continueNormalMove(leadId: string, targetKey: string) {
     setPendingLeadIds((p) => new Set(p).add(leadId));
     wouldEnrollOnPipelineStageMoveAction(leadId, targetKey).then((check) => {
       setPendingLeadIds((p) => {
@@ -206,6 +262,33 @@ export function PipelineBoard({
       }
       commitMove(leadId, targetKey);
     });
+  }
+
+  async function confirmTourCompletedLeaveScheduled() {
+    if (!tourCompletedMove) return;
+    const { leadId, targetKey } = tourCompletedMove;
+    setTourCompletedMove(null);
+    continueNormalMove(leadId, targetKey);
+  }
+
+  async function confirmTourCompletedMarkCompleted() {
+    if (!tourCompletedMove) return;
+    const prompt = tourCompletedDragPrompt(tourCompletedMove.tours);
+    if (prompt.kind !== "one") return;
+    const { leadId, targetKey } = tourCompletedMove;
+    setLifecyclePending(true);
+    const result = await completeTourFromPipelineAction(leadId, prompt.tour.id, targetKey);
+    setLifecyclePending(false);
+    if (!result.ok) {
+      toast.error(result.message ?? "Could not mark this tour completed.");
+      if (result.message?.includes("could not be moved")) setTourCompletedMove(null);
+      router.refresh();
+      return;
+    }
+    setTourCompletedMove(null);
+    setOverrides((p) => ({ ...p, [leadId]: targetKey }));
+    toast.success("Tour marked completed.");
+    router.refresh();
   }
 
   async function confirmLost(input: { reason: LostReasonValue; detail: string | null }) {
@@ -228,22 +311,27 @@ export function PipelineBoard({
     if (!bookedMove) return;
     const { leadId, targetKey } = bookedMove;
     setLifecyclePending(true);
-    const result = await confirmPipelineBookedMoveAction(leadId, targetKey, { occupancy });
-    setLifecyclePending(false);
-    if (!result.ok) {
-      toast.error(result.message ?? "Could not move this lead to Booked.");
-      return;
+    try {
+      const result = await confirmPipelineBookedMoveAction(leadId, targetKey, { occupancy });
+      if (!result.ok) {
+        toast.error(result.message ?? "Could not move this lead to Booked.");
+        return;
+      }
+      setBookedMove(null);
+      if (result.warning) toast.warning(result.warning);
+      if (!result.newlyBooked) {
+        toast.success("Already booked.");
+        router.refresh();
+        return;
+      }
+      const qs = new URLSearchParams();
+      if (result.eventId) qs.set("eventId", result.eventId);
+      window.location.assign(`/clients/${result.clientId}/booked?${qs.toString()}`);
+    } catch {
+      toast.error("Could not move this lead to Booked.");
+    } finally {
+      setLifecyclePending(false);
     }
-    setBookedMove(null);
-    if (result.warning) toast.warning(result.warning);
-    if (!result.newlyBooked) {
-      toast.success("Already booked.");
-      router.refresh();
-      return;
-    }
-    const qs = new URLSearchParams();
-    if (result.eventId) qs.set("eventId", result.eventId);
-    router.push(`/clients/${result.clientId}/booked?${qs.toString()}`);
   }
 
   return (
@@ -363,6 +451,18 @@ export function PipelineBoard({
         confirming={lifecyclePending}
         onCancel={() => setLostMove(null)}
         onConfirm={confirmLost}
+      />
+
+      <PipelineTourCompletedDialog
+        open={tourCompletedMove != null && tourCompletedCopy != null}
+        title={tourCompletedCopy?.title ?? ""}
+        body={tourCompletedCopy?.body ?? ""}
+        leaveLabel={tourCompletedCopy?.leaveLabel ?? "Leave scheduled"}
+        completeLabel={tourCompletedCopy?.completeLabel ?? null}
+        confirming={lifecyclePending}
+        onCancel={() => { if (!lifecyclePending) setTourCompletedMove(null); }}
+        onLeaveScheduled={() => { void confirmTourCompletedLeaveScheduled(); }}
+        onMarkCompleted={() => { void confirmTourCompletedMarkCompleted(); }}
       />
 
       <PipelineBookedConfirmDialog

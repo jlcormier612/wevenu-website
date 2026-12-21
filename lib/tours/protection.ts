@@ -14,6 +14,7 @@ import {
 import { getStripeClient, isStripeConfigured } from "@/lib/stripe/config";
 import { refundStripePayment } from "@/lib/stripe/refunds";
 import { getCurrentUserRole, getCurrentVenue } from "@/lib/venue/service";
+import { placeLeadOnTourScheduled } from "@/lib/leads/tour-scheduled-placement-write";
 import type { BookingResult } from "@/lib/tours/types";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
@@ -423,6 +424,10 @@ export async function completeProtectedTourFromWebhook(opts: {
       city: venue.data?.city ?? null,
       stateRegion: venue.data?.state_region ?? null,
     };
+    if (booking.leadId) {
+      await placeLeadOnTourScheduled(admin, request.venue_id, booking.leadId)
+        .catch((err) => console.error("Lead Tour Scheduled placement on protected booking failed:", err));
+    }
     if (result.idempotent !== true) {
       const { data: apptToken } = await admin.from("tour_appointments")
         .select("confirm_token")

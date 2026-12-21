@@ -24,6 +24,8 @@ import {
   BYB_PREPARE_INTRO_FILES,
   BYB_PREPARE_INTRO_IMPORT,
   BYB_PREPARE_OVERVIEW_NOTE,
+  BYB_WORKSPACE_BEFORE_IMPORT,
+  BYB_WORKSPACE_BEFORE_IMPORT_CHECKLIST,
   BYB_STAGE_COPY,
   BYB_CONTINUE_WITHOUT_MORE_IMPORTS,
   BYB_REVIEW_ATTENTION,
@@ -347,6 +349,18 @@ export function BringYourBusinessExperience({
               <p className="text-sm text-muted-foreground" data-testid="byb-prepare-intro">
                 {entryLane === "files" ? BYB_PREPARE_INTRO_FILES : BYB_PREPARE_INTRO_IMPORT}
               </p>
+              <div className="space-y-2 rounded-lg border border-border bg-muted/20 px-4 py-3" data-testid="byb-workspace-before-import">
+                <p className="text-sm text-heading">{BYB_WORKSPACE_BEFORE_IMPORT}</p>
+                <ul className="space-y-1 text-sm text-muted-foreground">
+                  {BYB_WORKSPACE_BEFORE_IMPORT_CHECKLIST.map((row) => (
+                    <li key={row.label}>
+                      <Link href={row.href} className="font-medium text-heading underline">
+                        {row.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
               <p className="text-sm text-muted-foreground" data-testid="byb-prepare-overview-note">
                 {BYB_PREPARE_OVERVIEW_NOTE}
               </p>

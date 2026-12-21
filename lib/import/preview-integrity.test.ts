@@ -99,7 +99,7 @@ describe("analyzeUnmappedColumns", () => {
 
 describe("classifyImportPreview", () => {
   it("flags unmapped data and does not treat email-only as a client duplicate", () => {
-    const headers = ["First Name", "Last Name", "Email", "Extra"];
+    const headers = ["First Name", "Last Name", "Email", "Event Date", "Extra"];
     const mapping = {
       firstName: "First Name",
       lastName: "Last Name",
@@ -107,7 +107,7 @@ describe("classifyImportPreview", () => {
       partnerFirstName: null,
       partnerLastName: null,
       phone: null,
-      eventDate: null,
+      eventDate: "Event Date",
       endDate: null,
       eventType: null,
       guestCount: null,
@@ -119,9 +119,9 @@ describe("classifyImportPreview", () => {
       internalNotes: null,
     };
     const rows = [
-      { "First Name": "Ada", "Last Name": "L", "Email": "a@example.com", Extra: "keep?" },
-      { "First Name": "Ada2", "Last Name": "L2", "Email": "a@example.com", Extra: "" },
-      { "First Name": "No", "Last Name": "", "Email": "", Extra: "" },
+      { "First Name": "Ada", "Last Name": "L", "Email": "a@example.com", "Event Date": "2027-10-10", Extra: "keep?" },
+      { "First Name": "Ada2", "Last Name": "L2", "Email": "a@example.com", "Event Date": "2027-10-11", Extra: "" },
+      { "First Name": "No", "Last Name": "", "Email": "", "Event Date": "2027-10-12", Extra: "" },
     ];
     const summary = classifyImportPreview("couples", headers, mapping, rows);
     assert.ok(summary.unmapped.withData.includes("Extra"));
@@ -162,7 +162,7 @@ describe("classifyImportPreview", () => {
   });
 
   it("warns on same name without email instead of skipping", () => {
-    const headers = ["First Name", "Last Name", "Email"];
+    const headers = ["First Name", "Last Name", "Email", "Event Date"];
     const mapping = {
       firstName: "First Name",
       lastName: "Last Name",
@@ -170,7 +170,7 @@ describe("classifyImportPreview", () => {
       partnerFirstName: null,
       partnerLastName: null,
       phone: null,
-      eventDate: null,
+      eventDate: "Event Date",
       endDate: null,
       eventType: null,
       guestCount: null,
@@ -182,8 +182,8 @@ describe("classifyImportPreview", () => {
       internalNotes: null,
     };
     const rows = [
-      { "First Name": "Sam", "Last Name": "Smith", Email: "" },
-      { "First Name": "Sam", "Last Name": "Smith", Email: "" },
+      { "First Name": "Sam", "Last Name": "Smith", Email: "", "Event Date": "2027-10-10" },
+      { "First Name": "Sam", "Last Name": "Smith", Email: "", "Event Date": "2027-11-10" },
     ];
     const summary = classifyImportPreview("couples", headers, mapping, rows);
     assert.equal(summary.rows[0]?.disposition, "ready");
@@ -237,6 +237,63 @@ describe("classifyImportPreview", () => {
     const summary = classifyImportPreview("leads", headers, mapping, rows);
     assert.equal(summary.rows[0]?.disposition, "skip_invalid");
     assert.equal(summary.rows[1]?.disposition, "skip_invalid");
+    assert.equal(summary.rows[2]?.disposition, "ready");
+  });
+
+  it("holds booked and unknown Lead statuses before save", () => {
+    const headers = ["First Name", "Last Name", "Lead Status"];
+    const mapping = {
+      firstName: "First Name",
+      lastName: "Last Name",
+      email: null,
+      phone: null,
+      eventDate: null,
+      salesStage: "Lead Status",
+    };
+    const summary = classifyImportPreview("leads", headers, mapping, [
+      { "First Name": "Ada", "Last Name": "Booked", "Lead Status": "Booked" },
+      { "First Name": "Bea", "Last Name": "Warm", "Lead Status": "warm" },
+      { "First Name": "Cara", "Last Name": "Tour", "Lead Status": "Tour Completed" },
+    ]);
+    assert.equal(summary.rows[0]?.disposition, "hold");
+    assert.equal(summary.rows[1]?.disposition, "hold");
+    assert.equal(summary.rows[2]?.disposition, "ready");
+    assert.equal(summary.readyCount, 1);
+  });
+
+  it("holds a Client row with no event date before save and allows a blank space", () => {
+    const headers = ["First Name", "Last Name", "Event Date"];
+    const mapping = {
+      firstName: "First Name",
+      lastName: "Last Name",
+      eventDate: "Event Date",
+    };
+    const summary = classifyImportPreview("couples", headers, mapping, [
+      { "First Name": "Dana", "Last Name": "Client", "Event Date": "" },
+      { "First Name": "Evan", "Last Name": "Client", "Event Date": "2099-06-12" },
+    ]);
+    assert.equal(summary.rows[0]?.disposition, "hold");
+    assert.match(summary.rows[0]?.message ?? "", /event date/i);
+    assert.equal(summary.rows[1]?.disposition, "ready");
+  });
+
+  it("holds a Client row whose space name does not match a real space", () => {
+    const headers = ["First Name", "Last Name", "Event Date", "Event Space"];
+    const mapping = {
+      firstName: "First Name",
+      lastName: "Last Name",
+      eventDate: "Event Date",
+      spaceName: "Event Space",
+    };
+    const summary = classifyImportPreview("couples", headers, mapping, [
+      { "First Name": "Faye", "Last Name": "Client", "Event Date": "2099-06-12", "Event Space": "" },
+      { "First Name": "Gus", "Last Name": "Client", "Event Date": "2099-06-13", "Event Space": "Garden Pavilion" },
+      { "First Name": "Hana", "Last Name": "Client", "Event Date": "2099-06-14", "Event Space": "Main Hall" },
+    ], ["Main Hall"]);
+    assert.equal(summary.rows[0]?.disposition, "ready");
+    assert.equal(summary.rows[1]?.disposition, "hold");
+    assert.match(summary.rows[1]?.message ?? "", /Garden Pavilion/);
+    assert.match(summary.rows[1]?.message ?? "", /import this row again/);
     assert.equal(summary.rows[2]?.disposition, "ready");
   });
 

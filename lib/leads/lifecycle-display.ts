@@ -1,7 +1,7 @@
 /**
  * Customer-facing sales lifecycle label.
  *
- * Authoritative source: leads.sales_stage (fixed seven-stage model).
+ * Authoritative source: leads.sales_stage.
  * Venue pipeline_stage_id / Standard column names (e.g. "In Workflow")
  * must not override this label on lead detail, list, or board.
  */

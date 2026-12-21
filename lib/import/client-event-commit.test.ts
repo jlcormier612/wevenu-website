@@ -37,13 +37,12 @@ describe("classifyImportedClientBooking", () => {
     assert.deepEqual(result, { kind: "upcoming", eventDate: "2099-09-12" });
   });
 
-  it("holds an upcoming booking when a required space is missing", () => {
+  it("allows an upcoming booking when the space is not known yet", () => {
     const result = classifyImportedClientBooking({
       eventDate: "2099-09-12",
       requiresSpace: true,
     });
-    assert.equal(result.kind, "hold");
-    if (result.kind === "hold") assert.match(result.message, /Event Space/i);
+    assert.deepEqual(result, { kind: "upcoming", eventDate: "2099-09-12" });
   });
 
   it("holds a preferred-date / lead status on a Client import", () => {

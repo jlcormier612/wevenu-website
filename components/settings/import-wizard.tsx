@@ -25,7 +25,8 @@ import {
   rowToClientInput, rowToLeadInput, rowToVendorInput, rowToInventoryInput, rowToPackageInput,
   loadSavedMapping, saveMapping, suggestHeaderMapping,
 } from "@/lib/import/utils";
-import { classifyImportPreview } from "@/lib/import/preview-integrity";
+import { classifyImportPreview, importPreviewRowIsHeld } from "@/lib/import/preview-integrity";
+import { BYB_IMPORT_LANDING_NOTE } from "@/lib/setup-hub/bring-your-business-journey";
 import { signalLabel, type DuplicateSignal } from "@/lib/leads/duplicate-detection";
 import {
   importCouplesAction, importLeadsAction, importVendorsAction, importInventoryAction, importPackagesAction,
@@ -150,7 +151,7 @@ function StepEntitySelect({
       </div>
       {datedEventsMessage ? (
         <p className="text-xs text-amber-800 dark:text-amber-200">
-          {datedEventsMessage} Leads can still be imported. Client bookings that need a space will be held for review.
+          {datedEventsMessage} Leads can still be imported.
         </p>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-3">
@@ -307,6 +308,11 @@ function StepUpload({
               . CSV, Excel, Word, PDF, or just paste a list — column names don&apos;t need to match ours,
               you&apos;ll map (or confirm) them on the next step. Nothing is created until you map and
               review.
+              {(entity === "leads" || entity === "couples") ? (
+                <span className="mt-2 block" data-testid="byb-import-landing-note">
+                  {BYB_IMPORT_LANDING_NOTE}
+                </span>
+              ) : null}
             </>
           )}
         </p>
@@ -577,6 +583,7 @@ function StepPreview({
   matchActions,
   onMatchAction,
   matchReviewReady,
+  knownSpaceNames,
 }: {
   entity: EntityType;
   headers: string[];
@@ -590,10 +597,11 @@ function StepPreview({
   matchActions: Array<PersonMatchAction | null>;
   onMatchAction: (index: number, action: PersonMatchAction) => void;
   matchReviewReady: boolean;
+  knownSpaceNames?: readonly string[];
 }) {
   const fields = ENTITY_FIELDS[entity];
   const preview = rows.slice(0, 5);
-  const summary = classifyImportPreview(entity, headers, mapping, rows);
+  const summary = classifyImportPreview(entity, headers, mapping, rows, knownSpaceNames);
   const { readyCount, skipCount, warnCount, unmapped } = summary;
   const previewStatuses = summary.rows.slice(0, 5);
   const peopleReview = matchRows.length > 0;
@@ -606,9 +614,7 @@ function StepPreview({
       const previewRow = summary.rows[index];
       const previewSkipped = Boolean(
         previewRow
-        && (previewRow.disposition === "skip_required"
-          || previewRow.disposition === "skip_invalid"
-          || previewRow.disposition === "skip_within_file_duplicate"),
+        && importPreviewRowIsHeld(previewRow.disposition),
       );
       const unresolved = Boolean(row.needsReview) && !row.alreadyImported && !previewSkipped;
       return {
@@ -620,13 +626,6 @@ function StepPreview({
       };
     }))
     : null;
-  const confirmLabel = plan
-    ? personImportConfirmLabel(plan, ENTITY_META[entity].label)
-    : `Import ${countedEntityLabel(readyCount, ENTITY_META[entity].label)}`;
-  const confirmDisabled = isPending
-    || !matchReviewReady
-    || (plan ? plan.createCount + plan.useExistingCount + plan.skipCount === 0 : readyCount === 0);
-
   const entityNoun = clientReview
     ? "client"
     : vendorReview
@@ -635,23 +634,35 @@ function StepPreview({
         ? "lead"
         : "record";
   const readyMatchIndexes: number[] = [];
+  const heldMatchIndexes: number[] = [];
   const decisionMatchIndexes: number[] = [];
   if (peopleReview) {
     matchRows.forEach((row, index) => {
       const previewRow = summary.rows[index];
       const previewSkipped = Boolean(
         previewRow
-        && (previewRow.disposition === "skip_required"
-          || previewRow.disposition === "skip_invalid"
-          || previewRow.disposition === "skip_within_file_duplicate"),
+        && importPreviewRowIsHeld(previewRow.disposition),
       );
-      const needsDecision = !previewSkipped
-        && !row.alreadyImported
+      if (previewSkipped) {
+        heldMatchIndexes.push(index);
+        return;
+      }
+      const needsDecision = !row.alreadyImported
         && (Boolean(row.needsReview) || row.kind === "exact" || row.kind === "likely" || Boolean(row.fileMatchRow));
       if (needsDecision) decisionMatchIndexes.push(index);
       else readyMatchIndexes.push(index);
     });
   }
+  const confirmLabel = plan
+    ? personImportConfirmLabel({
+      ...plan,
+      skipCount: Math.max(0, plan.skipCount - heldMatchIndexes.length),
+      heldCount: plan.heldCount + heldMatchIndexes.length,
+    }, ENTITY_META[entity].label)
+    : `Import ${countedEntityLabel(readyCount, ENTITY_META[entity].label)}`;
+  const confirmDisabled = isPending
+    || !matchReviewReady
+    || (plan ? plan.createCount + plan.useExistingCount + plan.skipCount === 0 : readyCount === 0);
 
   return (
     <div className="space-y-4">
@@ -663,14 +674,15 @@ function StepPreview({
               {plan.createCount} ready to import
               {plan.useExistingCount > 0 ? ` · ${plan.useExistingCount} same record` : ""}
               {plan.alreadyImportedCount > 0 ? ` · ${plan.alreadyImportedCount} already imported` : ""}
-              {plan.skipCount - plan.alreadyImportedCount > 0 ? ` · ${plan.skipCount - plan.alreadyImportedCount} skipped` : ""}
+              {heldMatchIndexes.length > 0 ? ` · ${heldMatchIndexes.length} held` : ""}
+              {plan.skipCount - plan.alreadyImportedCount - heldMatchIndexes.length > 0 ? ` · ${plan.skipCount - plan.alreadyImportedCount - heldMatchIndexes.length} skipped` : ""}
               {plan.heldCount > 0 ? ` · ${plan.heldCount} need review` : ""}
             </>
           ) : (
             <>
               {readyCount} of {rows.length} rows are ready to import
               {skipCount > 0 && (
-                <span className="text-destructive"> · {skipCount} will be skipped (see notes below)</span>
+                <span className="text-destructive"> · {skipCount} held or skipped (see notes below)</span>
               )}
               {warnCount > 0 && (
                 <span className="text-amber-800 dark:text-amber-200"> · {warnCount} need your attention but will still import</span>
@@ -725,7 +737,7 @@ function StepPreview({
         <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5 space-y-1">
           <p className="text-sm font-medium text-foreground">Clients import with their events</p>
           <p className="text-xs text-muted-foreground">
-            Each row needs a confirmed event date. Upcoming dates book the calendar using your availability rules. Past dates become historical events and stay Clients. Rows missing dates, spaces, or conflicting bookings are held — they are not successful imports. No portal invitations are sent.
+            Each row needs a confirmed event date. A blank space can still import. A space name that does not match one of your Event Spaces is held. Upcoming dates book the calendar using your availability rules. Past dates become historical events and stay Clients. No portal invitations are sent.
           </p>
         </div>
       )}
@@ -762,9 +774,7 @@ function StepPreview({
                   const previewRow = summary.rows[index];
                   const previewSkipped = Boolean(
                     previewRow
-                    && (previewRow.disposition === "skip_required"
-                      || previewRow.disposition === "skip_invalid"
-                      || previewRow.disposition === "skip_within_file_duplicate"),
+                    && importPreviewRowIsHeld(previewRow.disposition),
                   );
                   const action = matchActions[index] ?? (previewSkipped || row.alreadyImported ? "skip" : row.defaultAction ?? "create_new");
                   return (
@@ -826,6 +836,29 @@ function StepPreview({
             </div>
           ) : null}
 
+          {heldMatchIndexes.length > 0 ? (
+            <div className="space-y-2" data-testid="byb-held-rows">
+              <div>
+                <p className="text-sm font-medium text-foreground">Held</p>
+                <p className="text-xs text-muted-foreground">
+                  These rows were not imported. Correct the file and import them again.
+                </p>
+              </div>
+              <ul className="space-y-2">
+                {heldMatchIndexes.map((index) => {
+                  const row = matchRows[index]!;
+                  const previewRow = summary.rows[index];
+                  return (
+                    <li key={row.row} className="space-y-1 rounded-md border border-border bg-card px-3 py-2.5">
+                      <p className="text-xs font-medium text-heading">{row.name || `Row ${row.row}`}</p>
+                      <p className="text-xs text-destructive">{previewRow?.message ?? "This row cannot be imported as entered."}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
           {decisionMatchIndexes.length > 0 ? (
             <div className="space-y-2" data-testid="byb-needs-decision">
               <div>
@@ -851,9 +884,7 @@ function StepPreview({
                   const previewRow = summary.rows[index];
                   const previewSkipped = Boolean(
                     previewRow
-                    && (previewRow.disposition === "skip_required"
-                      || previewRow.disposition === "skip_invalid"
-                      || previewRow.disposition === "skip_within_file_duplicate"),
+                    && importPreviewRowIsHeld(previewRow.disposition),
                   );
                   const unresolved = Boolean(row.needsReview) && !row.alreadyImported && !previewSkipped;
                   const action = matchActions[index] ?? (unresolved ? null : row.defaultAction);
@@ -1068,9 +1099,7 @@ function StepPreview({
             {preview.map((row, i) => {
               const status = previewStatuses[i];
               const highlight =
-                status?.disposition === "skip_required"
-                || status?.disposition === "skip_invalid"
-                || status?.disposition === "skip_within_file_duplicate";
+                Boolean(status && importPreviewRowIsHeld(status.disposition));
               const warn = status?.disposition === "warn_ambiguous_name";
               return (
                 <tr
@@ -1083,6 +1112,7 @@ function StepPreview({
                     {status?.disposition === "skip_required" && "Skip — required"}
                     {status?.disposition === "skip_invalid" && "Skip — invalid"}
                     {status?.disposition === "skip_within_file_duplicate" && "Skip — duplicate"}
+                    {status?.disposition === "hold" && "Held"}
                   </td>
                   {fields.filter((f) => mapping[f.key]).map((f) => (
                     <td key={f.key} className="px-3 py-2 text-foreground whitespace-nowrap max-w-[140px] truncate">
@@ -1170,6 +1200,9 @@ function StepResults({
         <div>
           <h2 className="text-base font-semibold text-foreground">Import complete</h2>
           <p className="text-sm text-muted-foreground mt-0.5">From {filename}</p>
+          {result.notice ? (
+            <p className="text-sm text-foreground mt-2" data-testid="import-result-notice">{result.notice}</p>
+          ) : null}
         </div>
       </div>
 
@@ -1190,7 +1223,7 @@ function StepResults({
         )}
         {errored > 0 && (
           <div className="flex items-center justify-between px-4 py-2.5">
-            <span className="text-sm text-foreground">Errors</span>
+            <span className="text-sm text-foreground">Not imported</span>
             <span className="text-sm font-medium text-destructive">{errored}</span>
           </div>
         )}
@@ -1322,6 +1355,7 @@ export function ImportWizard({
   embedded,
   onDone,
   cutover,
+  knownSpaceNames,
   allowedEntities = ALL_ENTITIES,
 }: {
   initialEntity?: EntityType;
@@ -1332,6 +1366,7 @@ export function ImportWizard({
   embedded?: boolean;
   onDone?: () => void;
   cutover?: { readyForDatedEvents: boolean; message: string | null };
+  knownSpaceNames?: readonly string[];
   allowedEntities?: EntityType[];
 }) {
   const router = useRouter();
@@ -1584,7 +1619,7 @@ export function ImportWizard({
       ) : null}
       {datedEventsMessage && entity === "couples" ? (
         <p className="mb-4 text-xs text-amber-800 dark:text-amber-200">
-          {datedEventsMessage} Leads can still be imported. Client bookings that need a space will be held for review.
+          {datedEventsMessage} Leads can still be imported.
         </p>
       ) : null}
 
@@ -1666,6 +1701,7 @@ export function ImportWizard({
           matchRows={matchRows}
           matchActions={matchActions}
           matchReviewReady={matchReviewReady}
+          knownSpaceNames={knownSpaceNames}
           onMatchAction={(index, action) => {
             setMatchActions((current) => {
               const next = current.slice();

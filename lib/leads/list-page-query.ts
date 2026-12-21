@@ -49,6 +49,7 @@ export function resolvedListSalesStage(
     salesStage === "outreach_sent" ||
     salesStage === "enrolled_in_sequence" ||
     salesStage === "tour_scheduled" ||
+    salesStage === "tour_completed" ||
     salesStage === "proposal_sent" ||
     salesStage === "booked" ||
     salesStage === "lost"

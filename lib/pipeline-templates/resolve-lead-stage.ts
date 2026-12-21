@@ -57,7 +57,20 @@ export function resolveVenuePipelineStageId(
     explicit.canonicalStage !== "lost" &&
     explicit.canonicalStage !== "cancelled"
   ) {
+    const explicitCompleted = explicit.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "").includes("complete");
+    if (opts.salesStage === "tour_completed" && explicit.canonicalStage === "tour" && !explicitCompleted) {
+      const completed = stages.find((s) =>
+        s.canonicalStage === "tour" && s.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "").includes("complete"),
+      );
+      if (completed) return completed.id;
+    }
     return explicit.id;
+  }
+  if (opts.salesStage === "tour_completed") {
+    const completed = stages.find((s) =>
+      s.canonicalStage === "tour" && s.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "").includes("complete"),
+    );
+    if (completed) return completed.id;
   }
   const match = stages.find((s) => s.canonicalStage === canonical);
   if (match) return match.id;

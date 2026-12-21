@@ -69,6 +69,22 @@ export const BYB_PREPARE_INTRO_FILES =
 export const BYB_PREPARE_OVERVIEW_NOTE =
   "The list below is informational. Use Continue to begin with Leads, then move through each category in order.";
 
+export const BYB_WORKSPACE_BEFORE_IMPORT =
+  "Set up the receiving workspace before you bring data into it. Your Event Spaces, lead pipeline stages, and tour availability decide where imported leads, tours, and bookings will land. If those are not ready, rows can be held, land in the wrong stage, or stay off the calendar.";
+
+export const BYB_IMPORT_LANDING_NOTE =
+  "These records will land in the workspace as it is set up now. Review spaces, pipeline stages, and tour availability before you import.";
+
+export const BYB_WORKSPACE_BEFORE_IMPORT_CHECKLIST: {
+  label: string;
+  href: string;
+}[] = [
+  { label: "Add your Event Spaces and capacity.", href: "/settings/availability" },
+  { label: "Confirm your pipeline stages, including Tour Scheduled and Tour Completed if you use both.", href: "/library/pipeline-templates" },
+  { label: "Set tour availability if you are bringing tours over.", href: "/settings/availability#tour-availability" },
+  { label: "Then import.", href: "/setup-hub/bring-your-business?stage=leads" },
+];
+
 /** Overview cards — presentation only (not interactive). Step-level importers keep validation and limits. */
 export const BYB_PREPARE_CHECKLIST: {
   label: string;

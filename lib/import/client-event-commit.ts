@@ -36,7 +36,7 @@ export function classifyImportedClientBooking(input: {
     return {
       kind: "hold",
       message:
-        "Client import needs a confirmed event date. Import this person as a Lead if they have not booked.",
+        "Add the confirmed event date and import again. If they have not booked, import them as a Lead.",
     };
   }
 
@@ -45,7 +45,7 @@ export function classifyImportedClientBooking(input: {
     return {
       kind: "hold",
       message:
-        "This row is marked as not booked. Import it as a Lead. A preferred date does not create a Client booking.",
+        "This row is marked as not booked. Import it as a Lead.",
     };
   }
 
@@ -54,7 +54,7 @@ export function classifyImportedClientBooking(input: {
     return {
       kind: "hold",
       message:
-        "This row is marked as a past event, but the date is not in the past. Resolve the date or booking status before importing.",
+        "The date and booking status do not match. Correct one of them and import this row again.",
     };
   }
   if (status && BOOKED_TOKENS.has(status) && past) {
@@ -64,13 +64,9 @@ export function classifyImportedClientBooking(input: {
   const kind: ImportedBookingKind = past ? "historical" : "upcoming";
 
   if (kind === "upcoming" && input.spaceResolutionError) {
-    return { kind: "hold", message: input.spaceResolutionError };
-  }
-  if (kind === "upcoming" && input.requiresSpace && !(input.spaceId ?? "").trim()) {
     return {
       kind: "hold",
-      message:
-        "Assign an Event Space before importing this booked event. This venue can host more than one event at the same time.",
+      message: `${input.spaceResolutionError} Correct the space name and import this row again.`,
     };
   }
 

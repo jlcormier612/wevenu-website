@@ -105,6 +105,8 @@ export type ImportResult = {
   errors: ImportRowError[];
   /** Batch this run created. Null when the import did not produce durable history. */
   batchId: string | null;
+  /** Customer-facing note after a successful import, such as tour stages with no tour date. */
+  notice?: string | null;
 };
 
 /** Migration Center (Hospitality Success Platform §2.1) — one row per import run, unlocking history + conservative rollback. */

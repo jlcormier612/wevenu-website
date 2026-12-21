@@ -7,13 +7,14 @@ const STATUS_VARIANT: Record<LeadStatus, BadgeVariant> = {
   outreach_sent: "muted",
   enrolled_in_sequence: "default",
   tour_scheduled: "default",
+  tour_completed: "default",
   proposal_sent: "secondary",
   booked: "success",
   lost: "destructive",
 };
 
 /** Quiet positive lifecycle chips use eucalyptus Active treatment. */
-const EUCALYPTUS_STATUSES = new Set<LeadStatus>(["tour_scheduled", "booked", "enrolled_in_sequence"]);
+const EUCALYPTUS_STATUSES = new Set<LeadStatus>(["tour_scheduled", "tour_completed", "booked", "enrolled_in_sequence"]);
 
 export function LeadStatusBadge({ status }: { status: LeadStatus }) {
   return (

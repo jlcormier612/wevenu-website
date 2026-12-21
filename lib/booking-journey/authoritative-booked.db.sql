@@ -22,7 +22,7 @@ begin
   alter table public.leads add constraint leads_sales_stage_check
     check (sales_stage in (
       'new_inquiry', 'outreach_sent', 'enrolled_in_sequence', 'tour_scheduled',
-      'proposal_sent', 'booked', 'lost', 'cancelled'
+      'tour_completed', 'proposal_sent', 'booked', 'lost', 'cancelled'
     ));
 
   alter table public.event_tasks add column if not exists client_id uuid;

@@ -266,7 +266,7 @@ export function buildPhaseAMilestones(input: PhaseAProgressInput): PhaseAMilesto
       number: "03",
       title: "Bring your business over",
       description:
-        "Already have leads, booked events, vendors, or planning resources? Bring them with you so you can pick up right where you left off.",
+        "Set up the receiving workspace before you bring data into it. Your Event Spaces, lead pipeline stages, and tour availability decide where imported leads, tours, and bookings will land. If those are not ready, rows can be held, land in the wrong stage, or stay off the calendar.",
       actionLabel: bringBusinessActionLabel(m3Input),
       href: PHASE_A_MILESTONE_ROUTES.bringBusiness,
       status: m3,

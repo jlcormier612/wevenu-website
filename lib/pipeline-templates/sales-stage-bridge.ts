@@ -41,12 +41,28 @@ export function salesStageForCanonical(
  * pipeline_stage_id yet — pick the first venue stage whose canonical
  * matches this sales stage family.
  */
+function stageNameToken(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+/** Tour Completed is its own sales stage. Other tour columns stay Tour Scheduled. */
+export function salesStageForPipelineStage(
+  stage: { name: string; canonicalStage: CanonicalStage },
+  fallback: SalesStage = "new_inquiry",
+): SalesStage {
+  if (stage.canonicalStage === "tour") {
+    return stageNameToken(stage.name).includes("complete") ? "tour_completed" : "tour_scheduled";
+  }
+  return salesStageForCanonical(stage.canonicalStage, fallback);
+}
+
 export function canonicalForSalesStage(stage: SalesStage): CanonicalStage {
   switch (stage) {
     case "new_inquiry":
     case "outreach_sent":
       return "inquiry";
     case "tour_scheduled":
+    case "tour_completed":
       return "tour";
     case "proposal_sent":
       return "proposal";

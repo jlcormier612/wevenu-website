@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 
 import { saveLeadSpacePreferences } from "@/lib/leads/space-preferences-service";
 import type { LeadSpacePreferenceInput } from "@/lib/leads/space-preferences";
@@ -47,6 +46,7 @@ import {
   rescheduleTour,
   scheduleTourForLead,
   getLeadPublicTourSchedulingUrl,
+  getOccupyingToursForLead,
   updateTourStatus,
 } from "@/lib/tours/service";
 import type { TourSendPreviewResult } from "@/lib/tours/service";
@@ -148,13 +148,10 @@ export async function confirmPipelineBookedMoveAction(
     revalidatePath("/calendar");
     if (result.eventId) revalidatePath(`/events/${result.eventId}`);
     void refreshLeadScore(leadId).catch(() => {});
-    // Caller responds to newlyBooked here. The celebration page consumes
-    // the flag bookClient just wrote. Do not revalidate the client workspace
-    // first — that page would skip the celebration if the flag were already gone.
-    if (result.newlyBooked) {
-      const qs = result.eventId ? `?eventId=${encodeURIComponent(result.eventId)}` : "";
-      redirect(`/clients/${result.clientId}/booked${qs}`);
-    }
+    // Caller opens the celebration page. Do not redirect here — the board
+    // and lead workspace wait for this result, then navigate once.
+    // Do not revalidate the client workspace first — that page would skip
+    // the celebration if the flag were already gone.
   }
   return result;
 }
@@ -355,6 +352,39 @@ export async function rescheduleTourAction(appointmentId: string, leadId: string
   const result = await rescheduleTour(appointmentId, newSlotStart);
   if (result.ok) revalidateLead(leadId);
   return result;
+}
+
+export async function getOccupyingToursForLeadAction(leadId: string) {
+  return getOccupyingToursForLead(leadId);
+}
+
+/** Finish one occupying tour, then place the lead on the dropped Tour Completed column. */
+export async function completeTourFromPipelineAction(
+  leadId: string,
+  appointmentId: string,
+  stageKeyOrId: string,
+): Promise<LeadActionResult> {
+  const occupying = await getOccupyingToursForLead(leadId);
+  if (!occupying.ok) return { ok: false, message: occupying.message };
+  const match = occupying.tours.find((tour) => tour.id === appointmentId);
+  if (!match) {
+    return { ok: false, message: "That tour is no longer scheduled." };
+  }
+  if (occupying.tours.length !== 1) {
+    return { ok: false, message: "Complete each tour from the lead or Tours page." };
+  }
+  const completed = await updateTourStatus(appointmentId, "completed");
+  if (!completed.ok) return { ok: false, message: completed.error };
+  const moved = await updateLeadPipelineStage(leadId, stageKeyOrId);
+  revalidateLead(leadId);
+  if (!moved.ok) {
+    return {
+      ok: false,
+      message: moved.message ?? "The tour was marked completed, but the lead could not be moved.",
+    };
+  }
+  void refreshLeadScore(leadId).catch(() => {});
+  return { ok: true };
 }
 
 export async function updateTourStatusAction(
