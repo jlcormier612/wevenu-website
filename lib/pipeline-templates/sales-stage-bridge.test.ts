@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { canonicalForSalesStage, salesStageForCanonical } from "@/lib/pipeline-templates/sales-stage-bridge";
+import { canonicalForSalesStage, salesStageForCanonical, salesStageForPipelineStage } from "@/lib/pipeline-templates/sales-stage-bridge";
 import { groupLeadsByVenueStage, resolveVenuePipelineStageId } from "@/lib/pipeline-templates/resolve-lead-stage";
 import type { PipelineStage } from "@/lib/pipeline-templates/types";
 
@@ -34,6 +34,9 @@ describe("sales-stage ↔ canonical bridge", () => {
     assert.equal(canonicalForSalesStage("new_inquiry"), "inquiry");
     assert.equal(canonicalForSalesStage("outreach_sent"), "inquiry");
     assert.equal(canonicalForSalesStage("tour_scheduled"), "tour");
+    assert.equal(canonicalForSalesStage("tour_completed"), "tour");
+    assert.equal(salesStageForPipelineStage({ name: "Tour Scheduled", canonicalStage: "tour" }), "tour_scheduled");
+    assert.equal(salesStageForPipelineStage({ name: "Tour Completed", canonicalStage: "tour" }), "tour_completed");
     assert.equal(canonicalForSalesStage("enrolled_in_sequence"), "decision");
   });
 });
@@ -57,6 +60,17 @@ describe("resolveVenuePipelineStageId", () => {
       pipelineStageId: null,
       salesStage: "tour_scheduled",
     }), "s-tour");
+  });
+
+  it("places Tour Completed on the completed tour column when one exists", () => {
+    const withCompleted = [
+      ...stages,
+      stage({ id: "s-tour-done", name: "Tour Completed", canonicalStage: "tour", sortOrder: 2 }),
+    ];
+    assert.equal(resolveVenuePipelineStageId(withCompleted, {
+      pipelineStageId: "s-tour",
+      salesStage: "tour_completed",
+    }), "s-tour-done");
   });
 
   it("ignores a stale pipeline_stage_id from another template", () => {

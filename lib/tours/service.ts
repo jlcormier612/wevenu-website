@@ -3,7 +3,8 @@ import { createAdminClient } from "@/integrations/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/env";
 import { emailBrandFromVenue } from "@/lib/email/venue-brand";
 import { getCurrentVenue } from "@/lib/venue/service";
-import { getVenueTimezone, utcToVenueLocalParts, venueLocalToUtcIso } from "@/lib/venue/timezone";
+import { formatVenueLocalTourDisplay, getVenueTimezone, utcToVenueLocalParts, venueLocalToUtcIso } from "@/lib/venue/timezone";
+import type { OccupyingTourForDrag } from "@/lib/leads/tour-completed-drag";
 import { nthWeekdayOfMonth } from "@/lib/calendar/floating-holiday";
 import { parseCoordinatorTourAvailability, type TourAvailabilityLoad } from "@/lib/tours/availability-read";
 import { tourCapacityFailureFromUnknown } from "@/lib/tours/occupancy";
@@ -102,7 +103,8 @@ async function persistEmptyTourContactFromLead(
     .eq("id", appointmentId)
     .eq("venue_id", venueId);
 }
-import { advanceLeadSalesStageIfForward } from "@/lib/leads/service";
+import { advanceLeadSalesStageIfForward, repairLeadTourScheduledColumnForCurrentVenue } from "@/lib/leads/service";
+import { placeLeadOnTourScheduled } from "@/lib/leads/tour-scheduled-placement-write";
 import { ingestLead } from "@/lib/lead-intake/pipeline";
 import { recordNotificationStatus } from "@/lib/lead-intake/attempt-log";
 import { checkRateLimit, isNearRateLimit } from "@/lib/lead-intake/rate-limit";
@@ -412,20 +414,24 @@ async function advanceAttachedLeadToTourScheduled(
   }
 
   if (!row?.sales_stage || !isSalesStage(row.sales_stage)) return;
-  if (!isForwardSalesStageMove(row.sales_stage, "tour_scheduled")) return;
-  await admin
-    .from("leads")
-    .update({ sales_stage: "tour_scheduled" })
-    .eq("id", leadId)
-    .eq("venue_id", venueId);
-  if (row.relationship_id) {
-    void triggerSequencesForRelationship(
-      admin,
-      venueId,
-      row.relationship_id,
-      "lead_stage_changed",
-      "tour_scheduled",
-    ).catch((err) => console.error("Series enrollment (lead_stage_changed) failed:", err));
+  if (isForwardSalesStageMove(row.sales_stage, "tour_scheduled")) {
+    await placeLeadOnTourScheduled(admin, venueId, leadId, {
+      onAdvanced: (relationshipId) => {
+        if (!relationshipId) return;
+        void triggerSequencesForRelationship(
+          admin,
+          venueId,
+          relationshipId,
+          "lead_stage_changed",
+          "tour_scheduled",
+        ).catch((err) => console.error("Series enrollment (lead_stage_changed) failed:", err));
+      },
+    });
+    return;
+  }
+  if (row.sales_stage === "tour_scheduled") {
+    const { repairLeadTourScheduledColumn } = await import("@/lib/leads/tour-scheduled-placement-write");
+    await repairLeadTourScheduledColumn(admin, venueId, leadId);
   }
 }
 
@@ -732,6 +738,9 @@ export async function bookTour(
   const contactEmail = apptRow?.contact_email ?? fields.email;
   const contactName = apptRow?.contact_name ?? `${fields.firstName} ${fields.lastName}`.trim();
   const venueId = venueRow.id;
+
+  await advanceAttachedLeadToTourScheduled(admin, venueId, leadId)
+    .catch((err) => console.error("Lead Tour Scheduled placement on public booking failed:", err));
 
   // Scheduled-language email (Confirm CTA) — tour remains scheduled until
   // the client confirms. Never blocks the booking response.
@@ -1393,6 +1402,8 @@ export async function scheduleTourForLead(leadId: string, slotStart: string, not
   // regresses Booked/Lost or stages already past tour_scheduled.
   await advanceLeadSalesStageIfForward(leadId, "tour_scheduled")
     .catch((err) => console.error("Lead stage advance on tour scheduling failed:", err));
+  await repairLeadTourScheduledColumnForCurrentVenue(leadId)
+    .catch((err) => console.error("Lead board column repair on tour scheduling failed:", err));
 
   // Opt-in automations (e.g. Tour Requested nurture) stop when a tour is booked,
   // even if sales_stage was already tour_scheduled / pipeline column unchanged.
@@ -1671,6 +1682,13 @@ export async function updateTourStatus(
       }).then(null, () => {});
     }
 
+    // Tour Completed is its own lead stage. Forward-only — never pulls a lead
+    // back from Proposal Sent, Booked, or Lost.
+    if (status === "completed" && appt.lead_id) {
+      await advanceLeadSalesStageIfForward(appt.lead_id, "tour_completed")
+        .catch((err) => console.error("Lead stage advance on tour completion failed:", err));
+    }
+
     // Tour Completed Automation trigger — same path as lead_created / lead_stage_changed.
     if (status === "completed" && appt.lead_id) {
       void (async () => {
@@ -1842,4 +1860,50 @@ export async function updateTourOutcome(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (supabase.from("tour_appointments") as any).update(dbPatch).eq("id", appointmentId).eq("venue_id", venue.id);
   return { ok: !error };
+}
+
+/** Occupying scheduled/confirmed tours still on this lead's calendar. */
+export async function getOccupyingToursForLead(
+  leadId: string,
+): Promise<{ ok: true; tours: OccupyingTourForDrag[] } | { ok: false; message: string }> {
+  if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
+  const venue = await getCurrentVenue();
+  if (!venue) return { ok: false, message: "Session expired." };
+  const supabase = await createClient();
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("id")
+    .eq("id", leadId)
+    .eq("venue_id", venue.id)
+    .maybeSingle<{ id: string }>();
+  if (!lead) return { ok: false, message: "Lead not found." };
+
+  const [{ data, error }, timezone] = await Promise.all([
+    supabase
+      .from("tour_appointments")
+      .select("id, status, scheduled_at")
+      .eq("venue_id", venue.id)
+      .eq("lead_id", leadId)
+      .in("status", ["scheduled", "confirmed"])
+      .not("scheduled_at", "is", null)
+      .order("scheduled_at", { ascending: true }),
+    getVenueTimezone(supabase, venue.id),
+  ]);
+  if (error) return { ok: false, message: "Could not check this lead's tours." };
+
+  const now = Date.now();
+  const tours: OccupyingTourForDrag[] = [];
+  for (const row of (data ?? []) as { id: string; status: string; scheduled_at: string | null }[]) {
+    if ((row.status !== "scheduled" && row.status !== "confirmed") || !row.scheduled_at) continue;
+    const display = formatVenueLocalTourDisplay(row.scheduled_at, timezone);
+    tours.push({
+      id: row.id,
+      status: row.status,
+      scheduledAt: row.scheduled_at,
+      dateLabel: display.dateLabel,
+      timeLabel: display.timeLabel,
+      stillAhead: new Date(row.scheduled_at).getTime() > now,
+    });
+  }
+  return { ok: true, tours };
 }

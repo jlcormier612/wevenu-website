@@ -95,7 +95,7 @@ export async function ImportHealthWidget() {
                 <span className="shrink-0 text-xs text-muted-foreground">
                   {b.importedCount} imported
                   {b.skippedCount > 0 ? ` · ${b.skippedCount} skipped` : ""}
-                  {b.errorCount > 0 ? ` · ${b.errorCount} errors` : ""}
+                  {b.errorCount > 0 ? ` · ${b.errorCount} not imported` : ""}
                 </span>
               </div>
             ))}

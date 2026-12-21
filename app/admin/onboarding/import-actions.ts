@@ -52,7 +52,7 @@ import {
   type ImportMatchRecord,
 } from "@/lib/import/venue-controlled-match";
 import { normalizeImportAmount, normalizeImportDate } from "@/lib/import/preview-integrity";
-import { importedLeadStatusHold } from "@/lib/import/lead-import";
+import { IMPORTED_TOUR_STAGE_NOTICE, importedLeadStatusHold, parseImportedLeadSalesStage } from "@/lib/import/lead-import";
 import { resolveSpaceId } from "@/lib/migration/resolve-refs";
 import { evaluateCutoverPrerequisites } from "@/lib/setup-hub/bring-your-business";
 import { createLeadForVenue, listImportMatchRecordsForVenue } from "@/lib/leads/service";
@@ -247,6 +247,7 @@ export async function importLeadsForVenueAction(
 
   const errors: ImportResult["errors"] = [];
   const createdIds: string[] = [];
+  let importedTourStage = false;
   const admin = createAdminClient();
   const tracked = haltUntrackedHistoricalImport(
     venueId,
@@ -330,8 +331,10 @@ export async function importLeadsForVenueAction(
           rowNumber: i + 1,
           client: admin,
         });
-        if (accepted.accepted) createdIds.push(result.leadId);
-        else errors.push(accepted.error);
+        if (accepted.accepted) {
+          createdIds.push(result.leadId);
+          if (parseImportedLeadSalesStage(normalizedLead.salesStage).kind === "tour") importedTourStage = true;
+        } else errors.push(accepted.error);
       } else {
         const msg = "message" in result ? result.message : "errors" in result ? Object.values(result.errors ?? {}).join(", ") : "Unknown error";
         errors.push({ row: i + 1, message: msg ?? "Unknown error", kind: "error" });
@@ -343,7 +346,12 @@ export async function importLeadsForVenueAction(
   const skipped = errors.filter((e) => e.kind === "skipped").length;
   await finalizeImportBatch(batchId, { imported: createdIds.length, skipped, errors: errors.length - skipped }, admin);
   if (createdIds.length > 0) revalidatePath(`/admin/onboarding/${venueId}`);
-  return { imported: createdIds.length, errors, batchId };
+  return {
+    imported: createdIds.length,
+    errors,
+    batchId,
+    notice: importedTourStage ? IMPORTED_TOUR_STAGE_NOTICE : null,
+  };
 }
 
 export async function importVendorsForVenueAction(

@@ -297,6 +297,7 @@ const RELIABLE_HEADER_ALIASES: Record<string, string[]> = {
   salesStage: ["leadstatus", "status", "salesstage", "pipeline"],
   followUpDate: ["followupdate", "nextfollowup"],
   nextActionText: ["nextaction"],
+  spaceName: ["eventspace", "eventspacename", "space", "spacename"],
   bookingStatus: ["bookingstatus", "bookedstatus", "eventstatus"],
   originalBookedOn: ["originalbookingdate", "bookingdate", "datebooked", "bookedon", "bookeddate"],
   inquiryDate: ["inquirydate", "dateinquired", "inquiredon"],

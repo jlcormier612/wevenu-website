@@ -140,6 +140,7 @@ export default async function BringYourBusinessGuidePage({
               initialEntity={relationshipEntity(stage)!}
               allowedEntities={[relationshipEntity(stage)!]}
               cutover={cutover}
+              knownSpaceNames={spaces.map((space) => space.name)}
             />
             {stage === "clients" ? (
               <MigrationCenter
@@ -168,6 +169,7 @@ export default async function BringYourBusinessGuidePage({
                   initialEntity={kind && TEMPLATE_KINDS.has(kind) ? kind : undefined}
                   allowedEntities={["packages", "inventory"]}
                   cutover={cutover}
+                  knownSpaceNames={spaces.map((space) => space.name)}
                 />
               </div>
             ) : null}

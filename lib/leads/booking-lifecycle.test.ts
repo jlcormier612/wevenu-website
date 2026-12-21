@@ -98,7 +98,11 @@ describe("Sales → Booking lifecycle product rules", () => {
   });
 
   it("pipeline board confirms Mark as Booked before the canonical transition", () => {
+    const confirm = actions.slice(actions.indexOf("export async function confirmPipelineBookedMoveAction"));
+    assert.doesNotMatch(confirm.slice(0, confirm.indexOf("export async function moveLeadBackToSalesPipelineAction")), /redirect\(/);
     assert.match(board, /confirmPipelineBookedMoveAction/);
+    assert.match(board, /window\.location\.assign/);
+    assert.match(board, /finally/);
     assert.match(board, /PipelineBookedConfirmDialog/);
     assert.match(board, /newlyBooked/);
     assert.doesNotMatch(board, /from: "booked"/);

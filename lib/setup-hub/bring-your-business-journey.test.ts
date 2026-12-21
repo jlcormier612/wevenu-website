@@ -10,6 +10,9 @@ import {
   BYB_ENTRY_SUPPORTING,
   BYB_PREPARE_INTRO_IMPORT,
   BYB_PREPARE_OVERVIEW_NOTE,
+  BYB_WORKSPACE_BEFORE_IMPORT,
+  BYB_IMPORT_LANDING_NOTE,
+  BYB_WORKSPACE_BEFORE_IMPORT_CHECKLIST,
   BYB_REVIEW_ATTENTION,
   BYB_REVIEW_BROUGHT_OVER,
   BYB_REVIEW_SKIPPED,
@@ -87,6 +90,23 @@ describe("Bring Your Business unified journey copy", () => {
     assert.match(BYB_PREPARE_INTRO_IMPORT, /not a place to select categories yet/i);
     assert.match(BYB_PREPARE_INTRO_IMPORT, /Nothing is created until you map and review/i);
     assert.match(BYB_PREPARE_OVERVIEW_NOTE, /informational/i);
+    assert.equal(
+      BYB_WORKSPACE_BEFORE_IMPORT,
+      "Set up the receiving workspace before you bring data into it. Your Event Spaces, lead pipeline stages, and tour availability decide where imported leads, tours, and bookings will land. If those are not ready, rows can be held, land in the wrong stage, or stay off the calendar.",
+    );
+    assert.equal(
+      BYB_IMPORT_LANDING_NOTE,
+      "These records will land in the workspace as it is set up now. Review spaces, pipeline stages, and tour availability before you import.",
+    );
+    assert.deepEqual(
+      BYB_WORKSPACE_BEFORE_IMPORT_CHECKLIST.map((row) => row.label),
+      [
+        "Add your Event Spaces and capacity.",
+        "Confirm your pipeline stages, including Tour Scheduled and Tour Completed if you use both.",
+        "Set tour availability if you are bringing tours over.",
+        "Then import.",
+      ],
+    );
     assert.equal(bybContinueLabelForStage("prepare"), "Continue to Leads");
     assert.equal(bybContinueLabelForStage("leads"), "Continue to Clients");
     assert.equal(bybContinueLabelForStage("clients"), "Continue to Vendors");
@@ -113,6 +133,8 @@ describe("Bring Your Business unified journey copy", () => {
     );
     assert.match(experience, /bybContinueLabelForStage/);
     assert.match(experience, /BYB_PREPARE_OVERVIEW_NOTE/);
+    assert.match(experience, /BYB_WORKSPACE_BEFORE_IMPORT/);
+    assert.match(experience, /byb-workspace-before-import/);
     assert.match(experience, /data-testid="byb-prepare-checklist"/);
     assert.match(experience, /data-interactive="false"/);
     assert.doesNotMatch(experience, />\s*Continue\s*<ChevronRight/);

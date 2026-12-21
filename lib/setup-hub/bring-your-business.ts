@@ -81,7 +81,7 @@ export function evaluateCutoverPrerequisites(input: {
       readyForDatedEvents: false,
       spacesCount: input.spacesCount,
       hasCapacityRules: input.hasCapacityRules,
-      message: "Add your Event Spaces in Calendar & Availability before importing dated Events — multi-space venues need a space on each booking.",
+      message: "Add at least one Event Space in Calendar & Availability before importing booked clients. A booking can be saved before you know which space it will use.",
     };
   }
   if (input.spacesCount < 1) {

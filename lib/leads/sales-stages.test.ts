@@ -11,13 +11,14 @@ import {
 } from "@/lib/leads/sales-stages";
 
 describe("sales stages", () => {
-  it("defines exactly seven stages with locked labels", () => {
-    assert.equal(SALES_STAGE_META.length, 7);
+  it("defines the locked sales stages, including Tour Completed after Tour Scheduled", () => {
+    assert.equal(SALES_STAGE_META.length, 8);
     assert.deepEqual(SALES_STAGE_META.map((s) => s.label), [
       "New Inquiry",
       "Outreach Sent",
       "In Follow-Up",
       "Tour Scheduled",
+      "Tour Completed",
       "Proposal Sent",
       "Booked",
       "Lost",
@@ -41,6 +42,7 @@ describe("sales stages", () => {
     assert.equal(salesStageToLegacyScoreKey("outreach_sent"), "contacted");
     assert.equal(salesStageToLegacyScoreKey("enrolled_in_sequence"), "contacted");
     assert.equal(salesStageToLegacyScoreKey("tour_scheduled"), "qualified");
+    assert.equal(salesStageToLegacyScoreKey("tour_completed"), "qualified");
     assert.equal(salesStageToLegacyScoreKey("proposal_sent"), "proposal_sent");
     assert.equal(salesStageToLegacyScoreKey("booked"), "won");
     assert.equal(salesStageToLegacyScoreKey("lost"), "lost");
@@ -49,6 +51,9 @@ describe("sales stages", () => {
   it("enforces forward-only auto moves and blocks manual Booked", () => {
     assert.equal(isForwardSalesStageMove("new_inquiry", "tour_scheduled"), true);
     assert.equal(isForwardSalesStageMove("tour_scheduled", "outreach_sent"), false);
+    assert.equal(isForwardSalesStageMove("tour_scheduled", "tour_completed"), true);
+    assert.equal(isForwardSalesStageMove("tour_completed", "tour_scheduled"), false);
+    assert.equal(isForwardSalesStageMove("proposal_sent", "tour_completed"), false);
     assert.equal(isForwardSalesStageMove("booked", "lost"), false);
     assert.equal(isForwardSalesStageMove("proposal_sent", "lost"), true);
     assert.equal(isManuallyAssignableSalesStage("booked"), false);

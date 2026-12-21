@@ -1,5 +1,5 @@
 /**
- * Authoritative Sales Pipeline stages — seven fixed stages.
+ * Authoritative Sales Pipeline stages.
  * This is the single source of truth for a lead's position in sales.
  */
 
@@ -8,6 +8,7 @@ export const SALES_STAGES = [
   "outreach_sent",
   "enrolled_in_sequence",
   "tour_scheduled",
+  "tour_completed",
   "proposal_sent",
   "booked",
   "lost",
@@ -28,14 +29,15 @@ export const SALES_STAGE_META: SalesStageMeta[] = [
   { value: "outreach_sent", label: "Outreach Sent", order: 1, description: "Venue has reached out" },
   { value: "enrolled_in_sequence", label: "In Follow-Up", order: 2, description: "Active sales follow-up" },
   { value: "tour_scheduled", label: "Tour Scheduled", order: 3, description: "A real tour appointment exists" },
-  { value: "proposal_sent", label: "Proposal Sent", order: 4, description: "Proposal has been sent" },
+  { value: "tour_completed", label: "Tour Completed", order: 4, description: "The tour has happened" },
+  { value: "proposal_sent", label: "Proposal Sent", order: 5, description: "Proposal has been sent" },
   {
     value: "booked",
     label: "Booked",
-    order: 5,
+    order: 6,
     description: "The venue's booking transition is complete",
   },
-  { value: "lost", label: "Lost", order: 6, description: "Opportunity marked lost" },
+  { value: "lost", label: "Lost", order: 7, description: "Opportunity marked lost" },
 ];
 
 /** Default Sales Pipeline entry when leaving Booked without inventing prior-stage history. */
@@ -95,6 +97,7 @@ export function salesStageToLegacyScoreKey(
     case "enrolled_in_sequence":
       return "contacted";
     case "tour_scheduled":
+    case "tour_completed":
       return "qualified";
     case "proposal_sent":
       return "proposal_sent";

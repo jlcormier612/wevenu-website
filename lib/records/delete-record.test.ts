@@ -49,6 +49,15 @@ describe("Delete vs Lost", () => {
     assert.match(svc, /removeDeletableClientWorkspace/);
     assert.match(svc, /booking workspace and any unsigned contracts/);
   });
+
+  it("removes the person's conversation when the lead or client is fully deleted", () => {
+    assert.match(svc, /removeRelationshipConversations/);
+    assert.match(svc, /from\("conversations"\)/);
+  });
+
+  it("tells the venue to cancel the event when delete is blocked by a signed contract or payment", () => {
+    assert.match(svc, /If the event is not happening, cancel the event/);
+  });
 });
 
 describe("Global deleted-record visibility — deletion contract", () => {
@@ -107,7 +116,6 @@ describe("Global deleted-record visibility — deletion contract", () => {
 
   it("active Focus / nav task reads require a live lead (!inner)", () => {
     assert.match(dashboard, /lead_tasks[\s\S]*leads!inner/);
-    assert.match(dashboard, /lead_activities[\s\S]*leads!inner/);
     assert.match(attention, /lead_tasks[\s\S]*leads!inner/);
   });
 

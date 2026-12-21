@@ -70,6 +70,49 @@ async function clientHasFinancialHistory(
   return (contracts?.length ?? 0) > 0 || (payments?.length ?? 0) > 0;
 }
 
+async function removeRelationshipConversations(
+  supabase: Db,
+  venueId: string,
+  opts: { relationshipId?: string | null; leadId?: string | null; clientId?: string | null },
+): Promise<DeleteResult> {
+  const ids = new Set<string>();
+  if (opts.relationshipId) {
+    const { data, error } = await supabase
+      .from("conversations")
+      .select("id")
+      .eq("venue_id", venueId)
+      .eq("relationship_id", opts.relationshipId);
+    if (error) return { ok: false, message: "This record could not be deleted. Nothing was removed." };
+    for (const row of (data ?? []) as { id: string }[]) ids.add(row.id);
+  }
+  if (opts.leadId) {
+    const { data, error } = await supabase
+      .from("conversations")
+      .select("id")
+      .eq("venue_id", venueId)
+      .eq("inbox_owner_lead_id", opts.leadId);
+    if (error) return { ok: false, message: "This record could not be deleted. Nothing was removed." };
+    for (const row of (data ?? []) as { id: string }[]) ids.add(row.id);
+  }
+  if (opts.clientId) {
+    const { data, error } = await supabase
+      .from("conversations")
+      .select("id")
+      .eq("venue_id", venueId)
+      .eq("inbox_owner_client_id", opts.clientId);
+    if (error) return { ok: false, message: "This record could not be deleted. Nothing was removed." };
+    for (const row of (data ?? []) as { id: string }[]) ids.add(row.id);
+  }
+  if (ids.size === 0) return { ok: true };
+  const { error } = await supabase
+    .from("conversations")
+    .delete()
+    .eq("venue_id", venueId)
+    .in("id", [...ids]);
+  if (error) return { ok: false, message: "This record could not be deleted. Nothing was removed." };
+  return { ok: true };
+}
+
 async function removeDeletableClientWorkspace(
   supabase: Db,
   venueId: string,
@@ -79,7 +122,7 @@ async function removeDeletableClientWorkspace(
   if (await clientHasFinancialHistory(supabase, venueId, clientId)) {
     return {
       ok: false,
-      message: "This record has a signed contract or collected payments, so it cannot be deleted.",
+      message: "This booking has a signed contract or collected payments, so it cannot be deleted. If the event is not happening, cancel the event. The contract and payments stay.",
     };
   }
 
@@ -228,7 +271,7 @@ export async function previewDeleteLead(leadId: string): Promise<DeletePreview> 
       return {
         ok: false,
         message:
-          "This lead has a signed contract or collected payments, so it cannot be deleted. Keep the real record.",
+          "This booking has a signed contract or collected payments, so it cannot be deleted. If the event is not happening, cancel the event. The contract and payments stay.",
       } as const;
     }
 
@@ -287,12 +330,26 @@ export async function applyLeadRecordDeletion(
     };
   }
 
+  const { data: leadRow } = await supabase
+    .from("leads")
+    .select("relationship_id")
+    .eq("id", leadId)
+    .eq("venue_id", venueId)
+    .maybeSingle<{ relationship_id: string | null }>();
+
   const { data: client } = await supabase
     .from("clients")
     .select("id")
     .eq("lead_id", leadId)
     .eq("venue_id", venueId)
     .maybeSingle<{ id: string }>();
+
+  const conversations = await removeRelationshipConversations(supabase, venueId, {
+    relationshipId: leadRow?.relationship_id ?? null,
+    leadId,
+    clientId: client?.id ?? null,
+  });
+  if (!conversations.ok) return conversations;
 
   await removeLifecycleEventsFor(supabase, venueId, { leadId });
 
@@ -389,7 +446,7 @@ export async function previewDeleteClient(clientId: string): Promise<DeletePrevi
       return {
         ok: false,
         message:
-          "This client has a signed contract or collected payments, so it cannot be deleted. Lost is not the right action for a duplicate — keep the real record and delete the extra inquiry instead.",
+          "This booking has a signed contract or collected payments, so it cannot be deleted. If the event is not happening, cancel the event. The contract and payments stay.",
       } as const;
     }
 
@@ -471,6 +528,17 @@ export async function deleteClientRecord(clientId: string): Promise<DeleteResult
       return { ok: true as const };
     }
 
+    const { data: clientRow } = await supabase
+      .from("clients")
+      .select("relationship_id")
+      .eq("id", clientId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{ relationship_id: string | null }>();
+    const conversations = await removeRelationshipConversations(supabase, venueId, {
+      relationshipId: clientRow?.relationship_id ?? null,
+      clientId,
+    });
+    if (!conversations.ok) return conversations;
     const workspace = await removeDeletableClientWorkspace(supabase, venueId, clientId, null);
     if (!workspace.ok) return workspace;
     return { ok: true as const };

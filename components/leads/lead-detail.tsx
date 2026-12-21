@@ -643,7 +643,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
       }
       const qs = new URLSearchParams();
       if (result.eventId) qs.set("eventId", result.eventId);
-      router.push(`/clients/${result.clientId}/booked?${qs.toString()}`);
+      window.location.assign(`/clients/${result.clientId}/booked?${qs.toString()}`);
     });
   }
 

@@ -76,7 +76,15 @@ export async function commitImportedClientAndEvent(opts: {
       );
 
   if (!result.ok) {
-    return { ok: false, message: result.message ?? "Could not import this client and event." };
+    const message = result.message ?? "Could not import this client and event.";
+    const needsNextStep = /already booked|not available|calendar is blocked|Event Space/i.test(message)
+      && !/import this row again|import them as a Lead/i.test(message);
+    return {
+      ok: false,
+      message: needsNextStep
+        ? `${message} Choose a different date or space and import this row again.`
+        : message,
+    };
   }
   if (!result.eventId) {
     return { ok: false, message: "Client import did not establish an Event. The booking was not imported." };

@@ -3,7 +3,9 @@
  * and recoverable field validation. Used by the Import wizard preview and
  * mirrored on the server for authoritative skip decisions.
  */
+import { classifyImportedClientBooking } from "@/lib/import/client-event-commit";
 import { clientEventWithinFileKey } from "@/lib/import/inquiry-identity";
+import { importedLeadStatusHold } from "@/lib/import/lead-import";
 import { ENTITY_FIELDS, type EntityType, type FieldMapping, type ImportFieldDef } from "@/lib/import/types";
 import { parsePackageIncludedItems } from "@/lib/import/package-items";
 import { parsePackagePriceInput } from "@/lib/packages/constants";
@@ -36,7 +38,12 @@ export type ImportRowDisposition =
   | "skip_required"
   | "skip_within_file_duplicate"
   | "skip_invalid"
+  | "hold"
   | "warn_ambiguous_name";
+
+export function importPreviewRowIsHeld(disposition: ImportRowDisposition): boolean {
+  return disposition === "hold" || disposition.startsWith("skip_");
+}
 
 export type ImportRowPreview = {
   rowNumber: number;
@@ -310,6 +317,7 @@ export function classifyImportPreview(
   headers: string[],
   mapping: FieldMapping,
   rows: CsvRow[],
+  knownSpaceNames?: readonly string[],
 ): ImportPreviewSummary {
   const fields: ImportFieldDef[] = ENTITY_FIELDS[entity];
   const requiredKeys = fields.filter((f) => f.required).map((f) => f.key);
@@ -359,6 +367,51 @@ export function classifyImportPreview(
         duplicateOfRow: null,
       });
       continue;
+    }
+
+    if (entity === "leads") {
+      const statusHold = importedLeadStatusHold(val(row, mapping, "salesStage"));
+      if (statusHold) {
+        previews.push({
+          rowNumber,
+          disposition: "hold",
+          message: statusHold,
+          duplicateOfRow: null,
+        });
+        continue;
+      }
+    }
+    if (entity === "couples") {
+      const dateParsed = normalizeImportDate(val(row, mapping, "eventDate"));
+      const classified = classifyImportedClientBooking({
+        eventDate: dateParsed.ok ? dateParsed.value : "",
+        bookingStatus: val(row, mapping, "bookingStatus"),
+        requiresSpace: false,
+      });
+      if (classified.kind === "hold") {
+        previews.push({
+          rowNumber,
+          disposition: "hold",
+          message: classified.message,
+          duplicateOfRow: null,
+        });
+        continue;
+      }
+      const spaceName = val(row, mapping, "spaceName").trim();
+      if (spaceName && knownSpaceNames) {
+        const matches = knownSpaceNames.filter((name) => name.trim().toLowerCase() === spaceName.toLowerCase());
+        if (matches.length !== 1) {
+          previews.push({
+            rowNumber,
+            disposition: "hold",
+            message: matches.length === 0
+              ? `No Event Space named "${spaceName}" — add spaces in Calendar & Availability first, or map the space name. Correct the space name and import this row again.`
+              : `More than one Event Space is named "${spaceName}" — map a specific space id instead. Correct the space name and import this row again.`,
+            duplicateOfRow: null,
+          });
+          continue;
+        }
+      }
     }
 
     // Within-file duplicates — same rules as the commit engines.

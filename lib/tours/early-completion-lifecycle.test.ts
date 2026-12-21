@@ -156,7 +156,7 @@ describe("early tour completion lifecycle", () => {
     assert.match(completed, /patch\.actual_occurred_at/);
     assert.doesNotMatch(completed, /patch\.scheduled_at/);
     assert.match(body, /\.eq\("venue_id", venue\.id\)/);
-    assert.match(body, /\.select\("id, status, scheduled_at, actual_occurred_at, completed_at"\)/);
+    assert.match(body, /\.select\("id, status, scheduled_at, actual_occurred_at, completed_at, notes, cancellation_reason"\)/);
     assert.match(body, /saved\.status !== status/);
   });
 

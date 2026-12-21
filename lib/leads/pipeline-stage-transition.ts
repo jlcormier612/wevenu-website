@@ -3,7 +3,7 @@
  * Booked / Lost detection uses reporting category (canonical_stage), never
  * venue-facing stage display names.
  */
-import { salesStageForCanonical } from "@/lib/pipeline-templates/sales-stage-bridge";
+import { salesStageForPipelineStage } from "@/lib/pipeline-templates/sales-stage-bridge";
 import type { CanonicalStage, PipelineStage } from "@/lib/pipeline-templates/types";
 import type { SalesStage } from "@/lib/leads/sales-stages";
 import { isSalesStage } from "@/lib/leads/sales-stages";
@@ -46,7 +46,7 @@ export function salesStageForTransitionTarget(opts: {
   if (opts.venueStages?.length) {
     const stage = opts.venueStages.find((s) => s.id === opts.targetKey);
     if (!stage) return null;
-    return salesStageForCanonical(stage.canonicalStage, opts.fallback ?? "new_inquiry");
+    return salesStageForPipelineStage(stage, opts.fallback ?? "new_inquiry");
   }
   return isSalesStage(opts.targetKey) ? opts.targetKey : null;
 }

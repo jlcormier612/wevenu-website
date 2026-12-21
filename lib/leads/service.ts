@@ -587,7 +587,7 @@ async function applyImportedLeadDetails(
       tourActualTime: "",
     });
   }
-  const { parseImportedLeadSalesStage } = await import("@/lib/import/lead-import");
+  const { parseImportedLeadSalesStage, resolveImportedTourStageId } = await import("@/lib/import/lead-import");
   const parsed = parseImportedLeadSalesStage(input.salesStage);
   if (parsed.kind === "stage") {
     const lost = parsed.stage === "lost"
@@ -601,13 +601,39 @@ async function applyImportedLeadDetails(
       undefined,
       lost,
     );
-  } else if (parsed.kind === "tour" || parsed.kind === "unknown") {
-    const raw = parsed.kind === "unknown" ? parsed.raw : "tour scheduled";
-    await repo.insertNote(
+  } else if (parsed.kind === "tour") {
+    const { data: template } = await supabase
+      .from("pipeline_templates")
+      .select("id")
+      .eq("venue_id", venueId)
+      .eq("is_active", true)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ id: string }>();
+    let pipelineStageId: string | null = null;
+    if (template) {
+      const { data: stages } = await supabase
+        .from("pipeline_stages")
+        .select("id, name, canonical_stage, sort_order")
+        .eq("venue_id", venueId)
+        .eq("pipeline_template_id", template.id);
+      pipelineStageId = resolveImportedTourStageId(
+        input.salesStage,
+        parsed.phase,
+        ((stages ?? []) as { id: string; name: string; canonical_stage: string; sort_order: number }[]).map((stage) => ({
+          id: stage.id,
+          name: stage.name,
+          canonicalStage: stage.canonical_stage,
+          sortOrder: stage.sort_order,
+        })),
+      );
+    }
+    await repo.updateLeadSalesStage(
       supabase,
       venueId,
       leadId,
-      `Imported status “${raw}” was saved as a note. Tours are imported separately and this Lead was not marked Booked.`,
+      parsed.phase === "completed" ? "tour_completed" : "tour_scheduled",
+      pipelineStageId,
     );
   }
 }
@@ -655,6 +681,38 @@ export async function createLeadForVenue(venueId: string, input: LeadInput, hist
 }
 
 // ---- update sales stage -----------------------------------------------------
+
+async function resolveTourPipelineStageId(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  stage: "tour_scheduled" | "tour_completed",
+): Promise<string | undefined> {
+  const { data: template } = await supabase
+    .from("pipeline_templates")
+    .select("id")
+    .eq("venue_id", venueId)
+    .eq("is_active", true)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle<{ id: string }>();
+  if (!template) return undefined;
+  const { data: stages } = await supabase
+    .from("pipeline_stages")
+    .select("id, name, canonical_stage, sort_order")
+    .eq("venue_id", venueId)
+    .eq("pipeline_template_id", template.id);
+  const { resolveImportedTourStageId } = await import("@/lib/import/lead-import");
+  return resolveImportedTourStageId(
+    stage === "tour_completed" ? "Tour Completed" : "Tour Scheduled",
+    stage === "tour_completed" ? "completed" : "scheduled",
+    ((stages ?? []) as { id: string; name: string; canonical_stage: string; sort_order: number }[]).map((row) => ({
+      id: row.id,
+      name: row.name,
+      canonicalStage: row.canonical_stage,
+      sortOrder: row.sort_order,
+    })),
+  ) ?? undefined;
+}
 
 export async function updateLeadSalesStage(
   leadId: string,
@@ -715,12 +773,20 @@ export async function updateLeadSalesStage(
       } as LeadActionResult;
     }
 
+    let pipelineStageId = opts?.pipelineStageId;
+    if (
+      pipelineStageId === undefined
+      && (stage === "tour_scheduled" || stage === "tour_completed")
+    ) {
+      pipelineStageId = await resolveTourPipelineStageId(supabase, venueId, stage);
+    }
+
     await repo.updateLeadSalesStage(
       supabase,
       venueId,
       leadId,
       stage,
-      opts?.pipelineStageId !== undefined ? opts.pipelineStageId : undefined,
+      pipelineStageId !== undefined ? pipelineStageId : undefined,
       stage === "lost" && opts?.lost
         ? { reason: opts.lost.reason, detail: opts.lost.detail }
         : stage === "lost"
@@ -822,6 +888,20 @@ export async function advanceLeadSalesStageIfForward(
   return result as LeadActionResult;
 }
 
+/**
+ * After a real tour is scheduled, keep the board column aligned with
+ * Tour Scheduled. A column-only repair does not re-fire stage automations.
+ */
+export async function repairLeadTourScheduledColumnForCurrentVenue(
+  leadId: string,
+): Promise<void> {
+  await withVenue(async (supabase, venueId) => {
+    const { repairLeadTourScheduledColumn } = await import("@/lib/leads/tour-scheduled-placement-write");
+    await repairLeadTourScheduledColumn(supabase, venueId, leadId);
+    return { ok: true } as LeadActionResult;
+  });
+}
+
 /** Board / detail: move to a venue pipeline stage id, or a sales_stage key when no custom template is active. */
 export async function updateLeadPipelineStage(
   leadId: string,
@@ -834,10 +914,10 @@ export async function updateLeadPipelineStage(
     const result = await withVenue(async (supabase, venueId) => {
       const { data: stage, error } = await supabase
         .from("pipeline_stages")
-        .select("id, canonical_stage, pipeline_template_id")
+        .select("id, name, canonical_stage, pipeline_template_id")
         .eq("id", stageKeyOrId)
         .eq("venue_id", venueId)
-        .maybeSingle<{ id: string; canonical_stage: string; pipeline_template_id: string }>();
+        .maybeSingle<{ id: string; name: string; canonical_stage: string; pipeline_template_id: string }>();
       if (error) throw error;
       if (!stage) return { ok: false, message: "That pipeline stage was not found." } as LeadActionResult;
 
@@ -851,7 +931,7 @@ export async function updateLeadPipelineStage(
         return { ok: false, message: "That stage is not on the active pipeline." } as LeadActionResult;
       }
 
-      const { salesStageForCanonical } = await import("@/lib/pipeline-templates/sales-stage-bridge");
+      const { salesStageForPipelineStage } = await import("@/lib/pipeline-templates/sales-stage-bridge");
       const { isCanonicalStage } = await import("@/lib/pipeline-templates/types");
       const { transitionKindForCanonical } = await import("@/lib/leads/pipeline-stage-transition");
       if (!isCanonicalStage(stage.canonical_stage)) {
@@ -889,7 +969,10 @@ export async function updateLeadPipelineStage(
       const fallback = currentLead?.sales_stage && isSalesStage(currentLead.sales_stage)
         ? currentLead.sales_stage
         : "new_inquiry";
-      const salesStage = salesStageForCanonical(stage.canonical_stage, fallback);
+      const salesStage = salesStageForPipelineStage(
+        { name: stage.name, canonicalStage: stage.canonical_stage },
+        fallback,
+      );
       return updateLeadSalesStage(leadId, salesStage, {
         pipelineStageId: stage.id,
         customerMessages: opts?.customerMessages,
@@ -1441,12 +1524,12 @@ export async function wouldEnrollOnPipelineStageMove(
     const supabase = await createClient();
     const { data: stage } = await supabase
       .from("pipeline_stages")
-      .select("canonical_stage")
+      .select("name, canonical_stage")
       .eq("id", stageKeyOrId)
       .eq("venue_id", venue.id)
-      .maybeSingle<{ canonical_stage: string }>();
+      .maybeSingle<{ name: string; canonical_stage: string }>();
     if (!stage) return { ok: false, message: "That pipeline stage was not found." };
-    const { salesStageForCanonical } = await import("@/lib/pipeline-templates/sales-stage-bridge");
+    const { salesStageForPipelineStage } = await import("@/lib/pipeline-templates/sales-stage-bridge");
     const { isCanonicalStage } = await import("@/lib/pipeline-templates/types");
     if (!isCanonicalStage(stage.canonical_stage)) return { ok: false, message: "Invalid reporting category." };
     const { data: currentLead } = await supabase.from("leads").select("sales_stage")
@@ -1455,7 +1538,10 @@ export async function wouldEnrollOnPipelineStageMove(
     const fallback = currentLead?.sales_stage && isSalesStage(currentLead.sales_stage)
       ? currentLead.sales_stage
       : "new_inquiry";
-    salesStageKey = salesStageForCanonical(stage.canonical_stage, fallback);
+    salesStageKey = salesStageForPipelineStage(
+      { name: stage.name, canonicalStage: stage.canonical_stage },
+      fallback,
+    );
   }
   if (!isSalesStage(salesStageKey)) return { ok: false, message: "Invalid sales stage." };
   const venue = await getCurrentVenue();
@@ -1712,6 +1798,11 @@ export async function updateRelationshipFields(
     }
     // Log specific meaningful events rather than a generic "updated".
     // Tour capacity conflict still saved follow-up — do not invent a tour_scheduled activity.
+    if (!tourConflict && input.tourDate && input.tourTime && !input.tourCompleted) {
+      const { placeLeadOnTourScheduled } = await import("@/lib/leads/tour-scheduled-placement-write");
+      await placeLeadOnTourScheduled(supabase, venueId, leadId)
+        .catch((err) => console.error("Lead Tour Scheduled placement on relationship card failed:", err));
+    }
     if (!tourConflict && activityHints.tourScheduled && input.tourDate && input.tourTime) {
       const { formatDate } = await import("@/lib/leads/constants");
       await repo.insertActivity(supabase, venueId, leadId, "tour_scheduled",

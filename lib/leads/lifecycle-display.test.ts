@@ -10,18 +10,20 @@ import {
 import { SALES_STAGE_META } from "@/lib/leads/sales-stages";
 
 describe("customer-facing lifecycle is sales_stage, not Standard columns", () => {
-  it("maps the locked seven stages", () => {
+  it("maps the locked sales stages, including Tour Completed", () => {
     assert.deepEqual(SALES_STAGE_META.map((s) => s.label), [
       "New Inquiry",
       "Outreach Sent",
       "In Follow-Up",
       "Tour Scheduled",
+      "Tour Completed",
       "Proposal Sent",
       "Booked",
       "Lost",
     ]);
     assert.equal(customerFacingLifecycleLabel("new_inquiry"), "New Inquiry");
     assert.equal(customerFacingLifecycleLabel("tour_scheduled"), "Tour Scheduled");
+    assert.equal(customerFacingLifecycleLabel("tour_completed"), "Tour Completed");
     assert.equal(customerFacingLifecycleLabel("proposal_sent"), "Proposal Sent");
     assert.equal(customerFacingLifecycleLabel("booked"), "Booked");
     assert.equal(customerFacingLifecycleLabel("lost"), "Lost");
@@ -62,9 +64,9 @@ describe("customer-facing lifecycle is sales_stage, not Standard columns", () =>
     );
   });
 
-  it("does not invent Tour Completed or Proposal Accepted as sales lifecycle labels", () => {
+  it("does not invent Proposal Accepted or Standard column names as sales lifecycle labels", () => {
     const labels = SALES_STAGE_META.map((s) => s.label);
-    assert.ok(!labels.includes("Tour Completed"));
+    assert.ok(labels.includes("Tour Completed"));
     assert.ok(!labels.includes("Proposal Accepted"));
     assert.ok(!labels.includes("In Workflow"));
   });
@@ -93,6 +95,8 @@ describe("customer-facing lifecycle is sales_stage, not Standard columns", () =>
   it("tour schedule advances sales_stage only via forward tour_scheduled", () => {
     const tours = readFileSync(resolve("lib/tours/service.ts"), "utf8");
     assert.match(tours, /advanceLeadSalesStageIfForward\(leadId, "tour_scheduled"\)/);
+    assert.match(tours, /repairLeadTourScheduledColumnForCurrentVenue\(leadId\)/);
+    assert.match(tours, /advanceLeadSalesStageIfForward\(appt.lead_id, "tour_completed"\)/);
     const postTour = readFileSync(resolve("lib/tours/post-tour.ts"), "utf8");
     assert.doesNotMatch(postTour, /sales_stage/);
   });

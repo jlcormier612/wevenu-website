@@ -53,7 +53,7 @@ import {
 } from "@/lib/import/preview-integrity";
 import type { InventoryImportRow, PackageImportRow } from "@/lib/import/utils";
 import { createCategory, createItem as createInventoryItem, findActiveDuplicateInventoryItem, getCategories } from "@/lib/inventory/service";
-import { importedLeadStatusHold } from "@/lib/import/lead-import";
+import { IMPORTED_TOUR_STAGE_NOTICE, importedLeadStatusHold, parseImportedLeadSalesStage } from "@/lib/import/lead-import";
 import { createLead, listImportMatchRecords, listImportMatchRecordsForVenue } from "@/lib/leads/service";
 import { proposeFieldMapping, proposeStructuredRows } from "@/lib/luv/import-assist";
 import { addPackageItems, createPackage, findActiveDuplicatePackage } from "@/lib/packages/service";
@@ -518,6 +518,7 @@ export async function importLeadsAction(
 ): Promise<ImportResult> {
   const errors: ImportResult["errors"] = [];
   const createdIds: string[] = [];
+  let importedTourStage = false;
   const venue = await getCurrentVenue();
   const tracked = haltUntrackedHistoricalImport(
     venue?.id,
@@ -608,8 +609,10 @@ export async function importLeadsAction(
           venueId: venue.id,
           rowNumber: i + 1,
         });
-        if (accepted.accepted) createdIds.push(result.leadId);
-        else errors.push(accepted.error);
+        if (accepted.accepted) {
+          createdIds.push(result.leadId);
+          if (parseImportedLeadSalesStage(normalizedLead.salesStage).kind === "tour") importedTourStage = true;
+        } else errors.push(accepted.error);
       } else {
         const msg = "message" in result ? result.message : "errors" in result ? Object.values(result.errors ?? {}).join(", ") : "Unknown error";
         errors.push({ row: i + 1, message: msg ?? "Unknown error", kind: "error" });
@@ -622,7 +625,12 @@ export async function importLeadsAction(
   await finalizeImportBatch(batchId, { imported: createdIds.length, skipped, errors: errors.length - skipped });
   revalidatePath("/setup-hub/bring-your-business");
   if (createdIds.length > 0) revalidatePath("/leads");
-  return { imported: createdIds.length, errors, batchId };
+  return {
+    imported: createdIds.length,
+    errors,
+    batchId,
+    notice: importedTourStage ? IMPORTED_TOUR_STAGE_NOTICE : null,
+  };
 }
 
 export async function importVendorsAction(

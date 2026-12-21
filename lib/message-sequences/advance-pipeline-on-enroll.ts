@@ -5,7 +5,7 @@
  * Never hard-codes a destination stage name. Never wraps from the final stage.
  */
 import { resolveVenuePipelineStageId } from "@/lib/pipeline-templates/resolve-lead-stage";
-import { salesStageForCanonical } from "@/lib/pipeline-templates/sales-stage-bridge";
+import { salesStageForPipelineStage } from "@/lib/pipeline-templates/sales-stage-bridge";
 import { transitionKindForCanonical } from "@/lib/leads/pipeline-stage-transition";
 import {
   SALES_STAGES,
@@ -48,7 +48,7 @@ export function nextActivePipelineStage(
     return null;
   }
 
-  const salesStage = salesStageForCanonical(next.canonicalStage, opts.salesStage);
+  const salesStage = salesStageForPipelineStage(next, opts.salesStage);
   return { kind: "pipeline", stageId: next.id, salesStage };
 }
 
