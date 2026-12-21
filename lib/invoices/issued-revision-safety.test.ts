@@ -79,6 +79,13 @@ describe("issued invoice revision stays separate from draft edits", () => {
     assert.match(detail, /Saving does not email the client/);
     assert.match(detail, /data-testid="invoice-overpaid"/);
     assert.match(detail, /data-testid="credit-invoice-overpayment"/);
+    assert.match(detail, /unresolvedOverpaidFromActivities/);
+  });
+
+  it("a closed overpayment is recorded so a later credit cycle starts clean", () => {
+    assert.match(service, /overpayment_cleared/);
+    assert.match(service, /settleClosedOverpaymentCycle/);
+    assert.match(payments, /settleClosedOverpaymentCycle/);
   });
 });
 

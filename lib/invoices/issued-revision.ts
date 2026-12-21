@@ -104,24 +104,75 @@ export function planIssuedRevisionAlignment(input: {
   return { closePartialIds, amountUpdates, addAmount: null };
 }
 
+export type OverpaymentActivity = {
+  type: string;
+  title?: string | null;
+  description: string | null;
+  createdAt?: string | null;
+};
+
+function creditAmountFromActivity(activity: OverpaymentActivity): number {
+  if (activity.type !== "overpayment_credited") return 0;
+  const encoded = /^amount:(-?\d+(?:\.\d+)?)/.exec(activity.description ?? "");
+  const titled = /Overpayment credited: \$(\d+(?:\.\d+)?)/.exec(activity.title ?? "");
+  const raw = encoded?.[1] ?? titled?.[1];
+  if (!raw) return 0;
+  const amount = Number(raw);
+  return Number.isFinite(amount) && amount > 0 ? amount : 0;
+}
+
+function chronologicalActivities(activities: readonly OverpaymentActivity[]): OverpaymentActivity[] {
+  return [...activities].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
+}
+
 export function creditedOverpaymentFromActivities(
-  activities: ReadonlyArray<{ type: string; title?: string | null; description: string | null }>,
+  activities: readonly OverpaymentActivity[],
 ): number {
   let total = 0;
-  for (const activity of activities) {
-    if (activity.type !== "overpayment_credited") continue;
-    const encoded = /^amount:(-?\d+(?:\.\d+)?)/.exec(activity.description ?? "");
-    const titled = /Overpayment credited: \$(\d+(?:\.\d+)?)/.exec(activity.title ?? "");
-    const raw = encoded?.[1] ?? titled?.[1];
-    if (!raw) continue;
-    const amount = Number(raw);
-    if (Number.isFinite(amount) && amount > 0) total += amount;
-  }
+  for (const activity of activities) total += creditAmountFromActivity(activity);
   return roundMoney(total);
+}
+
+/**
+ * Credits that still apply to the overpayment currently on the invoice.
+ * A credit settles the overpayment that was open when it was recorded.
+ * Once that overpayment is cleared, a later overpayment starts over.
+ */
+export function creditsAppliedToCurrentOverpayment(
+  activities: readonly OverpaymentActivity[],
+): number {
+  const ordered = chronologicalActivities(activities);
+  let credits = 0;
+  for (const activity of ordered) {
+    if (activity.type === "overpayment_cleared") {
+      credits = 0;
+      continue;
+    }
+    credits = roundMoney(credits + creditAmountFromActivity(activity));
+  }
+  return roundMoney(credits);
 }
 
 export function unresolvedOverpaid(overpaid: number, credited: number): number {
   return Math.max(0, roundMoney(overpaid - credited));
+}
+
+export function unresolvedOverpaidFromActivities(
+  overpaid: number,
+  activities: readonly OverpaymentActivity[],
+): number {
+  if (overpaid <= MONEY_EPS) return 0;
+  return unresolvedOverpaid(overpaid, creditsAppliedToCurrentOverpayment(activities));
+}
+
+export function hasOpenOverpaymentCredit(activities: readonly OverpaymentActivity[]): boolean {
+  const ordered = chronologicalActivities(activities);
+  let open = false;
+  for (const activity of ordered) {
+    if (activity.type === "overpayment_cleared") open = false;
+    else if (creditAmountFromActivity(activity) > 0) open = true;
+  }
+  return open;
 }
 
 export function overpaymentCreditDescription(amount: number, note: string): string {

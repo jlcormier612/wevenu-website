@@ -1021,6 +1021,8 @@ export async function alignIssuedInvoicePaymentPlan(
 
   await repo.syncScheduleTotalFromActiveLines(supabase, venueId, schedule.id);
   await repo.reconcileInvoiceBalance(supabase, venueId, invoiceId);
+  const { settleClosedOverpaymentCycle } = await import("@/lib/invoices/service");
+  await settleClosedOverpaymentCycle(supabase, venueId, invoiceId);
 }
 
 export async function cancelLineItem_(itemId: string): Promise<PaymentActionResult> {
