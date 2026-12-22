@@ -89,7 +89,7 @@ export function RecordOfflinePaymentDialog({
   const amountNumPreview = parseFloat(paidAmount.replace(/[$,]/g, ""));
   const feePreview = Number.isFinite(amountNumPreview) && amountNumPreview > 0
     ? feeForOfflineMethod(fees, amountNumPreview, method)
-    : { feeAmount: 0, feeKind: null as const, totalReceived: 0 };
+    : { feeAmount: 0, feeKind: null, totalReceived: 0 };
 
   React.useEffect(() => {
     if (!open) return;

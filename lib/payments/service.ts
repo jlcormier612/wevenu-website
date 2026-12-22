@@ -146,6 +146,11 @@ export async function getUpcomingPayments(daysAhead = 30): Promise<PaymentLineIt
     stripePaymentIntentId: r.stripe_payment_intent_id ?? null,
     stripeCheckoutSessionId: r.stripe_checkout_session_id ?? null,
     stripePaymentMethodType: r.stripe_payment_method_type ?? null,
+    methodFeeAmount: Number(r.method_fee_amount ?? 0),
+    methodFeeKind: r.method_fee_kind ?? null,
+    methodFeeRefundedAmount: Number(r.method_fee_refunded_amount ?? 0),
+    pendingMethodFeeAmount: Number(r.pending_method_fee_amount ?? 0),
+    pendingMethodFeeKind: r.pending_method_fee_kind ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
   }));
 }

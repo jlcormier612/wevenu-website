@@ -89,6 +89,15 @@ export type PaymentLineItem = {
   updatedAt: string;
 };
 
+/** Defaults for PaymentLineItem method-fee fields (no fee on the installment). */
+export const NO_METHOD_FEE_FIELDS = {
+  methodFeeAmount: 0,
+  methodFeeKind: null as "card" | "venmo_zelle" | null,
+  methodFeeRefundedAmount: 0,
+  pendingMethodFeeAmount: 0,
+  pendingMethodFeeKind: null as "card" | "venmo_zelle" | null,
+};
+
 export type PaymentActivity = {
   id: string;
   venueId: string;

@@ -117,6 +117,11 @@ function toPreviewSourceLines(
     stripeCheckoutSessionId: null,
     stripePaymentIntentId: null,
     stripePaymentMethodType: null,
+    methodFeeAmount: 0,
+    methodFeeKind: null,
+    methodFeeRefundedAmount: 0,
+    pendingMethodFeeAmount: 0,
+    pendingMethodFeeKind: null,
     createdAt: "",
     updatedAt: "",
   }));
