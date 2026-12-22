@@ -24,6 +24,7 @@ export async function POST(request: Request) {
     token?: string;
     itemId?: string;
     cardChoice?: string;
+    enrollAutopay?: boolean;
   } | null;
   const token = body?.token ?? "";
   const itemId = body?.itemId ?? "";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     ? (rawChoice as PortalCheckoutCardChoice)
     : "debit_or_prepaid";
 
-  const result = await createPortalCheckoutSession(token, itemId, cardChoice);
+  const result = await createPortalCheckoutSession(token, itemId, cardChoice, body?.enrollAutopay === true);
   if (!result.ok) return NextResponse.json({ error: result.message }, { status: 400 });
   return NextResponse.json({ checkoutUrl: result.checkoutUrl });
 }

@@ -30,6 +30,18 @@ function revalidate(scheduleId: string) {
   revalidatePath("/payments");
 }
 
+export async function disableScheduleAutopayAction(scheduleId: string): Promise<PaymentActionResult> {
+  const { getCurrentUserRole, getCurrentVenue } = await import("@/lib/venue/service");
+  const role = await getCurrentUserRole();
+  if (role === "staff") return { ok: false, message: "Staff cannot change autopay." };
+  const venue = await getCurrentVenue();
+  if (!venue) return { ok: false, message: "Venue not found." };
+  const { disableAutopay } = await import("@/lib/payments/autopay-service");
+  const result = await disableAutopay({ venueId: venue.id, scheduleId, by: "venue" });
+  if (result.ok) revalidate(scheduleId);
+  return result;
+}
+
 export async function addLineItemAction(scheduleId: string, input: LineItemInput): Promise<AddLineItemResult> {
   const result = await addLineItem(scheduleId, input);
   if (result.ok) revalidate(scheduleId);

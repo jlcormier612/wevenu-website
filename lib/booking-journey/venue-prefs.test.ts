@@ -66,6 +66,7 @@ describe("Venue commercial booking prefs", () => {
     assert.equal(prefs.initialPaymentRequired, true);
     assert.equal(prefs.processOrder, "agreement_first");
     assert.equal(prefs.remainingBalanceMode, "final");
+    assert.equal(prefs.autopay.enabled, false);
   });
 
   it("maps legacy initialPaymentRequired into collectInitialPayment", () => {

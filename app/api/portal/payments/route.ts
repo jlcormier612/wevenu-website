@@ -55,14 +55,16 @@ export async function GET(request: Request) {
   let offlinePaymentMethods: { value: string; label: string }[] = [];
   let offlinePaymentInstructions: string | null = null;
   let cardFee: { enabled: boolean; percent: number | null } = { enabled: false, percent: null };
+  let autopayOffered = false;
+  let autopay: Array<{ scheduleId: string; status: string; methodType: string }> = [];
   try {
     const { createAdminClient } = await import("@/integrations/supabase/admin");
     const admin = createAdminClient();
     const { data: session } = await admin
       .from("client_portal_sessions")
-      .select("venue_id")
+      .select("venue_id, client_id")
       .eq("access_token", token)
-      .maybeSingle<{ venue_id: string }>();
+      .maybeSingle<{ venue_id: string; client_id: string }>();
     if (session?.venue_id) {
       const { data: venue } = await admin
         .from("venues")
@@ -103,6 +105,11 @@ export async function GET(request: Request) {
             percent: prefs.paymentFees.cardFeePercent,
           }
         : { enabled: false as const, percent: null };
+      autopayOffered = prefs.autopay.enabled === true;
+      if (session.client_id) {
+        const { listPortalAutopay } = await import("@/lib/payments/autopay-service");
+        autopay = await listPortalAutopay(session.venue_id, session.client_id);
+      }
     }
 
     // Enrich invoices with amendsInvoiceId so couple UI can distinguish incremental invoices.
@@ -136,5 +143,7 @@ export async function GET(request: Request) {
     offlinePaymentMethods,
     offlinePaymentInstructions,
     cardFee,
+    autopayOffered,
+    autopay,
   });
 }

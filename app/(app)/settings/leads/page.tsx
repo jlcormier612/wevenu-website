@@ -7,6 +7,7 @@ import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { WebsiteFormsSection } from "@/components/settings/website-forms-section";
 import { CommercialBookingPrefsSection } from "@/components/settings/commercial-booking-prefs-section";
 import { PaymentFeesSection } from "@/components/settings/payment-fees-section";
+import { AutopaySection } from "@/components/settings/autopay-section";
 import { PlanningCapabilitiesSection } from "@/components/settings/planning-capabilities-section";
 import {
   Card,
@@ -111,6 +112,22 @@ export default async function LeadsBookingSettingsPage({
           </CardHeader>
           <CardContent>
             <PaymentFeesSection
+              initialPrefs={venue.commercialBookingPrefs ?? DEFAULT_COMMERCIAL_BOOKING_PREFS}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {venue && (
+        <Card id="autopay">
+          <CardHeader>
+            <CardTitle className="text-base">Autopay</CardTitle>
+            <CardDescription>
+              Optional. Starts off. Clients can opt in while they pay. Nothing is charged automatically until you offer it and a client enrolls.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <AutopaySection
               initialPrefs={venue.commercialBookingPrefs ?? DEFAULT_COMMERCIAL_BOOKING_PREFS}
             />
           </CardContent>

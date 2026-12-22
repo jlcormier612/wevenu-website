@@ -17,6 +17,7 @@ import type Stripe from "stripe";
 import { createClient } from "@/integrations/supabase/server";
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { normalizeCommercialBookingPrefs } from "@/lib/booking-journey/venue-prefs";
+import { autopayOffered } from "@/lib/payments/autopay";
 import {
   feeForOnlineCardChoice,
   methodFeeLabel,
@@ -46,6 +47,7 @@ export async function createPortalCheckoutSession(
   token: string,
   itemId: string,
   cardChoice: PortalCheckoutCardChoice = "debit_or_prepaid",
+  enrollAutopay = false,
 ): Promise<CreateCheckoutSessionResult> {
   if (!isStripeConfigured()) return { ok: false, message: "Online payments aren't configured." };
 
@@ -106,10 +108,12 @@ export async function createPortalCheckoutSession(
     });
   }
 
+  const saveForAutopay = enrollAutopay && autopayOffered(prefs.autopay);
   const feeMeta = {
     htc_method_fee_amount: String(feePlan.feeAmount),
     htc_method_fee_kind: feePlan.feeKind ?? "",
     htc_card_choice: cardChoice,
+    htc_autopay_enroll: saveForAutopay ? "1" : "",
   };
 
   const session = await stripe.checkout.sessions.create(
@@ -130,6 +134,7 @@ export async function createPortalCheckoutSession(
       // keys off payment_intent.* events (card and ACH alike), not
       // checkout.session.completed, so it needs this metadata there.
       payment_intent_data: {
+        setup_future_usage: saveForAutopay ? "off_session" : undefined,
         metadata: {
           htc_payment_line_item_id: ctx.itemId,
           htc_venue_id: ctx.venueId,
