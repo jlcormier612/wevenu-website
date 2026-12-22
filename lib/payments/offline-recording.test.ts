@@ -249,13 +249,13 @@ describe("offline recording semantics (A–N)", () => {
     assert.doesNotMatch(refuse, /markLineItemPaid/);
   });
 
-  it("record methods follow venue preferences and do not invent card or Venmo", () => {
+  it("record methods follow venue preferences, keep Venmo for fee recording, and do not invent card", () => {
     const configured = offlineRecordMethodOptions(["check", "ach"]).map((m) => m.value);
-    assert.deepEqual(configured, ["check", "bank_transfer"]);
+    assert.deepEqual(configured, ["check", "bank_transfer", "venmo"]);
     const onlineOnly = offlineRecordMethodOptions(["online"]).map((m) => m.value);
-    assert.deepEqual(onlineOnly, ["cash", "check", "bank_transfer", "other"]);
+    assert.deepEqual(onlineOnly, ["cash", "check", "bank_transfer", "venmo", "other"]);
     assert.equal(onlineOnly.includes("credit_card"), false);
-    assert.equal(onlineOnly.includes("venmo"), false);
+    assert.equal(onlineOnly.includes("venmo"), true);
     assert.equal(onlineOnly.includes("stripe"), false);
   });
 });

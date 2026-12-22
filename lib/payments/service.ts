@@ -146,6 +146,11 @@ export async function getUpcomingPayments(daysAhead = 30): Promise<PaymentLineIt
     stripePaymentIntentId: r.stripe_payment_intent_id ?? null,
     stripeCheckoutSessionId: r.stripe_checkout_session_id ?? null,
     stripePaymentMethodType: r.stripe_payment_method_type ?? null,
+    methodFeeAmount: Number(r.method_fee_amount ?? 0),
+    methodFeeKind: r.method_fee_kind ?? null,
+    methodFeeRefundedAmount: Number(r.method_fee_refunded_amount ?? 0),
+    pendingMethodFeeAmount: Number(r.pending_method_fee_amount ?? 0),
+    pendingMethodFeeKind: r.pending_method_fee_kind ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
   }));
 }
@@ -642,6 +647,8 @@ export async function recordOfflineInstallmentPayment(input: {
   paidDate: string;
   notes?: string;
   idempotencyKey?: string;
+  methodFeeAmount?: number;
+  methodFeeKind?: "card" | "venmo_zelle" | null;
 }): Promise<PaymentActionResult> {
   return markLineItemPaid(input.itemId, input.scheduleId, {
     paidAmount: input.paidAmount,
@@ -652,6 +659,8 @@ export async function recordOfflineInstallmentPayment(input: {
       ? input.notes
       : "Recorded manually (offline collection).",
     idempotencyKey: input.idempotencyKey,
+    methodFeeAmount: input.methodFeeAmount,
+    methodFeeKind: input.methodFeeKind,
   });
 }
 
@@ -885,23 +894,51 @@ export async function refundLineItem_(
     // stripe_payment_intent_id) keeps TR-M3's original ledger-only path,
     // untouched.
     const { data: itemRow } = await supabase.from("payment_line_items")
-      .select("stripe_payment_intent_id").eq("id", itemId).eq("venue_id", venueId)
-      .maybeSingle<{ stripe_payment_intent_id: string | null }>();
-    if (itemRow?.stripe_payment_intent_id) {
+      .select("stripe_payment_intent_id, paid_amount, amount, refunded_amount, method_fee_amount, method_fee_refunded_amount, status")
+      .eq("id", itemId).eq("venue_id", venueId)
+      .maybeSingle<{
+        stripe_payment_intent_id: string | null;
+        paid_amount: number | null;
+        amount: number;
+        refunded_amount: number | null;
+        method_fee_amount: number | null;
+        method_fee_refunded_amount: number | null;
+        status: string;
+      }>();
+    if (!itemRow) return { ok: false, message: "Payment not found." } as PaymentActionResult;
+
+    const collected = itemRow.paid_amount != null ? Number(itemRow.paid_amount) : Number(itemRow.amount);
+    const alreadyRefunded = Number(itemRow.refunded_amount ?? 0);
+    const wouldFullyRefund = alreadyRefunded + refundAmount >= collected - 0.001;
+    const feeLeft = Math.max(
+      0,
+      Number(itemRow.method_fee_amount ?? 0) - Number(itemRow.method_fee_refunded_amount ?? 0),
+    );
+    const feeWithThisRefund = wouldFullyRefund ? feeLeft : 0;
+    const stripeRefundTotal = Math.round((refundAmount + feeWithThisRefund) * 100) / 100;
+
+    if (itemRow.stripe_payment_intent_id) {
       const { data: v } = await supabase.from("venues").select("stripe_account_id").eq("id", venueId)
         .maybeSingle<{ stripe_account_id: string | null }>();
       if (!v?.stripe_account_id) return { ok: false, message: "Your Stripe account is no longer connected." } as PaymentActionResult;
       const { refundStripePayment } = await import("@/lib/stripe/refunds");
-      const stripeResult = await refundStripePayment(v.stripe_account_id, itemRow.stripe_payment_intent_id, refundAmount);
+      const stripeResult = await refundStripePayment(
+        v.stripe_account_id,
+        itemRow.stripe_payment_intent_id,
+        stripeRefundTotal,
+      );
       if (!stripeResult.ok) return { ok: false, message: stripeResult.message } as PaymentActionResult;
     }
 
     const outcome = await repo.refundLineItem(supabase, venueId, itemId, refundAmount, reason);
     if (!outcome.ok) return { ok: false, message: outcome.message } as PaymentActionResult;
 
+    const activityAmount = outcome.stripeRefundTotal;
     await repo.insertPaymentActivity(supabase, venueId, scheduleId,
       outcome.newStatus === "refunded" ? "refunded" : "partially_refunded",
-      `Refund issued: $${refundAmount.toLocaleString()}`,
+      outcome.feeRefundedNow > 0
+        ? `Refund issued: $${activityAmount.toLocaleString()} (includes $${outcome.feeRefundedNow.toLocaleString()} payment fee)`
+        : `Refund issued: $${refundAmount.toLocaleString()}`,
       reason?.trim() || undefined);
     // Payload uses cumulative refunded total so successive partials enqueue
     // distinct work; syncRefund still reads the latest ledger at dispatch.
@@ -1019,7 +1056,10 @@ export async function alignIssuedInvoicePaymentPlan(
     await createRemindersForPaymentLineItem(supabase, venueId, item.id, today, cadence);
   }
 
-  await repo.syncScheduleTotalFromActiveLines(supabase, venueId, schedule.id);
+  // Match regenerate / remaining-plan adjust: schedule total tracks the invoice
+  // commitment, not the sum of historical face amounts (refunds leave face
+  // amounts unchanged, so summing faces can falsely reopen "needs review").
+  await repo.updateScheduleTotalAmount(supabase, venueId, schedule.id, Number(invoice.total));
   await repo.reconcileInvoiceBalance(supabase, venueId, invoiceId);
   const { settleClosedOverpaymentCycle } = await import("@/lib/invoices/service");
   await settleClosedOverpaymentCycle(supabase, venueId, invoiceId);

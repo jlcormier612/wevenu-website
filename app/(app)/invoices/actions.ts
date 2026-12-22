@@ -486,6 +486,8 @@ export async function recordOfflineInstallmentPaymentAction(input: {
   paidDate: string;
   notes?: string;
   idempotencyKey?: string;
+  methodFeeAmount?: number;
+  methodFeeKind?: "card" | "venmo_zelle" | null;
 }): Promise<
   | { ok: true; offlineRecord?: OfflinePaymentRecordResult }
   | { ok: false; message: string }
@@ -500,6 +502,8 @@ export async function recordOfflineInstallmentPaymentAction(input: {
     paidDate: input.paidDate,
     notes: input.notes,
     idempotencyKey: input.idempotencyKey,
+    methodFeeAmount: input.methodFeeAmount,
+    methodFeeKind: input.methodFeeKind,
   });
   if (!result.ok) {
     const message = "message" in result && result.message

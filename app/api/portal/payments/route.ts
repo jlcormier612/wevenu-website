@@ -54,6 +54,7 @@ export async function GET(request: Request) {
   let businessToday: string | null = null;
   let offlinePaymentMethods: { value: string; label: string }[] = [];
   let offlinePaymentInstructions: string | null = null;
+  let cardFee: { enabled: boolean; percent: number | null } = { enabled: false, percent: null };
   try {
     const { createAdminClient } = await import("@/integrations/supabase/admin");
     const admin = createAdminClient();
@@ -93,6 +94,15 @@ export async function GET(request: Request) {
         value,
         label: VENUE_ACCEPTED_PAYMENT_METHODS.find((m) => m.value === value)?.label ?? value,
       }));
+      cardFee = prefs.paymentFees.cardFeeEnabled
+        && prefs.paymentFees.cardFeePercent != null
+        && prefs.paymentFees.cardFeePercent > 0
+        && Boolean(prefs.paymentFees.cardFeeAcknowledgedAt)
+        ? {
+            enabled: true as const,
+            percent: prefs.paymentFees.cardFeePercent,
+          }
+        : { enabled: false as const, percent: null };
     }
 
     // Enrich invoices with amendsInvoiceId so couple UI can distinguish incremental invoices.
@@ -125,5 +135,6 @@ export async function GET(request: Request) {
     businessToday,
     offlinePaymentMethods,
     offlinePaymentInstructions,
+    cardFee,
   });
 }

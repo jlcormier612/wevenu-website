@@ -511,6 +511,13 @@ function LineItemRow({
             {isPaid && item.paidAt && (
               <><span className="text-border">·</span><span className="text-success">Paid {formatDate(item.paidAt.slice(0, 10))}{item.paidAmount != null && item.paidAmount !== item.amount ? ` (${formatMoney(item.paidAmount)})` : ""}</span></>
             )}
+            {(isPaid || isPartiallyPaid || isRefunded || isPartiallyRefunded) && item.methodFeeAmount > 0 && (
+              <><span className="text-border">·</span><span>
+                {item.methodFeeKind === "venmo_zelle" ? "Venmo / Zelle fee" : item.methodFeeKind === "card" ? "Card fee" : "Payment fee"}{" "}
+                {formatMoney(item.methodFeeAmount)}
+                {item.methodFeeRefundedAmount > 0 ? ` · fee refunded ${formatMoney(item.methodFeeRefundedAmount)}` : ""}
+              </span></>
+            )}
             {(isPaid || isPartiallyPaid) && item.paymentMethod && (
               <><span className="text-border">·</span><span>{paymentMethodLabel(item.paymentMethod)}</span></>
             )}

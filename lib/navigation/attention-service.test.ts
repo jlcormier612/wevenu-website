@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { countPaymentAttention, isPaymentAttentionSchedule } from "@/lib/navigation/attention";
-import type { PaymentLineItem } from "@/lib/payments/types";
+import { NO_METHOD_FEE_FIELDS, type PaymentLineItem } from "@/lib/payments/types";
 
 /**
  * Mirrors countPaymentAttentionSchedules in attention-service:
@@ -49,6 +49,7 @@ function line(
     stripePaymentIntentId: null,
     stripeCheckoutSessionId: null,
     stripePaymentMethodType: null,
+    ...NO_METHOD_FEE_FIELDS,
     createdAt: "2026-09-01",
     updatedAt: "2026-09-01",
   };

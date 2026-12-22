@@ -369,6 +369,7 @@ export function InvoiceDetail({
         onOpenChange={setRecordPaymentOpen}
         onRecorded={() => router.refresh()}
         acceptedMethods={venue.commercialBookingPrefs?.acceptedPaymentMethods ?? null}
+        paymentFees={venue.commercialBookingPrefs?.paymentFees ?? null}
       />
       <CreditOverpaymentDialog
         key={creditOverpaymentOpen ? `open-${unresolved}` : "closed"}

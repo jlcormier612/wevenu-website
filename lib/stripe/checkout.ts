@@ -16,10 +16,17 @@ import type Stripe from "stripe";
 
 import { createClient } from "@/integrations/supabase/server";
 import { createAdminClient } from "@/integrations/supabase/admin";
+import { normalizeCommercialBookingPrefs } from "@/lib/booking-journey/venue-prefs";
+import {
+  feeForOnlineCardChoice,
+  methodFeeLabel,
+} from "@/lib/payments/method-fees";
+import * as paymentsRepo from "@/lib/payments/repository";
 import { getStripeClient, isStripeConfigured } from "@/lib/stripe/config";
 import { ensureStripeCustomer } from "@/lib/stripe/customer";
-import * as paymentsRepo from "@/lib/payments/repository";
 import type { CreateCheckoutSessionResult } from "@/lib/stripe/types";
+
+export type PortalCheckoutCardChoice = "credit_card" | "debit_or_prepaid" | "bank_transfer";
 
 type PortalCheckoutContext = {
   venueId: string;
@@ -35,7 +42,11 @@ type PortalCheckoutContext = {
   error?: string;
 };
 
-export async function createPortalCheckoutSession(token: string, itemId: string): Promise<CreateCheckoutSessionResult> {
+export async function createPortalCheckoutSession(
+  token: string,
+  itemId: string,
+  cardChoice: PortalCheckoutCardChoice = "debit_or_prepaid",
+): Promise<CreateCheckoutSessionResult> {
   if (!isStripeConfigured()) return { ok: false, message: "Online payments aren't configured." };
 
   const supabase = await createClient();
@@ -50,37 +61,70 @@ export async function createPortalCheckoutSession(token: string, itemId: string)
   if (!ctx.chargesEnabled) return { ok: false, message: "Your venue's payment account isn't ready to accept charges yet." };
   if (!(Number(ctx.itemAmount) > 0)) return { ok: false, message: "This payment has already been handled." };
 
+  const admin = createAdminClient();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: venueRow } = await (admin as any).from("venues")
+    .select("commercial_booking_prefs")
+    .eq("id", ctx.venueId)
+    .maybeSingle();
+  const prefs = normalizeCommercialBookingPrefs(venueRow?.commercial_booking_prefs ?? null);
+  const feePlan = feeForOnlineCardChoice(prefs.paymentFees, Number(ctx.itemAmount), cardChoice);
+
   const customerId = await ensureStripeCustomer(ctx.venueId, ctx.clientId, ctx.stripeAccountId);
   if (!customerId) return { ok: false, message: "Could not prepare checkout." };
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const stripe = getStripeClient();
 
-  const paymentMethodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] =
+  let paymentMethodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] =
     ctx.acceptedPaymentMethods.length > 0 ? ctx.acceptedPaymentMethods : ["card"];
+  if (cardChoice === "bank_transfer") {
+    paymentMethodTypes = ["us_bank_account"];
+  } else if (cardChoice === "credit_card" || cardChoice === "debit_or_prepaid") {
+    paymentMethodTypes = ["card"];
+  }
 
   // Preserve ?item= on return URLs so success cannot rebind to a different installment.
   const itemQs = ctx.itemId ? `item=${encodeURIComponent(ctx.itemId)}&` : "";
+
+  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{
+    price_data: {
+      currency: "usd",
+      product_data: { name: ctx.itemLabel },
+      unit_amount: Math.round(Number(ctx.itemAmount) * 100),
+    },
+    quantity: 1,
+  }];
+  if (feePlan.feeAmount > 0 && feePlan.feeKind) {
+    lineItems.push({
+      price_data: {
+        currency: "usd",
+        product_data: { name: methodFeeLabel(feePlan.feeKind) },
+        unit_amount: Math.round(feePlan.feeAmount * 100),
+      },
+      quantity: 1,
+    });
+  }
+
+  const feeMeta = {
+    htc_method_fee_amount: String(feePlan.feeAmount),
+    htc_method_fee_kind: feePlan.feeKind ?? "",
+    htc_card_choice: cardChoice,
+  };
 
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
       customer: customerId,
       payment_method_types: paymentMethodTypes,
-      line_items: [{
-        price_data: {
-          currency: "usd",
-          product_data: { name: ctx.itemLabel },
-          unit_amount: Math.round(ctx.itemAmount * 100),
-        },
-        quantity: 1,
-      }],
+      line_items: lineItems,
       metadata: {
         htc_payment_line_item_id: ctx.itemId,
         htc_venue_id: ctx.venueId,
         htc_client_id: ctx.clientId,
         htc_schedule_id: ctx.scheduleId,
         htc_invoice_id: ctx.invoiceId ?? "",
+        ...feeMeta,
       },
       // Copied onto the resulting PaymentIntent too — the webhook handler
       // keys off payment_intent.* events (card and ACH alike), not
@@ -92,6 +136,7 @@ export async function createPortalCheckoutSession(token: string, itemId: string)
           htc_client_id: ctx.clientId,
           htc_schedule_id: ctx.scheduleId,
           htc_invoice_id: ctx.invoiceId ?? "",
+          ...feeMeta,
         },
       },
       // Land on Payments so the confirming/confirmed notice is visible.
@@ -106,9 +151,11 @@ export async function createPortalCheckoutSession(token: string, itemId: string)
 
   // Validated ownership above via the token-scoped RPC — safe to write via
   // the admin client (the portal has no session for the regular client).
-  const admin = createAdminClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await paymentsRepo.setCheckoutSession(admin as any, ctx.venueId, ctx.itemId, session.id);
+  await paymentsRepo.setCheckoutSession(admin as any, ctx.venueId, ctx.itemId, session.id, {
+    amount: feePlan.feeAmount,
+    kind: feePlan.feeKind,
+  });
 
   return { ok: true, checkoutUrl: session.url };
 }

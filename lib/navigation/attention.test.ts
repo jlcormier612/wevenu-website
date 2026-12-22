@@ -20,7 +20,7 @@ import {
   NAV_ATTENTION_BADGE_CLASS,
   navBadgeAriaLabel,
 } from "@/lib/navigation/attention";
-import type { PaymentLineItem } from "@/lib/payments/types";
+import { NO_METHOD_FEE_FIELDS, type PaymentLineItem } from "@/lib/payments/types";
 
 const TODAY = "2026-09-17";
 const STAFF = "staff-1";
@@ -48,6 +48,7 @@ function line(status: PaymentLineItem["status"]): PaymentLineItem {
     stripePaymentIntentId: null,
     stripeCheckoutSessionId: null,
     stripePaymentMethodType: null,
+    ...NO_METHOD_FEE_FIELDS,
     createdAt: TODAY,
     updatedAt: TODAY,
   };

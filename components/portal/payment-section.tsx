@@ -190,12 +190,14 @@ function StatusPill({ status, dueDate }: { status: PaymentStatus; dueDate: strin
 // ── Summary bar ───────────────────────────────────────────────────────────────
 
 function SummaryBar({
-  schedule, token, paidTotal, onlinePaymentsReady,
+  schedule, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer,
 }: {
   schedule: PortalPaymentSchedule;
   token: string;
   paidTotal: number;
   onlinePaymentsReady: boolean;
+  cardFeePercent: number | null;
+  acceptsBankTransfer: boolean;
 }) {
   const { remaining, planTotal, paid } = computeTotals(schedule);
   const displayPaid = paidTotal > 0 ? paidTotal : paid;
@@ -273,7 +275,14 @@ function SummaryBar({
               </p>
             </div>
             {onlinePaymentsReady && (next.status === "pending" || next.status === "overdue") && (
-              <PayNowButton token={token} itemId={next.id} paidTotal={paidTotal} />
+              <PayNowButton
+                token={token}
+                itemId={next.id}
+                paidTotal={paidTotal}
+                installmentAmount={next.amount}
+                cardFeePercent={cardFeePercent}
+                acceptsBankTransfer={acceptsBankTransfer}
+              />
             )}
           </div>
         </div>
@@ -285,15 +294,23 @@ function SummaryBar({
 // ── Pay Now ───────────────────────────────────────────────────────────────────
 
 function PayNowButton({
-  token, itemId, paidTotal,
+  token, itemId, paidTotal, installmentAmount, cardFeePercent, acceptsBankTransfer,
 }: {
   token: string;
   itemId: string;
   paidTotal: number;
+  installmentAmount?: number;
+  cardFeePercent?: number | null;
+  acceptsBankTransfer?: boolean;
 }) {
   const [loading, setLoading] = React.useState(false);
+  const [open, setOpen] = React.useState(false);
+  const feeOn = cardFeePercent != null && cardFeePercent > 0 && (installmentAmount ?? 0) > 0;
+  const feeAmount = feeOn
+    ? Math.round(((installmentAmount ?? 0) * cardFeePercent!) / 100 * 100) / 100
+    : 0;
 
-  async function handleClick() {
+  async function startCheckout(cardChoice: "credit_card" | "debit_or_prepaid" | "bank_transfer") {
     setLoading(true);
     try {
       // Baseline for the return notice: Checkout redirect alone is not confirmation.
@@ -310,7 +327,7 @@ function PayNowButton({
       const res = await fetch("/api/portal/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, itemId }),
+        body: JSON.stringify({ token, itemId, cardChoice }),
       });
       const data = await res.json() as { checkoutUrl?: string; error?: string };
       if (data.checkoutUrl) { window.location.href = data.checkoutUrl; return; }
@@ -322,28 +339,99 @@ function PayNowButton({
     }
   }
 
+  if (!feeOn) {
+    return (
+      <button
+        type="button"
+        onClick={() => void startCheckout("debit_or_prepaid")}
+        disabled={loading}
+        className="mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+        style={{ background: SAGE }}
+      >
+        {loading ? "Loading…" : "Pay now"}
+      </button>
+    );
+  }
+
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      disabled={loading}
-      className="mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
-      style={{ background: SAGE }}
-    >
-      {loading ? "Loading…" : "Pay now"}
-    </button>
+    <div className="space-y-2 text-left">
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          disabled={loading}
+          className="mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+          style={{ background: SAGE }}
+        >
+          Pay now
+        </button>
+      ) : (
+        <div className="rounded-xl border border-border bg-card p-3 space-y-2 min-w-[16rem]">
+          <p className="text-xs text-muted-foreground">
+            Choose how you&apos;ll pay. Credit cards include a {cardFeePercent}% fee. Debit cards,
+            prepaid cards, and bank transfers do not.
+          </p>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void startCheckout("credit_card")}
+            className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted/40 disabled:opacity-50"
+          >
+            <span className="font-medium text-foreground">Credit card</span>
+            <span className="mt-0.5 block text-muted-foreground">
+              Installment {formatMoney(installmentAmount ?? 0)} + fee {formatMoney(feeAmount)} ={" "}
+              {formatMoney((installmentAmount ?? 0) + feeAmount)}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void startCheckout("debit_or_prepaid")}
+            className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted/40 disabled:opacity-50"
+          >
+            <span className="font-medium text-foreground">Debit or prepaid card</span>
+            <span className="mt-0.5 block text-muted-foreground">
+              Installment only · {formatMoney(installmentAmount ?? 0)}
+            </span>
+          </button>
+          {acceptsBankTransfer ? (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void startCheckout("bank_transfer")}
+              className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted/40 disabled:opacity-50"
+            >
+              <span className="font-medium text-foreground">Bank transfer</span>
+              <span className="mt-0.5 block text-muted-foreground">
+                Installment only · {formatMoney(installmentAmount ?? 0)}
+              </span>
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="text-xs text-muted-foreground underline"
+            onClick={() => setOpen(false)}
+            disabled={loading}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
 // ── Payment timeline ──────────────────────────────────────────────────────────
 
 function PaymentTimeline({
-  items, token, paidTotal, onlinePaymentsReady,
+  items, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer,
 }: {
   items: PortalPaymentItem[];
   token: string;
   paidTotal: number;
   onlinePaymentsReady: boolean;
+  cardFeePercent: number | null;
+  acceptsBankTransfer: boolean;
 }) {
   return (
     <div className="space-y-3">
@@ -420,7 +508,16 @@ function PaymentTimeline({
                       </p>
                       <StatusPill status={item.status} dueDate={item.dueDate} />
                       {onlinePaymentsReady && (item.status === "pending" || item.status === "overdue") && item.amount > 0 && (
-                        <div><PayNowButton token={token} itemId={item.id} paidTotal={paidTotal} /></div>
+                        <div>
+                          <PayNowButton
+                            token={token}
+                            itemId={item.id}
+                            paidTotal={paidTotal}
+                            installmentAmount={item.amount}
+                            cardFeePercent={cardFeePercent}
+                            acceptsBankTransfer={acceptsBankTransfer}
+                          />
+                        </div>
                       )}
                     </div>
                   </div>
@@ -460,18 +557,27 @@ async function fetchPortalPayments(token: string): Promise<{
   onlinePaymentsReady: boolean;
   offlinePaymentMethods: Array<{ value: string; label: string }>;
   offlinePaymentInstructions: string | null;
+  cardFeePercent: number | null;
+  acceptsBankTransfer: boolean;
 }> {
   const res = await fetch(`/api/portal/payments?token=${encodeURIComponent(token)}`);
   const data = await res.json() as PortalPaymentsPayload & {
     offlinePaymentMethods?: Array<{ value: string; label: string }>;
     offlinePaymentInstructions?: string | null;
+    cardFee?: { enabled?: boolean; percent?: number | null };
   };
+  const cardFeePercent =
+    data.cardFee?.enabled && data.cardFee.percent != null && data.cardFee.percent > 0
+      ? data.cardFee.percent
+      : null;
   return {
     schedules: data.schedules ?? [],
     invoices: data.invoices ?? [],
     onlinePaymentsReady: data.onlinePaymentsReady === true,
     offlinePaymentMethods: data.offlinePaymentMethods ?? [],
     offlinePaymentInstructions: data.offlinePaymentInstructions ?? null,
+    cardFeePercent,
+    acceptsBankTransfer: (data.offlinePaymentMethods ?? []).some((m) => m.value === "ach"),
   };
 }
 
@@ -483,6 +589,8 @@ export function PaymentSection({ token }: { token: string }) {
     Array<{ value: string; label: string }>
   >([]);
   const [offlinePaymentInstructions, setOfflinePaymentInstructions] = React.useState<string | null>(null);
+  const [cardFeePercent, setCardFeePercent] = React.useState<number | null>(null);
+  const [acceptsBankTransfer, setAcceptsBankTransfer] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [checkoutReturn, setCheckoutReturn] = React.useState<"success" | "cancelled" | null>(null);
   const [checkoutBaseline, setCheckoutBaseline] = React.useState<CheckoutBaseline | null>(null);
@@ -519,6 +627,8 @@ export function PaymentSection({ token }: { token: string }) {
         setOnlinePaymentsReady(next.onlinePaymentsReady);
         setOfflinePaymentMethods(next.offlinePaymentMethods);
         setOfflinePaymentInstructions(next.offlinePaymentInstructions);
+        setCardFeePercent(next.cardFeePercent);
+        setAcceptsBankTransfer(next.acceptsBankTransfer);
       })
       .catch(() => {
         if (cancelled) return;
@@ -527,6 +637,8 @@ export function PaymentSection({ token }: { token: string }) {
         setOnlinePaymentsReady(false);
         setOfflinePaymentMethods([]);
         setOfflinePaymentInstructions(null);
+        setCardFeePercent(null);
+        setAcceptsBankTransfer(false);
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -558,6 +670,8 @@ export function PaymentSection({ token }: { token: string }) {
           setOnlinePaymentsReady(next.onlinePaymentsReady);
           setOfflinePaymentMethods(next.offlinePaymentMethods);
           setOfflinePaymentInstructions(next.offlinePaymentInstructions);
+          setCardFeePercent(next.cardFeePercent);
+          setAcceptsBankTransfer(next.acceptsBankTransfer);
         }
       } catch {
         // Keep the current notice; next interval retries.
@@ -738,6 +852,8 @@ export function PaymentSection({ token }: { token: string }) {
               token={token}
               paidTotal={rowPaid}
               onlinePaymentsReady={onlinePaymentsReady}
+              cardFeePercent={cardFeePercent}
+              acceptsBankTransfer={acceptsBankTransfer}
             />
             {row.lineItems.length > 0 && (
               <PaymentTimeline
@@ -745,6 +861,8 @@ export function PaymentSection({ token }: { token: string }) {
                 token={token}
                 paidTotal={rowPaid}
                 onlinePaymentsReady={onlinePaymentsReady}
+                cardFeePercent={cardFeePercent}
+                acceptsBankTransfer={acceptsBankTransfer}
               />
             )}
             {row.notes && (
