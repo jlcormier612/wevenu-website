@@ -21,6 +21,7 @@ import {
   labelForSchedule,
   portalInvoiceLabel,
 } from "@/lib/portal/payment-obligations";
+import { AutopayControls, AutopayOptIn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -191,6 +192,7 @@ function StatusPill({ status, dueDate }: { status: PaymentStatus; dueDate: strin
 
 function SummaryBar({
   schedule, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer,
+  autopayOffered, enrollAutopay, onEnrollAutopayChange,
 }: {
   schedule: PortalPaymentSchedule;
   token: string;
@@ -198,6 +200,9 @@ function SummaryBar({
   onlinePaymentsReady: boolean;
   cardFeePercent: number | null;
   acceptsBankTransfer: boolean;
+  autopayOffered: boolean;
+  enrollAutopay: boolean;
+  onEnrollAutopayChange: (next: boolean) => void;
 }) {
   const { remaining, planTotal, paid } = computeTotals(schedule);
   const displayPaid = paidTotal > 0 ? paidTotal : paid;
@@ -275,14 +280,22 @@ function SummaryBar({
               </p>
             </div>
             {onlinePaymentsReady && (next.status === "pending" || next.status === "overdue") && (
-              <PayNowButton
-                token={token}
-                itemId={next.id}
-                paidTotal={paidTotal}
-                installmentAmount={next.amount}
-                cardFeePercent={cardFeePercent}
-                acceptsBankTransfer={acceptsBankTransfer}
-              />
+              <div>
+                <PayNowButton
+                  token={token}
+                  itemId={next.id}
+                  paidTotal={paidTotal}
+                  installmentAmount={next.amount}
+                  cardFeePercent={cardFeePercent}
+                  acceptsBankTransfer={acceptsBankTransfer}
+                  enrollAutopay={enrollAutopay}
+                />
+                <AutopayOptIn
+                  offered={autopayOffered}
+                  checked={enrollAutopay}
+                  onChange={onEnrollAutopayChange}
+                />
+              </div>
             )}
           </div>
         </div>
@@ -294,7 +307,7 @@ function SummaryBar({
 // ── Pay Now ───────────────────────────────────────────────────────────────────
 
 function PayNowButton({
-  token, itemId, paidTotal, installmentAmount, cardFeePercent, acceptsBankTransfer,
+  token, itemId, paidTotal, installmentAmount, cardFeePercent, acceptsBankTransfer, enrollAutopay,
 }: {
   token: string;
   itemId: string;
@@ -302,6 +315,7 @@ function PayNowButton({
   installmentAmount?: number;
   cardFeePercent?: number | null;
   acceptsBankTransfer?: boolean;
+  enrollAutopay?: boolean;
 }) {
   const [loading, setLoading] = React.useState(false);
   const [open, setOpen] = React.useState(false);
@@ -327,7 +341,7 @@ function PayNowButton({
       const res = await fetch("/api/portal/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, itemId, cardChoice }),
+        body: JSON.stringify({ token, itemId, cardChoice, enrollAutopay: enrollAutopay === true }),
       });
       const data = await res.json() as { checkoutUrl?: string; error?: string };
       if (data.checkoutUrl) { window.location.href = data.checkoutUrl; return; }
@@ -424,7 +438,7 @@ function PayNowButton({
 // ── Payment timeline ──────────────────────────────────────────────────────────
 
 function PaymentTimeline({
-  items, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer,
+  items, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer, enrollAutopay,
 }: {
   items: PortalPaymentItem[];
   token: string;
@@ -432,6 +446,7 @@ function PaymentTimeline({
   onlinePaymentsReady: boolean;
   cardFeePercent: number | null;
   acceptsBankTransfer: boolean;
+  enrollAutopay: boolean;
 }) {
   return (
     <div className="space-y-3">
@@ -516,6 +531,7 @@ function PaymentTimeline({
                             installmentAmount={item.amount}
                             cardFeePercent={cardFeePercent}
                             acceptsBankTransfer={acceptsBankTransfer}
+                            enrollAutopay={enrollAutopay}
                           />
                         </div>
                       )}
@@ -559,12 +575,16 @@ async function fetchPortalPayments(token: string): Promise<{
   offlinePaymentInstructions: string | null;
   cardFeePercent: number | null;
   acceptsBankTransfer: boolean;
+  autopayOffered: boolean;
+  autopay: PortalAutopayRow[];
 }> {
   const res = await fetch(`/api/portal/payments?token=${encodeURIComponent(token)}`);
   const data = await res.json() as PortalPaymentsPayload & {
     offlinePaymentMethods?: Array<{ value: string; label: string }>;
     offlinePaymentInstructions?: string | null;
     cardFee?: { enabled?: boolean; percent?: number | null };
+    autopayOffered?: boolean;
+    autopay?: PortalAutopayRow[];
   };
   const cardFeePercent =
     data.cardFee?.enabled && data.cardFee.percent != null && data.cardFee.percent > 0
@@ -578,6 +598,8 @@ async function fetchPortalPayments(token: string): Promise<{
     offlinePaymentInstructions: data.offlinePaymentInstructions ?? null,
     cardFeePercent,
     acceptsBankTransfer: (data.offlinePaymentMethods ?? []).some((m) => m.value === "ach"),
+    autopayOffered: data.autopayOffered === true,
+    autopay: data.autopay ?? [],
   };
 }
 
@@ -591,6 +613,9 @@ export function PaymentSection({ token }: { token: string }) {
   const [offlinePaymentInstructions, setOfflinePaymentInstructions] = React.useState<string | null>(null);
   const [cardFeePercent, setCardFeePercent] = React.useState<number | null>(null);
   const [acceptsBankTransfer, setAcceptsBankTransfer] = React.useState(false);
+  const [autopayOffered, setAutopayOffered] = React.useState(false);
+  const [autopay, setAutopay] = React.useState<PortalAutopayRow[]>([]);
+  const [enrollAutopay, setEnrollAutopay] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [checkoutReturn, setCheckoutReturn] = React.useState<"success" | "cancelled" | null>(null);
   const [checkoutBaseline, setCheckoutBaseline] = React.useState<CheckoutBaseline | null>(null);
@@ -629,6 +654,8 @@ export function PaymentSection({ token }: { token: string }) {
         setOfflinePaymentInstructions(next.offlinePaymentInstructions);
         setCardFeePercent(next.cardFeePercent);
         setAcceptsBankTransfer(next.acceptsBankTransfer);
+        setAutopayOffered(next.autopayOffered);
+        setAutopay(next.autopay);
       })
       .catch(() => {
         if (cancelled) return;
@@ -639,6 +666,8 @@ export function PaymentSection({ token }: { token: string }) {
         setOfflinePaymentInstructions(null);
         setCardFeePercent(null);
         setAcceptsBankTransfer(false);
+        setAutopayOffered(false);
+        setAutopay([]);
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -672,6 +701,8 @@ export function PaymentSection({ token }: { token: string }) {
           setOfflinePaymentInstructions(next.offlinePaymentInstructions);
           setCardFeePercent(next.cardFeePercent);
           setAcceptsBankTransfer(next.acceptsBankTransfer);
+          setAutopayOffered(next.autopayOffered);
+          setAutopay(next.autopay);
         }
       } catch {
         // Keep the current notice; next interval retries.
@@ -854,6 +885,23 @@ export function PaymentSection({ token }: { token: string }) {
               onlinePaymentsReady={onlinePaymentsReady}
               cardFeePercent={cardFeePercent}
               acceptsBankTransfer={acceptsBankTransfer}
+              autopayOffered={autopayOffered}
+              enrollAutopay={enrollAutopay}
+              onEnrollAutopayChange={setEnrollAutopay}
+            />
+            <AutopayControls
+              token={token}
+              scheduleId={row.id}
+              offered={autopayOffered}
+              enrollment={autopay.find((item) => item.scheduleId === row.id) ?? null}
+              onChanged={() => {
+                void fetchPortalPayments(token).then((next) => {
+                  setSchedules(next.schedules);
+                  setInvoices(next.invoices);
+                  setAutopayOffered(next.autopayOffered);
+                  setAutopay(next.autopay);
+                });
+              }}
             />
             {row.lineItems.length > 0 && (
               <PaymentTimeline
@@ -863,6 +911,7 @@ export function PaymentSection({ token }: { token: string }) {
                 onlinePaymentsReady={onlinePaymentsReady}
                 cardFeePercent={cardFeePercent}
                 acceptsBankTransfer={acceptsBankTransfer}
+                enrollAutopay={enrollAutopay}
               />
             )}
             {row.notes && (

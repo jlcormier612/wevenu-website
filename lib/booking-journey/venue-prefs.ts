@@ -20,8 +20,14 @@ import {
   normalizePaymentFeesPrefs,
   type VenuePaymentFeesPrefs,
 } from "@/lib/payments/method-fees";
+import {
+  DEFAULT_AUTOPAY_PREFS,
+  normalizeAutopayPrefs,
+  type VenueAutopayPrefs,
+} from "@/lib/payments/autopay";
 
 export type { VenuePaymentFeesPrefs };
+export type { VenueAutopayPrefs };
 
 export type AgreementMethod = "offer" | "contract" | "either";
 /** @deprecated Always agreement_first. Kept for backcompat reads only. */
@@ -128,6 +134,10 @@ export type VenueCommercialBookingPrefs = {
    * Both start off; rates stay blank until entered; acknowledgment required to enable.
    */
   paymentFees: VenuePaymentFeesPrefs;
+  /**
+   * Phase 3 — optional autopay. Starts off. Required autopay is not offered.
+   */
+  autopay: VenueAutopayPrefs;
 };
 
 export const DEFAULT_COMMERCIAL_BOOKING_PREFS: VenueCommercialBookingPrefs = {
@@ -150,6 +160,7 @@ export const DEFAULT_COMMERCIAL_BOOKING_PREFS: VenueCommercialBookingPrefs = {
   defaultTaxPercent: null,
   useDiscounts: false,
   paymentFees: { ...DEFAULT_PAYMENT_FEES_PREFS },
+  autopay: { ...DEFAULT_AUTOPAY_PREFS },
 };
 
 function normalizeAcceptedPaymentMethods(
@@ -292,6 +303,7 @@ export function normalizeCommercialBookingPrefs(
     defaultTaxPercent: normalizeDefaultTaxPercent(src.defaultTaxPercent),
     useDiscounts: asBool(src.useDiscounts, DEFAULT_COMMERCIAL_BOOKING_PREFS.useDiscounts),
     paymentFees: normalizePaymentFeesPrefs(src.paymentFees),
+    autopay: normalizeAutopayPrefs(src.autopay),
   };
 }
 

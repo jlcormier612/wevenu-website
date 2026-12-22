@@ -15,6 +15,7 @@ import { useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { AutopayControls, AutopayOptIn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
 import { pickNextOpenPaymentLine, resolveAmountDueNow } from "@/lib/invoices/amount-due-now";
 import { formatCurrency } from "@/lib/invoices/constants";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
@@ -56,6 +57,8 @@ type SchedulePayload = {
   offlinePaymentMethods?: Array<{ value: string; label: string }>;
   /** Client-facing payment instructions from venue prefs. */
   offlinePaymentInstructions?: string | null;
+  autopayOffered?: boolean;
+  autopay?: PortalAutopayRow[];
 };
 
 function isClosed(status: string): boolean {
@@ -95,6 +98,7 @@ export function PaymentAccessShell({
   const [paying, setPaying] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [data, setData] = React.useState<SchedulePayload | null>(null);
+  const [enrollAutopay, setEnrollAutopay] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -205,6 +209,8 @@ export function PaymentAccessShell({
   });
   const onlinePaymentsReady = data?.onlinePaymentsReady === true;
   const canPayOnline = Boolean(payableLine) && onlinePaymentsReady && !boundMissing;
+  const autopayOffered = data?.autopayOffered === true;
+  const scheduleId = schedule?.id ?? null;
   const brand = context.venue.primaryColor || "#5D6F5D";
   const coupleName = clientDisplayName(context);
   const eventDateLabel = context.event?.eventDate
@@ -220,7 +226,7 @@ export function PaymentAccessShell({
       const res = await fetch("/api/portal/checkout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, itemId: payableLine.id }),
+        body: JSON.stringify({ token, itemId: payableLine.id, enrollAutopay }),
       });
       const json = (await res.json()) as { checkoutUrl?: string; error?: string; message?: string };
       if (!res.ok || !json.checkoutUrl) {
@@ -390,25 +396,46 @@ export function PaymentAccessShell({
                     )}
                   </div>
                 ) : (
-                  <Button
-                    type="button"
-                    className="w-full"
-                    style={{ backgroundColor: brand }}
-                    disabled={paying || !canPayOnline}
-                    onClick={() => void payNow()}
-                    data-testid="invoice-pay-now"
-                  >
-                    {paying ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Starting checkout…
-                      </>
-                    ) : (
-                      `Pay ${formatCurrency(payableLine.amount)} Now`
-                    )}
-                  </Button>
+                  <>
+                    <Button
+                      type="button"
+                      className="w-full"
+                      style={{ backgroundColor: brand }}
+                      disabled={paying || !canPayOnline}
+                      onClick={() => void payNow()}
+                      data-testid="invoice-pay-now"
+                    >
+                      {paying ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Starting checkout…
+                        </>
+                      ) : (
+                        `Pay ${formatCurrency(payableLine.amount)} Now`
+                      )}
+                    </Button>
+                    <AutopayOptIn
+                      offered={autopayOffered}
+                      checked={enrollAutopay}
+                      onChange={setEnrollAutopay}
+                    />
+                  </>
                 )}
               </div>
+            ) : null}
+
+            {scheduleId ? (
+              <AutopayControls
+                token={token}
+                scheduleId={scheduleId}
+                offered={autopayOffered}
+                enrollment={(data?.autopay ?? []).find((item) => item.scheduleId === scheduleId) ?? null}
+                onChanged={() => {
+                  void fetch(`/api/portal/payments?token=${encodeURIComponent(token)}`)
+                    .then((res) => res.json())
+                    .then((payload: SchedulePayload) => setData(payload));
+                }}
+              />
             ) : null}
 
             <div className="rounded-2xl border border-border bg-white p-6 shadow-sm">

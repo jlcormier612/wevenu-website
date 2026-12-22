@@ -419,6 +419,8 @@ async function finishIssuedInvoiceRevision(
 ): Promise<void> {
   const { alignIssuedInvoicePaymentPlan } = await import("@/lib/payments/service");
   await alignIssuedInvoicePaymentPlan(c, venueId, invoiceId);
+  const { holdAutopayAfterInvoiceRevision } = await import("@/lib/payments/autopay-service");
+  await holdAutopayAfterInvoiceRevision(venueId, invoiceId);
   await settleClosedOverpaymentCycle(c, venueId, invoiceId);
   await enqueueInvoiceSyncIfNotDraft(c, venueId, invoiceId);
   await repo.insertActivity(c, venueId, invoiceId, "invoice_revised", activityTitle);

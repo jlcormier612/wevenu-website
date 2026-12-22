@@ -27,6 +27,7 @@ import {
   addLineItemAction,
   cancelItemAction,
   deleteItemAction,
+  disableScheduleAutopayAction,
   markPaidAction,
   refundItemAction,
   updateLineItemAction,
@@ -598,7 +599,7 @@ function LineItemRow({
 
 // ---- Main component ---------------------------------------------------------
 
-export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acceptedPaymentMethods, activity = [] }: { schedule: PaymentScheduleWithDetails; invoice?: Invoice | null; currentUserRole?: string | null; acceptedPaymentMethods?: string[] | null; activity?: InvoiceActivity[] }) {
+export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acceptedPaymentMethods, activity = [], autopay = null, autopayOffered = false }: { schedule: PaymentScheduleWithDetails; invoice?: Invoice | null; currentUserRole?: string | null; acceptedPaymentMethods?: string[] | null; activity?: InvoiceActivity[]; autopay?: { status: string; methodType: string } | null; autopayOffered?: boolean }) {
   const router = useRouter();
   const [items, setItems] = React.useState(schedule.lineItems);
   const [showAdd, setShowAdd] = React.useState(false);
@@ -706,6 +707,41 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           <p className="mt-2 text-xs text-muted-foreground">
             After you create a plan, preview and send it from the Invoice & Payment Plan. Sending includes the initial payment when it is due now.
           </p>
+        </div>
+      )}
+
+      {(autopayOffered || autopay) && (
+        <div className="rounded-lg border border-border bg-card px-4 py-3 space-y-2">
+          <p className="text-sm font-medium text-heading">Autopay</p>
+          <p className="text-xs text-muted-foreground">
+            {autopay?.status === "active"
+              ? "This client opted in. Upcoming installments can be charged on their due dates."
+              : autopay?.status === "needs_acceptance"
+                ? "An installment amount changed. Autopay is waiting for the client to accept the new amount."
+                : autopay?.status === "failed"
+                  ? "The last automatic payment did not go through. This installment is back to manual payment."
+                  : autopayOffered
+                    ? "Autopay is offered. This client has not opted in."
+                    : "Autopay is off for this venue."}
+          </p>
+          {autopay && (autopay.status === "active" || autopay.status === "needs_acceptance") && currentUserRole !== "staff" ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void disableScheduleAutopayAction(schedule.id).then((result) => {
+                  if (!result.ok) toast.error(result.message ?? "Could not turn autopay off.");
+                  else {
+                    toast.success("Autopay turned off.");
+                    router.refresh();
+                  }
+                });
+              }}
+            >
+              Turn autopay off
+            </Button>
+          ) : null}
         </div>
       )}
 

@@ -115,6 +115,20 @@ export async function handlePaymentIntentSucceeded(
     paidAmount, stripePaymentIntentId: pi.id, stripePaymentMethodType: method,
   });
   if (!marked.ok) { console.error(`[stripe webhook] markItemPaidFromStripe failed for ${itemId}`, marked.message); return; }
+  try {
+    const { enrollAutopayFromSucceededPayment, markAutopayAttemptSucceeded } = await import("@/lib/payments/autopay-service");
+    await enrollAutopayFromSucceededPayment({
+      venueId,
+      clientId: clientId ?? null,
+      scheduleId,
+      paymentIntent: pi,
+    });
+    if ((pi.metadata as PiMetadata & { htc_autopay?: string }).htc_autopay === "1") {
+      await markAutopayAttemptSucceeded(venueId, itemId, pi.id);
+    }
+  } catch (err) {
+    console.error("[stripe webhook] autopay enrollment failed", err);
+  }
   if (marked.alreadyPaid) return; // idempotent redelivery — everything below already ran once
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -229,6 +243,9 @@ export async function handlePaymentIntentFailed(
   }
   if (!itemId || !venueId) return;
 
+  const { failAutopayFromWebhook } = await import("@/lib/payments/autopay-service");
+  if (await failAutopayFromWebhook(pi)) return;
+
   const admin = createAdminClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: item } = await (admin as any).from("payment_line_items").select("label, status").eq("id", itemId).eq("venue_id", venueId).maybeSingle();
@@ -283,6 +300,7 @@ export async function handleChargeRefunded(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await paymentsRepo.reconcileInvoiceBalance(admin as any, item.venue_id, schedule.invoice_id);
     const { alignIssuedInvoicePaymentPlan } = await import("@/lib/payments/service");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await alignIssuedInvoicePaymentPlan(admin as any, item.venue_id, schedule.invoice_id);
   }
 }
@@ -317,6 +335,9 @@ export async function handleCheckoutSessionCompleted(
   const meta = (session.metadata ?? {}) as PiMetadata;
   if (session.mode === "payment" && session.payment_status !== "paid") return;
   if (session.mode === "setup" && session.status !== "complete") return;
+
+  const { replaceAutopayMethodFromSetup } = await import("@/lib/payments/autopay-service");
+  if (await replaceAutopayMethodFromSetup(session)) return;
 
   await completeProtectedTourFromWebhook({
     requestId: meta.htc_tour_protection_request_id ?? meta.htc_payment_line_item_id ?? null,
