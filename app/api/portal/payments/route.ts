@@ -57,6 +57,7 @@ export async function GET(request: Request) {
   let cardFee: { enabled: boolean; percent: number | null } = { enabled: false, percent: null };
   let autopayOffered = false;
   let autopay: Array<{ scheduleId: string; status: string; methodType: string }> = [];
+  let coupleWorkspaceReady = false;
   try {
     const { createAdminClient } = await import("@/integrations/supabase/admin");
     const admin = createAdminClient();
@@ -109,6 +110,15 @@ export async function GET(request: Request) {
       if (session.client_id) {
         const { listPortalAutopay } = await import("@/lib/payments/autopay-service");
         autopay = await listPortalAutopay(session.venue_id, session.client_id);
+        const { data: coupleSession } = await admin
+          .from("client_portal_sessions")
+          .select("id")
+          .eq("venue_id", session.venue_id)
+          .eq("client_id", session.client_id)
+          .eq("access_level", "couple")
+          .limit(1)
+          .maybeSingle<{ id: string }>();
+        coupleWorkspaceReady = Boolean(coupleSession?.id);
       }
     }
 
@@ -145,5 +155,6 @@ export async function GET(request: Request) {
     cardFee,
     autopayOffered,
     autopay,
+    coupleWorkspaceReady,
   });
 }

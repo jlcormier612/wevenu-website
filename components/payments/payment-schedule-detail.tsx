@@ -331,6 +331,7 @@ function LineItemRow({
   currentUserRole,
   planLocked = false,
   acceptedMethods,
+  invoiceBalanceDue = null,
 }: {
   item: PaymentLineItem;
   scheduleId: string;
@@ -343,6 +344,7 @@ function LineItemRow({
   /** When true, schedule structure (edit/cancel/add) is locked; Pay remains available. */
   planLocked?: boolean;
   acceptedMethods?: string[] | null;
+  invoiceBalanceDue?: number | null;
 }) {
   const [editMode, setEditMode] = React.useState(false);
   const [payMode, setPayMode] = React.useState(false);
@@ -494,12 +496,16 @@ function LineItemRow({
             {item.label}
           </p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{formatMoney(item.amount)}</span>
+            <span className="font-medium text-foreground">{formatMoney(
+              !isPaid && invoiceBalanceDue != null
+                ? Math.min(remainingOnItem, Math.max(0, invoiceBalanceDue))
+                : item.amount,
+            )}</span>
             {item.dueDate && (
               <>
                 <span className="text-border">·</span>
                 <span className={item.status === "overdue" ? "font-medium text-destructive" : ""}>
-                  {item.status === "overdue" && "Overdue · "}
+                  {item.status === "overdue" && days !== 0 && "Overdue · "}
                   {days === 0 ? "Due today" : days != null && days > 0 ? `Due in ${days} days` : ""}
                   {days != null && days < 0 && !isPaid ? `${Math.abs(days)} days past due` : ""}
                   {isPaid || days == null ? "" : ""}{formatDate(item.dueDate)}
@@ -861,7 +867,8 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
               clientId={schedule.clientId}
               onUpdate={handleItemUpdate} onMarkPaid={handleMarkPaid} onDelete={handleDelete}
               currentUserRole={currentUserRole} planLocked={planHasActivity}
-              acceptedMethods={acceptedPaymentMethods} />
+              acceptedMethods={acceptedPaymentMethods}
+              invoiceBalanceDue={invoice?.balanceDue ?? null} />
           ))}
           {showAdd && !planHasActivity && (
             <div className="space-y-2">

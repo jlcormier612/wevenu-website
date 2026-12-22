@@ -750,7 +750,7 @@ export function InvoiceDetail({
                         {" · "}
                         {formatCurrency(planOverview.paidAmount)} paid
                         {" · "}
-                        {formatCurrency(planOverview.remainingAmount)} remaining
+                        {formatCurrency(Math.min(planOverview.remainingAmount, invoice.balanceDue))} remaining
                       </p>
                     ) : (
                       <p className="text-xs text-muted-foreground">
@@ -829,16 +829,22 @@ export function InvoiceDetail({
                         </p>
                       </div>
                       <p className="text-right font-semibold text-heading">
-                        {isPartial && remainingOnLine != null ? (
-                          <>
-                            <span className="block">{formatCurrency(remainingOnLine)} due</span>
-                            <span className="block text-xs font-normal text-muted-foreground">
-                              of {formatCurrency(line.amount)}
-                            </span>
-                          </>
-                        ) : (
-                          formatCurrency(line.amount)
-                        )}
+                        {(() => {
+                          const open = line.status === "pending" || line.status === "overdue" || line.status === "partially_paid";
+                          const stillDue = isPartial && remainingOnLine != null ? remainingOnLine : line.amount;
+                          const shown = open ? Math.min(stillDue, Math.max(0, invoice.balanceDue)) : line.amount;
+                          if (open && shown + 0.009 < line.amount) {
+                            return (
+                              <>
+                                <span className="block">{formatCurrency(shown)} due</span>
+                                <span className="block text-xs font-normal text-muted-foreground">
+                                  of {formatCurrency(line.amount)}
+                                </span>
+                              </>
+                            );
+                          }
+                          return formatCurrency(line.amount);
+                        })()}
                       </p>
                     </li>
                     );

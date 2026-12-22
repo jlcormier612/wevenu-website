@@ -583,14 +583,22 @@ export async function markItemPaidFromStripe(
   client: DbClient,
   venueId: string,
   itemId: string,
-  input: { paidAmount: number; stripePaymentIntentId: string; stripeCheckoutSessionId?: string; stripePaymentMethodType: "card" | "us_bank_account" },
+  input: {
+    paidAmount: number;
+    stripePaymentIntentId: string;
+    stripeCheckoutSessionId?: string;
+    stripePaymentMethodType: "card" | "us_bank_account";
+    /** Installment dollars collected. Defaults to the full line amount. */
+    installmentCollected?: number;
+  },
 ): Promise<{ ok: true; alreadyPaid: boolean } | { ok: false; message: string }> {
   const { data: item } = await client.from("payment_line_items")
-    .select("status, amount, pending_method_fee_amount, pending_method_fee_kind")
+    .select("status, amount, paid_amount, pending_method_fee_amount, pending_method_fee_kind")
     .eq("id", itemId).eq("venue_id", venueId)
     .maybeSingle<{
       status: string;
       amount: number;
+      paid_amount: number | null;
       pending_method_fee_amount: number | null;
       pending_method_fee_kind: "card" | "venmo_zelle" | null;
     }>();
@@ -600,11 +608,16 @@ export async function markItemPaidFromStripe(
 
   // Installment paid_amount stays the contracted installment; pending fee moves to method_fee_*.
   const installmentAmount = Number(item.amount);
+  const alreadyPaid = item.status === "partially_paid" ? Math.max(0, Number(item.paid_amount ?? 0)) : 0;
+  const collected = input.installmentCollected == null
+    ? installmentAmount
+    : Math.max(0, Math.round((alreadyPaid + Number(input.installmentCollected)) * 100) / 100);
+  const fullyPaid = collected + 0.009 >= installmentAmount;
   const pendingFee = Math.max(0, Number(item.pending_method_fee_amount ?? 0));
   const patch: Record<string, unknown> = {
-    status: "paid",
+    status: fullyPaid ? "paid" : "partially_paid",
     paid_at: new Date().toISOString(),
-    paid_amount: installmentAmount,
+    paid_amount: fullyPaid ? installmentAmount : collected,
     payment_method: "stripe",
     reference_number: input.stripePaymentIntentId,
     stripe_payment_intent_id: input.stripePaymentIntentId,

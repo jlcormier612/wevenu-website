@@ -30,12 +30,19 @@ export async function POST(request: Request) {
   const itemId = body?.itemId ?? "";
   if (!token || !itemId) return NextResponse.json({ error: "missing_params" }, { status: 400 });
 
-  const rawChoice = body?.cardChoice ?? "debit_or_prepaid";
+  const choiceProvided = typeof body?.cardChoice === "string" && CARD_CHOICES.has(body.cardChoice as PortalCheckoutCardChoice);
+  const rawChoice = choiceProvided ? body!.cardChoice! : "debit_or_prepaid";
   const cardChoice: PortalCheckoutCardChoice = CARD_CHOICES.has(rawChoice as PortalCheckoutCardChoice)
     ? (rawChoice as PortalCheckoutCardChoice)
     : "debit_or_prepaid";
 
-  const result = await createPortalCheckoutSession(token, itemId, cardChoice, body?.enrollAutopay === true);
+  const result = await createPortalCheckoutSession(
+    token,
+    itemId,
+    cardChoice,
+    body?.enrollAutopay === true,
+    choiceProvided,
+  );
   if (!result.ok) return NextResponse.json({ error: result.message }, { status: 400 });
   return NextResponse.json({ checkoutUrl: result.checkoutUrl });
 }

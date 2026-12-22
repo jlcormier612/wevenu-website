@@ -25,7 +25,7 @@ describe("payment-access obligation binding", () => {
   it("checkout return URLs preserve item binding", () => {
     const checkout = readFileSync(resolve("lib/stripe/checkout.ts"), "utf8");
     assert.match(checkout, /item=\$\{encodeURIComponent\(ctx\.itemId\)\}/);
-    assert.match(checkout, /unit_amount: Math\.round\(ctx\.itemAmount \* 100\)/);
+    assert.match(checkout, /unit_amount: Math\.round\(Number\(ctx\.itemAmount\) \* 100\)/);
   });
 
   it("pickNextOpen still selects deposit before remaining when both pending", () => {

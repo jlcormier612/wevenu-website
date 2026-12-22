@@ -53,11 +53,14 @@ export function pickNextOpenPaymentLine<T extends AmountDueNowLine & { sortOrder
   })[0] ?? null;
 }
 
-function installmentFields(next: AmountDueNowLine): NextInstallmentFields {
+function installmentFields(next: AmountDueNowLine, balanceDue?: number): NextInstallmentFields {
   const paid = next.status === "partially_paid" ? Number(next.paidAmount ?? 0) : 0;
   const stillDue = Math.max(0, Math.round((next.amount - paid) * 100) / 100);
+  const capped = balanceDue == null
+    ? stillDue
+    : Math.max(0, Math.round(Math.min(stillDue, Math.max(0, balanceDue)) * 100) / 100);
   return {
-    amount: stillDue,
+    amount: capped,
     dueDate: next.dueDate,
     label: next.label ?? null,
     obligationKind: next.obligationKind ?? null,
@@ -89,8 +92,8 @@ export function resolveAmountDueNow(input: {
   }
 
   if (input.today && !isInstallmentCurrentlyDue(next.dueDate, input.today)) {
-    return { kind: "scheduled_future", ...installmentFields(next) };
+    return { kind: "scheduled_future", ...installmentFields(next, input.balanceDue) };
   }
 
-  return { kind: "next_installment", ...installmentFields(next) };
+  return { kind: "next_installment", ...installmentFields(next, input.balanceDue) };
 }

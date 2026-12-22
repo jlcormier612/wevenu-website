@@ -21,7 +21,7 @@ import {
   labelForSchedule,
   portalInvoiceLabel,
 } from "@/lib/portal/payment-obligations";
-import { AutopayControls, AutopayOptIn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
+import { AutopayControls, AutopayOptIn, AutopayReplaceReturn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -32,7 +32,7 @@ import { AutopayControls, AutopayOptIn, type PortalAutopayRow } from "@/componen
 // upcoming payment — a real, customer-facing correctness gap for a couple
 // checking their own portal. Kept as this component's own local type
 // (it receives plain data, not a live import) but now matching the real set.
-type PaymentStatus = "pending" | "processing" | "overdue" | "paid" | "cancelled" | "partially_refunded" | "refunded";
+type PaymentStatus = "pending" | "processing" | "overdue" | "paid" | "cancelled" | "partially_paid" | "partially_refunded" | "refunded";
 
 type PortalPaymentItem = {
   id: string;
@@ -74,7 +74,7 @@ const SAGE  = "var(--venue-primary)";
 function formatMoney(amount: number, currency = "USD"): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency", currency,
-    minimumFractionDigits: 0, maximumFractionDigits: 0,
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
   }).format(amount);
 }
 
@@ -82,12 +82,13 @@ function formatDate(iso: string | null | undefined): string {
   return formatPortalPaymentDate(iso);
 }
 
-function daysUntilDate(iso: string): number {
-  const target = new Date(iso);
-  target.setHours(0, 0, 0, 0);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
+function daysUntilDate(iso: string, today: string | null): number | null {
+  if (!today) return null;
+  const due = iso.slice(0, 10);
+  const dueMs = Date.parse(`${due}T12:00:00Z`);
+  const todayMs = Date.parse(`${today}T12:00:00Z`);
+  if (!Number.isFinite(dueMs) || !Number.isFinite(todayMs)) return null;
+  return Math.round((dueMs - todayMs) / 86_400_000);
 }
 
 function computeTotals(schedule: PortalPaymentSchedule) {
@@ -101,7 +102,7 @@ function computeTotals(schedule: PortalPaymentSchedule) {
 
 function nextUnpaidItem(items: PortalPaymentItem[]): PortalPaymentItem | null {
   const open = items
-    .filter((i) => (i.status === "pending" || i.status === "overdue" || i.status === "processing") && i.amount > 0)
+    .filter((i) => (i.status === "pending" || i.status === "overdue" || i.status === "processing" || i.status === "partially_paid") && i.amount > 0)
     .sort((a, b) => {
       if (!a.dueDate && !b.dueDate) return a.sortOrder - b.sortOrder;
       if (!a.dueDate) return 1;
@@ -113,8 +114,8 @@ function nextUnpaidItem(items: PortalPaymentItem[]): PortalPaymentItem | null {
 
 // ── Status badge ──────────────────────────────────────────────────────────────
 
-function StatusPill({ status, dueDate }: { status: PaymentStatus; dueDate: string | null }) {
-  const days = dueDate ? daysUntilDate(dueDate) : null;
+function StatusPill({ status, dueDate, businessToday }: { status: PaymentStatus; dueDate: string | null; businessToday: string | null }) {
+  const days = dueDate ? daysUntilDate(dueDate, businessToday) : null;
 
   if (status === "paid") {
     return (
@@ -124,7 +125,7 @@ function StatusPill({ status, dueDate }: { status: PaymentStatus; dueDate: strin
       </span>
     );
   }
-  if (status === "overdue") {
+  if (status === "overdue" && days !== 0) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
         style={{ background: "#FEF2F2", color: "#991B1B" }}>
@@ -191,10 +192,11 @@ function StatusPill({ status, dueDate }: { status: PaymentStatus; dueDate: strin
 // ── Summary bar ───────────────────────────────────────────────────────────────
 
 function SummaryBar({
-  schedule, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer,
+  schedule, invoice, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer,
   autopayOffered, enrollAutopay, onEnrollAutopayChange,
 }: {
   schedule: PortalPaymentSchedule;
+  invoice: PortalInvoiceRow | null;
   token: string;
   paidTotal: number;
   onlinePaymentsReady: boolean;
@@ -204,11 +206,17 @@ function SummaryBar({
   enrollAutopay: boolean;
   onEnrollAutopayChange: (next: boolean) => void;
 }) {
-  const { remaining, planTotal, paid } = computeTotals(schedule);
-  const displayPaid = paidTotal > 0 ? paidTotal : paid;
-  const paidPct = planTotal > 0 ? Math.round((displayPaid / planTotal) * 100) : 0;
+  const totals = computeTotals(schedule);
+  const planTotal = invoice?.total ?? totals.planTotal;
+  const displayPaid = totals.paid;
+  const remaining = invoice?.balanceDue ?? totals.remaining;
+  const overpaid = Math.max(0, Math.round((displayPaid - planTotal) * 100) / 100);
+  const paidPct = planTotal > 0 ? Math.min(100, Math.round((displayPaid / planTotal) * 100)) : 0;
   const allPaid = remaining <= 0;
   const next = nextUnpaidItem(schedule.lineItems);
+  const nextDue = next
+    ? Math.min(next.status === "partially_paid" ? Math.max(0, next.amount - (next.paidAmount ?? 0)) : next.amount, remaining)
+    : 0;
 
   return (
     <div className="space-y-4">
@@ -258,10 +266,16 @@ function SummaryBar({
               <p className="text-base font-semibold text-heading">{formatMoney(remaining, schedule.currency)}</p>
             </div>
           )}
+          {overpaid > 0 && (
+            <div className="flex-1 rounded-xl p-3 text-center" style={{ background: "rgba(255,255,255,0.7)" }}>
+              <p className="text-xs text-muted-foreground mb-0.5">Overpaid</p>
+              <p className="text-base font-semibold text-heading">{formatMoney(overpaid, schedule.currency)}</p>
+            </div>
+          )}
         </div>
       </div>
 
-      {next && (
+      {next && remaining > 0 && nextDue > 0 && (
         <div
           className="rounded-2xl p-5 space-y-3"
           style={{ background: "#FAFAF9", border: `1px solid ${ROSE}40` }}
@@ -272,20 +286,20 @@ function SummaryBar({
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="font-heading text-2xl font-medium text-heading">
-                {formatMoney(next.amount, schedule.currency)}
+                {formatMoney(nextDue, schedule.currency)}
               </p>
               <p className="text-sm text-muted-foreground mt-0.5">
                 {next.label}
                 {next.dueDate ? ` · Due ${formatDate(next.dueDate)}` : ""}
               </p>
             </div>
-            {onlinePaymentsReady && (next.status === "pending" || next.status === "overdue") && (
+            {onlinePaymentsReady && (next.status === "pending" || next.status === "overdue" || next.status === "partially_paid") && (
               <div>
                 <PayNowButton
                   token={token}
                   itemId={next.id}
                   paidTotal={paidTotal}
-                  installmentAmount={next.amount}
+                  installmentAmount={nextDue}
                   cardFeePercent={cardFeePercent}
                   acceptsBankTransfer={acceptsBankTransfer}
                   enrollAutopay={enrollAutopay}
@@ -438,7 +452,7 @@ function PayNowButton({
 // ── Payment timeline ──────────────────────────────────────────────────────────
 
 function PaymentTimeline({
-  items, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer, enrollAutopay,
+  items, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer, enrollAutopay, businessToday, balanceDue,
 }: {
   items: PortalPaymentItem[];
   token: string;
@@ -446,6 +460,8 @@ function PaymentTimeline({
   onlinePaymentsReady: boolean;
   cardFeePercent: number | null;
   acceptsBankTransfer: boolean;
+  businessToday: string | null;
+  balanceDue: number | null;
   enrollAutopay: boolean;
 }) {
   return (
@@ -519,16 +535,26 @@ function PaymentTimeline({
                     </div>
                     <div className="shrink-0 text-right space-y-1">
                       <p className="text-sm font-semibold text-heading">
-                        {formatMoney(scheduleRowPrimaryAmount(item))}
+                        {formatMoney(
+                          (item.status === "pending" || item.status === "overdue" || item.status === "partially_paid") && balanceDue != null
+                            ? Math.min(
+                                item.status === "partially_paid" ? Math.max(0, item.amount - (item.paidAmount ?? 0)) : scheduleRowPrimaryAmount(item),
+                                Math.max(0, balanceDue),
+                              )
+                            : scheduleRowPrimaryAmount(item),
+                        )}
                       </p>
-                      <StatusPill status={item.status} dueDate={item.dueDate} />
-                      {onlinePaymentsReady && (item.status === "pending" || item.status === "overdue") && item.amount > 0 && (
+                      <StatusPill status={item.status} dueDate={item.dueDate} businessToday={businessToday} />
+                      {onlinePaymentsReady && (item.status === "pending" || item.status === "overdue" || item.status === "partially_paid") && item.amount > 0 && (balanceDue == null || balanceDue > 0) && (
                         <div>
                           <PayNowButton
                             token={token}
                             itemId={item.id}
                             paidTotal={paidTotal}
-                            installmentAmount={item.amount}
+                            installmentAmount={Math.min(
+                              item.status === "partially_paid" ? Math.max(0, item.amount - (item.paidAmount ?? 0)) : item.amount,
+                              balanceDue == null ? item.amount : balanceDue,
+                            )}
                             cardFeePercent={cardFeePercent}
                             acceptsBankTransfer={acceptsBankTransfer}
                             enrollAutopay={enrollAutopay}
@@ -577,6 +603,7 @@ async function fetchPortalPayments(token: string): Promise<{
   acceptsBankTransfer: boolean;
   autopayOffered: boolean;
   autopay: PortalAutopayRow[];
+  businessToday: string | null;
 }> {
   const res = await fetch(`/api/portal/payments?token=${encodeURIComponent(token)}`);
   const data = await res.json() as PortalPaymentsPayload & {
@@ -585,6 +612,7 @@ async function fetchPortalPayments(token: string): Promise<{
     cardFee?: { enabled?: boolean; percent?: number | null };
     autopayOffered?: boolean;
     autopay?: PortalAutopayRow[];
+    businessToday?: string | null;
   };
   const cardFeePercent =
     data.cardFee?.enabled && data.cardFee.percent != null && data.cardFee.percent > 0
@@ -600,6 +628,7 @@ async function fetchPortalPayments(token: string): Promise<{
     acceptsBankTransfer: (data.offlinePaymentMethods ?? []).some((m) => m.value === "ach"),
     autopayOffered: data.autopayOffered === true,
     autopay: data.autopay ?? [],
+    businessToday: data.businessToday ?? null,
   };
 }
 
@@ -615,7 +644,9 @@ export function PaymentSection({ token }: { token: string }) {
   const [acceptsBankTransfer, setAcceptsBankTransfer] = React.useState(false);
   const [autopayOffered, setAutopayOffered] = React.useState(false);
   const [autopay, setAutopay] = React.useState<PortalAutopayRow[]>([]);
-  const [enrollAutopay, setEnrollAutopay] = React.useState(false);
+  const [enrollAutopayBySchedule, setEnrollAutopayBySchedule] = React.useState<Record<string, boolean>>({});
+  const [businessToday, setBusinessToday] = React.useState<string | null>(null);
+  const [replaceError, setReplaceError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [checkoutReturn, setCheckoutReturn] = React.useState<"success" | "cancelled" | null>(null);
   const [checkoutBaseline, setCheckoutBaseline] = React.useState<CheckoutBaseline | null>(null);
@@ -656,6 +687,7 @@ export function PaymentSection({ token }: { token: string }) {
         setAcceptsBankTransfer(next.acceptsBankTransfer);
         setAutopayOffered(next.autopayOffered);
         setAutopay(next.autopay);
+        setBusinessToday(next.businessToday);
       })
       .catch(() => {
         if (cancelled) return;
@@ -795,12 +827,32 @@ export function PaymentSection({ token }: { token: string }) {
 
   const luvObs = getPaymentObservations(allItems);
   const currency = scheduleList[0]?.currency ?? "USD";
-  const remaining = scheduleList.reduce((sum, row) => sum + computeTotals(row).remaining, 0)
-    + bareInvoices.reduce((sum, invoice) => sum + (invoice.balanceDue ?? 0), 0);
+  const remaining = scheduleList.reduce((sum, row) => {
+    const invoice = row.invoiceId ? invoices.find((item) => item.id === row.invoiceId) : null;
+    return sum + (invoice?.balanceDue ?? computeTotals(row).remaining);
+  }, 0) + bareInvoices.reduce((sum, invoice) => sum + (invoice.balanceDue ?? 0), 0);
   const next = nextUnpaidItem(allItems);
 
   return (
     <div className="space-y-6 px-1">
+      <AutopayReplaceReturn
+        token={token}
+        onChanged={() => {
+          void fetchPortalPayments(token).then((next) => {
+            setSchedules(next.schedules);
+            setInvoices(next.invoices);
+            setAutopay(next.autopay);
+            setAutopayOffered(next.autopayOffered);
+            setBusinessToday(next.businessToday);
+          });
+        }}
+        onError={setReplaceError}
+      />
+      {replaceError ? (
+        <div className="rounded-xl px-4 py-3 text-sm font-medium" style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#991B1B" }}>
+          {replaceError}
+        </div>
+      ) : null}
       {checkoutNotice === "confirming" && (
         <div className="rounded-xl px-4 py-3 text-sm space-y-1" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E3A8A" }}>
           <p className="font-medium">Confirming your payment</p>
@@ -880,14 +932,15 @@ export function PaymentSection({ token }: { token: string }) {
             <h3 className="text-sm font-semibold text-heading">{labelForSchedule(row, invoices)}</h3>
             <SummaryBar
               schedule={row}
+              invoice={row.invoiceId ? invoices.find((item) => item.id === row.invoiceId) ?? null : null}
               token={token}
               paidTotal={rowPaid}
               onlinePaymentsReady={onlinePaymentsReady}
               cardFeePercent={cardFeePercent}
               acceptsBankTransfer={acceptsBankTransfer}
               autopayOffered={autopayOffered}
-              enrollAutopay={enrollAutopay}
-              onEnrollAutopayChange={setEnrollAutopay}
+              enrollAutopay={enrollAutopayBySchedule[row.id] === true}
+              onEnrollAutopayChange={(next) => setEnrollAutopayBySchedule((prev) => ({ ...prev, [row.id]: next }))}
             />
             <AutopayControls
               token={token}
@@ -911,7 +964,9 @@ export function PaymentSection({ token }: { token: string }) {
                 onlinePaymentsReady={onlinePaymentsReady}
                 cardFeePercent={cardFeePercent}
                 acceptsBankTransfer={acceptsBankTransfer}
-                enrollAutopay={enrollAutopay}
+                enrollAutopay={enrollAutopayBySchedule[row.id] === true}
+                businessToday={businessToday}
+                balanceDue={row.invoiceId ? invoices.find((item) => item.id === row.invoiceId)?.balanceDue ?? null : null}
               />
             )}
             {row.notes && (

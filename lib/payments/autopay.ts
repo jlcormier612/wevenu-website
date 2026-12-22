@@ -94,9 +94,14 @@ export function snapshotLineAmounts(
   return out;
 }
 
-export function invoiceVisibleToCouple(status: string | null | undefined): boolean {
+export function invoiceVisibleToCouple(
+  status: string | null | undefined,
+  isCoupleVisible: boolean | null | undefined = true,
+): boolean {
   if (!status) return true;
-  return status !== "draft" && status !== "void";
+  if (status === "draft" || status === "void") return false;
+  if (isCoupleVisible === false) return false;
+  return true;
 }
 
 export function dueOnOrBefore(dueDate: string | null | undefined, venueToday: string): boolean {

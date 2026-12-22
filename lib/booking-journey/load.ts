@@ -22,19 +22,29 @@ import type { Contract } from "@/lib/contracts/types";
 
 async function paymentLinesForClient(clientId: string) {
   const schedules = (await getPaymentSchedules()).filter((s) => s.clientId === clientId);
+  const { getInvoicesForClient } = await import("@/lib/invoices/service");
+  const invoices = await getInvoicesForClient(clientId);
+  const invoiceById = new Map(invoices.map((invoice) => [invoice.id, invoice]));
   const details = await Promise.all(schedules.map((s) => getPaymentSchedule(s.id)));
-  return details.flatMap((d) =>
-    (d?.lineItems ?? []).map((line) => ({
+  return details.flatMap((d) => {
+    if (!d) return [];
+    const invoice = d.invoiceId ? invoiceById.get(d.invoiceId) : null;
+    if (d.invoiceId && (!invoice || invoice.status === "draft" || invoice.status === "void")) return [];
+    return (d.lineItems ?? []).map((line) => ({
       id: line.id,
-      scheduleId: d!.id,
+      scheduleId: d.id,
       obligationKind: line.obligationKind,
       status: line.status,
       amount: line.amount,
       paidAmount: line.paidAmount,
+      refundedAmount: line.refundedAmount,
       dueDate: line.dueDate,
       label: line.label,
-    })),
-  );
+      invoiceId: d.invoiceId,
+      invoiceTotal: invoice?.total ?? null,
+      invoiceBalanceDue: invoice?.balanceDue ?? null,
+    }));
+  });
 }
 
 async function paymentRequestSentForInvoice(invoiceId: string | null | undefined): Promise<boolean> {

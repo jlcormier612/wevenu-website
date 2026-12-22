@@ -109,10 +109,49 @@ export async function handlePaymentIntentSucceeded(
   const admin = createAdminClient();
   const method = paymentMethodTypeFrom(pi);
   const paidAmount = pi.amount_received / 100;
+  const feeAmount = Math.max(0, Number(pi.metadata?.htc_method_fee_amount ?? 0));
+  const installmentCollected = Math.max(0, Math.round((paidAmount - feeAmount) * 100) / 100);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: scheduleRow } = await (admin as any).from("payment_schedules")
+    .select("invoice_id")
+    .eq("id", scheduleId)
+    .eq("venue_id", venueId)
+    .maybeSingle();
+  const linkedInvoiceId = (scheduleRow?.invoice_id as string | null | undefined) ?? null;
+  if (linkedInvoiceId) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: invoiceRow } = await (admin as any).from("invoices")
+      .select("status, is_couple_visible, balance_due, invoice_number")
+      .eq("id", linkedInvoiceId)
+      .eq("venue_id", venueId)
+      .maybeSingle();
+    const { invoiceOpenToCouplePayment, capturedInstallmentExceedsBalance } = await import("@/lib/payments/collectible");
+    const open = invoiceOpenToCouplePayment({
+      status: invoiceRow?.status ?? null,
+      isCoupleVisible: invoiceRow?.is_couple_visible ?? null,
+    });
+    const balanceDue = Number(invoiceRow?.balance_due ?? 0);
+    if (!open || capturedInstallmentExceedsBalance({ installmentCollected, invoiceBalanceDue: balanceDue })) {
+      const { postCapturedPaymentNeedsReview } = await import("@/lib/stripe/notify");
+      await postCapturedPaymentNeedsReview(admin, venueId, clientId ?? null, {
+        amount: paidAmount,
+        invoiceNumber: invoiceRow?.invoice_number ?? null,
+        paymentIntentId: pi.id,
+        reason: !open
+          ? "This invoice is not open for client payment."
+          : "The captured amount is more than the balance still owed.",
+      });
+      return;
+    }
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const marked = await paymentsRepo.markItemPaidFromStripe(admin as any, venueId, itemId, {
-    paidAmount, stripePaymentIntentId: pi.id, stripePaymentMethodType: method,
+    paidAmount,
+    stripePaymentIntentId: pi.id,
+    stripePaymentMethodType: method,
+    installmentCollected,
   });
   if (!marked.ok) { console.error(`[stripe webhook] markItemPaidFromStripe failed for ${itemId}`, marked.message); return; }
   try {
@@ -256,7 +295,7 @@ export async function handlePaymentIntentFailed(
 
   if (clientId) {
     const reason = pi.last_payment_error?.message ?? null;
-    await postPaymentFailedMessage(admin, venueId, clientId, item.label as string, reason);
+    await postPaymentFailedMessage(admin, venueId, clientId, item.label as string, reason, itemId);
   }
 }
 
@@ -337,7 +376,11 @@ export async function handleCheckoutSessionCompleted(
   if (session.mode === "setup" && session.status !== "complete") return;
 
   const { replaceAutopayMethodFromSetup } = await import("@/lib/payments/autopay-service");
-  if (await replaceAutopayMethodFromSetup(session)) return;
+  const replaced = await replaceAutopayMethodFromSetup(session);
+  if (replaced.handled && !replaced.ok) {
+    throw new Error(replaced.message ?? "Autopay method replacement failed.");
+  }
+  if (replaced.handled) return;
 
   await completeProtectedTourFromWebhook({
     requestId: meta.htc_tour_protection_request_id ?? meta.htc_payment_line_item_id ?? null,

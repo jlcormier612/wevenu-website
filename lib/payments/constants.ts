@@ -66,7 +66,11 @@ export function formatDate(iso: string | null | undefined): string {
 }
 
 export function daysUntil(iso: string): number {
-  const target = new Date(iso);
+  const dateOnly = iso.slice(0, 10);
+  const [year, month, day] = dateOnly.split("-").map(Number);
+  const target = Number.isFinite(year) && Number.isFinite(month) && Number.isFinite(day)
+    ? new Date(year, month - 1, day)
+    : new Date(iso);
   target.setHours(0, 0, 0, 0);
   const today = new Date();
   today.setHours(0, 0, 0, 0);

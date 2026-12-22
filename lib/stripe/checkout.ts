@@ -48,6 +48,7 @@ export async function createPortalCheckoutSession(
   itemId: string,
   cardChoice: PortalCheckoutCardChoice = "debit_or_prepaid",
   enrollAutopay = false,
+  choiceProvided = true,
 ): Promise<CreateCheckoutSessionResult> {
   if (!isStripeConfigured()) return { ok: false, message: "Online payments aren't configured." };
 
@@ -70,6 +71,12 @@ export async function createPortalCheckoutSession(
     .eq("id", ctx.venueId)
     .maybeSingle();
   const prefs = normalizeCommercialBookingPrefs(venueRow?.commercial_booking_prefs ?? null);
+  if (!choiceProvided && prefs.paymentFees.cardFeeEnabled
+    && prefs.paymentFees.cardFeePercent != null
+    && prefs.paymentFees.cardFeePercent > 0
+    && prefs.paymentFees.cardFeeAcknowledgedAt) {
+    return { ok: false, message: "Choose credit card, debit or prepaid, or bank transfer before paying." };
+  }
   const feePlan = feeForOnlineCardChoice(prefs.paymentFees, Number(ctx.itemAmount), cardChoice);
 
   const customerId = await ensureStripeCustomer(ctx.venueId, ctx.clientId, ctx.stripeAccountId);
@@ -112,6 +119,7 @@ export async function createPortalCheckoutSession(
   const feeMeta = {
     htc_method_fee_amount: String(feePlan.feeAmount),
     htc_method_fee_kind: feePlan.feeKind ?? "",
+    htc_installment_amount: String(Number(ctx.itemAmount)),
     htc_card_choice: cardChoice,
     htc_autopay_enroll: saveForAutopay ? "1" : "",
   };
@@ -163,4 +171,43 @@ export async function createPortalCheckoutSession(
   });
 
   return { ok: true, checkoutUrl: session.url };
+}
+
+/** Expire unpaid Checkout Sessions for an invoice that can no longer be collected. */
+export async function expireOpenInvoiceCheckouts(venueId: string, invoiceId: string): Promise<void> {
+  if (!isStripeConfigured()) return;
+  const admin = createAdminClient();
+  const { data: venue } = await admin
+    .from("venues")
+    .select("stripe_account_id")
+    .eq("id", venueId)
+    .maybeSingle<{ stripe_account_id: string | null }>();
+  if (!venue?.stripe_account_id) return;
+
+  const { data: schedules } = await admin
+    .from("payment_schedules")
+    .select("id")
+    .eq("venue_id", venueId)
+    .eq("invoice_id", invoiceId);
+  const scheduleIds = ((schedules ?? []) as Array<{ id: string }>).map((row) => row.id);
+  if (scheduleIds.length === 0) return;
+
+  const { data: lines } = await admin
+    .from("payment_line_items")
+    .select("id, stripe_checkout_session_id, status")
+    .eq("venue_id", venueId)
+    .in("schedule_id", scheduleIds)
+    .in("status", ["pending", "overdue", "partially_paid"]);
+
+  const stripe = getStripeClient();
+  for (const line of (lines ?? []) as Array<{ stripe_checkout_session_id: string | null }>) {
+    const sessionId = line.stripe_checkout_session_id;
+    if (!sessionId || sessionId.startsWith("autopay:")) continue;
+    try {
+      await stripe.checkout.sessions.expire(sessionId, {}, { stripeAccount: venue.stripe_account_id });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not expire checkout.";
+      console.error("[stripe] expire checkout failed", sessionId, message);
+    }
+  }
 }

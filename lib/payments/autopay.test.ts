@@ -86,6 +86,7 @@ describe("payment autopay", () => {
     assert.equal(invoiceVisibleToCouple("sent"), true);
     assert.equal(invoiceVisibleToCouple("draft"), false);
     assert.equal(invoiceVisibleToCouple("void"), false);
+    assert.equal(invoiceVisibleToCouple("sent", false), false);
   });
 
   it("never reads a tour-protection card for rental autopay", () => {
