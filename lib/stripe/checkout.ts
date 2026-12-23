@@ -18,9 +18,12 @@ import { createClient } from "@/integrations/supabase/server";
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { normalizeCommercialBookingPrefs } from "@/lib/booking-journey/venue-prefs";
 import { autopayOffered } from "@/lib/payments/autopay";
+import { checkoutNotPayableMessage } from "@/lib/payments/collectible";
+import { loadInvoicePercentTaxRate } from "@/lib/payments/fee-tax";
 import {
   feeForOnlineCardChoice,
   methodFeeLabel,
+  methodFeeTaxAmount,
 } from "@/lib/payments/method-fees";
 import * as paymentsRepo from "@/lib/payments/repository";
 import { getStripeClient, isStripeConfigured } from "@/lib/stripe/config";
@@ -59,10 +62,14 @@ export async function createPortalCheckoutSession(
   if (ctx.error === "invalid_token") return { ok: false, message: "This link has expired." };
   if (ctx.error === "not_permitted") return { ok: false, message: "Payments aren't available on this link." };
   if (ctx.error === "not_found") return { ok: false, message: "Payment not found." };
-  if (ctx.error === "not_payable") return { ok: false, message: "This payment has already been handled." };
+  if (ctx.error === "not_payable") {
+    return { ok: false, message: await checkoutRefusalForItem(token, itemId) };
+  }
   if (ctx.error === "stripe_not_connected") return { ok: false, message: "Your venue hasn't connected online payments yet." };
   if (!ctx.chargesEnabled) return { ok: false, message: "Your venue's payment account isn't ready to accept charges yet." };
-  if (!(Number(ctx.itemAmount) > 0)) return { ok: false, message: "This payment has already been handled." };
+  if (!(Number(ctx.itemAmount) > 0)) {
+    return { ok: false, message: await checkoutRefusalForItem(token, itemId) };
+  }
 
   const admin = createAdminClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -78,6 +85,10 @@ export async function createPortalCheckoutSession(
     return { ok: false, message: "Choose credit card, debit or prepaid, or bank transfer before paying." };
   }
   const feePlan = feeForOnlineCardChoice(prefs.paymentFees, Number(ctx.itemAmount), cardChoice);
+  const taxRate = prefs.paymentFees.feeTaxable
+    ? await loadInvoicePercentTaxRate(admin, ctx.venueId, ctx.invoiceId)
+    : null;
+  const feeTax = methodFeeTaxAmount(feePlan.feeAmount, taxRate, prefs.paymentFees.feeTaxable);
 
   const customerId = await ensureStripeCustomer(ctx.venueId, ctx.clientId, ctx.stripeAccountId);
   if (!customerId) return { ok: false, message: "Could not prepare checkout." };
@@ -114,11 +125,22 @@ export async function createPortalCheckoutSession(
       quantity: 1,
     });
   }
+  if (feeTax > 0) {
+    lineItems.push({
+      price_data: {
+        currency: "usd",
+        product_data: { name: `Tax on ${methodFeeLabel(feePlan.feeKind).toLowerCase()}` },
+        unit_amount: Math.round(feeTax * 100),
+      },
+      quantity: 1,
+    });
+  }
 
   const saveForAutopay = enrollAutopay && autopayOffered(prefs.autopay);
   const feeMeta = {
     htc_method_fee_amount: String(feePlan.feeAmount),
     htc_method_fee_kind: feePlan.feeKind ?? "",
+    htc_method_fee_tax_amount: String(feeTax),
     htc_installment_amount: String(Number(ctx.itemAmount)),
     htc_card_choice: cardChoice,
     htc_autopay_enroll: saveForAutopay ? "1" : "",
@@ -168,9 +190,55 @@ export async function createPortalCheckoutSession(
   await paymentsRepo.setCheckoutSession(admin as any, ctx.venueId, ctx.itemId, session.id, {
     amount: feePlan.feeAmount,
     kind: feePlan.feeKind,
+    taxAmount: feeTax,
   });
 
   return { ok: true, checkoutUrl: session.url };
+}
+
+async function checkoutRefusalForItem(token: string, itemId: string): Promise<string> {
+  try {
+    const admin = createAdminClient();
+    const { data: session } = await admin
+      .from("client_portal_sessions")
+      .select("venue_id, client_id")
+      .eq("access_token", token)
+      .maybeSingle<{ venue_id: string; client_id: string }>();
+    if (!session) return "This link has expired.";
+    const { data: item } = await admin
+      .from("payment_line_items")
+      .select("status, schedule_id")
+      .eq("id", itemId)
+      .eq("venue_id", session.venue_id)
+      .maybeSingle<{ status: string; schedule_id: string }>();
+    if (!item) return "Payment not found.";
+    const { data: schedule } = await admin
+      .from("payment_schedules")
+      .select("invoice_id, client_id")
+      .eq("id", item.schedule_id)
+      .eq("venue_id", session.venue_id)
+      .maybeSingle<{ invoice_id: string | null; client_id: string | null }>();
+    if (!schedule || schedule.client_id !== session.client_id) return "Payment not found.";
+    let invoiceStatus: string | null = null;
+    let isCoupleVisible: boolean | null = null;
+    if (schedule.invoice_id) {
+      const { data: invoice } = await admin
+        .from("invoices")
+        .select("status, is_couple_visible")
+        .eq("id", schedule.invoice_id)
+        .eq("venue_id", session.venue_id)
+        .maybeSingle<{ status: string; is_couple_visible: boolean | null }>();
+      invoiceStatus = invoice?.status ?? null;
+      isCoupleVisible = invoice?.is_couple_visible ?? null;
+    }
+    return checkoutNotPayableMessage({
+      itemStatus: item.status,
+      invoiceStatus,
+      isCoupleVisible,
+    });
+  } catch {
+    return "This payment cannot be collected right now.";
+  }
 }
 
 /** Expire unpaid Checkout Sessions for an invoice that can no longer be collected. */

@@ -200,20 +200,17 @@ export async function loadInvoiceOutboundContext(
   const { publicAppOrigin } = await import("@/lib/env");
   let invoicePlanUrl: string | null = null;
   try {
-    const { getPortalSessions, createPortalSession } = await import("@/lib/portal/service");
-    const sessions = await getPortalSessions(clientId);
-    let financialSession = sessions.find((s) => s.accessLevel === "financial") ?? null;
-    // Invoice & Payment Plan uses the financial-token experience only —
-    // never create or link a normal couple portal / Documents session here.
-    if (!financialSession) {
-      financialSession = await createPortalSession(clientId, "Payment", "financial");
-    }
+    const { createPortalSession } = await import("@/lib/portal/service");
+    // Each invoice email gets its own financial link. Invoice & Payment Plan
+    // uses the financial-token experience only — never a couple Documents session.
+    const financialSession = await createPortalSession(clientId, "Payment", "financial");
     if (financialSession?.accessToken) {
-      const itemQs =
-        dueNow.kind === "next_installment" && dueNowLine?.id
-          ? `?item=${encodeURIComponent(dueNowLine.id)}`
-          : "";
-      invoicePlanUrl = `${publicAppOrigin()}/p/${financialSession.accessToken}${itemQs}`;
+      const params = new URLSearchParams();
+      params.set("invoice", invoiceId);
+      if (dueNow.kind === "next_installment" && dueNowLine?.id) {
+        params.set("item", dueNowLine.id);
+      }
+      invoicePlanUrl = `${publicAppOrigin()}/p/${financialSession.accessToken}?${params.toString()}`;
     }
   } catch {
     /* email still sends without link */

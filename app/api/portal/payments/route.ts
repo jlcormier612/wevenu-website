@@ -20,6 +20,8 @@ import {
 } from "@/lib/booking-journey/venue-prefs";
 import { selectCanonicalPaymentSchedules, type PortalPaymentScheduleLike } from "@/lib/portal/payment-schedules";
 import { venueToday } from "@/lib/venue/timezone";
+import { paymentInstructionsForCheckoutState } from "@/lib/invoices/online-payment-instructions";
+import { loadInvoicePercentTaxRate } from "@/lib/payments/fee-tax";
 
 type PortalInvoicePayload = {
   id: string;
@@ -30,6 +32,7 @@ type PortalInvoicePayload = {
   balanceDue?: number;
   status?: string;
   amendsInvoiceId?: string | null;
+  taxRatePercent?: number | null;
 };
 
 export async function GET(request: Request) {
@@ -55,9 +58,11 @@ export async function GET(request: Request) {
   let offlinePaymentMethods: { value: string; label: string }[] = [];
   let offlinePaymentInstructions: string | null = null;
   let cardFee: { enabled: boolean; percent: number | null } = { enabled: false, percent: null };
+  let feeTaxable = false;
   let autopayOffered = false;
   let autopay: Array<{ scheduleId: string; status: string; methodType: string }> = [];
   let coupleWorkspaceReady = false;
+  let sessionVenueId: string | null = null;
   try {
     const { createAdminClient } = await import("@/integrations/supabase/admin");
     const admin = createAdminClient();
@@ -67,6 +72,7 @@ export async function GET(request: Request) {
       .eq("access_token", token)
       .maybeSingle<{ venue_id: string; client_id: string }>();
     if (session?.venue_id) {
+      sessionVenueId = session.venue_id;
       const { data: venue } = await admin
         .from("venues")
         .select(
@@ -89,7 +95,11 @@ export async function GET(request: Request) {
         businessToday = venueToday(venue.timezone);
       }
       const prefs = normalizeCommercialBookingPrefs(venue?.commercial_booking_prefs);
-      offlinePaymentInstructions = prefs.clientPaymentInstructions;
+      feeTaxable = prefs.paymentFees.feeTaxable === true;
+      offlinePaymentInstructions = paymentInstructionsForCheckoutState(
+        prefs.clientPaymentInstructions,
+        onlinePaymentsReady,
+      );
       const offline: VenueAcceptedPaymentMethod[] = prefs.acceptedPaymentMethods.filter(
         (m) => m !== "online",
       );
@@ -140,6 +150,13 @@ export async function GET(request: Request) {
         amendsInvoiceId: byId.get(row.id) ?? row.amendsInvoiceId ?? null,
       }));
     }
+    if (feeTaxable && invoices.length > 0 && sessionVenueId) {
+      const venueIdForTax = sessionVenueId;
+      invoices = await Promise.all(invoices.map(async (row) => ({
+        ...row,
+        taxRatePercent: await loadInvoicePercentTaxRate(admin, venueIdForTax, row.id),
+      })));
+    }
   } catch {
     onlinePaymentsReady = false;
   }
@@ -153,6 +170,7 @@ export async function GET(request: Request) {
     offlinePaymentMethods,
     offlinePaymentInstructions,
     cardFee,
+    feeTaxable,
     autopayOffered,
     autopay,
     coupleWorkspaceReady,

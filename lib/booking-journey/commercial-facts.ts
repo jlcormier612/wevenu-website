@@ -250,7 +250,7 @@ export function paymentPlanFact(
   const nextOpen = active.find(
     (line) => line.status === "overdue" || line.status === "partially_paid" || line.status === "pending",
   );
-  const installmentLines = active.map((line) => {
+  const installmentLine = (line: JourneyPaymentLine) => {
     const when = formatInstallmentDue(line.dueDate, today);
     const name = line.label?.trim() || (
       line.obligationKind === "deposit" ? "Initial payment"
@@ -274,7 +274,21 @@ export function paymentPlanFact(
     }
     if (line.status === "overdue") return `${name} — ${formatCurrency(openAmount)} overdue · was due ${when}`;
     return `${name} — ${formatCurrency(openAmount)} due ${when}`;
-  });
+  };
+  const invoiceGroups = new Map<string, JourneyPaymentLine[]>();
+  for (const line of active) {
+    const key = line.invoiceId || line.scheduleId || "unlinked";
+    const group = invoiceGroups.get(key) ?? [];
+    group.push(line);
+    invoiceGroups.set(key, group);
+  }
+  const grouped = invoiceGroups.size > 1;
+  const installmentLines = grouped
+    ? [...invoiceGroups.values()].flatMap((group) => {
+        const heading = group[0]?.invoiceNumber?.trim() || "Invoice";
+        return [heading, ...group.map(installmentLine)];
+      })
+    : active.map(installmentLine);
   const nextLine = nextOpen
     ? `Next payment — Due ${formatInstallmentDue(nextOpen.dueDate, today)}`
     : paidInstallments === active.length

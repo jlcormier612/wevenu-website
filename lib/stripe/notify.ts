@@ -60,7 +60,10 @@ async function postSystemMessage(admin: any, venueId: string, clientId: string, 
 }
 
 type ReceiptContext = {
-  paidAmount: number;
+  installmentAmount: number;
+  feeAmount: number;
+  feeTaxAmount: number;
+  feeLabel: string | null;
   invoiceNumber: string | null;
   balanceDue: number | null;
   nextDueLabel: string | null;
@@ -69,10 +72,19 @@ type ReceiptContext = {
   method: "card" | "us_bank_account";
 };
 
-function buildReceiptBody(ctx: ReceiptContext): string {
+export function buildReceiptBody(ctx: ReceiptContext): string {
   const lines = [
-    `Payment received: ${formatMoney(ctx.paidAmount)} via ${ctx.method === "us_bank_account" ? "ACH bank transfer" : "card"}.`,
+    `Payment received: ${formatMoney(ctx.installmentAmount)} via ${ctx.method === "us_bank_account" ? "ACH bank transfer" : "card"}.`,
   ];
+  if (ctx.feeAmount > 0) {
+    lines.push(`${ctx.feeLabel ?? "Payment fee"}: ${formatMoney(ctx.feeAmount)}`);
+  }
+  if (ctx.feeTaxAmount > 0) {
+    lines.push(`Tax on ${ctx.feeLabel ? ctx.feeLabel.toLowerCase() : "payment fee"}: ${formatMoney(ctx.feeTaxAmount)}`);
+  }
+  if (ctx.feeAmount > 0 || ctx.feeTaxAmount > 0) {
+    lines.push(`Total charged: ${formatMoney(ctx.installmentAmount + ctx.feeAmount + ctx.feeTaxAmount)}`);
+  }
   if (ctx.invoiceNumber) lines.push(`Invoice: ${ctx.invoiceNumber}`);
   if (ctx.balanceDue != null) {
     lines.push(ctx.balanceDue > 0 ? `Remaining balance: ${formatMoney(ctx.balanceDue)}` : "This invoice is now paid in full.");
@@ -83,9 +95,33 @@ function buildReceiptBody(ctx: ReceiptContext): string {
   return lines.join("\n");
 }
 
+/** Staff-facing failure note. Never stores the raw processor sentence. */
+export function staffPaymentFailureNote(label: string, reason: string | null): string {
+  const text = (reason ?? "").toLowerCase();
+  let detail = "The payment processor declined this payment. Nothing was collected.";
+  if (text.includes("insufficient")) {
+    detail = "The bank reported insufficient funds. Nothing was collected.";
+  } else if (text.includes("microdeposit") || text.includes("verify")) {
+    detail = "The bank account still needs verification. Nothing was collected.";
+  } else if (text.includes("declin")) {
+    detail = "The card was declined. Nothing was collected.";
+  } else if (text.includes("expired")) {
+    detail = "The card is expired. Nothing was collected.";
+  }
+  return `Payment failed for ${label}. ${detail}`;
+}
+
 /** Posted on checkout.session.completed / a settled ACH payment. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function postPaymentReceivedReceipt(admin: any, venueId: string, clientId: string, scheduleId: string, paidAmount: number, method: "card" | "us_bank_account"): Promise<void> {
+export async function postPaymentReceivedReceipt(
+  admin: any,
+  venueId: string,
+  clientId: string,
+  scheduleId: string,
+  paidAmount: number,
+  method: "card" | "us_bank_account",
+  fee?: { amount: number; taxAmount: number; label: string | null },
+): Promise<void> {
   const { data: sch } = await admin.from("payment_schedules").select("invoice_id").eq("id", scheduleId).maybeSingle();
   let invoiceNumber: string | null = null;
   let balanceDue: number | null = null;
@@ -103,8 +139,14 @@ export async function postPaymentReceivedReceipt(admin: any, venueId: string, cl
     .limit(1)
     .maybeSingle();
 
+  const feeAmount = Math.max(0, Number(fee?.amount ?? 0));
+  const feeTaxAmount = Math.max(0, Number(fee?.taxAmount ?? 0));
+  const installmentAmount = Math.max(0, Math.round((paidAmount - feeAmount - feeTaxAmount) * 100) / 100);
   const body = buildReceiptBody({
-    paidAmount,
+    installmentAmount,
+    feeAmount,
+    feeTaxAmount,
+    feeLabel: fee?.label ?? null,
     invoiceNumber,
     balanceDue,
     nextDueLabel: next?.label ?? null,
@@ -120,7 +162,7 @@ export async function postPaymentReceivedReceipt(admin: any, venueId: string, cl
     p_event_id: null,
     p_type: "payment_received",
     p_title: "Payment received",
-    p_body: `A payment of ${formatMoney(paidAmount)} was received.`,
+    p_body: `A payment of ${formatMoney(installmentAmount + feeAmount + feeTaxAmount)} was received.`,
     p_link: "/payments",
     p_emoji: "💳",
   });
@@ -181,7 +223,7 @@ export async function postPaymentFailedMessage(
       admin,
       venueId,
       clientId,
-      `Payment processor detail for ${label}: ${reason}`,
+      staffPaymentFailureNote(label, reason),
       "internal_note",
     );
   }

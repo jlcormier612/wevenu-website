@@ -41,6 +41,7 @@ async function paymentLinesForClient(clientId: string) {
       dueDate: line.dueDate,
       label: line.label,
       invoiceId: d.invoiceId,
+      invoiceNumber: invoice?.invoiceNumber ?? null,
       invoiceTotal: invoice?.total ?? null,
       invoiceBalanceDue: invoice?.balanceDue ?? null,
     }));

@@ -128,6 +128,8 @@ export type PaymentScheduleSummary = PaymentSchedule & {
   partiallyRefundedCount: number;
   pendingCount: number;
   scheduleStatus: "complete" | "attention" | "on_track" | "no_payments";
+  /** Collected above the schedule total. Shown on the payments list. */
+  overpaid: number;
 };
 
 /**
@@ -167,6 +169,8 @@ export type MarkPaidInput = {
   /** Method fee stored separately from the installment paid amount. */
   methodFeeAmount?: number;
   methodFeeKind?: "card" | "venmo_zelle" | null;
+  /** Tax collected on the method fee. Not part of the installment. */
+  methodFeeTaxAmount?: number;
 };
 
 export type OfflinePaymentRecordResult = {

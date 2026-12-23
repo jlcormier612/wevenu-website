@@ -32,6 +32,12 @@ export async function enqueueQuickBooksSync(
   if (!isQuickBooksConfigured()) return;
   try {
     const admin = createAdminClient();
+    const { data: connection } = await admin
+      .from("quickbooks_connections")
+      .select("id")
+      .eq("venue_id", venueId)
+      .maybeSingle();
+    if (!connection?.id) return;
     const payloadHash = hashPayload(payload);
     await repo.enqueueSync(admin, { venueId, entityType, entityId, payloadHash });
     await setPendingStatus(admin, entityType, entityId);

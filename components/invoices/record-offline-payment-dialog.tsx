@@ -24,6 +24,7 @@ import {
   DEFAULT_PAYMENT_FEES_PREFS,
   feeForOfflineMethod,
   methodFeeLabel,
+  methodFeeTaxAmount,
   type VenuePaymentFeesPrefs,
 } from "@/lib/payments/method-fees";
 import { formatCurrency } from "@/lib/invoices/constants";
@@ -49,6 +50,7 @@ export function RecordOfflinePaymentDialog({
   onRecorded,
   acceptedMethods,
   paymentFees,
+  taxRatePercent = null,
 }: {
   invoiceId: string;
   open: boolean;
@@ -57,6 +59,8 @@ export function RecordOfflinePaymentDialog({
   /** Venue-accepted offline methods (check/cash/ach/other). Falls back to all offline methods. */
   acceptedMethods?: string[] | null;
   paymentFees?: VenuePaymentFeesPrefs | null;
+  /** Invoice percent tax rate, used only when fees are marked taxable. */
+  taxRatePercent?: number | null;
 }) {
   const [loading, setLoading] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -90,6 +94,7 @@ export function RecordOfflinePaymentDialog({
   const feePreview = Number.isFinite(amountNumPreview) && amountNumPreview > 0
     ? feeForOfflineMethod(fees, amountNumPreview, method)
     : { feeAmount: 0, feeKind: null, totalReceived: 0 };
+  const feeTaxPreview = methodFeeTaxAmount(feePreview.feeAmount, taxRatePercent, fees.feeTaxable);
 
   React.useEffect(() => {
     if (!open) return;
@@ -280,8 +285,11 @@ export function RecordOfflinePaymentDialog({
                   <p>
                     {methodFeeLabel(feePreview.feeKind)}: {money(feePreview.feeAmount)}
                   </p>
+                  {feeTaxPreview > 0 ? (
+                    <p>Tax on {methodFeeLabel(feePreview.feeKind).toLowerCase()}: {money(feeTaxPreview)}</p>
+                  ) : null}
                   <p className="font-medium">
-                    Total received: {money(feePreview.totalReceived)}
+                    Total received: {money(feePreview.totalReceived + feeTaxPreview)}
                   </p>
                   <p className="text-muted-foreground">
                     The installment is marked paid for the installment amount. The fee is stored separately.

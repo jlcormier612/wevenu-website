@@ -110,7 +110,8 @@ export async function handlePaymentIntentSucceeded(
   const method = paymentMethodTypeFrom(pi);
   const paidAmount = pi.amount_received / 100;
   const feeAmount = Math.max(0, Number(pi.metadata?.htc_method_fee_amount ?? 0));
-  const installmentCollected = Math.max(0, Math.round((paidAmount - feeAmount) * 100) / 100);
+  const feeTaxAmount = Math.max(0, Number(pi.metadata?.htc_method_fee_tax_amount ?? 0));
+  const installmentCollected = Math.max(0, Math.round((paidAmount - feeAmount - feeTaxAmount) * 100) / 100);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: scheduleRow } = await (admin as any).from("payment_schedules")
@@ -245,7 +246,12 @@ export async function handlePaymentIntentSucceeded(
   }
 
   if (clientId) {
-    await postPaymentReceivedReceipt(admin, venueId, clientId, scheduleId, paidAmount, method);
+    const feeKind = pi.metadata?.htc_method_fee_kind === "venmo_zelle" ? "Venmo / Zelle fee" : feeAmount > 0 ? "Card fee" : null;
+    await postPaymentReceivedReceipt(admin, venueId, clientId, scheduleId, paidAmount, method, {
+      amount: feeAmount,
+      taxAmount: feeTaxAmount,
+      label: feeKind,
+    });
   }
 }
 
@@ -377,6 +383,7 @@ export async function handleCheckoutSessionCompleted(
 
   const { replaceAutopayMethodFromSetup } = await import("@/lib/payments/autopay-service");
   const replaced = await replaceAutopayMethodFromSetup(session);
+  if (replaced.handled && replaced.pendingVerification) return;
   if (replaced.handled && !replaced.ok) {
     throw new Error(replaced.message ?? "Autopay method replacement failed.");
   }

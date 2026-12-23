@@ -51,3 +51,33 @@ export function capturedInstallmentExceedsBalance(input: {
 }): boolean {
   return roundMoney(input.installmentCollected) > roundMoney(input.invoiceBalanceDue) + MONEY_EPS;
 }
+
+/** Client-facing checkout refusal. Draft and void must not read as already paid. */
+export function checkoutNotPayableMessage(input: {
+  itemStatus: string;
+  invoiceStatus?: string | null;
+  isCoupleVisible?: boolean | null;
+}): string {
+  if (input.invoiceStatus === "draft") {
+    return "This invoice is still a draft and is not available for payment.";
+  }
+  if (input.invoiceStatus === "void") {
+    return "This invoice has been voided and cannot be paid.";
+  }
+  if (input.isCoupleVisible === false) {
+    return "This invoice is not available for payment.";
+  }
+  if (input.itemStatus === "processing") {
+    return "This bank payment is still processing.";
+  }
+  if (input.itemStatus === "paid" || input.itemStatus === "waived") {
+    return "This payment has already been handled.";
+  }
+  return "This payment cannot be collected right now.";
+}
+
+export function staffCollectionBlockedMessage(invoiceStatus: string | null | undefined): string | null {
+  if (invoiceStatus === "draft") return "A draft invoice cannot accept a recorded payment.";
+  if (invoiceStatus === "void") return "A voided invoice cannot accept a recorded payment.";
+  return null;
+}

@@ -17,6 +17,11 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AutopayControls, AutopayOptIn, AutopayReplaceReturn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
 import { pickNextOpenPaymentLine, resolveAmountDueNow } from "@/lib/invoices/amount-due-now";
+import { methodFeeTaxAmount } from "@/lib/payments/method-fees";
+import {
+  parseCheckoutReturnQuery,
+  resolveCheckoutNotice,
+} from "@/lib/portal/checkout-return-notice";
 import { formatCurrency } from "@/lib/invoices/constants";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import type { PortalContext } from "@/lib/portal/types";
@@ -28,6 +33,7 @@ type ScheduleLine = {
   status: string;
   obligationKind: string | null;
   paidAmount: number | null;
+  paidAt?: string | null;
   refundedAmount?: number | null;
   dueDate?: string | null;
   sortOrder?: number;
@@ -49,6 +55,7 @@ type SchedulePayload = {
     balanceDue: number;
     dueDate?: string | null;
     status?: string;
+    taxRatePercent?: number | null;
   }>;
   /** False when venue Stripe Connect is missing/not chargeable — Pay must not look actionable. */
   onlinePaymentsReady?: boolean;
@@ -61,6 +68,7 @@ type SchedulePayload = {
   autopayOffered?: boolean;
   autopay?: PortalAutopayRow[];
   cardFee?: { enabled?: boolean; percent?: number | null };
+  feeTaxable?: boolean;
   coupleWorkspaceReady?: boolean;
 };
 
@@ -97,6 +105,8 @@ export function PaymentAccessShell({
   const searchParams = useSearchParams();
   const paymentState = searchParams.get("payment");
   const requestedItemId = searchParams.get("item");
+  const requestedInvoiceId = searchParams.get("invoice");
+  const checkoutReturn = parseCheckoutReturnQuery(paymentState);
   const [loading, setLoading] = React.useState(true);
   const [paying, setPaying] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -130,8 +140,11 @@ export function PaymentAccessShell({
                   label: l.label ?? undefined,
                 })),
               );
-          const stillOpen = target ? !isClosed(target.status) : lines.some((l) => !isClosed(l.status));
-          if (stillOpen && attempts < 6) {
+          const stillOpen = target
+            ? !isClosed(target.status)
+            : lines.some((l) => !isClosed(l.status));
+          const stillProcessing = target?.status === "processing" || lines.some((l) => l.status === "processing");
+          if ((stillOpen || stillProcessing) && attempts < (stillProcessing ? 40 : 6)) {
             attempts += 1;
             window.setTimeout(() => {
               if (!cancelled) void load();
@@ -152,14 +165,33 @@ export function PaymentAccessShell({
     };
   }, [token, paymentState, requestedItemId]);
 
-  const schedules = data?.schedules ?? [];
+  const schedules = (data?.schedules ?? []).filter((row) =>
+    requestedInvoiceId ? row.invoiceId === requestedInvoiceId : true,
+  );
   const schedule = requestedItemId
     ? schedules.find((row) => row.lineItems.some((line) => line.id === requestedItemId)) ?? null
     : schedules.length === 1
       ? schedules[0] ?? null
       : null;
   const lines = schedule?.lineItems ?? [];
-  const showInvoiceList = !requestedItemId && schedules.length > 1;
+  const showInvoiceList = !requestedItemId && !requestedInvoiceId && schedules.length > 1;
+  const checkoutNotice = resolveCheckoutNotice({
+    checkoutReturn,
+    lineItems: loading
+      ? null
+      : (requestedItemId
+          ? lines.filter((line) => line.id === requestedItemId)
+          : lines
+        ).map((line) => ({
+          id: line.id,
+          status: line.status,
+          amount: line.amount,
+          paidAmount: line.paidAmount,
+          paidAt: line.paidAt ?? null,
+          refundedAmount: line.refundedAmount ?? null,
+        })),
+    baseline: null,
+  });
 
   const boundLine = requestedItemId
     ? lines.find((l) => l.id === requestedItemId) ?? null
@@ -211,8 +243,9 @@ export function PaymentAccessShell({
   // Stripe success redirect can race the webhook. Only optimistic-adjust while
   // SoT still shows nothing paid for the requested/next line.
   const webhookPending =
-    paymentState === "success" &&
+    checkoutNotice === "confirming" &&
     Boolean(payableLine) &&
+    payableLine?.status !== "processing" &&
     (boundLine
       ? Number(boundLine.paidAmount || 0) === 0 && !isClosed(boundLine.status)
       : paidTotal === 0);
@@ -248,6 +281,11 @@ export function PaymentAccessShell({
   const feeAmount = feeOn
     ? Math.round(payableAmount * cardFeePercent * 100) / 10000
     : 0;
+  const feeTaxAmount = methodFeeTaxAmount(
+    feeAmount,
+    invoice?.taxRatePercent ?? null,
+    data?.feeTaxable === true,
+  );
 
   async function payNow(choice: "credit_card" | "debit_or_prepaid" | "bank_transfer") {
     if (!payableLine || !onlinePaymentsReady || !(payableAmount > 0)) return;
@@ -274,8 +312,8 @@ export function PaymentAccessShell({
 
   const confirmed =
     boundAlreadyPaid ||
-    paymentState === "success" ||
-    (payableLine == null && paidTotal > 0 && !requestedItemId);
+    checkoutNotice === "confirmed" ||
+    (payableLine == null && paidTotal > 0 && !requestedItemId && checkoutReturn !== "success");
 
   return (
     <div className="min-h-screen bg-[#F7F5F1] text-foreground">
@@ -329,6 +367,14 @@ export function PaymentAccessShell({
             <p className="text-sm text-muted-foreground">Choose the invoice you want to pay.</p>
             {schedules.map((row) => {
               const rowInvoice = data?.invoices?.find((item) => item.id === row.invoiceId);
+              const rowPaid = row.lineItems.reduce((sum, line) => {
+                if (line.status !== "paid" && line.status !== "partially_paid" && line.status !== "partially_refunded" && line.status !== "refunded") {
+                  return sum;
+                }
+                const paid = Number(line.paidAmount) || (line.status === "paid" ? line.amount : 0);
+                return sum + Math.max(0, paid - Number(line.refundedAmount ?? 0));
+              }, 0);
+              const rowOverpaid = Math.max(0, Math.round((rowPaid - Number(rowInvoice?.total ?? row.totalAmount)) * 100) / 100);
               const open = pickNextOpenPaymentLine(row.lineItems.map((line) => ({
                 ...line,
                 dueDate: line.dueDate ?? null,
@@ -342,13 +388,20 @@ export function PaymentAccessShell({
                   <p className="mt-1 text-sm text-muted-foreground">
                     Balance {formatCurrency(rowInvoice?.balanceDue ?? 0)}
                   </p>
+                  {rowOverpaid > 0 ? (
+                    <p className="mt-1 text-sm font-medium text-heading">
+                      Overpaid {formatCurrency(rowOverpaid)}
+                    </p>
+                  ) : null}
                   {open ? (
                     <a
                       className="mt-3 inline-flex text-sm font-medium underline"
-                      href={`/p/${token}?item=${encodeURIComponent(open.id)}`}
+                      href={`/p/${token}?invoice=${encodeURIComponent(row.invoiceId ?? "")}&item=${encodeURIComponent(open.id)}`}
                     >
                       View and pay
                     </a>
+                  ) : rowOverpaid > 0 ? (
+                    <p className="mt-2 text-sm text-muted-foreground">This invoice is overpaid. Nothing more is due.</p>
                   ) : (
                     <p className="mt-2 text-sm text-muted-foreground">Nothing is due on this invoice.</p>
                   )}
@@ -418,7 +471,21 @@ export function PaymentAccessShell({
               </div>
             </div>
 
-            {confirmed ? (
+            {checkoutNotice === "confirming" ? (
+              <div className="space-y-2 rounded-2xl border border-border bg-white p-6 shadow-sm">
+                <p className="text-sm font-semibold text-heading">Confirming your payment</p>
+                <p className="text-sm text-muted-foreground">
+                  Checkout finished. Your balance updates when the payment is confirmed.
+                </p>
+              </div>
+            ) : checkoutNotice === "processing" ? (
+              <div className="space-y-2 rounded-2xl border border-border bg-white p-6 shadow-sm">
+                <p className="text-sm font-semibold text-heading">Payment processing</p>
+                <p className="text-sm text-muted-foreground">
+                  Your bank payment is processing. It is not marked paid until it clears.
+                </p>
+              </div>
+            ) : confirmed ? (
               <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
                 <p className="text-sm font-semibold text-emerald-700">Payment received</p>
                 <p className="text-sm text-muted-foreground">
@@ -484,6 +551,9 @@ export function PaymentAccessShell({
                         <p className="text-sm text-muted-foreground">
                           Choose how you&apos;ll pay. Credit cards include a {cardFeePercent}% fee. Debit cards,
                           prepaid cards, and bank transfers do not.
+                          {feeTaxAmount > 0
+                            ? ` Tax on the card fee is ${formatCurrency(feeTaxAmount)}.`
+                            : ""}
                         </p>
                         <Button
                           type="button"

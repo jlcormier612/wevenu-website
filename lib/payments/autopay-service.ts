@@ -121,6 +121,7 @@ export async function listPortalAutopay(
   venueId: string,
   clientId: string,
 ): Promise<Array<{ scheduleId: string; status: EnrollmentRow["status"]; methodType: EnrollmentRow["payment_method_type"] }>> {
+  await completePendingAutopayReplace(venueId, clientId);
   const admin = createAdminClient();
   const { data } = await admin
     .from("payment_autopay_enrollments")
@@ -242,7 +243,7 @@ export async function enrollAutopayFromSucceededPayment(input: {
 
 export async function replaceAutopayMethodFromSetup(
   session: Stripe.Checkout.Session,
-): Promise<{ handled: boolean; ok: boolean; message?: string }> {
+): Promise<{ handled: boolean; ok: boolean; pendingVerification?: boolean; message?: string }> {
   const meta = session.metadata ?? {};
   if (meta.htc_kind !== "autopay_replace") return { handled: false, ok: false };
   const venueId = meta.htc_venue_id;
@@ -264,6 +265,23 @@ export async function replaceAutopayMethodFromSetup(
   const setupId = typeof session.setup_intent === "string" ? session.setup_intent : session.setup_intent?.id;
   if (!setupId) return { handled: true, ok: false, message: "The saved method could not be updated." };
   const setup = await stripe.setupIntents.retrieve(setupId, {}, { stripeAccount: venue.stripe_account_id });
+  if (setup.status !== "succeeded") {
+    await admin
+      .from("payment_autopay_enrollments")
+      .update({
+        pending_replace_setup_intent_id: setup.id,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("venue_id", venueId)
+      .eq("schedule_id", scheduleId)
+      .eq("client_id", clientId);
+    return {
+      handled: true,
+      ok: false,
+      pendingVerification: true,
+      message: "This bank account still needs verification. Your previous payment method is unchanged.",
+    };
+  }
   const pmId = typeof setup.payment_method === "string" ? setup.payment_method : setup.payment_method?.id;
   const customerId = typeof session.customer === "string" ? session.customer : session.customer?.id;
   if (!pmId || !customerId) {
@@ -305,7 +323,51 @@ export async function replaceAutopayMethodFromSetup(
       status: line.status,
     }))),
   });
+  await admin
+    .from("payment_autopay_enrollments")
+    .update({ pending_replace_setup_intent_id: null, updated_at: new Date().toISOString() })
+    .eq("venue_id", venueId)
+    .eq("schedule_id", scheduleId);
   return { handled: true, ok: true };
+}
+
+/** Finish a bank replace after Stripe verification succeeds. Leaves the saved method unchanged until then. */
+export async function completePendingAutopayReplace(venueId: string, clientId: string): Promise<void> {
+  if (!isStripeConfigured()) return;
+  const admin = createAdminClient();
+  const venue = await loadVenueStripe(admin, venueId);
+  if (!venue?.stripe_account_id) return;
+  const { data } = await admin
+    .from("payment_autopay_enrollments")
+    .select("schedule_id, client_id, pending_replace_setup_intent_id, stripe_customer_id")
+    .eq("venue_id", venueId)
+    .eq("client_id", clientId)
+    .not("pending_replace_setup_intent_id", "is", null);
+  const stripe = getStripeClient();
+  for (const row of (data ?? []) as Array<{
+    schedule_id: string;
+    client_id: string;
+    pending_replace_setup_intent_id: string | null;
+    stripe_customer_id: string;
+  }>) {
+    if (!row.pending_replace_setup_intent_id) continue;
+    const setup = await stripe.setupIntents.retrieve(
+      row.pending_replace_setup_intent_id,
+      {},
+      { stripeAccount: venue.stripe_account_id },
+    );
+    if (setup.status !== "succeeded") continue;
+    await replaceAutopayMethodFromSetup({
+      metadata: {
+        htc_kind: "autopay_replace",
+        htc_venue_id: venueId,
+        htc_client_id: row.client_id,
+        htc_schedule_id: row.schedule_id,
+      },
+      setup_intent: setup.id,
+      customer: row.stripe_customer_id,
+    } as unknown as Stripe.Checkout.Session);
+  }
 }
 
 export async function completeAutopayReplaceFromReturn(input: {
@@ -502,6 +564,14 @@ export async function createAutopayReplaceCheckout(input: {
         htc_client_id: session.clientId,
         htc_schedule_id: input.scheduleId,
       },
+      setup_intent_data: {
+        metadata: {
+          htc_kind: "autopay_replace",
+          htc_venue_id: session.venueId,
+          htc_client_id: session.clientId,
+          htc_schedule_id: input.scheduleId,
+        },
+      },
       success_url: `${appUrl}/p/${input.token}?autopay_replace=1&session_id={CHECKOUT_SESSION_ID}#payments`,
       cancel_url: `${appUrl}/p/${input.token}?payment=cancelled#payments`,
     },
@@ -633,6 +703,26 @@ async function chargeOneLine(input: {
       : Number(input.enrollment.accepted_card_fee_percent),
   });
   if (!(plan.installmentAmount > 0)) return "skipped";
+  const { data: scheduleInvoice } = await input.admin
+    .from("payment_schedules")
+    .select("invoice_id")
+    .eq("id", input.enrollment.schedule_id)
+    .eq("venue_id", input.enrollment.venue_id)
+    .maybeSingle<{ invoice_id: string | null }>();
+  const { data: venuePrefsRow } = await input.admin
+    .from("venues")
+    .select("commercial_booking_prefs")
+    .eq("id", input.enrollment.venue_id)
+    .maybeSingle<{ commercial_booking_prefs: unknown }>();
+  const feePrefs = normalizeCommercialBookingPrefs(venuePrefsRow?.commercial_booking_prefs ?? null).paymentFees;
+  const { loadInvoicePercentTaxRate } = await import("@/lib/payments/fee-tax");
+  const { methodFeeTaxAmount } = await import("@/lib/payments/method-fees");
+  const feeTax = methodFeeTaxAmount(
+    plan.feeAmount,
+    feePrefs.feeTaxable ? await loadInvoicePercentTaxRate(input.admin, input.enrollment.venue_id, scheduleInvoice?.invoice_id) : null,
+    feePrefs.feeTaxable,
+  );
+  const chargeTotal = Math.round((plan.chargeTotal + feeTax) * 100) / 100;
   if (plan.installmentAmount + 0.001 < remaining) {
     await input.admin
       .from("payment_autopay_enrollments")
@@ -665,14 +755,14 @@ async function chargeOneLine(input: {
     input.enrollment.venue_id,
     input.line.id,
     existing?.stripe_payment_intent_id ?? `autopay:${input.line.id}`,
-    { amount: plan.feeAmount, kind: plan.feeKind },
+    { amount: plan.feeAmount, kind: plan.feeKind, taxAmount: feeTax },
   );
 
   const stripe = getStripeClient();
   try {
     const intent = await stripe.paymentIntents.create(
       {
-        amount: Math.round(plan.chargeTotal * 100),
+        amount: Math.round(chargeTotal * 100),
         currency: "usd",
         customer: input.enrollment.stripe_customer_id,
         payment_method: input.enrollment.stripe_payment_method_id,
@@ -687,6 +777,7 @@ async function chargeOneLine(input: {
           htc_schedule_id: input.enrollment.schedule_id,
           htc_method_fee_amount: String(plan.feeAmount),
           htc_method_fee_kind: plan.feeKind ?? "",
+          htc_method_fee_tax_amount: String(feeTax),
         },
       },
       {

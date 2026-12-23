@@ -21,7 +21,8 @@ export type VenuePaymentFeesPrefs = {
   venmoZelleFeeAcknowledgedAt: string | null;
   /**
    * When false (default), method fees stay out of rental tax.
-   * When true, the venue has marked fees taxable (application is separate).
+   * When true, a collected method fee is taxed at the invoice tax rate.
+   * Fee tax is collected with the fee and is not added to the invoice balance.
    */
   feeTaxable: boolean;
 };
@@ -177,4 +178,16 @@ export function methodFeeLabel(kind: PaymentMethodFeeKind | null | undefined): s
   if (kind === "card") return "Card fee";
   if (kind === "venmo_zelle") return "Venmo / Zelle fee";
   return "Payment fee";
+}
+
+/** Tax on a method fee. Zero unless the venue marked fees taxable and the invoice has a percent tax rate. */
+export function methodFeeTaxAmount(
+  feeAmount: number,
+  taxRatePercent: number | null | undefined,
+  feeTaxable: boolean,
+): number {
+  const fee = roundMoney(Math.max(0, feeAmount));
+  const rate = taxRatePercent == null ? 0 : Number(taxRatePercent);
+  if (!feeTaxable || !(fee > 0) || !Number.isFinite(rate) || !(rate > 0)) return 0;
+  return roundMoney((fee * rate) / 100);
 }

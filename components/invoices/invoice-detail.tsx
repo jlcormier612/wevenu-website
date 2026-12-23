@@ -370,6 +370,9 @@ export function InvoiceDetail({
         onRecorded={() => router.refresh()}
         acceptedMethods={venue.commercialBookingPrefs?.acceptedPaymentMethods ?? null}
         paymentFees={venue.commercialBookingPrefs?.paymentFees ?? null}
+        taxRatePercent={
+          invoice.lineItems.find((line) => line.type === "tax" && line.taxRateMode === "percent")?.taxRateValue ?? null
+        }
       />
       <CreditOverpaymentDialog
         key={creditOverpaymentOpen ? `open-${unresolved}` : "closed"}

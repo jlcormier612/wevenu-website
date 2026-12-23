@@ -100,6 +100,7 @@ export async function getPaymentSchedules(): Promise<PaymentScheduleSummary[]> {
       partiallyRefundedCount: items.filter((i) => i.status === "partially_refunded").length,
       pendingCount: items.filter((i) => i.status === "pending").length,
       scheduleStatus: deriveScheduleStatus(items),
+      overpaid: Math.max(0, Math.round((totalPaid - s.totalAmount) * 100) / 100),
     } as PaymentScheduleSummary;
   });
 }
@@ -747,7 +748,41 @@ export async function markLineItemPaid(itemId: string, scheduleId: string, input
   const errors = validateMarkPaidInput(input);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const result = await withVenue(async (supabase, venueId) => {
-    const marked = await repo.markItemPaid(supabase, venueId, itemId, input);
+    const { data: scheduleRow } = await supabase.from("payment_schedules")
+      .select("invoice_id")
+      .eq("id", scheduleId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{ invoice_id: string | null }>();
+    if (scheduleRow?.invoice_id) {
+      const { data: invoiceRow } = await supabase.from("invoices")
+        .select("status")
+        .eq("id", scheduleRow.invoice_id)
+        .eq("venue_id", venueId)
+        .maybeSingle<{ status: string }>();
+      const { staffCollectionBlockedMessage } = await import("@/lib/payments/collectible");
+      const blocked = staffCollectionBlockedMessage(invoiceRow?.status ?? null);
+      if (blocked) return { ok: false, message: blocked } as PaymentActionResult;
+    }
+    let paidInput = input;
+    const feeAmount = Math.max(0, Number(input.methodFeeAmount ?? 0));
+    if (feeAmount > 0 && scheduleRow?.invoice_id) {
+      const { normalizeCommercialBookingPrefs } = await import("@/lib/booking-journey/venue-prefs");
+      const { methodFeeTaxAmount } = await import("@/lib/payments/method-fees");
+      const { loadInvoicePercentTaxRate } = await import("@/lib/payments/fee-tax");
+      const { data: venueRow } = await supabase.from("venues")
+        .select("commercial_booking_prefs")
+        .eq("id", venueId)
+        .maybeSingle<{ commercial_booking_prefs: unknown }>();
+      const prefs = normalizeCommercialBookingPrefs(venueRow?.commercial_booking_prefs ?? null);
+      const taxRate = prefs.paymentFees.feeTaxable
+        ? await loadInvoicePercentTaxRate(supabase, venueId, scheduleRow.invoice_id)
+        : null;
+      paidInput = {
+        ...input,
+        methodFeeTaxAmount: methodFeeTaxAmount(feeAmount, taxRate, prefs.paymentFees.feeTaxable),
+      };
+    }
+    const marked = await repo.markItemPaid(supabase, venueId, itemId, paidInput, scheduleId);
     if (!marked.ok) return marked as PaymentActionResult;
 
     const amountRecorded = marked.amountRecorded;
@@ -894,7 +929,7 @@ export async function refundLineItem_(
     // stripe_payment_intent_id) keeps TR-M3's original ledger-only path,
     // untouched.
     const { data: itemRow } = await supabase.from("payment_line_items")
-      .select("stripe_payment_intent_id, paid_amount, amount, refunded_amount, method_fee_amount, method_fee_refunded_amount, status")
+      .select("stripe_payment_intent_id, paid_amount, amount, refunded_amount, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount, status")
       .eq("id", itemId).eq("venue_id", venueId)
       .maybeSingle<{
         stripe_payment_intent_id: string | null;
@@ -903,6 +938,8 @@ export async function refundLineItem_(
         refunded_amount: number | null;
         method_fee_amount: number | null;
         method_fee_refunded_amount: number | null;
+        method_fee_tax_amount: number | null;
+        method_fee_tax_refunded_amount: number | null;
         status: string;
       }>();
     if (!itemRow) return { ok: false, message: "Payment not found." } as PaymentActionResult;
@@ -915,7 +952,12 @@ export async function refundLineItem_(
       Number(itemRow.method_fee_amount ?? 0) - Number(itemRow.method_fee_refunded_amount ?? 0),
     );
     const feeWithThisRefund = wouldFullyRefund ? feeLeft : 0;
-    const stripeRefundTotal = Math.round((refundAmount + feeWithThisRefund) * 100) / 100;
+    const feeTaxLeft = Math.max(
+      0,
+      Number(itemRow.method_fee_tax_amount ?? 0) - Number(itemRow.method_fee_tax_refunded_amount ?? 0),
+    );
+    const feeTaxWithThisRefund = wouldFullyRefund ? feeTaxLeft : 0;
+    const stripeRefundTotal = Math.round((refundAmount + feeWithThisRefund + feeTaxWithThisRefund) * 100) / 100;
 
     if (itemRow.stripe_payment_intent_id) {
       const { data: v } = await supabase.from("venues").select("stripe_account_id").eq("id", venueId)

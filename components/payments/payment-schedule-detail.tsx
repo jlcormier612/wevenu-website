@@ -332,6 +332,7 @@ function LineItemRow({
   planLocked = false,
   acceptedMethods,
   invoiceBalanceDue = null,
+  invoiceCollectible = true,
 }: {
   item: PaymentLineItem;
   scheduleId: string;
@@ -345,6 +346,8 @@ function LineItemRow({
   planLocked?: boolean;
   acceptedMethods?: string[] | null;
   invoiceBalanceDue?: number | null;
+  /** False for draft and void invoices — Record payment must not be offered. */
+  invoiceCollectible?: boolean;
 }) {
   const [editMode, setEditMode] = React.useState(false);
   const [payMode, setPayMode] = React.useState(false);
@@ -553,7 +556,7 @@ function LineItemRow({
         </div>
 
         {/* Actions */}
-        {!isPaid && !isCancelled && !isRefunded && !isPartiallyRefunded && !isProcessing && (
+        {!isPaid && !isCancelled && !isRefunded && !isPartiallyRefunded && !isProcessing && invoiceCollectible && (
           <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
             <Button type="button" size="sm" className="h-7 px-2 text-xs"
               onClick={() => setPayMode(true)} disabled={cancelPending || payMode}>
@@ -694,6 +697,11 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
                 <span className={invoice.balanceDue > 0 ? "text-destructive" : "text-success"}>
                   Balance due: <span className="font-medium">{formatCurrency(invoice.balanceDue)}</span>
                 </span>
+                {schedule.totalPaid - invoice.total > 0.009 ? (
+                  <span className="text-heading">
+                    Overpaid: <span className="font-medium">{formatCurrency(schedule.totalPaid - invoice.total)}</span>
+                  </span>
+                ) : null}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -868,7 +876,8 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
               onUpdate={handleItemUpdate} onMarkPaid={handleMarkPaid} onDelete={handleDelete}
               currentUserRole={currentUserRole} planLocked={planHasActivity}
               acceptedMethods={acceptedPaymentMethods}
-              invoiceBalanceDue={invoice?.balanceDue ?? null} />
+              invoiceBalanceDue={invoice?.balanceDue ?? null}
+              invoiceCollectible={invoice?.status !== "draft" && invoice?.status !== "void"} />
           ))}
           {showAdd && !planHasActivity && (
             <div className="space-y-2">

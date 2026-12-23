@@ -41,6 +41,7 @@ function schedule(
     partiallyRefundedCount: 0,
     pendingCount: 4,
     scheduleStatus: "on_track",
+    overpaid: 0,
     ...overrides,
   };
 }
