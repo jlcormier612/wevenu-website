@@ -222,10 +222,10 @@ export function PaymentAccessShell({
     id: l.id,
   }));
 
-  // Bound email link → that obligation only (if still open).
+  // Bound email link → that obligation only (if still open and not already debiting).
   // Unbound → amount-due-now (venue business day), never a future installment.
   let payableLine: ScheduleLine | null = null;
-  if (boundLine && !isClosed(boundLine.status) && Number(boundLine.amount) > 0) {
+  if (boundLine && !isClosed(boundLine.status) && boundLine.status !== "processing" && Number(boundLine.amount) > 0) {
     payableLine = boundLine;
   } else if (!requestedItemId && data?.businessToday) {
     const due = resolveAmountDueNow({
@@ -235,20 +235,19 @@ export function PaymentAccessShell({
     });
     if (due.kind === "next_installment") {
       const open = pickNextOpenPaymentLine(mappedLines);
-      payableLine = open ? lines.find((l) => l.id === open.id) ?? null : null;
+      const openLine = open ? lines.find((l) => l.id === open.id) ?? null : null;
+      payableLine = openLine?.status === "processing" ? null : openLine;
     }
   }
 
   const boundAlreadyPaid = Boolean(boundLine && isClosed(boundLine.status));
-  // Stripe success redirect can race the webhook. Only optimistic-adjust while
-  // SoT still shows nothing paid for the requested/next line.
-  const webhookPending =
-    checkoutNotice === "confirming" &&
-    Boolean(payableLine) &&
-    payableLine?.status !== "processing" &&
-    (boundLine
-      ? Number(boundLine.paidAmount || 0) === 0 && !isClosed(boundLine.status)
-      : paidTotal === 0);
+  // Checkout can return success before the bank debit starts (microdeposit
+  // verification) or while the webhook is still in flight. Ledger amounts stay
+  // authoritative until the line is paid or processing.
+  const bankPaymentProcessing =
+    checkoutNotice === "processing" ||
+    boundLine?.status === "processing" ||
+    (!requestedItemId && lines.some((line) => line.status === "processing"));
   const payableAmount = payableLine
     ? Math.min(
         payableLine.status === "partially_paid"
@@ -257,9 +256,7 @@ export function PaymentAccessShell({
         Math.max(0, balanceDue),
       )
     : 0;
-  const displayRemaining = webhookPending
-    ? Math.max(0, balanceDue - payableAmount)
-    : balanceDue;
+  const displayRemaining = balanceDue;
   const invoiceLabel = invoiceHumanLabel({
     displayName: invoice?.displayName ?? schedule?.title,
     invoiceNumber: invoice?.invoiceNumber ?? "Invoice",
@@ -443,11 +440,7 @@ export function PaymentAccessShell({
                     Paid to date
                   </p>
                   <p className="mt-1 text-base font-semibold text-heading">
-                    {formatCurrency(
-                      webhookPending
-                        ? paidTotal + payableAmount
-                        : paidTotal,
-                    )}
+                    {formatCurrency(paidTotal)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-muted/40 p-3">
@@ -478,7 +471,7 @@ export function PaymentAccessShell({
                   Checkout finished. Your balance updates when the payment is confirmed.
                 </p>
               </div>
-            ) : checkoutNotice === "processing" ? (
+            ) : bankPaymentProcessing ? (
               <div className="space-y-2 rounded-2xl border border-border bg-white p-6 shadow-sm">
                 <p className="text-sm font-semibold text-heading">Payment processing</p>
                 <p className="text-sm text-muted-foreground">
@@ -645,9 +638,7 @@ export function PaymentAccessShell({
               ) : (
                 <div className="mt-4 divide-y divide-border">
                   {lines.map((l) => {
-                    const showPaid =
-                      isClosed(l.status) ||
-                      (webhookPending && payableLine?.id === l.id);
+                    const showPaid = isClosed(l.status);
                     return (
                       <div
                         key={l.id}

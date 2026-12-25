@@ -128,6 +128,9 @@ describe("money defect regressions", () => {
     assert.match(shell, /Payment processing/);
     assert.doesNotMatch(shell, /paymentState === "success" \|\|/);
     assert.match(shell, /checkoutNotice === "confirmed"/);
+    assert.doesNotMatch(shell, /paidTotal \+ payableAmount/);
+    assert.match(shell, /boundLine\.status !== "processing"/);
+    assert.match(shell, /bankPaymentProcessing/);
   });
 
   it("staff notes do not store the raw processor sentence", () => {

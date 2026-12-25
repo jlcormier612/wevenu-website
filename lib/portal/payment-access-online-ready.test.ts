@@ -39,10 +39,11 @@ describe("payment-access online payments readiness", () => {
     assert.match(section, /onlinePaymentsReady && \(item\.status === "pending"/);
   });
 
-  it("payment success race only optimistic-marks while paidTotal is still 0", () => {
+  it("payment success race does not rewrite paid totals before the ledger settles", () => {
     const shell = readFileSync(resolve("components/portal/payment-access-shell.tsx"), "utf8");
-    assert.match(shell, /webhookPending/);
-    assert.match(shell, /paidTotal === 0/);
+    assert.match(shell, /formatCurrency\(paidTotal\)/);
+    assert.doesNotMatch(shell, /webhookPending/);
+    assert.doesNotMatch(shell, /paidTotal \+ payableAmount/);
     assert.doesNotMatch(shell, /l\.status === "paid" \|\| paymentState === "success"/);
   });
 });
