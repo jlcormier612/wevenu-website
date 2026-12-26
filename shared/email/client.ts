@@ -127,6 +127,9 @@ export async function sendRawEmail(payload: RawEmailPayload): Promise<RawSendRes
     });
 
     if (!posted.ok) {
+      if (posted.kind === "blocked") {
+        return { ok: false, delivery: "failed", message: posted.message };
+      }
       if (posted.kind === "pacing") {
         console.error("[email] pacing blocked send", posted.code, posted.message);
         return { ok: false, delivery: "failed", message: posted.message };

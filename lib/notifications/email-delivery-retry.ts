@@ -28,6 +28,7 @@ export type DeliveryFailureCode =
   | "misconfigured"
   | "capacity"
   | "pacing_unavailable"
+  | "venue_blocked"
   | "unknown";
 
 export type DeliveryDisposition =
@@ -97,6 +98,7 @@ export function isTerminalDeliveryCode(code: DeliveryFailureCode | null | undefi
     || code === "configuration"
     || code === "disabled"
     || code === "misconfigured"
+    || code === "venue_blocked"
   );
 }
 

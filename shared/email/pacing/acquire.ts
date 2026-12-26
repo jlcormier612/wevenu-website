@@ -23,13 +23,18 @@ export type PacingAcquireOk = {
 
 export type PacingAcquireFail = {
   ok: false;
-  code: "capacity" | "pacing_unavailable";
+  code: "capacity" | "pacing_unavailable" | "venue_blocked";
   message: string;
   retryAfterSeconds?: number;
   retryUnsafe: boolean;
 };
 
 export type PacingAcquireResult = PacingAcquireOk | PacingAcquireFail;
+
+/** Who the email is for and from, for the per-venue message block. */
+export type SlotMessage = { recipients: string[]; venueName?: string };
+
+export type VenueBlockedResult = { granted: false; reason: "venue_blocked" };
 
 export type ResendSlotStore = {
   acquire(input: {
@@ -38,7 +43,8 @@ export type ResendSlotStore = {
     maxTotal: number;
     maxBulk: number;
     windowMs: number;
-  }): Promise<SlotAcquireResult>;
+    message?: SlotMessage;
+  }): Promise<SlotAcquireResult | VenueBlockedResult>;
 };
 
 /** In-memory store shared across simulated services in unit tests. */
@@ -72,7 +78,8 @@ async function postgresAcquire(input: {
   maxTotal: number;
   maxBulk: number;
   windowMs: number;
-}): Promise<SlotAcquireResult> {
+  message?: SlotMessage;
+}): Promise<SlotAcquireResult | VenueBlockedResult> {
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || "").replace(
     /\/$/,
     "",
@@ -82,22 +89,37 @@ async function postgresAcquire(input: {
     throw new Error("missing_supabase_for_pacing");
   }
 
-  const res = await fetch(`${url}/rest/v1/rpc/acquire_resend_send_slot`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      apikey: key,
-      "Content-Type": "application/json",
-      Prefer: "return=representation",
-    },
-    body: JSON.stringify({
-      p_priority: input.priority,
-      p_max_total: input.maxTotal,
-      p_max_bulk: input.maxBulk,
-      p_window_ms: input.windowMs,
-      p_now_ms: input.nowMs,
-    }),
-  });
+  const slotArgs = {
+    p_priority: input.priority,
+    p_max_total: input.maxTotal,
+    p_max_bulk: input.maxBulk,
+    p_window_ms: input.windowMs,
+    p_now_ms: input.nowMs,
+  };
+  const rpc = (name: string, args: Record<string, unknown>) =>
+    fetch(`${url}/rest/v1/rpc/${name}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${key}`,
+        apikey: key,
+        "Content-Type": "application/json",
+        Prefer: "return=representation",
+      },
+      body: JSON.stringify(args),
+    });
+
+  let res = input.message
+    ? await rpc("acquire_message_send_slot", {
+        ...slotArgs,
+        p_recipients: input.message.recipients,
+        p_venue_name: input.message.venueName?.trim() || null,
+      })
+    : await rpc("acquire_resend_send_slot", slotArgs);
+  if (!res.ok && input.message) {
+    // The block must never stop an unblocked venue: use the plain slot request.
+    console.error("[email] venue block check failed, sending normally", { status: res.status });
+    res = await rpc("acquire_resend_send_slot", slotArgs);
+  }
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -113,6 +135,10 @@ async function postgresAcquire(input: {
     retry_after_ms?: number;
     reason?: string;
   };
+
+  if (!data.granted && data.reason === "venue_blocked") {
+    return { granted: false, reason: "venue_blocked" };
+  }
 
   const atMs = Number(data.at_ms ?? input.nowMs);
   const criticalCount = Number(data.critical_count ?? 0);
@@ -156,6 +182,8 @@ export type AcquireResendSlotOptions = {
   maxTotal?: number;
   maxBulk?: number;
   windowMs?: number;
+  /** When set, a blocked venue is refused in the same request. */
+  message?: SlotMessage;
   /** Injected clock for tests. */
   sleep?: (ms: number) => Promise<void>;
 };
@@ -184,7 +212,17 @@ export async function acquireResendSendSlot(
         maxTotal,
         maxBulk,
         windowMs,
+        ...(opts.message ? { message: opts.message } : {}),
       });
+
+      if (!result.granted && result.reason === "venue_blocked") {
+        return {
+          ok: false,
+          code: "venue_blocked",
+          message: "Messages are turned off for this venue.",
+          retryUnsafe: true,
+        };
+      }
 
       if (result.granted) {
         return { ok: true, atMs: result.atMs, total: result.total };
