@@ -1,7 +1,7 @@
 /**
  * Single Resend POST entry used by venue + shared + (conceptually) ops.
- * Always checks the per-venue message block, then acquires a distributed
- * pacing slot, before calling the provider.
+ * Always acquires a distributed pacing slot before calling the provider. The
+ * same request refuses venues whose messages are blocked.
  */
 
 import {
@@ -10,11 +10,7 @@ import {
 } from "./pacing/acquire";
 import type { EmailSendCategory, EmailSendPriority } from "./pacing/priority";
 import { priorityForCategory } from "./pacing/priority";
-import {
-  checkVenueMessageBlock,
-  VENUE_BLOCK_CHECK_UNAVAILABLE,
-  VENUE_MESSAGES_BLOCKED,
-} from "./venue-message-block";
+import { VENUE_MESSAGES_BLOCKED } from "./venue-message-block";
 
 export type ResendHttpBody = Record<string, unknown>;
 
@@ -48,7 +44,7 @@ export type ResendHttpFailure =
   | {
       ok: false;
       kind: "pacing";
-      code: PacingAcquireFail["code"];
+      code: Exclude<PacingAcquireFail["code"], "venue_blocked">;
       message: string;
       retryAfterSeconds?: number;
       retryUnsafe: boolean;
@@ -80,39 +76,29 @@ function bodyRecipients(to: unknown): string[] {
 }
 
 export async function postResendEmail(req: ResendHttpRequest): Promise<ResendHttpResult> {
-  const block = await checkVenueMessageBlock({
-    recipients: req.intendedTo ?? bodyRecipients(req.body.to),
-    venueName: req.venueName,
-  });
-  if (block.status === "blocked") {
-    console.info("[email] refused — venue messages are blocked", {
-      venueId: block.venueId,
-      category: req.category,
-    });
-    return { ok: false, kind: "blocked", message: VENUE_MESSAGES_BLOCKED };
-  }
-  if (block.status === "unavailable") {
-    return {
-      ok: false,
-      kind: "pacing",
-      code: "pacing_unavailable",
-      message: VENUE_BLOCK_CHECK_UNAVAILABLE,
-      retryAfterSeconds: 1,
-      retryUnsafe: true,
-    };
-  }
-
   const priority = req.priority ?? priorityForCategory(req.category);
   const maxWaitMs =
     req.maxWaitMs ??
     (priority === "bulk" ? 0 : undefined);
 
-  const slot = await acquireResendSendSlot({ priority, maxWaitMs });
+  const slot = await acquireResendSendSlot({
+    priority,
+    maxWaitMs,
+    message: {
+      recipients: req.intendedTo ?? bodyRecipients(req.body.to),
+      venueName: req.venueName,
+    },
+  });
   if (!slot.ok) {
+    const { code } = slot;
+    if (code === "venue_blocked") {
+      console.info("[email] refused — venue messages are blocked", { category: req.category });
+      return { ok: false, kind: "blocked", message: VENUE_MESSAGES_BLOCKED };
+    }
     return {
       ok: false,
       kind: "pacing",
-      code: slot.code,
+      code,
       message: slot.message,
       retryAfterSeconds: slot.retryAfterSeconds,
       retryUnsafe: slot.retryUnsafe,
