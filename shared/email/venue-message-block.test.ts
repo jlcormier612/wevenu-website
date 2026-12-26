@@ -1,92 +1,79 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
-import { createMemoryResendSlotStore, setResendSlotStoreForTests } from "./pacing/acquire";
 import { postResendEmail } from "./resend-http";
-import {
-  checkVenueMessageBlock,
-  setVenueMessageBlockLookupForTests,
-  VENUE_MESSAGES_BLOCKED,
-  type VenueMessageBlockQuery,
-} from "./venue-message-block";
+import { VENUE_MESSAGES_BLOCKED } from "./venue-message-block";
 
-const BLOCKED = "11111111-1111-1111-1111-111111111111";
 const originalFetch = globalThis.fetch;
 const env = { ...process.env };
-let providerCalls = 0;
+const GRANTED = { granted: true, at_ms: 1, critical_count: 1, bulk_count: 0, total: 1 };
+const BLOCKED = { granted: false, reason: "venue_blocked", venue_id: "v" };
 
-const send = (to: string, extra: { intendedTo?: string[]; venueName?: string } = {}) =>
+let calls: { name: string; body: Record<string, unknown> }[] = [];
+let checked: () => Response = () => Response.json(GRANTED);
+let plain: () => Response = () => Response.json(GRANTED);
+
+const send = (extra: { intendedTo?: string[]; venueName?: string } = {}) =>
   postResendEmail({
     apiKey: "test-key",
-    body: { from: "a@example.com", to: [to], subject: "s", text: "t" },
+    body: { from: "a@example.com", to: ["client@example.com"], subject: "s", text: "t" },
     category: "password_recovery",
     ...extra,
   });
+const names = () => calls.map((c) => c.name);
 
 beforeEach(() => {
-  providerCalls = 0;
-  setResendSlotStoreForTests(createMemoryResendSlotStore());
-  globalThis.fetch = (async () => {
-    providerCalls += 1;
-    return new Response(JSON.stringify({ id: "re_1" }), { status: 200 });
+  calls = [];
+  checked = plain = () => Response.json(GRANTED);
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "https://db.example.com";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-role";
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const name = String(input).split("/").pop()!;
+    calls.push({ name, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+    if (name === "acquire_message_send_slot") return checked();
+    if (name === "acquire_resend_send_slot") return plain();
+    return Response.json({ id: "re_1" });
   }) as typeof fetch;
 });
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   process.env = { ...env };
-  setResendSlotStoreForTests(null);
-  setVenueMessageBlockLookupForTests(null);
 });
 
-describe("venue message block", () => {
-  it("refuses a blocked venue before the email provider is called", async () => {
-    setVenueMessageBlockLookupForTests(async () => BLOCKED);
-    const result = await send("client@example.com");
-    assert.equal(result.ok, false);
-    assert.equal(!result.ok && result.kind, "blocked");
-    assert.equal(!result.ok && result.kind === "blocked" && result.message, VENUE_MESSAGES_BLOCKED);
-    assert.equal(providerCalls, 0);
+describe("venue message block on email", () => {
+  it("adds no extra request to a normal send", async () => {
+    assert.equal((await send()).ok, true);
+    assert.deepEqual(names(), ["acquire_message_send_slot", "emails"]);
   });
 
-  it("sends normally again once the block is lifted", async () => {
-    let active = true;
-    setVenueMessageBlockLookupForTests(async () => (active ? BLOCKED : null));
-    assert.equal((await send("client@example.com")).ok, false);
-    active = false;
-    assert.equal((await send("client@example.com")).ok, true);
-    assert.equal(providerCalls, 1);
+  it("refuses a blocked venue before the provider, and sends once lifted", async () => {
+    checked = () => Response.json(BLOCKED);
+    assert.deepEqual(await send(), { ok: false, kind: "blocked", message: VENUE_MESSAGES_BLOCKED });
+    assert.deepEqual(names(), ["acquire_message_send_slot"]);
+    checked = () => Response.json(GRANTED);
+    assert.equal((await send()).ok, true);
   });
 
   it("checks the real recipient and venue, not the Sandbox redirect", async () => {
-    const seen: VenueMessageBlockQuery[] = [];
-    setVenueMessageBlockLookupForTests(async (q) => {
-      seen.push(q);
-      return null;
-    });
-    await send("sandbox@example.com", { intendedTo: ["client@example.com"], venueName: "Venue A" });
-    assert.deepEqual(seen, [{ recipients: ["client@example.com"], venueName: "Venue A" }]);
+    await send({ intendedTo: ["real@example.com"], venueName: "Venue A" });
+    assert.deepEqual(calls[0]!.body.p_recipients, ["real@example.com"]);
+    assert.equal(calls[0]!.body.p_venue_name, "Venue A");
   });
 
-  it("does not send when the check fails", async () => {
-    setVenueMessageBlockLookupForTests(async () => {
-      throw new Error("down");
-    });
-    const result = await send("client@example.com");
-    assert.equal(!result.ok && result.kind, "pacing");
-    assert.equal(providerCalls, 0);
+  it("still sends when the block check is broken or missing", async () => {
+    for (const status of [404, 500]) {
+      calls = [];
+      checked = () => new Response("{}", { status });
+      assert.equal((await send()).ok, true);
+      assert.deepEqual(names(), ["acquire_message_send_slot", "acquire_resend_send_slot", "emails"]);
+    }
   });
 
-  it("treats a missing database function or odd response as unavailable, null as allowed", async () => {
-    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://db.example.com";
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "test-role";
-    const reply = (body: string, status = 200) => {
-      globalThis.fetch = (async () => new Response(body, { status })) as typeof fetch;
-      return checkVenueMessageBlock({ venueId: BLOCKED });
-    };
-    assert.deepEqual(await reply("null"), { status: "allowed" });
-    assert.deepEqual(await reply(JSON.stringify(BLOCKED)), { status: "blocked", venueId: BLOCKED });
-    assert.deepEqual(await reply("{}", 404), { status: "unavailable" });
-    assert.deepEqual(await reply("{}"), { status: "unavailable" });
+  it("keeps pacing fail-closed when the database is down, as before", async () => {
+    checked = plain = () => new Response("{}", { status: 500 });
+    const result = await send();
+    assert.equal(!result.ok && result.kind === "pacing" && result.code, "pacing_unavailable");
+    assert.ok(!names().includes("emails"));
   });
 });

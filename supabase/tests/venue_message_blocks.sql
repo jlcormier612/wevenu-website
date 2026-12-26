@@ -39,12 +39,24 @@ begin
   assert public.blocked_venue_for_message(array['lead-b@block.test'], null, 'Block Test A') is null, 'same name, other contact';
   assert public.blocked_venue_for_message(array['lead-a@block.test'], null, 'Block Test A') = a, 'same name, blocked contact';
 
+  -- Same answers through the send-slot request.
+  assert public.acquire_message_send_slot('critical', 1000, 1000, p_recipients => array['x@block.test'], p_venue_name => 'Block Test A LLC')->>'reason' = 'venue_blocked', 'slot: blocked';
+  assert (public.acquire_message_send_slot('critical', 1000, 1000, p_recipients => array['lead-b@block.test'])->>'granted')::boolean, 'slot: other venue';
+
   -- Reversible.
   update public.venue_message_blocks set active = false, released_at = now(), released_by = 'test' where venue_id = a;
   assert public.blocked_venue_for_message(array['lead-a@block.test'], a, 'Block Test A') is null, 'released';
 
+  -- A broken block check never stops a send.
+  update public.venue_message_blocks set active = true where venue_id = a;
+  alter table public.venue_message_blocks rename to venue_message_blocks_broken;
+  assert (public.acquire_message_send_slot('critical', 1000, 1000, p_recipients => array['lead-b@block.test'])->>'granted')::boolean, 'slot: broken check still sends';
+  alter table public.venue_message_blocks_broken rename to venue_message_blocks;
+
   assert not has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute'), 'rpc grants';
   assert has_function_privilege('service_role', f, 'execute'), 'service grant';
+  assert not has_function_privilege('authenticated', 'public.acquire_message_send_slot(text,integer,integer,integer,bigint,text[],text)', 'execute')
+    and has_function_privilege('service_role', 'public.acquire_message_send_slot(text,integer,integer,integer,bigint,text[],text)', 'execute'), 'slot grants';
   assert not has_table_privilege('authenticated', 'public.venue_message_blocks', 'select'), 'table grants';
 end $$;
 rollback;
