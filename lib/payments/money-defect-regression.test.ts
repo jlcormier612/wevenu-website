@@ -9,7 +9,7 @@ import {
   checkoutNotPayableMessage,
   staffCollectionBlockedMessage,
 } from "@/lib/payments/collectible";
-import { methodFeeTaxAmount } from "@/lib/payments/method-fees";
+import { creditCardChargePreview, methodFeeTaxAmount } from "@/lib/payments/method-fees";
 import { buildReceiptBody, staffPaymentFailureNote } from "@/lib/stripe/notify";
 import { formatAgreementToday } from "@/lib/contracts/merge";
 import { linesNotInFlight, pickNextOpenPaymentLine, resolveAmountDueNow } from "@/lib/invoices/amount-due-now";
@@ -215,6 +215,18 @@ describe("money defect regressions", () => {
     assert.equal(visibleQuickBooksSyncStatus("pending", true), "pending");
     assert.equal(visibleQuickBooksSyncStatus("synced", false), "synced");
     assert.equal(visibleQuickBooksSyncStatus("failed", false), "failed");
+  });
+
+  it("credit card buttons show the full charge, including tax on the fee", () => {
+    assert.deepEqual(creditCardChargePreview(1000, 3, 6.25), { feeAmount: 30, feeTaxAmount: 1.88, total: 1031.88 });
+    assert.deepEqual(creditCardChargePreview(1000, 3, null), { feeAmount: 30, feeTaxAmount: 0, total: 1030 });
+    assert.deepEqual(creditCardChargePreview(0.5, 3, null), { feeAmount: 0.02, feeTaxAmount: 0, total: 0.52 });
+    const shell = readFileSync(resolve("components/portal/payment-access-shell.tsx"), "utf8");
+    const section = readFileSync(resolve("components/portal/payment-section.tsx"), "utf8");
+    assert.match(shell, /Credit card · \{formatCurrency\(creditCardTotal\)\}/);
+    assert.match(shell, /cardChoice === "credit_card" \? creditCardTotal : payableAmount/);
+    assert.match(section, /tax on fee \$\{formatMoney\(feeTaxAmount\)\}/);
+    assert.match(section, /formatMoney\(creditCardTotal\)/);
   });
 
   it("taxable fees collect tax at the invoice rate and stay out of the invoice balance", () => {

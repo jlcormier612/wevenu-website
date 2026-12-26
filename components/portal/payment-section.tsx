@@ -21,6 +21,7 @@ import {
   labelForSchedule,
   portalInvoiceLabel,
 } from "@/lib/portal/payment-obligations";
+import { creditCardChargePreview } from "@/lib/payments/method-fees";
 import { AutopayControls, AutopayOptIn, AutopayReplaceReturn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -301,6 +302,7 @@ function SummaryBar({
                   paidTotal={paidTotal}
                   installmentAmount={nextDue}
                   cardFeePercent={cardFeePercent}
+                  feeTaxRatePercent={invoice?.taxRatePercent ?? null}
                   acceptsBankTransfer={acceptsBankTransfer}
                   enrollAutopay={enrollAutopay}
                 />
@@ -321,22 +323,25 @@ function SummaryBar({
 // ── Pay Now ───────────────────────────────────────────────────────────────────
 
 function PayNowButton({
-  token, itemId, paidTotal, installmentAmount, cardFeePercent, acceptsBankTransfer, enrollAutopay,
+  token, itemId, paidTotal, installmentAmount, cardFeePercent, feeTaxRatePercent, acceptsBankTransfer, enrollAutopay,
 }: {
   token: string;
   itemId: string;
   paidTotal: number;
   installmentAmount?: number;
   cardFeePercent?: number | null;
+  feeTaxRatePercent?: number | null;
   acceptsBankTransfer?: boolean;
   enrollAutopay?: boolean;
 }) {
   const [loading, setLoading] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const feeOn = cardFeePercent != null && cardFeePercent > 0 && (installmentAmount ?? 0) > 0;
-  const feeAmount = feeOn
-    ? Math.round(((installmentAmount ?? 0) * cardFeePercent!) / 100 * 100) / 100
-    : 0;
+  const { feeAmount, feeTaxAmount, total: creditCardTotal } = creditCardChargePreview(
+    installmentAmount ?? 0,
+    feeOn ? cardFeePercent : null,
+    feeTaxRatePercent,
+  );
 
   async function startCheckout(cardChoice: "credit_card" | "debit_or_prepaid" | "bank_transfer") {
     setLoading(true);
@@ -407,8 +412,9 @@ function PayNowButton({
           >
             <span className="font-medium text-foreground">Credit card</span>
             <span className="mt-0.5 block text-muted-foreground">
-              Installment {formatMoney(installmentAmount ?? 0)} + fee {formatMoney(feeAmount)} ={" "}
-              {formatMoney((installmentAmount ?? 0) + feeAmount)}
+              Installment {formatMoney(installmentAmount ?? 0)} + fee {formatMoney(feeAmount)}
+              {feeTaxAmount > 0 ? ` + tax on fee ${formatMoney(feeTaxAmount)}` : ""} ={" "}
+              {formatMoney(creditCardTotal)}
             </span>
           </button>
           <button
@@ -452,13 +458,14 @@ function PayNowButton({
 // ── Payment timeline ──────────────────────────────────────────────────────────
 
 function PaymentTimeline({
-  items, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer, enrollAutopay, businessToday, balanceDue,
+  items, token, paidTotal, onlinePaymentsReady, cardFeePercent, feeTaxRatePercent, acceptsBankTransfer, enrollAutopay, businessToday, balanceDue,
 }: {
   items: PortalPaymentItem[];
   token: string;
   paidTotal: number;
   onlinePaymentsReady: boolean;
   cardFeePercent: number | null;
+  feeTaxRatePercent: number | null;
   acceptsBankTransfer: boolean;
   businessToday: string | null;
   balanceDue: number | null;
@@ -556,6 +563,7 @@ function PaymentTimeline({
                               balanceDue == null ? item.amount : balanceDue,
                             )}
                             cardFeePercent={cardFeePercent}
+                            feeTaxRatePercent={feeTaxRatePercent}
                             acceptsBankTransfer={acceptsBankTransfer}
                             enrollAutopay={enrollAutopay}
                           />
@@ -584,6 +592,8 @@ type PortalInvoiceRow = {
   status?: string;
   dueDate?: string | null;
   amendsInvoiceId?: string | null;
+  /** Sent only when the venue taxes payment fees. */
+  taxRatePercent?: number | null;
 };
 
 type PortalPaymentsPayload = {
@@ -963,6 +973,7 @@ export function PaymentSection({ token }: { token: string }) {
                 paidTotal={rowPaid}
                 onlinePaymentsReady={onlinePaymentsReady}
                 cardFeePercent={cardFeePercent}
+                feeTaxRatePercent={row.invoiceId ? invoices.find((item) => item.id === row.invoiceId)?.taxRatePercent ?? null : null}
                 acceptsBankTransfer={acceptsBankTransfer}
                 enrollAutopay={enrollAutopayBySchedule[row.id] === true}
                 businessToday={businessToday}
