@@ -222,6 +222,7 @@ export function InvoiceDetail({
           status: l.status as import("@/lib/payments/types").PaymentItemStatus,
           amount: l.amount,
           paidAmount: l.paidAmount ?? null,
+          refundedAmount: l.refundedAmount ?? null,
         })),
       })
     : null;

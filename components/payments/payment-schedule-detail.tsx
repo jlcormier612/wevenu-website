@@ -561,7 +561,7 @@ function LineItemRow({
 
         {/* Actions */}
         {!isPaid && !isCancelled && !isRefunded && !isPartiallyRefunded && !isProcessing && invoiceCollectible && (
-          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
             <Button type="button" size="sm" className="h-7 px-2 text-xs"
               onClick={() => setPayMode(true)} disabled={cancelPending || payMode}>
               <CreditCard className="mr-1 h-3 w-3" />
@@ -582,7 +582,7 @@ function LineItemRow({
           </div>
         )}
         {canRefund && (
-          <div className="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 items-center transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
             <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs"
               onClick={() => setRefundMode(true)} disabled={refundPending}>
               Refund
@@ -591,7 +591,7 @@ function LineItemRow({
         )}
         {isCancelled && (
           <button type="button" onClick={() => deleteItemAction(item.id, scheduleId)}
-            className="opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-destructive" aria-label="Delete">
+            className="transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-muted-foreground hover:text-destructive" aria-label="Delete">
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         )}
@@ -615,6 +615,12 @@ function LineItemRow({
 export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acceptedPaymentMethods, activity = [], autopay = null, autopayOffered = false }: { schedule: PaymentScheduleWithDetails; invoice?: Invoice | null; currentUserRole?: string | null; acceptedPaymentMethods?: string[] | null; activity?: InvoiceActivity[]; autopay?: { status: string; methodType: string } | null; autopayOffered?: boolean }) {
   const router = useRouter();
   const [items, setItems] = React.useState(schedule.lineItems);
+  // A refund can add an installment on the server, so take the refreshed list.
+  const [loadedItems, setLoadedItems] = React.useState(schedule.lineItems);
+  if (loadedItems !== schedule.lineItems) {
+    setLoadedItems(schedule.lineItems);
+    setItems(schedule.lineItems);
+  }
   const [showAdd, setShowAdd] = React.useState(false);
   const [editingPlan, setEditingPlan] = React.useState(false);
   const [addPending, startAdd] = React.useTransition();
@@ -634,7 +640,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
   const planHasActivity = scheduleHasPaymentActivity(items, invoice?.status);
 
   // Allocation tracking (all active installments, whether paid or not)
-  const allocated = items.filter((i) => i.status !== "cancelled").reduce((s, i) => s + i.amount, 0);
+  const allocated = lineSum;
   const remaining = Math.max(0, schedule.totalAmount - allocated);
   const overAllocated = allocated > schedule.totalAmount + 0.005; // 0.5¢ tolerance
 

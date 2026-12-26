@@ -9,6 +9,8 @@ import {
   checkoutNotPayableMessage,
   staffCollectionBlockedMessage,
 } from "@/lib/payments/collectible";
+import { paymentPlanOverview } from "@/lib/payments/constants";
+import { assertRequestablePaymentPlan, scheduledPlanTotal } from "@/lib/payments/reconcile-commitment";
 import { creditCardChargePreview, methodFeeTaxAmount } from "@/lib/payments/method-fees";
 import { buildReceiptBody, staffPaymentFailureNote } from "@/lib/stripe/notify";
 import { formatAgreementToday } from "@/lib/contracts/merge";
@@ -227,6 +229,35 @@ describe("money defect regressions", () => {
     assert.match(shell, /cardChoice === "credit_card" \? creditCardTotal : payableAmount/);
     assert.match(section, /tax on fee \$\{formatMoney\(feeTaxAmount\)\}/);
     assert.match(section, /formatMoney\(creditCardTotal\)/);
+  });
+
+  it("the invoice list and an invalid link do not name an unrelated invoice", () => {
+    const shell = readFileSync(resolve("components/portal/payment-access-shell.tsx"), "utf8");
+    assert.doesNotMatch(shell, /schedule \? null : data\?\.invoices\?\.\[0\]/);
+    assert.match(shell, /data\?\.invoices\?\.length === 1/);
+  });
+
+  it("a refunded installment is not counted twice once the refunded money is owed again", () => {
+    const refunded = { amount: 8.5, status: "partially_refunded" as const, paidAmount: 8.5, refundedAmount: 4.25 };
+    const owedAgain = { amount: 4.25, status: "pending" as const, paidAmount: null, refundedAmount: 0 };
+    assert.equal(scheduledPlanTotal([refunded, owedAgain]), 8.5);
+    assert.equal(assertRequestablePaymentPlan({ commitmentTotal: 8.5, lines: [refunded, owedAgain] }).ok, true);
+    const full = { amount: 8.5, status: "refunded" as const, paidAmount: 8.5, refundedAmount: 8.5 };
+    assert.equal(scheduledPlanTotal([full, { ...owedAgain, amount: 8.5 }]), 8.5);
+    // Paid $10, invoice revised to $8, $2 returned.
+    assert.equal(scheduledPlanTotal([{ amount: 10, status: "partially_refunded", paidAmount: 10, refundedAmount: 2 }]), 8);
+    const overview = paymentPlanOverview({ invoiceStatus: "partially_paid", items: [refunded, owedAgain] });
+    assert.equal(overview.paidAmount, 4.25);
+    assert.equal(overview.remainingAmount, 4.25);
+    // A plan that really is short is still caught.
+    assert.equal(assertRequestablePaymentPlan({ commitmentTotal: 8.5, lines: [refunded] }).ok, false);
+    assert.match(readFileSync(resolve("lib/invoices/outbound.ts"), "utf8"), /refundedAmount: li\.refundedAmount/);
+  });
+
+  it("Refund and Record payment stay visible on screens with no mouse", () => {
+    const detail = readFileSync(resolve("components/payments/payment-schedule-detail.tsx"), "utf8");
+    assert.doesNotMatch(detail, /[" ]opacity-0/);
+    assert.match(detail, /\[@media\(hover:hover\)\]:opacity-0/);
   });
 
   it("taxable fees collect tax at the invoice rate and stay out of the invoice balance", () => {
