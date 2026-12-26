@@ -64,6 +64,7 @@ export async function GET(request: Request) {
   let coupleWorkspaceReady = false;
   let coupleInvitationSent = false;
   let sessionVenueId: string | null = null;
+  const bankVerifications = new Map<string, { verifyUrl: string | null; arrivalDate: string | null }>();
   try {
     const { createAdminClient } = await import("@/integrations/supabase/admin");
     const admin = createAdminClient();
@@ -92,6 +93,35 @@ export async function GET(request: Request) {
           venue.stripe_onboarding_status === "connected" &&
           venue.stripe_charges_enabled === true,
       );
+      if (onlinePaymentsReady && venue?.stripe_account_id) {
+        const stripeAccountId = venue.stripe_account_id;
+        const openIds = (payload.schedules ?? [])
+          .flatMap((row) => row.lineItems ?? [])
+          .filter((line) => line.status === "pending" || line.status === "overdue" || line.status === "partially_paid")
+          .map((line) => line.id);
+        const { data: started } = openIds.length > 0
+          ? await admin
+              .from("payment_line_items")
+              .select("id, stripe_checkout_session_id")
+              .eq("venue_id", session.venue_id)
+              .in("id", openIds)
+              .like("stripe_checkout_session_id", "cs_%")
+          : { data: [] };
+        const { readPreviousCheckout } = await import("@/lib/stripe/pending-checkout");
+        await Promise.all(
+          ((started ?? []) as Array<{ id: string; stripe_checkout_session_id: string }>).map(async (line) => {
+            try {
+              const previous = await readPreviousCheckout(stripeAccountId, line.stripe_checkout_session_id);
+              if (previous.state === "verifying") {
+                const { verifyUrl, arrivalDate } = previous.verification;
+                bankVerifications.set(line.id, { verifyUrl, arrivalDate });
+              }
+            } catch {
+              // Pay stays visible; checkout repeats this check and refuses if it can't be made.
+            }
+          }),
+        );
+      }
       if (venue?.timezone) {
         businessToday = venueToday(venue.timezone);
       }
@@ -176,7 +206,13 @@ export async function GET(request: Request) {
   return NextResponse.json({
     ...payload,
     invoices,
-    schedules: selectCanonicalPaymentSchedules(payload.schedules ?? []),
+    schedules: selectCanonicalPaymentSchedules(payload.schedules ?? []).map((row) => ({
+      ...row,
+      lineItems: (row.lineItems ?? []).map((line) => ({
+        ...line,
+        bankVerification: bankVerifications.get(line.id) ?? null,
+      })),
+    })),
     onlinePaymentsReady,
     businessToday,
     offlinePaymentMethods,

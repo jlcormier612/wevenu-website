@@ -22,6 +22,7 @@ import {
   portalInvoiceLabel,
 } from "@/lib/portal/payment-obligations";
 import { creditCardChargePreview } from "@/lib/payments/method-fees";
+import { BankVerificationNotice, type PortalBankVerification } from "@/components/portal/bank-verification-notice";
 import { AutopayControls, AutopayOptIn, AutopayReplaceReturn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -47,6 +48,7 @@ type PortalPaymentItem = {
   paymentMethod: string | null;
   notes: string | null;
   sortOrder: number;
+  bankVerification?: PortalBankVerification | null;
 };
 
 const CHECKOUT_POLL_MS = 2500;
@@ -294,7 +296,9 @@ function SummaryBar({
                 {next.dueDate ? ` · Due ${formatDate(next.dueDate)}` : ""}
               </p>
             </div>
-            {onlinePaymentsReady && (next.status === "pending" || next.status === "overdue" || next.status === "partially_paid") && (
+            {next.bankVerification ? (
+              <p className="text-xs text-muted-foreground">Waiting for bank verification</p>
+            ) : onlinePaymentsReady && (next.status === "pending" || next.status === "overdue" || next.status === "partially_paid") && (
               <div>
                 <PayNowButton
                   token={token}
@@ -552,7 +556,9 @@ function PaymentTimeline({
                         )}
                       </p>
                       <StatusPill status={item.status} dueDate={item.dueDate} businessToday={businessToday} />
-                      {onlinePaymentsReady && (item.status === "pending" || item.status === "overdue" || item.status === "partially_paid") && item.amount > 0 && (balanceDue == null || balanceDue > 0) && (
+                      {item.bankVerification ? (
+                        <p className="text-xs text-muted-foreground">Waiting for bank verification</p>
+                      ) : onlinePaymentsReady && (item.status === "pending" || item.status === "overdue" || item.status === "partially_paid") && item.amount > 0 && (balanceDue == null || balanceDue > 0) && (
                         <div>
                           <PayNowButton
                             token={token}
@@ -863,7 +869,7 @@ export function PaymentSection({ token }: { token: string }) {
           {replaceError}
         </div>
       ) : null}
-      {checkoutNotice === "confirming" && (
+      {checkoutNotice === "confirming" && !allItems.some((item) => item.bankVerification) && (
         <div className="rounded-xl px-4 py-3 text-sm space-y-1" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E3A8A" }}>
           <p className="font-medium">Confirming your payment</p>
           <p>Checkout finished. Your balance updates when Hello to Cheers confirms the payment — this can take a moment.</p>
@@ -940,6 +946,25 @@ export function PaymentSection({ token }: { token: string }) {
         return (
           <section key={row.id} className="space-y-4" aria-label={labelForSchedule(row, invoices)}>
             <h3 className="text-sm font-semibold text-heading">{labelForSchedule(row, invoices)}</h3>
+            {row.lineItems.map((item) => item.bankVerification ? (
+              <BankVerificationNotice
+                key={item.id}
+                token={token}
+                itemId={item.id}
+                label={item.label || "this payment"}
+                amountLabel={formatMoney(
+                  item.status === "partially_paid" ? Math.max(0, item.amount - (item.paidAmount ?? 0)) : item.amount,
+                  row.currency,
+                )}
+                verification={item.bankVerification}
+                onChanged={async () => {
+                  const next = await fetchPortalPayments(token);
+                  setSchedules(next.schedules);
+                  setInvoices(next.invoices);
+                  setCheckoutReturn(null);
+                }}
+              />
+            ) : null)}
             <SummaryBar
               schedule={row}
               invoice={row.invoiceId ? invoices.find((item) => item.id === row.invoiceId) ?? null : null}

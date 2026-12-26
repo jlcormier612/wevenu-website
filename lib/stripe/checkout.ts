@@ -28,6 +28,11 @@ import {
 import * as paymentsRepo from "@/lib/payments/repository";
 import { getStripeClient, isStripeConfigured } from "@/lib/stripe/config";
 import { ensureStripeCustomer } from "@/lib/stripe/customer";
+import {
+  BANK_VERIFICATION_PENDING_MESSAGE,
+  cancelBankVerification,
+  closePreviousCheckout,
+} from "@/lib/stripe/pending-checkout";
 import type { CreateCheckoutSessionResult } from "@/lib/stripe/types";
 
 export type PortalCheckoutCardChoice = "credit_card" | "debit_or_prepaid" | "bank_transfer";
@@ -89,6 +94,22 @@ export async function createPortalCheckoutSession(
     ? await loadInvoicePercentTaxRate(admin, ctx.venueId, ctx.invoiceId)
     : null;
   const feeTax = methodFeeTaxAmount(feePlan.feeAmount, taxRate, prefs.paymentFees.feeTaxable);
+
+  // One way to pay at a time: a bank payment that can still go through at
+  // Stripe blocks a second checkout for the same installment.
+  try {
+    const previous = await closePreviousCheckout(
+      ctx.stripeAccountId,
+      await checkoutSessionForItem(admin, ctx.venueId, ctx.itemId),
+    );
+    if (previous.state === "verifying") return { ok: false, message: BANK_VERIFICATION_PENDING_MESSAGE };
+    if (previous.state === "processing") {
+      return { ok: false, message: checkoutNotPayableMessage({ itemStatus: "processing" }) };
+    }
+  } catch (err) {
+    console.error("[stripe] previous checkout check failed", ctx.itemId, err instanceof Error ? err.message : err);
+    return { ok: false, message: "Could not start checkout. Please try again." };
+  }
 
   const customerId = await ensureStripeCustomer(ctx.venueId, ctx.clientId, ctx.stripeAccountId);
   if (!customerId) return { ok: false, message: "Could not prepare checkout." };
@@ -205,6 +226,42 @@ export async function createPortalCheckoutSession(
   return { ok: true, checkoutUrl: session.url };
 }
 
+async function checkoutSessionForItem(
+  admin: ReturnType<typeof createAdminClient>,
+  venueId: string,
+  itemId: string,
+): Promise<string | null> {
+  const { data, error } = await admin
+    .from("payment_line_items")
+    .select("stripe_checkout_session_id")
+    .eq("id", itemId)
+    .eq("venue_id", venueId)
+    .maybeSingle<{ stripe_checkout_session_id: string | null }>();
+  if (error) throw new Error(error.message);
+  return data?.stripe_checkout_session_id ?? null;
+}
+
+/** Client gives up on a bank payment that is waiting for account verification. */
+export async function cancelPortalBankVerification(
+  token: string,
+  itemId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  if (!isStripeConfigured()) return { ok: false, message: "Online payments aren't configured." };
+  const supabase = await createClient();
+  // Same token, access and ownership checks as starting a checkout.
+  const { data, error } = await supabase.rpc("get_portal_checkout_context", { p_token: token, p_item_id: itemId });
+  const ctx = data as PortalCheckoutContext | null;
+  if (error || !ctx || ctx.error) return { ok: false, message: "This bank payment can't be canceled." };
+  try {
+    const sessionId = await checkoutSessionForItem(createAdminClient(), ctx.venueId, ctx.itemId);
+    const canceled = await cancelBankVerification(ctx.stripeAccountId, sessionId);
+    return canceled ? { ok: true } : { ok: false, message: "This bank payment can no longer be canceled." };
+  } catch (err) {
+    console.error("[stripe] cancel bank verification failed", itemId, err instanceof Error ? err.message : err);
+    return { ok: false, message: "Could not cancel this bank payment. Please try again." };
+  }
+}
+
 async function checkoutRefusalForItem(token: string, itemId: string): Promise<string> {
   try {
     const admin = createAdminClient();
@@ -250,7 +307,10 @@ async function checkoutRefusalForItem(token: string, itemId: string): Promise<st
   }
 }
 
-/** Expire unpaid Checkout Sessions for an invoice that can no longer be collected. */
+/**
+ * Expire unpaid Checkout Sessions for an invoice that can no longer be
+ * collected, and cancel bank payments still waiting for account verification.
+ */
 export async function expireOpenInvoiceCheckouts(venueId: string, invoiceId: string): Promise<void> {
   if (!isStripeConfigured()) return;
   const admin = createAdminClient();
@@ -276,12 +336,12 @@ export async function expireOpenInvoiceCheckouts(venueId: string, invoiceId: str
     .in("schedule_id", scheduleIds)
     .in("status", ["pending", "overdue", "partially_paid"]);
 
-  const stripe = getStripeClient();
   for (const line of (lines ?? []) as Array<{ stripe_checkout_session_id: string | null }>) {
     const sessionId = line.stripe_checkout_session_id;
     if (!sessionId || sessionId.startsWith("autopay:")) continue;
     try {
-      await stripe.checkout.sessions.expire(sessionId, {}, { stripeAccount: venue.stripe_account_id });
+      const previous = await closePreviousCheckout(venue.stripe_account_id, sessionId);
+      if (previous.state === "verifying") await cancelBankVerification(venue.stripe_account_id, sessionId);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not expire checkout.";
       console.error("[stripe] expire checkout failed", sessionId, message);

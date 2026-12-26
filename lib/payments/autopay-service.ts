@@ -732,6 +732,24 @@ async function chargeOneLine(input: {
     return "held";
   }
 
+  // The client may already be paying this installment by hand. If a bank payment
+  // is waiting for verification, or Stripe can't tell us, don't charge it too.
+  try {
+    const { data: current, error } = await input.admin
+      .from("payment_line_items")
+      .select("stripe_checkout_session_id")
+      .eq("id", input.line.id)
+      .eq("venue_id", input.enrollment.venue_id)
+      .maybeSingle<{ stripe_checkout_session_id: string | null }>();
+    if (error) return "skipped";
+    const { closePreviousCheckout } = await import("@/lib/stripe/pending-checkout");
+    const previous = await closePreviousCheckout(input.stripeAccountId, current?.stripe_checkout_session_id);
+    if (previous.state !== "clear") return "skipped";
+  } catch (err) {
+    console.error("[autopay] previous checkout check failed", input.line.id, err instanceof Error ? err.message : err);
+    return "skipped";
+  }
+
   const { data: existing } = await input.admin
     .from("payment_autopay_attempts")
     .select("id, status, stripe_payment_intent_id")
