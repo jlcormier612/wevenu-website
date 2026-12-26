@@ -16,7 +16,8 @@ import {
   type PortalInvoiceRef,
 } from "@/lib/portal/payment-obligations";
 import {
-  remainingBalanceFromSchedules,
+  isInstallmentStillOwed,
+  planTotalsFromSchedules,
   selectCanonicalPaymentSchedules,
   type PortalPaymentScheduleLike,
 } from "@/lib/portal/payment-schedules";
@@ -88,21 +89,15 @@ export function buildLuvAskPaymentFacts(input: {
   let remainingBalance: number | null = null;
 
   if (canonical.length > 0) {
-    let total = 0;
-    let paid = 0;
-    for (const s of canonical) {
-      const t = computePortalScheduleTotals(s.lineItems);
-      total += t.planTotal;
-      paid += t.paid;
-    }
-    planTotal = total;
-    amountPaid = paid;
-    remainingBalance = remainingBalanceFromSchedules(canonical);
+    const totals = planTotalsFromSchedules(canonical, input.invoices ?? []);
+    planTotal = totals.total;
+    amountPaid = canonical.reduce((sum, s) => sum + computePortalScheduleTotals(s.lineItems).paid, 0);
+    remainingBalance = totals.remaining;
   }
 
   const outstanding = canonical
     .flatMap((s) => s.lineItems)
-    .filter((li) => li.status !== "paid" && li.status !== "cancelled" && li.dueDate);
+    .filter((li) => isInstallmentStillOwed(li) && li.dueDate);
   outstanding.sort((a, b) => (a.dueDate! < b.dueDate! ? -1 : 1));
   const nextLi = outstanding[0] ?? null;
 

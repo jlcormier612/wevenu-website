@@ -60,13 +60,55 @@ export function selectCanonicalPaymentSchedules<T extends PortalPaymentScheduleL
   });
 }
 
+/** The invoice figures a plan is measured against, when the plan has an invoice. */
+export type PortalInvoiceBalanceRef = {
+  id: string;
+  total?: number | null;
+  balanceDue?: number | null;
+};
+
+/**
+ * True when the client still has this installment to pay. Money refunded from an
+ * installment is owed again on another one, so the refunded installment is not
+ * payable itself, and neither is one a credit has brought down to $0.
+ */
+export function isInstallmentStillOwed(line: { status: string; amount: number }): boolean {
+  if (
+    line.status === "paid"
+    || line.status === "cancelled"
+    || line.status === "refunded"
+    || line.status === "partially_refunded"
+  ) {
+    return false;
+  }
+  return line.amount > 0;
+}
+
+/**
+ * Plan total and remaining across canonical schedules. The invoice is the
+ * record of what is owed; installments are only summed when there is none.
+ */
+export function planTotalsFromSchedules(
+  schedules: PortalPaymentScheduleLike[],
+  invoices: readonly PortalInvoiceBalanceRef[] = [],
+): { total: number; remaining: number } {
+  let total = 0;
+  let remaining = 0;
+  for (const schedule of selectCanonicalPaymentSchedules(schedules)) {
+    const lines = computePortalScheduleTotals(schedule.lineItems);
+    const invoice = schedule.invoiceId
+      ? invoices.find((row) => row.id === schedule.invoiceId)
+      : undefined;
+    total += invoice?.total ?? lines.planTotal;
+    remaining += invoice?.balanceDue ?? lines.remaining;
+  }
+  return { total: Math.round(total * 100) / 100, remaining: Math.round(remaining * 100) / 100 };
+}
+
 /** Unpaid remaining across canonical schedules — refund-net, cancelled excluded. */
 export function remainingBalanceFromSchedules(
   schedules: PortalPaymentScheduleLike[],
+  invoices: readonly PortalInvoiceBalanceRef[] = [],
 ): number {
-  const canonical = selectCanonicalPaymentSchedules(schedules);
-  return canonical.reduce(
-    (sum, s) => sum + computePortalScheduleTotals(s.lineItems).remaining,
-    0,
-  );
+  return planTotalsFromSchedules(schedules, invoices).remaining;
 }
