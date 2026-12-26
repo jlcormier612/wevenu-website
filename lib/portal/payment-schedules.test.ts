@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  isInstallmentStillOwed,
+  planTotalsFromSchedules,
   remainingBalanceFromSchedules,
   selectCanonicalPaymentSchedules,
 } from "@/lib/portal/payment-schedules";
+import { buildUnifiedTaskList } from "@/lib/portal/unified-tasks";
 
 describe("selectCanonicalPaymentSchedules", () => {
   it("keeps newest schedule when invoice_id collides", () => {
@@ -48,5 +51,44 @@ describe("selectCanonicalPaymentSchedules", () => {
     ]);
     assert.equal(out.length, 2);
     assert.equal(remainingBalanceFromSchedules(out), 30);
+  });
+});
+
+describe("client Home totals after a refund, a credit, or a revision", () => {
+  const refunded = {
+    id: "plan-1",
+    title: "Plan",
+    invoiceId: "inv-1",
+    lineItems: [
+      { id: "a", label: "Initial Payment", amount: 10.63, dueDate: "2026-12-21", status: "refunded", paidAmount: 10.63, refundedAmount: 10.63 },
+      { id: "b", label: "Planning Payment 1", amount: 10.63, dueDate: "2026-12-22", status: "paid", paidAmount: 10.63 },
+      { id: "c", label: "Remaining balance", amount: 10.63, dueDate: "2026-12-21", status: "overdue" },
+      { id: "d", label: "Final Payment", amount: 0, dueDate: "2026-12-24", status: "overdue" },
+    ],
+  };
+
+  it("uses the invoice balance, so refunded money is owed once", () => {
+    assert.deepEqual(
+      planTotalsFromSchedules([refunded], [{ id: "inv-1", total: 21.26, balanceDue: 10.63 }]),
+      { total: 21.26, remaining: 10.63 },
+    );
+  });
+
+  it("falls back to the installments when the plan has no invoice", () => {
+    const { remaining } = planTotalsFromSchedules([{
+      ...refunded,
+      invoiceId: null,
+      lineItems: [{ id: "x", label: "Final", amount: 50, dueDate: null, status: "pending" }],
+    }]);
+    assert.equal(remaining, 50);
+  });
+
+  it("asks the client to pay only the installment that is still owed", () => {
+    assert.deepEqual(refunded.lineItems.filter(isInstallmentStillOwed).map((line) => line.id), ["c"]);
+    const tasks = buildUnifiedTaskList({
+      venueTasks: [], requests: [], paymentSchedules: [refunded], questionnaire: null, documents: [],
+      timelineHasUnpublishedChanges: false,
+    });
+    assert.deepEqual(tasks.filter((task) => task.kind === "payment").map((task) => task.id), ["payment_c"]);
   });
 });

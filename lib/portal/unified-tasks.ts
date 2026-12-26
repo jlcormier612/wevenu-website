@@ -23,7 +23,7 @@
 import type { PortalRequestSummary } from "@/lib/requests/types";
 import type { PortalTask } from "@/lib/portal/types";
 import { isSubmittedAwaitingVenue } from "@/lib/portal/submitted-awaiting-venue";
-import { selectCanonicalPaymentSchedules } from "@/lib/portal/payment-schedules";
+import { isInstallmentStillOwed, selectCanonicalPaymentSchedules } from "@/lib/portal/payment-schedules";
 import type { PortalWorkspaceFocus } from "@/lib/portal/workspace-routing";
 import { FINAL_PAYMENT_OBLIGATION_TRIGGER } from "@/lib/payments/obligation-constants";
 import {
@@ -439,7 +439,7 @@ export function buildUnifiedTaskList(input: {
   const seenLineItemIds = new Set<string>();
   for (const s of paymentSchedules) {
     for (const li of s.lineItems) {
-      if (li.status === "paid" || li.status === "cancelled") continue;
+      if (!isInstallmentStillOwed(li)) continue;
       if (seenLineItemIds.has(li.id)) continue;
       seenLineItemIds.add(li.id);
       unpaidPaymentLines.push({ scheduleTitle: s.title, li });
