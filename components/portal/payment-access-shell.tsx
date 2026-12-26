@@ -28,6 +28,7 @@ import {
   resolveCheckoutNotice,
 } from "@/lib/portal/checkout-return-notice";
 import { formatCurrency } from "@/lib/invoices/constants";
+import { BankVerificationNotice, type PortalBankVerification } from "@/components/portal/bank-verification-notice";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import type { PortalContext } from "@/lib/portal/types";
 
@@ -42,6 +43,7 @@ type ScheduleLine = {
   refundedAmount?: number | null;
   dueDate?: string | null;
   sortOrder?: number;
+  bankVerification?: PortalBankVerification | null;
 };
 
 type SchedulePayload = {
@@ -120,6 +122,7 @@ export function PaymentAccessShell({
   const [enrollAutopay, setEnrollAutopay] = React.useState(false);
   const [cardChoice, setCardChoice] = React.useState<"credit_card" | "debit_or_prepaid" | "bank_transfer" | null>(null);
   const [replaceError, setReplaceError] = React.useState<string | null>(null);
+  const [canceledVerification, setCanceledVerification] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -231,11 +234,16 @@ export function PaymentAccessShell({
   // Bound email link → that obligation only (if still open and not already debiting).
   // Unbound → amount-due-now (venue business day), never a future installment.
   let payableLine: ScheduleLine | null = null;
-  if (boundLine && !isClosed(boundLine.status) && boundLine.status !== "processing" && Number(boundLine.amount) > 0) {
+  // A typed-in bank account still waiting for its test deposits: no second way to pay that installment.
+  const verifyingLine = boundLine
+    ? (boundLine.bankVerification ? boundLine : null)
+    : lines.find((l) => l.bankVerification) ?? null;
+  if (boundLine && !isClosed(boundLine.status) && boundLine.status !== "processing" && !boundLine.bankVerification && Number(boundLine.amount) > 0) {
     payableLine = boundLine;
   } else if (!requestedItemId && data?.businessToday) {
     // A bank payment in flight must not hide another installment that is due.
-    const collectibleLines = linesNotInFlight(mappedLines);
+    const collectibleLines = linesNotInFlight(mappedLines)
+      .filter((line) => !lines.find((l) => l.id === line.id)?.bankVerification);
     const due = resolveAmountDueNow({
       balanceDue,
       scheduleLines: collectibleLines,
@@ -476,7 +484,27 @@ export function PaymentAccessShell({
               </div>
             </div>
 
-            {checkoutNotice === "confirming" ? (
+            {verifyingLine?.bankVerification ? (
+              <BankVerificationNotice
+                token={token}
+                itemId={verifyingLine.id}
+                label={verifyingLine.label || "this payment"}
+                amountLabel={formatCurrency(
+                  Math.min(
+                    verifyingLine.status === "partially_paid"
+                      ? Math.max(0, Number(verifyingLine.amount) - Number(verifyingLine.paidAmount ?? 0))
+                      : Number(verifyingLine.amount),
+                    Math.max(0, balanceDue),
+                  ),
+                )}
+                verification={verifyingLine.bankVerification}
+                onChanged={async () => {
+                  const res = await fetch(`/api/portal/payments?token=${encodeURIComponent(token)}`);
+                  setData((await res.json()) as SchedulePayload);
+                  setCanceledVerification(true);
+                }}
+              />
+            ) : checkoutNotice === "confirming" && !canceledVerification ? (
               <div className="space-y-2 rounded-2xl border border-border bg-white p-6 shadow-sm">
                 <p className="text-sm font-semibold text-heading">Confirming your payment</p>
                 <p className="text-sm text-muted-foreground">
@@ -492,7 +520,8 @@ export function PaymentAccessShell({
               </div>
             ) : null}
 
-            {checkoutNotice === "confirming" || (bankPaymentProcessing && !payableLine) ? null : confirmed ? (
+            {(checkoutNotice === "confirming" && !verifyingLine && !canceledVerification)
+              || ((bankPaymentProcessing || verifyingLine) && !payableLine) ? null : confirmed ? (
               <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
                 <p className="text-sm font-semibold text-emerald-700">Payment received</p>
                 <p className="text-sm text-muted-foreground">
