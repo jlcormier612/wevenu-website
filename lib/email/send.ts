@@ -75,7 +75,7 @@ export type SendResult =
   | {
       ok: false;
       message: string;
-      code?: ResendFailureCode | "disabled" | "misconfigured" | "capacity" | "pacing_unavailable";
+      code?: ResendFailureCode | "disabled" | "misconfigured" | "capacity" | "pacing_unavailable" | "venue_blocked";
       retryUnsafe?: boolean;
       /** Parsed from provider Retry-After when present (seconds). */
       retryAfterSeconds?: number;
@@ -184,9 +184,19 @@ export async function sendEmail(payload: EmailPayload): Promise<SendResult> {
       idempotencyKey: payload.idempotencyKey,
       userAgent: payload.userAgent,
       maxWaitMs: payload.pacingMaxWaitMs,
+      intendedTo: [payload.to],
+      venueName: payload.venueName,
     });
 
     if (!posted.ok) {
+      if (posted.kind === "blocked") {
+        return {
+          ok: false,
+          message: posted.message,
+          code: "venue_blocked",
+          retryUnsafe: true,
+        };
+      }
       if (posted.kind === "pacing") {
         if (posted.code === "capacity") {
           console.warn(formatResendLimitLogLine("rate_limit", 429));
