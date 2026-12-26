@@ -235,6 +235,9 @@ describe("money defect regressions", () => {
     const shell = readFileSync(resolve("components/portal/payment-access-shell.tsx"), "utf8");
     assert.doesNotMatch(shell, /schedule \? null : data\?\.invoices\?\.\[0\]/);
     assert.match(shell, /data\?\.invoices\?\.length === 1/);
+    // A voided or hidden invoice says so instead of showing zeros.
+    assert.match(shell, /requestedInvoiceUnavailable \? \(/);
+    assert.match(shell, /This invoice is not available/);
   });
 
   it("a refunded installment is not counted twice once the refunded money is owed again", () => {
