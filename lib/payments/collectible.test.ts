@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import {
   capturedInstallmentExceedsBalance,
   collectibleInstallmentAmount,
+  installmentRefundFromStripe,
   invoiceOpenToCouplePayment,
 } from "@/lib/payments/collectible";
 import { resolveAmountDueNow } from "@/lib/invoices/amount-due-now";
@@ -130,5 +131,19 @@ describe("payment collection guards", () => {
     const autopay = readFileSync("lib/payments/autopay-service.ts", "utf8");
     assert.match(autopay, /completeAutopayReplaceFromReturn/);
     assert.match(autopay, /needs_acceptance/);
+  });
+
+  it("records a refund made in Stripe, including a full refund that returns the card fee", () => {
+    const base = { collected: 2, refunded: 0, feeRefunded: 0, feeTaxRefunded: 0 };
+    assert.equal(installmentRefundFromStripe({ ...base, stripeRefundedTotal: 1 }), 1);
+    // $2.00 plus a $0.06 card fee, refunded in full from the Stripe Dashboard.
+    assert.equal(installmentRefundFromStripe({ ...base, stripeRefundedTotal: 2.06 }), 2);
+    assert.equal(installmentRefundFromStripe({ ...base, refunded: 1, stripeRefundedTotal: 2.06 }), 1);
+    // Refunds started in Hello to Cheers are already on record.
+    assert.equal(installmentRefundFromStripe({ ...base, refunded: 1, stripeRefundedTotal: 1 }), 0);
+    assert.equal(installmentRefundFromStripe({ ...base, refunded: 2, feeRefunded: 0.06, stripeRefundedTotal: 2.06 }), 0);
+    const webhook = readFileSync("lib/stripe/webhook-handlers.ts", "utf8");
+    const handler = webhook.slice(webhook.indexOf("export async function handleChargeRefunded"), webhook.indexOf("function setupIntentIdFrom"));
+    assert.match(handler, /enqueueQuickBooksSync\(item\.venue_id, "refund"/);
   });
 });

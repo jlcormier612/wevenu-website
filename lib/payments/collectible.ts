@@ -81,3 +81,21 @@ export function staffCollectionBlockedMessage(invoiceStatus: string | null | und
   if (invoiceStatus === "void") return "A voided invoice cannot accept a recorded payment.";
   return null;
 }
+
+/**
+ * How much of a refund made in Stripe still has to be recorded against the
+ * installment. Stripe's total includes any card fee and fee tax given back;
+ * the installment only ever records what was collected toward the invoice.
+ */
+export function installmentRefundFromStripe(input: {
+  stripeRefundedTotal: number;
+  collected: number;
+  refunded: number;
+  feeRefunded: number;
+  feeTaxRefunded: number;
+}): number {
+  const recorded = input.refunded + input.feeRefunded + input.feeTaxRefunded;
+  const added = Math.round((input.stripeRefundedTotal - recorded) * 100) / 100;
+  const refundable = Math.round((input.collected - input.refunded) * 100) / 100;
+  return Math.max(0, Math.min(added, refundable));
+}
