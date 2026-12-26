@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 
 import { sendEmail } from "@/lib/email/send";
 import { sendSms } from "@/lib/sms/send";
 import { clearVenueTwilioSecretCache } from "@/lib/sms/venue-twilio-secrets";
+import { setVenueMessageBlockLookupForTests } from "@shared/email/venue-message-block";
+
+beforeEach(() => setVenueMessageBlockLookupForTests(async () => null));
+afterEach(() => setVenueMessageBlockLookupForTests(null));
 
 const KEYS = [
   "NODE_ENV",

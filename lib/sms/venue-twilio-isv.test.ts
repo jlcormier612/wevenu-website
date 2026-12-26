@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it } from "node:test";
 
 import { sendSms, isSmsConfigured } from "@/lib/sms/send";
 import { verifyTwilioSignature } from "@/lib/sms/verify";
@@ -11,6 +11,7 @@ import {
   type VenueTwilioAccount,
 } from "@/lib/sms/venue-twilio-config";
 import { resolveVenueTwilioForSend, resolveVenueTwilioForWebhookAccountSid } from "@/lib/sms/venue-twilio-resolve";
+import { setVenueMessageBlockLookupForTests } from "@shared/email/venue-message-block";
 
 const KEYS = [
   "NODE_ENV",
@@ -41,6 +42,9 @@ function restoreEnv() {
   }
   clearVenueTwilioSecretCache();
 }
+
+beforeEach(() => setVenueMessageBlockLookupForTests(async () => null));
+afterEach(() => setVenueMessageBlockLookupForTests(null));
 
 function setEnv(key: string, value: string) {
   (process.env as Record<string, string | undefined>)[key] = value;
@@ -304,6 +308,30 @@ describe("venue Twilio fail-closed + tenant isolation", () => {
       // API key basic auth, not AccountSid:AuthToken
       const expectedAuth = `Basic ${Buffer.from("SKaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:secret-a").toString("base64")}`;
       assert.equal(calls[0]!.auth, expectedAuth);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("sendSms refuses only the blocked venue, before the provider is called", async () => {
+    setEnv("NODE_ENV", "test");
+    process.env.COMMUNICATION_MODE = "real";
+    installTwoVenueAccounts();
+    setVenueMessageBlockLookupForTests(async (q) => (q.venueId === VENUE_A ? VENUE_A : null));
+
+    const calls: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return new Response(JSON.stringify({ sid: "SMtest" }), { status: 201 });
+    }) as typeof fetch;
+    try {
+      const base = { to: "+16155551234", body: "Hello", skipPermissionCheck: true };
+      const blocked = await sendSms({ ...base, venueId: VENUE_A });
+      assert.deepEqual(blocked, { ok: false, message: "Messages are turned off for this venue." });
+      assert.equal(calls.length, 0);
+      assert.equal((await sendSms({ ...base, venueId: VENUE_B })).ok, true);
+      assert.equal(calls.length, 1);
     } finally {
       globalThis.fetch = originalFetch;
     }
