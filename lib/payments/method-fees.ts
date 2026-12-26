@@ -191,3 +191,15 @@ export function methodFeeTaxAmount(
   if (!feeTaxable || !(fee > 0) || !Number.isFinite(rate) || !(rate > 0)) return 0;
   return roundMoney((fee * rate) / 100);
 }
+
+/** Credit-card fee, its tax, and the total a client will be charged. Rounds the same way checkout does. */
+export function creditCardChargePreview(
+  installmentAmount: number,
+  cardFeePercent: number | null | undefined,
+  feeTaxRatePercent: number | null | undefined,
+): { feeAmount: number; feeTaxAmount: number; total: number } {
+  const installment = roundMoney(Math.max(0, installmentAmount));
+  const feeAmount = computeMethodFeeAmount(installment, cardFeePercent);
+  const feeTaxAmount = methodFeeTaxAmount(feeAmount, feeTaxRatePercent, feeTaxRatePercent != null);
+  return { feeAmount, feeTaxAmount, total: roundMoney(installment + feeAmount + feeTaxAmount) };
+}

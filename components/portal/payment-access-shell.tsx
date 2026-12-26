@@ -22,7 +22,7 @@ import {
   pickNextOpenPaymentLine,
   resolveAmountDueNow,
 } from "@/lib/invoices/amount-due-now";
-import { methodFeeTaxAmount } from "@/lib/payments/method-fees";
+import { creditCardChargePreview } from "@/lib/payments/method-fees";
 import {
   parseCheckoutReturnQuery,
   resolveCheckoutNotice,
@@ -282,13 +282,10 @@ export function PaymentAccessShell({
       ? data.cardFee.percent
       : null;
   const feeOn = cardFeePercent != null && payableAmount > 0;
-  const feeAmount = feeOn
-    ? Math.round(payableAmount * cardFeePercent * 100) / 10000
-    : 0;
-  const feeTaxAmount = methodFeeTaxAmount(
-    feeAmount,
-    invoice?.taxRatePercent ?? null,
-    data?.feeTaxable === true,
+  const { feeTaxAmount, total: creditCardTotal } = creditCardChargePreview(
+    payableAmount,
+    feeOn ? cardFeePercent : null,
+    data?.feeTaxable === true ? invoice?.taxRatePercent ?? null : null,
   );
 
   async function payNow(choice: "credit_card" | "debit_or_prepaid" | "bank_transfer") {
@@ -574,7 +571,7 @@ export function PaymentAccessShell({
                           disabled={paying || !canPayOnline}
                           onClick={() => setCardChoice("credit_card")}
                         >
-                          Credit card · {formatCurrency(payableAmount + feeAmount)}
+                          Credit card · {formatCurrency(creditCardTotal)}
                         </Button>
                         <Button
                           type="button"
@@ -604,7 +601,7 @@ export function PaymentAccessShell({
                           onClick={() => cardChoice && void payNow(cardChoice)}
                           data-testid="invoice-pay-now"
                         >
-                          {paying ? "Starting checkout…" : cardChoice ? `Pay ${formatCurrency(cardChoice === "credit_card" ? payableAmount + feeAmount : payableAmount)} Now` : "Choose a payment method"}
+                          {paying ? "Starting checkout…" : cardChoice ? `Pay ${formatCurrency(cardChoice === "credit_card" ? creditCardTotal : payableAmount)} Now` : "Choose a payment method"}
                         </Button>
                       </div>
                     ) : (
