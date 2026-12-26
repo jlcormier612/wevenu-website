@@ -982,6 +982,7 @@ export async function buildContractMergeData(opts: {
     additionalEventSpaces: additionalEventSpacesLabel,
     rehearsalDate: rehearsalDateIso,
     balanceRemaining,
+    venueTimezone: venue?.timezone ?? null,
   });
 }
 

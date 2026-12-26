@@ -146,7 +146,9 @@ export async function createPortalCheckoutSession(
     htc_autopay_enroll: saveForAutopay ? "1" : "",
   };
 
-  const session = await stripe.checkout.sessions.create(
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
       customer: customerId,
@@ -180,7 +182,14 @@ export async function createPortalCheckoutSession(
       cancel_url: `${appUrl}/p/${token}?${itemQs}payment=cancelled#payments`,
     },
     { stripeAccount: ctx.stripeAccountId },
-  );
+    );
+  } catch (err) {
+    const code = typeof err === "object" && err && "code" in err ? String((err as { code?: string }).code ?? "") : "";
+    if (code === "amount_too_small") {
+      return { ok: false, message: "This payment is below the $0.50 online minimum." };
+    }
+    return { ok: false, message: "Could not start checkout." };
+  }
 
   if (!session.url) return { ok: false, message: "Stripe did not return a checkout URL." };
 

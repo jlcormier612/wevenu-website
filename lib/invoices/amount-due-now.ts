@@ -53,6 +53,11 @@ export function pickNextOpenPaymentLine<T extends AmountDueNowLine & { sortOrder
   })[0] ?? null;
 }
 
+/** Lines a client can still start paying. A bank payment in flight is not one of them. */
+export function linesNotInFlight<T extends { status: string }>(lines: T[]): T[] {
+  return lines.filter((line) => line.status !== "processing");
+}
+
 function installmentFields(next: AmountDueNowLine, balanceDue?: number): NextInstallmentFields {
   const paid = next.status === "partially_paid" ? Number(next.paidAmount ?? 0) : 0;
   const stillDue = Math.max(0, Math.round((next.amount - paid) * 100) / 100);

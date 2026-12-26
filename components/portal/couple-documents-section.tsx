@@ -92,8 +92,13 @@ function StatusBadge({ doc }: { doc: CoupleDocument }) {
   return <Badge className={`text-[10px] px-1.5 py-0 border ${badge.color}`}>{badge.label}</Badge>;
 }
 
-function fmtDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+function fmtDate(iso: string, timeZone?: string | null) {
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    ...(timeZone ? { timeZone } : {}),
+  });
 }
 
 function fmtCurrency(n: number) {
@@ -111,10 +116,12 @@ function fmtBytes(b: number) {
 function ContractCard({
   doc,
   token,
+  venueTimezone,
   onOpenFile,
 }: {
   doc: CoupleDocument;
   token: string;
+  venueTimezone?: string | null;
   onOpenFile: (doc: CoupleDocumentViewTarget) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -131,7 +138,7 @@ function ContractCard({
             <StatusBadge doc={doc} />
           </div>
           <div className="flex items-center gap-3 mt-0.5 text-[11px] text-muted-foreground">
-            {doc.signedAt ? <span>Signed {fmtDate(doc.signedAt)}</span> : <span>Shared {fmtDate(doc.createdAt)}</span>}
+            {doc.signedAt ? <span>Signed {fmtDate(doc.signedAt, venueTimezone)}</span> : <span>Shared {fmtDate(doc.createdAt, venueTimezone)}</span>}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -605,6 +612,7 @@ export default function CoupleDocumentsSection({
   const [questionnaires, setQuestionnaires] = useState<QuestionnaireDocSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewerDoc, setViewerDoc] = useState<CoupleDocumentViewTarget | null>(null);
+  const [venueTimezone, setVenueTimezone] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -616,6 +624,7 @@ export default function CoupleDocumentsSection({
       ]);
       const [docsJson, paymentsJson, questionnaireJson] = await Promise.all([docsRes.json(), paymentsRes.json(), questionnaireRes.json()]);
       setDocuments(docsJson.documents ?? []);
+      setVenueTimezone(typeof docsJson.venueTimezone === "string" ? docsJson.venueTimezone : null);
       const list = (questionnaireJson.questionnaires ?? []) as QuestionnaireDocSummary[];
       // Prefer full list; fall back to singular back-compat payload.
       setQuestionnaires(
@@ -720,7 +729,7 @@ export default function CoupleDocumentsSection({
         <section className="space-y-3">
           <h3 className="text-sm font-semibold text-heading">Contracts</h3>
           <div className="space-y-2">{contracts.map((doc) => (
-            <ContractCard key={doc.id} doc={doc} token={token} onOpenFile={setViewerDoc} />
+            <ContractCard key={doc.id} doc={doc} token={token} venueTimezone={venueTimezone} onOpenFile={setViewerDoc} />
           ))}</div>
         </section>
       )}

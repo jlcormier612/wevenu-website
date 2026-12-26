@@ -11,6 +11,9 @@ import {
 } from "@/lib/payments/collectible";
 import { methodFeeTaxAmount } from "@/lib/payments/method-fees";
 import { buildReceiptBody, staffPaymentFailureNote } from "@/lib/stripe/notify";
+import { formatAgreementToday } from "@/lib/contracts/merge";
+import { linesNotInFlight, pickNextOpenPaymentLine, resolveAmountDueNow } from "@/lib/invoices/amount-due-now";
+import { visibleQuickBooksSyncStatus } from "@/lib/quickbooks/display-status";
 
 describe("money defect regressions", () => {
   it("draft and void checkout refusals do not say the payment was already handled", () => {
@@ -149,6 +152,69 @@ describe("money defect regressions", () => {
     assert.match(autopay, /setup\.status !== "succeeded"/);
     assert.match(autopay, /pending_replace_setup_intent_id/);
     assert.match(autopay, /previous payment method is unchanged/);
+  });
+
+  it("checkout below the Stripe minimum returns a refusal instead of a server error", () => {
+    const checkout = readFileSync(resolve("lib/stripe/checkout.ts"), "utf8");
+    assert.match(checkout, /amount_too_small/);
+    assert.match(checkout, /below the \$0\.50 online minimum/);
+  });
+
+  it("agreement date and couple signed date use the venue timezone", () => {
+    const merge = readFileSync(resolve("lib/contracts/merge.ts"), "utf8");
+    const service = readFileSync(resolve("lib/contracts/service.ts"), "utf8");
+    const docs = readFileSync(resolve("components/portal/couple-documents-section.tsx"), "utf8");
+    const route = readFileSync(resolve("app/api/portal/documents/route.ts"), "utf8");
+    assert.match(merge, /formatAgreementToday/);
+    assert.match(merge, /timeZone: timezone \|\| "America\/New_York"/);
+    assert.match(service, /venueTimezone: venue\?\.timezone/);
+    assert.match(route, /venueTimezone/);
+    assert.match(docs, /fmtDate\(doc\.signedAt, venueTimezone\)/);
+    assert.equal(
+      formatAgreementToday("America/New_York", new Date("2026-12-23T03:11:13.575Z")),
+      "December 22, 2026",
+    );
+  });
+
+  it("paid financial page does not promise an invitation that was already sent", () => {
+    const shell = readFileSync(resolve("components/portal/payment-access-shell.tsx"), "utf8");
+    const route = readFileSync(resolve("app/api/portal/payments/route.ts"), "utf8");
+    assert.match(route, /coupleInvitationSent/);
+    assert.match(route, /client_invitations/);
+    assert.match(shell, /Your venue has sent an invitation to your client workspace/);
+  });
+
+  it("a bank payment in flight does not hide another installment that is due", () => {
+    const lines = [
+      { id: "first", amount: 500, dueDate: "2026-12-20", status: "processing" },
+      { id: "second", amount: 300, dueDate: "2026-12-26", status: "pending" },
+      { id: "later", amount: 200, dueDate: "2027-03-01", status: "pending" },
+    ];
+    assert.equal(pickNextOpenPaymentLine(linesNotInFlight(lines))?.id, "second");
+    const due = resolveAmountDueNow({ balanceDue: 1000, scheduleLines: linesNotInFlight(lines), today: "2026-12-26" });
+    assert.equal(due.kind, "next_installment");
+    assert.equal(due.kind === "next_installment" ? due.amount : null, 300);
+    // With nothing else due yet, the page must not offer the future installment.
+    const onlyFuture = resolveAmountDueNow({ balanceDue: 700, scheduleLines: linesNotInFlight([lines[0]!, lines[2]!]), today: "2026-12-26" });
+    assert.equal(onlyFuture.kind, "scheduled_future");
+    const shell = readFileSync(resolve("components/portal/payment-access-shell.tsx"), "utf8");
+    assert.match(shell, /bankPaymentProcessing && !payableLine/);
+  });
+
+  it("staff schedule shows fee tax and no due countdown on processing or paid lines", () => {
+    const detail = readFileSync(resolve("components/payments/payment-schedule-detail.tsx"), "utf8");
+    const repo = readFileSync(resolve("lib/payments/repository.ts"), "utf8");
+    assert.match(repo, /methodFeeTaxAmount: Number\(r\.method_fee_tax_amount \?\? 0\)/);
+    assert.match(detail, /Tax on fee \$\{formatMoney\(item\.methodFeeTaxAmount/);
+    assert.match(detail, /showDueCountdown = !isPaid && !isProcessing/);
+    assert.match(detail, /showDueCountdown && days === 0 \? "Due today/);
+  });
+
+  it("only a connected venue sees the QuickBooks syncing label", () => {
+    assert.equal(visibleQuickBooksSyncStatus("pending", false), "not_synced");
+    assert.equal(visibleQuickBooksSyncStatus("pending", true), "pending");
+    assert.equal(visibleQuickBooksSyncStatus("synced", false), "synced");
+    assert.equal(visibleQuickBooksSyncStatus("failed", false), "failed");
   });
 
   it("taxable fees collect tax at the invoice rate and stay out of the invoice balance", () => {
