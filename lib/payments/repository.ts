@@ -46,6 +46,8 @@ type ItemRow = {
   method_fee_amount?: number | null;
   method_fee_kind?: "card" | "venmo_zelle" | null;
   method_fee_refunded_amount?: number | null;
+  method_fee_tax_amount?: number | null;
+  method_fee_tax_refunded_amount?: number | null;
   pending_method_fee_amount?: number | null;
   pending_method_fee_kind?: "card" | "venmo_zelle" | null;
   created_at: string; updated_at: string;
@@ -92,6 +94,8 @@ function mapItem(r: ItemRow): PaymentLineItem {
     methodFeeAmount: Number(r.method_fee_amount ?? 0),
     methodFeeKind: r.method_fee_kind ?? null,
     methodFeeRefundedAmount: Number(r.method_fee_refunded_amount ?? 0),
+    methodFeeTaxAmount: Number(r.method_fee_tax_amount ?? 0),
+    methodFeeTaxRefundedAmount: Number(r.method_fee_tax_refunded_amount ?? 0),
     pendingMethodFeeAmount: Number(r.pending_method_fee_amount ?? 0),
     pendingMethodFeeKind: r.pending_method_fee_kind ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,

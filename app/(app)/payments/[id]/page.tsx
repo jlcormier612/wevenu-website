@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { PaymentScheduleDetail } from "@/components/payments/payment-schedule-detail";
+import { createClient } from "@/integrations/supabase/server";
 import { listInvoiceActivity } from "@/lib/invoices/activity-history-load";
 import { getInvoice } from "@/lib/invoices/service";
 import { getScheduleAutopay } from "@/lib/payments/autopay-service";
 import { getPaymentSchedule } from "@/lib/payments/service";
+import { isQuickBooksConnected, visibleQuickBooksSyncStatus } from "@/lib/quickbooks/display-status";
 import { getCurrentUserRole, getCurrentVenue } from "@/lib/venue/service";
 
 type Props = { params: Promise<{ id: string }> };
@@ -27,9 +29,17 @@ export default async function PaymentScheduleDetailPage({ params }: Props) {
   const invoice = schedule.invoiceId ? await getInvoice(schedule.invoiceId) : null;
   const activity = invoice ? await listInvoiceActivity(invoice.id) : [];
   const autopay = venue ? await getScheduleAutopay(venue.id, schedule.id) : null;
+  const quickBooksConnected = venue ? await isQuickBooksConnected(await createClient(), venue.id) : false;
+  const scheduleView = {
+    ...schedule,
+    lineItems: schedule.lineItems.map((item) => ({
+      ...item,
+      quickbooksSyncStatus: visibleQuickBooksSyncStatus(item.quickbooksSyncStatus, quickBooksConnected),
+    })),
+  };
   return (
     <PaymentScheduleDetail
-      schedule={schedule}
+      schedule={scheduleView}
       invoice={invoice}
       activity={activity}
       currentUserRole={currentUserRole}

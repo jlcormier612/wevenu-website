@@ -16,7 +16,12 @@ import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { AutopayControls, AutopayOptIn, AutopayReplaceReturn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
-import { pickNextOpenPaymentLine, resolveAmountDueNow } from "@/lib/invoices/amount-due-now";
+import {
+  isInstallmentCurrentlyDue,
+  linesNotInFlight,
+  pickNextOpenPaymentLine,
+  resolveAmountDueNow,
+} from "@/lib/invoices/amount-due-now";
 import { methodFeeTaxAmount } from "@/lib/payments/method-fees";
 import {
   parseCheckoutReturnQuery,
@@ -70,6 +75,7 @@ type SchedulePayload = {
   cardFee?: { enabled?: boolean; percent?: number | null };
   feeTaxable?: boolean;
   coupleWorkspaceReady?: boolean;
+  coupleInvitationSent?: boolean;
 };
 
 function isClosed(status: string): boolean {
@@ -228,15 +234,16 @@ export function PaymentAccessShell({
   if (boundLine && !isClosed(boundLine.status) && boundLine.status !== "processing" && Number(boundLine.amount) > 0) {
     payableLine = boundLine;
   } else if (!requestedItemId && data?.businessToday) {
+    // A bank payment in flight must not hide another installment that is due.
+    const collectibleLines = linesNotInFlight(mappedLines);
     const due = resolveAmountDueNow({
       balanceDue,
-      scheduleLines: mappedLines,
+      scheduleLines: collectibleLines,
       today: data.businessToday,
     });
     if (due.kind === "next_installment") {
-      const open = pickNextOpenPaymentLine(mappedLines);
-      const openLine = open ? lines.find((l) => l.id === open.id) ?? null : null;
-      payableLine = openLine?.status === "processing" ? null : openLine;
+      const open = pickNextOpenPaymentLine(collectibleLines);
+      payableLine = open ? lines.find((l) => l.id === open.id) ?? null : null;
     }
   }
 
@@ -372,11 +379,19 @@ export function PaymentAccessShell({
                 return sum + Math.max(0, paid - Number(line.refundedAmount ?? 0));
               }, 0);
               const rowOverpaid = Math.max(0, Math.round((rowPaid - Number(rowInvoice?.total ?? row.totalAmount)) * 100) / 100);
-              const open = pickNextOpenPaymentLine(row.lineItems.map((line) => ({
+              const rowLines = row.lineItems.map((line) => ({
                 ...line,
                 dueDate: line.dueDate ?? null,
                 label: line.label ?? undefined,
-              })));
+              }));
+              const next = pickNextOpenPaymentLine(rowLines);
+              const dueWhileProcessing = next?.status === "processing"
+                ? pickNextOpenPaymentLine(linesNotInFlight(rowLines))
+                : null;
+              const open = dueWhileProcessing && data?.businessToday
+                && isInstallmentCurrentlyDue(dueWhileProcessing.dueDate, data.businessToday)
+                ? dueWhileProcessing
+                : next;
               return (
                 <div key={row.id} className="rounded-2xl border border-border bg-white p-5 shadow-sm">
                   <p className="text-sm font-semibold text-heading">
@@ -478,7 +493,9 @@ export function PaymentAccessShell({
                   Your bank payment is processing. It is not marked paid until it clears.
                 </p>
               </div>
-            ) : confirmed ? (
+            ) : null}
+
+            {checkoutNotice === "confirming" || (bankPaymentProcessing && !payableLine) ? null : confirmed ? (
               <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
                 <p className="text-sm font-semibold text-emerald-700">Payment received</p>
                 <p className="text-sm text-muted-foreground">
@@ -491,7 +508,9 @@ export function PaymentAccessShell({
                   <p className="mt-1">
                     {data?.coupleWorkspaceReady
                       ? "Your client workspace is ready."
-                      : "Your venue is completing your booking setup. You'll receive an invitation when your client workspace is ready."}
+                      : data?.coupleInvitationSent
+                        ? "Your venue has sent an invitation to your client workspace."
+                        : "Your venue is completing your booking setup. You'll receive an invitation when your client workspace is ready."}
                   </p>
                 </div>
               </div>

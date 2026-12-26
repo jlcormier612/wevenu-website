@@ -367,6 +367,8 @@ function LineItemRow({
   // hasn't settled yet (4-5 business days). Stripe owns this state; a
   // coordinator can't manually intervene while it's in flight.
   const isProcessing = item.status === "processing";
+  // Money already received or in flight has no "due today" / "past due" countdown.
+  const showDueCountdown = !isPaid && !isProcessing && !isCancelled && !isRefunded && !isPartiallyRefunded;
   // TR-M3: refunds are Owner-only server-side (and RLS-backed, TR-G5) — this
   // mirrors that here so a Manager/Coordinator/Staff never sees a button
   // that the server was always going to reject. Cosmetic-only: the real
@@ -509,9 +511,9 @@ function LineItemRow({
                 <span className="text-border">·</span>
                 <span className={item.status === "overdue" ? "font-medium text-destructive" : ""}>
                   {item.status === "overdue" && days !== 0 && "Overdue · "}
-                  {days === 0 ? "Due today" : days != null && days > 0 ? `Due in ${days} days` : ""}
-                  {days != null && days < 0 && !isPaid ? `${Math.abs(days)} days past due` : ""}
-                  {isPaid || days == null ? "" : ""}{formatDate(item.dueDate)}
+                  {showDueCountdown && days === 0 ? "Due today · " : showDueCountdown && days != null && days > 0 ? `Due in ${days} days · ` : ""}
+                  {showDueCountdown && days != null && days < 0 ? `${Math.abs(days)} days past due · ` : ""}
+                  {showDueCountdown ? "" : "Due "}{formatDate(item.dueDate)}
                 </span>
               </>
             )}
@@ -526,6 +528,8 @@ function LineItemRow({
                 {item.methodFeeKind === "venmo_zelle" ? "Venmo / Zelle fee" : item.methodFeeKind === "card" ? "Card fee" : "Payment fee"}{" "}
                 {formatMoney(item.methodFeeAmount)}
                 {item.methodFeeRefundedAmount > 0 ? ` · fee refunded ${formatMoney(item.methodFeeRefundedAmount)}` : ""}
+                {(item.methodFeeTaxAmount ?? 0) > 0 ? ` · Tax on fee ${formatMoney(item.methodFeeTaxAmount ?? 0)}` : ""}
+                {(item.methodFeeTaxRefundedAmount ?? 0) > 0 ? ` · fee tax refunded ${formatMoney(item.methodFeeTaxRefundedAmount ?? 0)}` : ""}
               </span></>
             )}
             {(isPaid || isPartiallyPaid) && item.paymentMethod && (

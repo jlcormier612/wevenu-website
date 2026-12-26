@@ -42,6 +42,16 @@ export function paymentLineStillOwes(item: PaymentReminderLine): boolean {
   return paymentLineOutstanding(item) > 0;
 }
 
+/** Draft, void, and couple-hidden invoices must not dun the couple. */
+export function invoiceAllowsPaymentReminder(
+  status: string | null | undefined,
+  isCoupleVisible: boolean | null | undefined = true,
+): boolean {
+  if (status === "draft" || status === "void") return false;
+  if (isCoupleVisible === false) return false;
+  return true;
+}
+
 export function isPaymentLineEligibleForReminder(
   item: PaymentReminderLine | null | undefined,
   reminderType: string,

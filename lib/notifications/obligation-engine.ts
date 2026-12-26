@@ -174,11 +174,21 @@ async function processPaymentReminders(
       }
 
       const { data: schedule } = await supabase.from("payment_schedules")
-        .select("client_id, event_id").eq("id", item.schedule_id).maybeSingle();
+        .select("client_id, event_id, invoice_id").eq("id", item.schedule_id).maybeSingle();
       if (!schedule?.client_id) {
         await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
         result.skipped++;
         continue;
+      }
+      if (schedule.invoice_id) {
+        const { data: invoice } = await supabase.from("invoices")
+          .select("status, is_couple_visible").eq("id", schedule.invoice_id).maybeSingle();
+        const { invoiceAllowsPaymentReminder } = await import("@/lib/notifications/payment-reminder-eligibility");
+        if (!invoiceAllowsPaymentReminder(invoice?.status, invoice?.is_couple_visible)) {
+          await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+          result.skipped++;
+          continue;
+        }
       }
 
       const { data: client } = await supabase.from("clients")

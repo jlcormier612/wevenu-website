@@ -62,6 +62,7 @@ export async function GET(request: Request) {
   let autopayOffered = false;
   let autopay: Array<{ scheduleId: string; status: string; methodType: string }> = [];
   let coupleWorkspaceReady = false;
+  let coupleInvitationSent = false;
   let sessionVenueId: string | null = null;
   try {
     const { createAdminClient } = await import("@/integrations/supabase/admin");
@@ -129,6 +130,17 @@ export async function GET(request: Request) {
           .limit(1)
           .maybeSingle<{ id: string }>();
         coupleWorkspaceReady = Boolean(coupleSession?.id);
+        if (!coupleWorkspaceReady) {
+          const { data: invitation } = await admin
+            .from("client_invitations")
+            .select("id")
+            .eq("venue_id", session.venue_id)
+            .eq("client_id", session.client_id)
+            .in("status", ["pending", "sent", "delivered"])
+            .limit(1)
+            .maybeSingle<{ id: string }>();
+          coupleInvitationSent = Boolean(invitation?.id);
+        }
       }
     }
 
@@ -174,5 +186,6 @@ export async function GET(request: Request) {
     autopayOffered,
     autopay,
     coupleWorkspaceReady,
+    coupleInvitationSent,
   });
 }

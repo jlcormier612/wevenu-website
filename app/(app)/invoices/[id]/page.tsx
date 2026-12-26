@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { InvoiceDetail } from "@/components/invoices/invoice-detail";
 import { isEmailConfigured } from "@/lib/email/send";
 import { createAdminClient } from "@/integrations/supabase/admin";
+import { createClient } from "@/integrations/supabase/server";
 import { resolveAmountDueNow } from "@/lib/invoices/amount-due-now";
 import { hasSuccessfulPaymentRequestSend } from "@/lib/invoices/outbound";
 import { getEventOrderDrift, getInvoice } from "@/lib/invoices/service";
@@ -16,6 +17,7 @@ import {
 import { collectedFromActivity, invoiceDisplayBalance } from "@/lib/invoices/activity-history";
 import { listInvoiceActivity } from "@/lib/invoices/activity-history-load";
 import { getPaymentSchedule, getPaymentSchedules } from "@/lib/payments/service";
+import { isQuickBooksConnected, visibleQuickBooksSyncStatus } from "@/lib/quickbooks/display-status";
 import { safeInvoiceReturnPath } from "@/lib/invoices/return-path";
 import { safePaymentScheduleReturnPath } from "@/lib/payments/starters";
 import { getClient } from "@/lib/clients/service";
@@ -56,7 +58,12 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
     scheduleBalance,
     hasImportActivity,
   });
-  const invoiceView = { ...invoice, balanceDue };
+  const quickBooksConnected = await isQuickBooksConnected(await createClient(), venue.id);
+  const invoiceView = {
+    ...invoice,
+    balanceDue,
+    quickbooksSyncStatus: visibleQuickBooksSyncStatus(invoice.quickbooksSyncStatus, quickBooksConnected),
+  };
   const amountDueNow = resolveAmountDueNow({
     balanceDue,
     scheduleLines: linked

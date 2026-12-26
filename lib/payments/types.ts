@@ -83,6 +83,9 @@ export type PaymentLineItem = {
   methodFeeAmount: number;
   methodFeeKind: "card" | "venmo_zelle" | null;
   methodFeeRefundedAmount: number;
+  /** Tax collected on the method fee; not part of invoice balance. */
+  methodFeeTaxAmount?: number;
+  methodFeeTaxRefundedAmount?: number;
   pendingMethodFeeAmount: number;
   pendingMethodFeeKind: "card" | "venmo_zelle" | null;
   createdAt: string;
