@@ -1,6 +1,7 @@
 /**
  * Single Resend POST entry used by venue + shared + (conceptually) ops.
- * Always acquires a distributed pacing slot before calling the provider.
+ * Always checks the per-venue message block, then acquires a distributed
+ * pacing slot, before calling the provider.
  */
 
 import {
@@ -9,6 +10,11 @@ import {
 } from "./pacing/acquire";
 import type { EmailSendCategory, EmailSendPriority } from "./pacing/priority";
 import { priorityForCategory } from "./pacing/priority";
+import {
+  checkVenueMessageBlock,
+  VENUE_BLOCK_CHECK_UNAVAILABLE,
+  VENUE_MESSAGES_BLOCKED,
+} from "./venue-message-block";
 
 export type ResendHttpBody = Record<string, unknown>;
 
@@ -24,6 +30,10 @@ export type ResendHttpRequest = {
    * Bulk default 0 (no wait). Critical default handled in acquireResendSendSlot.
    */
   maxWaitMs?: number;
+  /** Real recipients when body.to was redirected (Sandbox). Defaults to body.to. */
+  intendedTo?: string[];
+  /** Sending venue, when known, for the per-venue message block. */
+  venueName?: string;
 };
 
 export type ResendHttpSuccess = {
@@ -45,6 +55,11 @@ export type ResendHttpFailure =
     }
   | {
       ok: false;
+      kind: "blocked";
+      message: string;
+    }
+  | {
+      ok: false;
       kind: "http";
       status: number;
       bodyText: string;
@@ -59,7 +74,34 @@ export type ResendHttpFailure =
 
 export type ResendHttpResult = ResendHttpSuccess | ResendHttpFailure;
 
+function bodyRecipients(to: unknown): string[] {
+  if (Array.isArray(to)) return to.filter((t): t is string => typeof t === "string");
+  return typeof to === "string" ? [to] : [];
+}
+
 export async function postResendEmail(req: ResendHttpRequest): Promise<ResendHttpResult> {
+  const block = await checkVenueMessageBlock({
+    recipients: req.intendedTo ?? bodyRecipients(req.body.to),
+    venueName: req.venueName,
+  });
+  if (block.status === "blocked") {
+    console.info("[email] refused — venue messages are blocked", {
+      venueId: block.venueId,
+      category: req.category,
+    });
+    return { ok: false, kind: "blocked", message: VENUE_MESSAGES_BLOCKED };
+  }
+  if (block.status === "unavailable") {
+    return {
+      ok: false,
+      kind: "pacing",
+      code: "pacing_unavailable",
+      message: VENUE_BLOCK_CHECK_UNAVAILABLE,
+      retryAfterSeconds: 1,
+      retryUnsafe: true,
+    };
+  }
+
   const priority = req.priority ?? priorityForCategory(req.category);
   const maxWaitMs =
     req.maxWaitMs ??
