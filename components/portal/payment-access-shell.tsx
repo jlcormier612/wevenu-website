@@ -521,7 +521,8 @@ export function PaymentAccessShell({
             ) : null}
 
             {(checkoutNotice === "confirming" && !verifyingLine && !canceledVerification)
-              || ((bankPaymentProcessing || verifyingLine) && !payableLine) ? null : confirmed ? (
+              || (bankPaymentProcessing && !payableLine)
+              || (verifyingLine && !payableLine) ? null : confirmed ? (
               <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
                 <p className="text-sm font-semibold text-emerald-700">Payment received</p>
                 <p className="text-sm text-muted-foreground">
