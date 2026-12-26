@@ -207,7 +207,9 @@ export function PaymentAccessShell({
     : null;
   const boundMissing = Boolean(requestedItemId) && data != null && !boundLine;
 
-  const invoice = data?.invoices?.find((i) => i.id === schedule?.invoiceId) ?? (schedule ? null : data?.invoices?.[0]);
+  // Without a chosen schedule, only name an invoice when there is no doubt which one it is.
+  const invoice = data?.invoices?.find((i) => i.id === (schedule?.invoiceId ?? requestedInvoiceId))
+    ?? (!schedule && !requestedItemId && !requestedInvoiceId && data?.invoices?.length === 1 ? data.invoices[0] : null);
   const paidTotal = lines.reduce((sum, l) => {
     if (l.status !== "paid" && l.status !== "partially_paid" && l.status !== "partially_refunded" && l.status !== "refunded") {
       return sum;
@@ -351,7 +353,7 @@ export function PaymentAccessShell({
           </div>
           <div className="text-right">
             <p className="text-lg font-semibold tracking-wide">
-              {invoice?.invoiceNumber ?? "—"}
+              {invoice?.invoiceNumber ?? ""}
             </p>
             <p className="text-sm opacity-80">{invoiceLabel}</p>
           </div>

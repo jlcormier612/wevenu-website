@@ -90,12 +90,31 @@ export function deriveScheduleStatus(
 }
 
 /**
+ * What one installment still contributes to the plan. A refunded installment
+ * keeps its original amount on record, and the refunded money is owed again on
+ * another installment, so only what was kept counts here.
+ */
+export function installmentPlanAmount(line: {
+  amount: number;
+  status?: string;
+  paidAmount?: number | null;
+  refundedAmount?: number | null;
+}): number {
+  if (line.status === "cancelled") return 0;
+  const amount = Number(line.amount) || 0;
+  const refunded = Number(line.refundedAmount ?? 0);
+  if ((line.status !== "refunded" && line.status !== "partially_refunded") || !(refunded > 0)) return amount;
+  const kept = Math.max(0, Number(line.paidAmount ?? amount) - refunded);
+  return Math.round(Math.min(amount, kept) * 100) / 100;
+}
+
+/**
  * Payment-plan overview copy from authoritative installment + invoice state.
  * Example: Sent / Partially Paid / 1 of 4 installments paid / $8,000 paid / $24,000 remaining.
  */
 export function paymentPlanOverview(input: {
   invoiceStatus: string | null | undefined;
-  items: readonly Pick<PaymentLineItem, "status" | "amount" | "paidAmount">[];
+  items: readonly (Pick<PaymentLineItem, "status" | "amount" | "paidAmount"> & { refundedAmount?: number | null })[];
 }): {
   invoiceLabel: string;
   paidInstallments: number;
@@ -108,7 +127,7 @@ export function paymentPlanOverview(input: {
   const paidInstallments = active.filter((i) => i.status === "paid").length;
   const totalInstallments = active.length;
   const paidAmount = computeTotalPaid(active as PaymentLineItem[]);
-  const planTotal = active.reduce((sum, i) => sum + Number(i.amount), 0);
+  const planTotal = active.reduce((sum, i) => sum + installmentPlanAmount(i), 0);
   const remainingAmount = Math.max(0, planTotal - paidAmount);
   let invoiceLabel = "Sent";
   if (input.invoiceStatus === "paid" || remainingAmount <= 0) invoiceLabel = "Paid";

@@ -16,6 +16,7 @@ export type InvoiceOutboundScheduleLine = {
   label: string;
   amount: number;
   paidAmount?: number | null;
+  refundedAmount?: number | null;
   dueDate: string | null;
   status: string;
   obligationKind?: string | null;
@@ -161,6 +162,7 @@ export async function loadInvoiceOutboundContext(
       id: li.id,
       amount: li.amount,
       paidAmount: li.paidAmount,
+      refundedAmount: li.refundedAmount,
       dueDate: li.dueDate,
       status: li.status,
       label: li.label,

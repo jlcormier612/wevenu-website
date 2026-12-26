@@ -7,7 +7,7 @@
  * Customized dollar schedules require venue review — never auto-redistribute.
  */
 import { redistributeUnpaidInstallments } from "@/lib/invoices/financial-adjustments";
-import { SCHEDULE_PRESETS } from "@/lib/payments/constants";
+import { installmentPlanAmount, SCHEDULE_PRESETS } from "@/lib/payments/constants";
 import { allocatePresetAmounts } from "@/lib/payments/starters";
 import type { PaymentItemStatus } from "@/lib/payments/types";
 
@@ -168,18 +168,14 @@ export function planTotalsReconcile(scheduleTotal: number, commitmentTotal: numb
 }
 
 export function scheduledPlanTotal(
-  lines: { amount: number; status?: string }[],
+  lines: { amount: number; status?: string; paidAmount?: number | null; refundedAmount?: number | null }[],
 ): number {
-  return roundMoney(
-    lines
-      .filter((l) => l.status !== "cancelled")
-      .reduce((s, l) => s + (Number(l.amount) || 0), 0),
-  );
+  return roundMoney(lines.reduce((s, l) => s + installmentPlanAmount(l), 0));
 }
 
 export function assertRequestablePaymentPlan(input: {
   commitmentTotal: number;
-  lines: { amount: number; status?: string }[];
+  lines: { amount: number; status?: string; paidAmount?: number | null; refundedAmount?: number | null }[];
 }): { ok: true } | { ok: false; title: string; body: string } {
   if (!input.lines.some((l) => l.status !== "cancelled")) {
     return {
