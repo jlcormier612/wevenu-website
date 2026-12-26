@@ -913,8 +913,8 @@ export function PaymentSection({ token }: { token: string }) {
               Combined outstanding: {formatMoney(remaining, currency)}
             </p>
             <p className="text-xs text-muted-foreground">
-              This total adds remaining balances across {scheduleList.length + bareInvoices.length} invoices.
-              Each invoice keeps its own schedule (if any) — an additional-charges invoice does not inherit
+              This total adds remaining balances across {scheduleList.length + bareInvoices.length}{" "}
+              invoices. Each invoice keeps its own schedule (if any) — an additional-charges invoice does not inherit
               another invoice&apos;s payment plan.
             </p>
           </div>
