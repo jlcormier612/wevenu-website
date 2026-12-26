@@ -252,6 +252,10 @@ describe("money defect regressions", () => {
     // A plan that really is short is still caught.
     assert.equal(assertRequestablePaymentPlan({ commitmentTotal: 8.5, lines: [refunded] }).ok, false);
     assert.match(readFileSync(resolve("lib/invoices/outbound.ts"), "utf8"), /refundedAmount: li\.refundedAmount/);
+    // The client's invoice page says so on the refunded installment.
+    const shell = readFileSync(resolve("components/portal/payment-access-shell.tsx"), "utf8");
+    assert.match(shell, /l\.status === "refunded" \? " — Refunded"/);
+    assert.match(shell, /!isClosed\(l\.status\) && !refunded && balanceDue != null/);
   });
 
   it("Refund and Record payment stay visible on screens with no mouse", () => {

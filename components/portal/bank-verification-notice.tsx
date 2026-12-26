@@ -55,8 +55,8 @@ export function BankVerificationNotice({
     >
       <p className="text-sm font-semibold text-heading">Verify your bank account</p>
       <p className="text-sm text-muted-foreground">
-        Your {amountLabel} bank payment for {label} hasn&apos;t started yet. A small test deposit is on its way to
-        your bank account{verification.arrivalDate ? `, expected by ${formatArrival(verification.arrivalDate)}` : ""}.
+        {`Your ${amountLabel} bank payment for ${label} hasn't started yet. `}
+        A small test deposit is on its way to your bank account{verification.arrivalDate ? `, expected by ${formatArrival(verification.arrivalDate)}` : ""}.
         When it arrives, finish verifying your account and the payment will go through.
       </p>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}

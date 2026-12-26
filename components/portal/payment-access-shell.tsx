@@ -687,6 +687,7 @@ export function PaymentAccessShell({
                 <div className="mt-4 divide-y divide-border">
                   {lines.map((l) => {
                     const showPaid = isClosed(l.status);
+                    const refunded = l.status === "refunded" || l.status === "partially_refunded";
                     return (
                       <div
                         key={l.id}
@@ -696,12 +697,14 @@ export function PaymentAccessShell({
                         <div>
                           <p className="font-medium text-heading">
                             {l.label || "Payment"}
-                            {showPaid ? " — Paid" : ""}
+                            {l.status === "refunded" ? " — Refunded"
+                              : l.status === "partially_refunded" ? ` — ${formatCurrency(Number(l.refundedAmount ?? 0))} refunded`
+                              : showPaid ? " — Paid" : ""}
                           </p>
                           <p className="text-muted-foreground">Due {formatDue(l.dueDate)}</p>
                         </div>
                         <p className="font-medium text-heading">{formatCurrency(
-                          !isClosed(l.status) && balanceDue != null
+                          !isClosed(l.status) && !refunded && balanceDue != null
                             ? Math.min(
                                 l.status === "partially_paid"
                                   ? Math.max(0, Number(l.amount) - Number(l.paidAmount ?? 0))
