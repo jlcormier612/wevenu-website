@@ -233,6 +233,11 @@ export function PaymentAccessShell({
     id: l.id,
   }));
 
+  // Voided or hidden invoices are not sent to this page, so an old link has nothing to show.
+  const requestedInvoiceUnavailable = Boolean(
+    data && requestedInvoiceId && !schedule && !data.invoices?.some((i) => i.id === requestedInvoiceId),
+  );
+
   // Bound email link → that obligation only (if still open and not already debiting).
   // Unbound → amount-due-now (venue business day), never a future installment.
   let payableLine: ScheduleLine | null = null;
@@ -427,6 +432,14 @@ export function PaymentAccessShell({
                 </div>
               );
             })}
+          </div>
+        ) : requestedInvoiceUnavailable ? (
+          <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
+            <p className="text-sm font-semibold text-heading">This invoice is not available</p>
+            <p className="text-sm text-muted-foreground">
+              There is nothing to pay on it. Please contact {context.venue.name} if you were expecting an
+              invoice here.
+            </p>
           </div>
         ) : boundMissing ? (
           <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
