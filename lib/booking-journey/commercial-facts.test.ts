@@ -487,8 +487,10 @@ describe("workspaces do not render the old Booking Journey", () => {
     assert.match(event, /selectOverviewExceptions/);
     assert.match(event, /NeedsAttentionList/);
     const clientPage = readFileSync(resolve("app/(app)/clients/[id]/page.tsx"), "utf8");
+    const bookedWorkspace = readFileSync(resolve("app/(app)/clients/[id]/booked-workspace-detail.tsx"), "utf8");
     assert.match(clientPage, /BookingJourneyPanel/);
-    assert.match(clientPage, /buildEventReadiness/);
+    assert.match(clientPage, /BookedIdentityGate/);
+    assert.match(bookedWorkspace, /buildEventReadiness/);
     assert.doesNotMatch(inbox, /Filter by booking stage/);
     assert.doesNotMatch(inbox, /value="agreement"/);
     const invoice = readFileSync(resolve("components/invoices/invoice-detail.tsx"), "utf8");
