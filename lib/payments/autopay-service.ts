@@ -37,7 +37,11 @@ type EnrollmentRow = {
   accepted_card_fee_percent: number | null;
   accepted_line_amounts: Record<string, number> | null;
   status: "active" | "needs_acceptance" | "disabled" | "failed";
+  pending_replace_setup_intent_id?: string | null;
 };
+
+const ENROLLMENT_COLUMNS =
+  "id, venue_id, client_id, schedule_id, stripe_customer_id, stripe_payment_method_id, payment_method_type, card_funding, accepted_card_fee_percent, accepted_line_amounts, status, pending_replace_setup_intent_id";
 
 type LineRow = {
   id: string;
@@ -164,6 +168,7 @@ async function upsertEnrollment(admin: Admin, row: {
   cardFunding: AutopayCardFunding | null;
   acceptedCardFeePercent: number | null;
   acceptedLineAmounts: Record<string, number>;
+  status?: "active" | "needs_acceptance";
 }): Promise<void> {
   const { error } = await admin.from("payment_autopay_enrollments").upsert({
     venue_id: row.venueId,
@@ -175,7 +180,7 @@ async function upsertEnrollment(admin: Admin, row: {
     card_funding: row.cardFunding,
     accepted_card_fee_percent: row.acceptedCardFeePercent,
     accepted_line_amounts: row.acceptedLineAmounts,
-    status: "active",
+    status: row.status ?? "active",
     disabled_at: null,
     disabled_by: null,
     enrolled_at: new Date().toISOString(),
@@ -296,10 +301,23 @@ export async function replaceAutopayMethodFromSetup(
   const cardFunding = fundingFrom(method);
   const { data: prior } = await admin
     .from("payment_autopay_enrollments")
-    .select("accepted_card_fee_percent")
+    .select("status, accepted_card_fee_percent, accepted_line_amounts")
     .eq("venue_id", venueId)
     .eq("schedule_id", scheduleId)
-    .maybeSingle<{ accepted_card_fee_percent: number | null }>();
+    .maybeSingle<{
+      status: EnrollmentRow["status"];
+      accepted_card_fee_percent: number | null;
+      accepted_line_amounts: Record<string, number> | null;
+    }>();
+  // Bank verification can take days. Autopay turned off in the meantime stays off.
+  if (!prior || prior.status === "disabled") {
+    await admin
+      .from("payment_autopay_enrollments")
+      .update({ pending_replace_setup_intent_id: null, updated_at: new Date().toISOString() })
+      .eq("venue_id", venueId)
+      .eq("schedule_id", scheduleId);
+    return { handled: true, ok: false, message: "Autopay is off for this payment plan, so the new method was not saved." };
+  }
   const acceptedCardFeePercent =
     method.type === "card"
     && cardFunding === "credit"
@@ -317,11 +335,15 @@ export async function replaceAutopayMethodFromSetup(
     methodType: method.type,
     cardFunding,
     acceptedCardFeePercent,
-    acceptedLineAmounts: snapshotLineAmounts(lines.map((line) => ({
-      id: line.id,
-      amount: line.amount,
-      status: line.status,
-    }))),
+    // Changing the method does not accept amounts that changed since the client agreed.
+    acceptedLineAmounts: prior.status === "failed"
+      ? snapshotLineAmounts(lines.map((line) => ({
+          id: line.id,
+          amount: line.amount,
+          status: line.status,
+        })))
+      : asAmounts(prior.accepted_line_amounts),
+    status: prior.status === "needs_acceptance" ? "needs_acceptance" : "active",
   });
   await admin
     .from("payment_autopay_enrollments")
@@ -419,6 +441,7 @@ export async function disableAutopay(input: {
       status: "disabled",
       disabled_at: new Date().toISOString(),
       disabled_by: input.by,
+      pending_replace_setup_intent_id: null,
       updated_at: new Date().toISOString(),
     })
     .eq("venue_id", input.venueId)
@@ -861,10 +884,10 @@ export async function processDueAutopay(): Promise<{
   const admin = createAdminClient();
   const { data: enrollments } = await admin
     .from("payment_autopay_enrollments")
-    .select("id, venue_id, client_id, schedule_id, stripe_customer_id, stripe_payment_method_id, payment_method_type, card_funding, accepted_card_fee_percent, accepted_line_amounts, status")
+    .select(ENROLLMENT_COLUMNS)
     .eq("status", "active");
 
-  for (const enrollment of (enrollments ?? []) as EnrollmentRow[]) {
+  for (let enrollment of (enrollments ?? []) as EnrollmentRow[]) {
     const venue = await loadVenueStripe(admin, enrollment.venue_id);
     const prefs = normalizeCommercialBookingPrefs(venue?.commercial_booking_prefs ?? null);
     if (!autopayOffered(prefs.autopay)) {
@@ -911,6 +934,28 @@ export async function processDueAutopay(): Promise<{
     const due = lines
       .filter((line) => PAYABLE.has(line.status) && dueOnOrBefore(line.due_date, today))
       .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
+
+    // A replacement bank account may have been verified since the client's last visit.
+    if (due.length > 0 && enrollment.pending_replace_setup_intent_id) {
+      try {
+        await completePendingAutopayReplace(enrollment.venue_id, enrollment.client_id);
+        const { data: fresh, error } = await admin
+          .from("payment_autopay_enrollments")
+          .select(ENROLLMENT_COLUMNS)
+          .eq("id", enrollment.id)
+          .eq("status", "active")
+          .maybeSingle<EnrollmentRow>();
+        if (error || !fresh) {
+          result.skipped += 1;
+          continue;
+        }
+        enrollment = fresh;
+      } catch (err) {
+        console.error("[autopay] replacement check failed", enrollment.id, err instanceof Error ? err.message : err);
+        result.skipped += 1;
+        continue;
+      }
+    }
 
     for (const line of due) {
       const outcome = await chargeOneLine({
