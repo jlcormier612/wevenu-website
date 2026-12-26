@@ -21,6 +21,7 @@ import {
   createMemoryResendSlotStore,
   setResendSlotStoreForTests,
 } from "@shared/email/pacing/acquire";
+import { setVenueMessageBlockLookupForTests } from "@shared/email/venue-message-block";
 
 const ENV_KEYS = ["COMMUNICATION_MODE", "RESEND_API_KEY", "FROM_EMAIL", "NEXT_PUBLIC_APP_URL"] as const;
 const snapshot: Record<string, string | undefined> = {};
@@ -31,6 +32,7 @@ const originalFetch = globalThis.fetch;
 beforeEach(() => {
   // Fail-closed pacing must not block intercepted Resend POSTs in unit tests.
   setResendSlotStoreForTests(createMemoryResendSlotStore());
+  setVenueMessageBlockLookupForTests(async () => null);
 });
 
 afterEach(() => {
@@ -41,6 +43,7 @@ afterEach(() => {
   }
   globalThis.fetch = originalFetch;
   setResendSlotStoreForTests(null);
+  setVenueMessageBlockLookupForTests(null);
 });
 
 const RECIPIENT = "invitee@mail.hellotocheers.test";

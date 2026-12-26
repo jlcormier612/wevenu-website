@@ -12,6 +12,11 @@ import { translateSmsFailure } from "@/lib/communication/failure-messages";
 import { getCommunicationMode, sandboxPhoneRecipient } from "@/lib/communication/mode";
 import { resolveVenueTwilioForSend } from "@/lib/sms/venue-twilio-resolve";
 import { twilioRestBasicAuth } from "@/lib/sms/venue-twilio-secrets";
+import {
+  checkVenueMessageBlock,
+  VENUE_BLOCK_CHECK_UNAVAILABLE,
+  VENUE_MESSAGES_BLOCKED,
+} from "@shared/email/venue-message-block";
 
 export type SmsPayload = {
   to: string;      // E.164 format, e.g. "+16155551234"
@@ -71,6 +76,10 @@ export async function sendSms(payload: SmsPayload): Promise<SmsSendResult> {
   if (!payload.venueId?.trim()) {
     return { ok: false, message: "Texting isn't available — missing venue context." };
   }
+
+  const block = await checkVenueMessageBlock({ venueId: payload.venueId });
+  if (block.status === "blocked") return { ok: false, message: VENUE_MESSAGES_BLOCKED };
+  if (block.status === "unavailable") return { ok: false, message: VENUE_BLOCK_CHECK_UNAVAILABLE };
 
   const resolved = await resolveVenueTwilioForSend(payload.venueId);
   if (!resolved.ok) {
