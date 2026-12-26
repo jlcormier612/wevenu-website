@@ -317,7 +317,7 @@ describe("venue Twilio fail-closed + tenant isolation", () => {
     setEnv("NODE_ENV", "test");
     process.env.COMMUNICATION_MODE = "real";
     installTwoVenueAccounts();
-    setVenueMessageBlockLookupForTests(async (q) => (q.venueId === VENUE_A ? VENUE_A : null));
+    setVenueMessageBlockLookupForTests(async (id) => (id === VENUE_A ? VENUE_A : null));
 
     const calls: string[] = [];
     const originalFetch = globalThis.fetch;
@@ -332,6 +332,26 @@ describe("venue Twilio fail-closed + tenant isolation", () => {
       assert.equal(calls.length, 0);
       assert.equal((await sendSms({ ...base, venueId: VENUE_B })).ok, true);
       assert.equal(calls.length, 1);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("sendSms still sends when the block check fails", async () => {
+    setEnv("NODE_ENV", "test");
+    process.env.COMMUNICATION_MODE = "real";
+    installTwoVenueAccounts();
+    setVenueMessageBlockLookupForTests(async () => {
+      throw new Error("down");
+    });
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ sid: "SMtest" }), { status: 201 })) as typeof fetch;
+    try {
+      const sent = await sendSms({
+        to: "+16155551234", body: "Hello", venueId: VENUE_B, skipPermissionCheck: true,
+      });
+      assert.equal(sent.ok, true);
     } finally {
       globalThis.fetch = originalFetch;
     }
