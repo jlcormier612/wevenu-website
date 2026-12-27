@@ -1,7 +1,10 @@
 export type QuickBooksSyncResult =
   | {
       ok: true;
-      quickbooksId: string;
+      /** Null only when there was nothing in QuickBooks to act on (a void of an unsynced invoice). */
+      quickbooksId: string | null;
+      /** Invoice only: what QuickBooks held right after this sync. */
+      invoiceFingerprint?: string;
       /**
        * Refund reconcile only: confirmed net-retained amount on the remote
        * Payment (paid − refunded). Persisted as quickbooks_refund_net_synced
