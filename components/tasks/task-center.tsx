@@ -170,7 +170,7 @@ function DoTaskItem({
           )}
         </div>
       </div>
-      <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
+      <div className="flex items-center gap-1 shrink-0">
         <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs"
           disabled={isActing} onClick={() => onComplete(task)}
           aria-label={`Mark complete: ${task.title}`}>

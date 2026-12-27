@@ -165,7 +165,7 @@ function TaskRow({
             {formatDate(task.dueDate)}
           </span>
         )}
-        <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <div className="flex items-center gap-0.5">
           {!task.completed && (
             <button
               type="button"

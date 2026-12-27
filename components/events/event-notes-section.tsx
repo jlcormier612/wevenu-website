@@ -104,7 +104,7 @@ export function EventNotesSection({
               </p>
               <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{note.body}</p>
               {(note.canEdit || note.canDelete) && (
-                <div className="mt-2 flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="mt-2 flex items-center justify-end gap-1">
                   {note.canEdit && (
                     <button type="button" onClick={() => { setEditingId(note.id); setEditBody(note.body); }} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></button>
                   )}

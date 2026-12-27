@@ -313,7 +313,7 @@ export function EventVendorsSection({
                     onClick={() => handleRemove(a.id, a.vendorName, {
                       isRequired: availableVendors.find((v) => v.id === a.vendorId)?.isRequired,
                     })}
-                    className="opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-destructive"
+                    className="text-muted-foreground hover:text-destructive"
                     aria-label="Remove vendor">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

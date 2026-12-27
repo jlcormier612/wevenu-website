@@ -94,7 +94,7 @@ export function EventVendorRecommendationsSection({
         </div>
         <button
           type="button" onClick={() => handleRemove(r.id)} disabled={removingId === r.id}
-          className="shrink-0 opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-destructive"
+          className="shrink-0 text-muted-foreground hover:text-destructive"
           aria-label="Remove recommendation"
           title="Removes this event highlight only — does not unassign the vendor"
         >
