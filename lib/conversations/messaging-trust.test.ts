@@ -231,9 +231,21 @@ describe("texting setup role gate", () => {
         },
         "settings.texting",
       ),
-      // Manager cannot be granted settings.texting per catalog grantableTo
-      false,
+      // Off for Managers unless an Owner grants it. Nobody else may grant it.
+      true,
     );
+    const { assertCanManageMember } = await import("@/lib/authorization/target-scope");
+    const { presetCapabilities } = await import("@/lib/authorization/presets");
+    for (const accessTitle of ["administrator", "manager"] as const) {
+      assert.equal(
+        assertCanManageMember(
+          { isOwner: false, accessTitle, effectiveCapabilities: presetCapabilities(accessTitle) },
+          { isOwner: false, accessTitle: "manager", overrides: { "settings.texting": true } },
+        ).ok,
+        false,
+        accessTitle,
+      );
+    }
   });
 });
 
