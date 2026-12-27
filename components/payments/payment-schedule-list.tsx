@@ -142,7 +142,7 @@ export function PaymentScheduleList({
                     <p className="text-xs text-muted-foreground">
                       {paymentScheduleListSecondaryLine(s)}
                     </p>
-                    {paymentAttentionReasons(s)
+                    {s.scheduleStatus !== "voided" && paymentAttentionReasons(s)
                       .filter((reason) => !reason.includes("overdue"))
                       .map((reason) => (
                       <p key={reason} className="text-xs font-medium text-destructive mt-0.5">

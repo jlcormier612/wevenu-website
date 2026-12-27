@@ -94,13 +94,13 @@ export async function getPaymentSchedules(): Promise<PaymentScheduleSummary[]> {
     return {
       ...s,
       totalPaid,
-      balance: s.totalAmount - totalPaid,
-      overdueCount,
+      balance: s.invoiceStatus === "void" ? 0 : s.totalAmount - totalPaid,
+      overdueCount: s.invoiceStatus === "void" ? 0 : overdueCount,
       refundedCount: items.filter((i) => i.status === "refunded").length,
       partiallyRefundedCount: items.filter((i) => i.status === "partially_refunded").length,
       pendingCount: items.filter((i) => i.status === "pending").length,
-      scheduleStatus: deriveScheduleStatus(items),
-      overpaid: Math.max(0, Math.round((totalPaid - s.totalAmount) * 100) / 100),
+      scheduleStatus: deriveScheduleStatus(items, s.invoiceStatus),
+      overpaid: s.invoiceStatus === "void" ? 0 : Math.max(0, Math.round((totalPaid - s.totalAmount) * 100) / 100),
     } as PaymentScheduleSummary;
   });
 }

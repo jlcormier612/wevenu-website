@@ -658,6 +658,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
   const [addPending, startAdd] = React.useTransition();
 
   const totalPaid = computeTotalPaid(items);
+  const invoiceVoid = schedule.scheduleStatus === "voided";
   const balance = schedule.totalAmount - totalPaid;
   const pctPaid = schedule.totalAmount > 0 ? Math.min(100, (totalPaid / schedule.totalAmount) * 100) : 0;
 
@@ -715,10 +716,10 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
               problem (an overdue/refunded installment vs. this schedule
               no longer matching its invoice). Named for what's actually
               wrong instead. */}
-          {(reviewStatus === "needs_review" || commitmentMismatch) && (
+          {!invoiceVoid && (reviewStatus === "needs_review" || commitmentMismatch) && (
             <Badge variant="warning">Payment plan needs review</Badge>
           )}
-          {reviewStatus === "current" && invoice && !commitmentMismatch && (
+          {!invoiceVoid && reviewStatus === "current" && invoice && !commitmentMismatch && (
             <Badge variant="success">🟢 Current</Badge>
           )}
           <ScheduleStatusBadge status={schedule.scheduleStatus} />
@@ -803,7 +804,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
 
       <InvoiceActivityHistory activity={activity} />
 
-      {commitmentMismatch && invoice && !planHasActivity && (
+      {!invoiceVoid && commitmentMismatch && invoice && !planHasActivity && (
         <PaymentPlanNeedsReview
           previousTotal={lineSum}
           nextTotal={invoice.total}
@@ -829,7 +830,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           />
         </div>
       )}
-      {commitmentMismatch && invoice && planHasActivity && (
+      {!invoiceVoid && commitmentMismatch && invoice && planHasActivity && (
         <ScheduleReviewBanner scheduleId={schedule.id} scheduleTotal={schedule.totalAmount} invoiceTotal={invoice.total} />
       )}
 
@@ -853,16 +854,26 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
             </div>
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wide">Balance</p>
-              <p className={`text-xl font-semibold ${balance > 0 ? "text-heading" : "text-success"}`}>
-                {balance > 0 ? formatMoney(balance) : "Paid in Full"}
-              </p>
+              {invoiceVoid ? (
+                <p className="text-xl font-semibold text-muted-foreground">Voided</p>
+              ) : (
+                <p className={`text-xl font-semibold ${balance > 0 ? "text-heading" : "text-success"}`}>
+                  {balance > 0 ? formatMoney(balance) : "Paid in Full"}
+                </p>
+              )}
             </div>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-success transition-all" style={{ width: `${pctPaid}%` }} />
           </div>
           <p className="text-xs text-muted-foreground">{Math.round(pctPaid)}% paid</p>
-          {(() => {
+          {invoiceVoid && (
+            <p className="text-sm text-muted-foreground" data-testid="voided-plan-note">
+              This invoice was voided. No more payments will be collected.
+              {totalPaid > 0.009 ? ` ${formatMoney(totalPaid)} was paid and hasn't been refunded.` : ""}
+            </p>
+          )}
+          {!invoiceVoid && (() => {
             const next = items
               .filter((i) => i.status === "pending" || i.status === "overdue" || i.status === "processing")
               .sort((a, b) => String(a.dueDate ?? "9999").localeCompare(String(b.dueDate ?? "9999")))[0];

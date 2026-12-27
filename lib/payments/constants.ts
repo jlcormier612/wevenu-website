@@ -2,7 +2,7 @@
  * Payments reference data and display helpers (Sprint 16).
  */
 import { formatMoneyDisplay } from "@/lib/money/format";
-import type { PaymentItemStatus, PaymentObligationKind, PaymentPlanReviewStatus, PaymentSchedule, PaymentLineItem } from "@/lib/payments/types";
+import type { PaymentItemStatus, PaymentObligationKind, PaymentPlanReviewStatus, PaymentSchedule, PaymentScheduleStatus, PaymentLineItem } from "@/lib/payments/types";
 
 export type Option = { value: string; label: string };
 
@@ -80,7 +80,9 @@ export function daysUntil(iso: string): number {
 /** Derive the schedule-level status from its line items. */
 export function deriveScheduleStatus(
   items: PaymentLineItem[],
-): "complete" | "attention" | "on_track" | "no_payments" {
+  invoiceStatus?: string | null,
+): PaymentScheduleStatus {
+  if (invoiceStatus === "void") return "voided";
   if (items.length === 0) return "no_payments";
   const active = items.filter((i) => i.status !== "cancelled");
   if (active.length === 0) return "no_payments";

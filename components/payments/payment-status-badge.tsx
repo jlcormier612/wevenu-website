@@ -1,6 +1,6 @@
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { STATUS_LABEL } from "@/lib/payments/constants";
-import type { PaymentItemStatus } from "@/lib/payments/types";
+import type { PaymentItemStatus, PaymentScheduleStatus } from "@/lib/payments/types";
 
 const VARIANT: Record<PaymentItemStatus, BadgeVariant> = {
   pending:            "muted",
@@ -18,13 +18,14 @@ export function PaymentStatusBadge({ status }: { status: PaymentItemStatus }) {
 }
 
 export function ScheduleStatusBadge({ status }: {
-  status: "complete" | "attention" | "on_track" | "no_payments";
+  status: PaymentScheduleStatus;
 }) {
   const map: Record<string, { label: string; variant: BadgeVariant }> = {
     complete:    { label: "Paid in Full", variant: "success" },
     attention:   { label: "Needs Attention", variant: "destructive" },
     on_track:    { label: "On Track", variant: "default" },
     no_payments: { label: "No Payments", variant: "muted" },
+    voided:      { label: "Voided", variant: "outline" },
   };
   const { label, variant } = map[status] ?? { label: status, variant: "muted" };
   return <Badge variant={variant}>{label}</Badge>;
