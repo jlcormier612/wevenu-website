@@ -886,7 +886,7 @@ export function InvoiceDetail({
           </CardContent>
         </Card>
       )}
-      {status !== "void" && invoice.total <= 0 && (
+      {status === "draft" && invoice.total <= 0 && (
         <Card>
           <CardContent className="pt-6 space-y-1">
             <p className="text-sm font-medium text-heading">Add an amount before creating a payment schedule</p>

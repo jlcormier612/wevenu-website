@@ -71,6 +71,15 @@ describe("refund flow", () => {
     assert.match(form, /result\.warning/);
   });
 
+  it("keeps the original amount on a refunded payment when nothing is owed", () => {
+    assert.match(form, /!isPaid && !isRefunded && !isPartiallyRefunded && invoiceBalanceDue != null/);
+  });
+
+  it("does not call a fully credited invoice a draft", () => {
+    const invoice = readFileSync(resolve("components/invoices/invoice-detail.tsx"), "utf8");
+    assert.match(invoice, /\{status === "draft" && invoice\.total <= 0 && \(/);
+  });
+
   it("needs an answer before the refund can be issued", () => {
     assert.match(form, /Does the client still owe this money\?/);
     assert.match(form, /asksIfOwed && stillOwed === null/);

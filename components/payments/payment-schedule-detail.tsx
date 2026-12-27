@@ -320,8 +320,8 @@ function RefundForm({
             <input type="radio" name={`still-owed-${item.id}`} className="mt-0.5"
               checked={stillOwed === false} onChange={() => setStillOwed(false)} disabled={pending} />
             <span>
-              <span className="font-medium">No.</span> The invoice is credited, so the client isn&apos;t asked to
-              pay this money again.
+              <span className="font-medium">No.</span>
+              {" The invoice is credited, so the client isn't asked to pay this money again."}
             </span>
           </label>
         </fieldset>
@@ -534,7 +534,7 @@ function LineItemRow({
           </p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="font-medium text-foreground">{formatMoney(
-              !isPaid && invoiceBalanceDue != null
+              !isPaid && !isRefunded && !isPartiallyRefunded && invoiceBalanceDue != null
                 ? Math.min(remainingOnItem, Math.max(0, invoiceBalanceDue))
                 : item.amount,
             )}</span>
