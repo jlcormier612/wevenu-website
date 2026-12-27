@@ -7,6 +7,7 @@ type Row = Record<string, unknown>;
 type Filter =
   | { op: "eq"; col: string; val: unknown }
   | { op: "in"; col: string; val: unknown[] }
+  | { op: "gt"; col: string; val: number }
   | { op: "lt"; col: string; val: string }
   | { op: "lte"; col: string; val: string };
 
@@ -30,6 +31,7 @@ function createTransitionStub(
     return filters.every((filter) => {
       if (filter.op === "eq") return row[filter.col] === filter.val;
       if (filter.op === "in") return filter.val.includes(row[filter.col]);
+      if (filter.op === "gt") return Number(row[filter.col]) > filter.val;
       if (filter.op === "lte") return String(row[filter.col]) <= filter.val;
       return String(row[filter.col]) < filter.val;
     });
@@ -90,6 +92,7 @@ function createTransitionStub(
       update(row: Row) { op = "update"; payload = row; return builder; },
       eq(col: string, val: unknown) { filters.push({ op: "eq", col, val }); return builder; },
       in(col: string, val: unknown[]) { filters.push({ op: "in", col, val }); return builder; },
+      gt(col: string, val: number) { filters.push({ op: "gt", col, val }); return builder; },
       lt(col: string, val: string) { filters.push({ op: "lt", col, val }); return builder; },
       lte(col: string, val: string) { filters.push({ op: "lte", col, val }); return builder; },
       is() { return builder; },

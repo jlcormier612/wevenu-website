@@ -96,9 +96,9 @@ export function pastDueOverdueStart(
   line: PaymentReminderLine,
   hasExistingOverdueReminder: boolean,
 ): PastDueOverdueStart {
+  if (!paymentLineStillOwes(line)) return "none";
   if (line.status === "pending") return "pending_flip";
   if (line.status !== "partially_paid") return "none";
-  if (!paymentLineStillOwes(line)) return "none";
   if (hasExistingOverdueReminder) return "none";
   return "partial_keep_status";
 }

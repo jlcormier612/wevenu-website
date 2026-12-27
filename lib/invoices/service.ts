@@ -652,7 +652,14 @@ export async function applyPostPaymentCredit(
     const { expireOpenInvoiceCheckouts } = await import("@/lib/stripe/checkout");
     await expireOpenInvoiceCheckouts(venueId, invoiceId);
     // Do not auto-rewrite the payment plan — coordinator regenerates unpaid
-    // installments explicitly so paid history stays untouched.
+    // installments explicitly so paid history stays untouched. Except when
+    // nothing is owed: an installment left open would go overdue and chase the
+    // client for money the credit just forgave.
+    const credited = await repo.getInvoice(c, venueId, invoiceId);
+    if (credited && credited.balanceDue <= 0.009) {
+      const { alignIssuedInvoicePaymentPlan } = await import("@/lib/payments/service");
+      await alignIssuedInvoicePaymentPlan(c, venueId, invoiceId);
+    }
     return { ok: true } as InvoiceActionResult;
   });
   return result as InvoiceActionResult;

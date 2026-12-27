@@ -245,7 +245,9 @@ export function InvoiceDetail({
   const showApplyCredit =
     invoice.balanceDue > 0
     && (status === "sent" || status === "partially_paid" || status === "paid")
-    && displayPaidToDate > 0;
+    // After a full refund nothing is left paid, but the credit is still how
+    // staff say the client should not pay that money again.
+    && (displayPaidToDate > 0 || Boolean(scheduleLines?.some((l) => Number(l.refundedAmount ?? 0) > 0)));
   const showAdjustPlan =
     Boolean(linkedScheduleId && scheduleLines && scheduleLines.length > 0)
     && invoice.balanceDue > 0
