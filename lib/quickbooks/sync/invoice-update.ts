@@ -5,12 +5,10 @@
 import { quickBooksFetch } from "@/lib/quickbooks/client";
 import type { QuickBooksInvoiceLinePayload } from "@/lib/quickbooks/sync/invoice-line-payload";
 import {
-  EDITED_IN_QUICKBOOKS_MESSAGE,
   invoiceFingerprint,
   invoiceMatchesPayload,
   isVoidedInQuickBooks,
-  VOID_EDITED_IN_QUICKBOOKS_MESSAGE,
-  wasEditedInQuickBooks,
+  overwriteBlockedMessage,
   UNMATCHED_VOID_MESSAGE,
   type QboInvoice,
 } from "@/lib/quickbooks/sync/invoice-remote";
@@ -77,9 +75,8 @@ export async function updateInvoiceInQuickBooks(
   const read = await readInvoice(request, venueId, input.quickbooksId);
   if (!read.ok) return read;
   if (invoiceMatchesPayload(read.invoice, input.mapped, input.dueDate)) return syncedInvoice(read.invoice);
-  if (wasEditedInQuickBooks(read.invoice, input.storedFingerprint)) {
-    return { ok: false, error: EDITED_IN_QUICKBOOKS_MESSAGE, retryable: false };
-  }
+  const blocked = overwriteBlockedMessage(read.invoice, input.storedFingerprint, "update");
+  if (blocked) return { ok: false, error: blocked, retryable: false };
   const written = await writeInvoice(request, venueId, "/invoice", {
     // Sparse: fields we do not send, such as memos, keep their QuickBooks values.
     sparse: true,
@@ -121,9 +118,8 @@ export async function voidInvoiceInQuickBooks(
   const read = await readInvoice(request, venueId, input.quickbooksId);
   if (!read.ok) return read;
   if (isVoidedInQuickBooks(read.invoice)) return syncedInvoice(read.invoice);
-  if (wasEditedInQuickBooks(read.invoice, input.storedFingerprint)) {
-    return { ok: false, error: VOID_EDITED_IN_QUICKBOOKS_MESSAGE, retryable: false };
-  }
+  const blocked = overwriteBlockedMessage(read.invoice, input.storedFingerprint, "void");
+  if (blocked) return { ok: false, error: blocked, retryable: false };
   const written = await writeInvoice(request, venueId, "/invoice?operation=void", {
     Id: read.invoice.Id,
     SyncToken: read.invoice.SyncToken,

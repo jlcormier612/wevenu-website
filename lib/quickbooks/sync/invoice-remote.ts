@@ -90,12 +90,23 @@ export function invoiceMatchesPayload(
 }
 
 /**
+ * Why this invoice must not be written, or null when it is safe.
+ *
  * `storedFingerprint` is null for an invoice synced before edits were tracked.
- * SyncToken 0 then proves nobody has touched it since we created it.
+ * SyncToken 0 then proves nothing has touched it since we created it. Anything
+ * higher may be an edit or only a payment, so the message must not claim an edit.
  */
-export function wasEditedInQuickBooks(invoice: QboInvoice, storedFingerprint: string | null): boolean {
-  if (storedFingerprint) return invoiceFingerprint(invoice) !== storedFingerprint;
-  return invoice.SyncToken !== "0";
+export function overwriteBlockedMessage(
+  invoice: QboInvoice,
+  storedFingerprint: string | null,
+  action: "update" | "void",
+): string | null {
+  if (storedFingerprint) {
+    if (invoiceFingerprint(invoice) === storedFingerprint) return null;
+    return action === "void" ? VOID_EDITED_IN_QUICKBOOKS_MESSAGE : EDITED_IN_QUICKBOOKS_MESSAGE;
+  }
+  if (invoice.SyncToken === "0") return null;
+  return action === "void" ? VOID_UNKNOWN_HISTORY_MESSAGE : UNKNOWN_HISTORY_MESSAGE;
 }
 
 export const EDITED_IN_QUICKBOOKS_MESSAGE =
@@ -104,6 +115,14 @@ export const EDITED_IN_QUICKBOOKS_MESSAGE =
 
 export const VOID_EDITED_IN_QUICKBOOKS_MESSAGE =
   "This invoice was changed in QuickBooks, so Hello to Cheers did not void it there. "
+  + "Void it in QuickBooks, then choose Retry now.";
+
+export const UNKNOWN_HISTORY_MESSAGE =
+  "Hello to Cheers can't tell whether this older invoice was changed in QuickBooks, so it did not update it. "
+  + "Update the invoice in QuickBooks to match this one, then choose Retry now.";
+
+export const VOID_UNKNOWN_HISTORY_MESSAGE =
+  "Hello to Cheers can't tell whether this older invoice was changed in QuickBooks, so it did not void it there. "
   + "Void it in QuickBooks, then choose Retry now.";
 
 export const UNMATCHED_VOID_MESSAGE =

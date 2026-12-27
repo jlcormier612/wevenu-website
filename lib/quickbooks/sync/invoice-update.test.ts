@@ -9,6 +9,7 @@ import type { QuickBooksInvoiceLinePayload } from "@/lib/quickbooks/sync/invoice
 import {
   EDITED_IN_QUICKBOOKS_MESSAGE,
   invoiceFingerprint,
+  UNKNOWN_HISTORY_MESSAGE,
   UNMATCHED_VOID_MESSAGE,
   VOID_EDITED_IN_QUICKBOOKS_MESSAGE,
   type QboInvoice,
@@ -93,7 +94,10 @@ describe("revised invoice", () => {
     const untouched = quickBooks({ Invoice: inQuickBooks() }, { Invoice: inQuickBooks({ TotalAmt: 7 }) });
     assert.equal((await update(null, untouched.request)).ok, true);
     const touched = quickBooks({ Invoice: inQuickBooks({ SyncToken: "1" }) });
-    assert.equal((await update(null, touched.request)).ok, false);
+    assert.deepEqual(await update(null, touched.request), {
+      // A payment also raises SyncToken, so this must not say someone edited it.
+      ok: false, error: UNKNOWN_HISTORY_MESSAGE, retryable: false,
+    });
     assert.equal(touched.calls.length, 1);
   });
 
