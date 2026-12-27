@@ -18,8 +18,7 @@ import { QUEUE_LEASE_MS } from "@/lib/quickbooks/queue-recovery";
 import { recordHealthCheck } from "@/lib/quickbooks/health";
 import { syncCustomer } from "@/lib/quickbooks/sync/customer";
 import { syncInvoice } from "@/lib/quickbooks/sync/invoice";
-import { syncPayment } from "@/lib/quickbooks/sync/payment";
-import { syncRefund } from "@/lib/quickbooks/sync/refund";
+import { syncPaymentWithFees, syncRefundWithFees } from "@/lib/quickbooks/sync/payment-fees";
 import type { QuickBooksSyncResult } from "@/lib/quickbooks/sync/types";
 import type { QuickBooksEntityType } from "@/lib/quickbooks/types";
 
@@ -42,8 +41,8 @@ async function dispatch(venueId: string, entityType: QuickBooksEntityType, entit
   switch (entityType) {
     case "customer": return syncCustomer(venueId, entityId);
     case "invoice": return syncInvoice(venueId, entityId);
-    case "payment": return syncPayment(venueId, entityId);
-    case "refund": return syncRefund(venueId, entityId);
+    case "payment": return syncPaymentWithFees(venueId, entityId);
+    case "refund": return syncRefundWithFees(venueId, entityId);
   }
 }
 

@@ -13,6 +13,7 @@
  */
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { quickBooksFetch } from "@/lib/quickbooks/client";
+import { ensureStripeAccount } from "@/lib/quickbooks/fee-accounts";
 import { paymentCorrelationToken } from "@/lib/quickbooks/sync/correlation-token";
 import type { QuickBooksSyncResult } from "@/lib/quickbooks/sync/types";
 
@@ -20,6 +21,7 @@ type PaymentLineItemRow = {
   schedule_id: string;
   paid_amount: number | null;
   quickbooks_payment_id: string | null;
+  stripe_payment_intent_id: string | null;
 };
 
 function escapeQboString(value: string): string {
@@ -30,7 +32,7 @@ export async function syncPayment(venueId: string, entityId: string): Promise<Qu
   const admin = createAdminClient();
 
   const { data: item } = await admin.from("payment_line_items")
-    .select("schedule_id, paid_amount, quickbooks_payment_id")
+    .select("schedule_id, paid_amount, quickbooks_payment_id, stripe_payment_intent_id")
     .eq("id", entityId).eq("venue_id", venueId).maybeSingle();
   if (!item) return { ok: false, error: "Payment not found.", retryable: false };
   const itemRow = item as PaymentLineItemRow;
@@ -81,12 +83,22 @@ export async function syncPayment(venueId: string, entityId: string): Promise<Qu
   const existingId = queryData.QueryResponse?.Payment?.[0]?.Id;
   if (existingId) return { ok: true, quickbooksId: existingId };
 
+  // Stripe keeps its charge before paying out, so its payments never go straight
+  // to the bank. Payments recorded by hand keep QuickBooks' own default.
+  let stripeAccountId: string | null = null;
+  if (itemRow.stripe_payment_intent_id) {
+    const account = await ensureStripeAccount(venueId);
+    if (!account.ok) return account;
+    stripeAccountId = account.id;
+  }
+
   const createResult = await quickBooksFetch(venueId, "/payment", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       CustomerRef: { value: customerId },
       TotalAmt: itemRow.paid_amount,
+      ...(stripeAccountId ? { DepositToAccountRef: { value: stripeAccountId } } : {}),
       PaymentRefNum: correlationToken,
       PrivateNote: privateNote,
       Line: [{
