@@ -14,6 +14,7 @@ import {
   sealQuickBooksToken,
 } from "@/lib/quickbooks/token-crypto";
 import type { QuickBooksConnection, QuickBooksConnectionStatus } from "@/lib/quickbooks/types";
+import type { FeeAccountRefs } from "@/lib/quickbooks/fee-accounts";
 import { classifyClaim } from "@/lib/quickbooks/queue-recovery";
 
 type DbClient = Awaited<ReturnType<typeof createClient>>;
@@ -29,6 +30,7 @@ type ConnectionRow = {
   default_item_quickbooks_id: string | null;
   default_income_account_quickbooks_id: string | null;
   default_income_account_name: string | null;
+  fee_account_refs?: FeeAccountRefs | null;
   company_name: string | null;
   connected_at: string; disconnected_at: string | null;
 };
@@ -42,6 +44,7 @@ export type ConnectionWithTokens = {
   refreshTokenExpiresAt: string;
   status: QuickBooksConnectionStatus;
   defaultItemQuickBooksId: string | null;
+  feeAccountRefs: FeeAccountRefs | null;
   defaultIncomeAccountQuickBooksId: string | null;
 };
 
@@ -66,6 +69,7 @@ function mapConnectionWithTokens(r: ConnectionRow): ConnectionWithTokens {
     refreshToken: openQuickBooksToken(r.refresh_token),
     refreshTokenExpiresAt: r.refresh_token_expires_at,
     status: r.status, defaultItemQuickBooksId: r.default_item_quickbooks_id,
+    feeAccountRefs: r.fee_account_refs ?? null,
     defaultIncomeAccountQuickBooksId: r.default_income_account_quickbooks_id,
   };
 }
@@ -192,6 +196,12 @@ export async function recordHealthCheck(client: any, venueId: string, ok: boolea
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function setDefaultItemId(client: any, venueId: string, itemId: string): Promise<void> {
   const { error } = await client.from("quickbooks_connections").update({ default_item_quickbooks_id: itemId }).eq("venue_id", venueId);
+  if (error) throw error;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function setFeeAccountRefs(client: any, venueId: string, refs: FeeAccountRefs): Promise<void> {
+  const { error } = await client.from("quickbooks_connections").update({ fee_account_refs: refs }).eq("venue_id", venueId);
   if (error) throw error;
 }
 

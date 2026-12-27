@@ -106,6 +106,9 @@ function IncomeAccountPicker({ connection }: { connection: QuickBooksConnection 
         <p className="text-sm leading-relaxed text-[color:var(--htc-charcoal,#2c2c2c)]">
           Hello to Cheers creates a service item called “Hello to Cheers Services” in QuickBooks using your selected income account.
         </p>
+        <p className="text-sm leading-relaxed text-[color:var(--htc-charcoal,#2c2c2c)]">
+          Online payments go to an account called “Stripe (Hello to Cheers)”. Fees your clients pay are recorded as income, and what Stripe keeps is recorded as an expense. When Stripe pays you, record that deposit as a transfer from this account.
+        </p>
         <p className="rounded-md bg-[#F5F2EC] px-3 py-2 text-sm leading-relaxed text-[color:var(--htc-charcoal,#2c2c2c)]">
           Not sure which account to choose? Your accountant or bookkeeper can help you select the right one for your business.
         </p>

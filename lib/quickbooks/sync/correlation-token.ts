@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 
 const TOKEN_HEX_CHARS = 12;
 
-function tokenFor(prefix: "HTCP" | "HTCR", lineItemId: string): string {
+function tokenFor(prefix: "HTCP" | "HTCR" | "HTCF" | "HTCS", lineItemId: string): string {
   return (
     prefix +
     createHash("sha256").update(lineItemId).digest("hex").slice(0, TOKEN_HEX_CHARS).toUpperCase()
@@ -25,6 +25,16 @@ function tokenFor(prefix: "HTCP" | "HTCR", lineItemId: string): string {
 /** Payment.PaymentRefNum token for a payment_line_items row. */
 export function paymentCorrelationToken(lineItemId: string): string {
   return tokenFor("HTCP", lineItemId);
+}
+
+/** SalesReceipt.DocNumber token for the fee a client paid on a payment. */
+export function feeReceiptCorrelationToken(lineItemId: string): string {
+  return tokenFor("HTCF", lineItemId);
+}
+
+/** Purchase.DocNumber token for what Stripe kept from a payment. */
+export function stripeChargeCorrelationToken(lineItemId: string): string {
+  return tokenFor("HTCS", lineItemId);
 }
 
 /** RefundReceipt.DocNumber token for a payment_line_items refund. */
