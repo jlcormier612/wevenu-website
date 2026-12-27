@@ -782,6 +782,11 @@ export async function markLineItemPaid(itemId: string, scheduleId: string, input
         methodFeeTaxAmount: methodFeeTaxAmount(feeAmount, taxRate, prefs.paymentFees.feeTaxable),
       };
     }
+    const { data: openCheckout } = await supabase.from("payment_line_items")
+      .select("stripe_checkout_session_id")
+      .eq("id", itemId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{ stripe_checkout_session_id: string | null }>();
     const marked = await repo.markItemPaid(supabase, venueId, itemId, paidInput, scheduleId);
     if (!marked.ok) return marked as PaymentActionResult;
 
@@ -814,6 +819,18 @@ export async function markLineItemPaid(itemId: string, scheduleId: string, input
         : marked.label,
     );
     void enqueueQuickBooksSync(venueId, "payment", itemId, { paidAmount: amountRecorded });
+    try {
+      const { closeOnlinePaymentForItem } = await import("@/lib/stripe/checkout");
+      if (await closeOnlinePaymentForItem(venueId, openCheckout?.stripe_checkout_session_id ?? null)) {
+        await repo.insertPaymentActivity(
+          supabase, venueId, scheduleId, "bank_payment_canceled", "Waiting bank payment canceled",
+          `${marked.label} was recorded another way, so the client's unverified bank payment was canceled.`,
+        );
+      }
+    } catch (err) {
+      // The recorded payment stands even if Stripe can't be reached.
+      console.error("[payments] close online payment failed", itemId, err instanceof Error ? err.message : err);
+    }
 
     // "Pay final payment"-style Planning tasks complete themselves the
     // moment a payment actually lands — this was previously only logged as

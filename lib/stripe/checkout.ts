@@ -308,6 +308,23 @@ async function checkoutRefusalForItem(token: string, itemId: string): Promise<st
 }
 
 /**
+ * Staff recorded this payment another way: close any checkout the client left
+ * open for it and cancel a bank payment still waiting for verification, so the
+ * client is not also charged online. True when a waiting bank payment was canceled.
+ */
+export async function closeOnlinePaymentForItem(venueId: string, sessionId: string | null): Promise<boolean> {
+  if (!isStripeConfigured() || !sessionId || sessionId.startsWith("autopay:")) return false;
+  const { data: venue } = await createAdminClient()
+    .from("venues")
+    .select("stripe_account_id")
+    .eq("id", venueId)
+    .maybeSingle<{ stripe_account_id: string | null }>();
+  if (!venue?.stripe_account_id) return false;
+  const previous = await closePreviousCheckout(venue.stripe_account_id, sessionId);
+  return previous.state === "verifying" && await cancelBankVerification(venue.stripe_account_id, sessionId);
+}
+
+/**
  * Expire unpaid Checkout Sessions for an invoice that can no longer be
  * collected, and cancel bank payments still waiting for account verification.
  */
