@@ -210,6 +210,7 @@ export function PortalMessageSection({
   onConversationViewed?: () => void;
 }) {
   const [threadId, setThreadId]     = React.useState<string | null>(null);
+  const [sendFailed, setSendFailed] = React.useState(false);
   const [messages, setMessages]     = React.useState<CoupleMessage[]>([]);
   const [conversations, setConversations] = React.useState<PortalConversationListRow[]>([]);
   const [loading, setLoading]       = React.useState(true);
@@ -329,6 +330,7 @@ export function PortalMessageSection({
   async function send() {
     if (!canSend) return;
     setSending(true);
+    setSendFailed(false);
 
     const text = body.trim();
     const optimistic: CoupleMessage = {
@@ -348,7 +350,16 @@ export function PortalMessageSection({
       headers: { "Content-Type": "application/json" },
       body:    JSON.stringify({ token, body: text || " ", conversationId: threadId }),
     });
-    const result = await res.json() as { ok: boolean; message_id?: string };
+    const result = await res.json().catch(() => ({ ok: false })) as { ok: boolean; message_id?: string };
+
+    if (!result.ok) {
+      setMessages(prev => prev.filter(m => m.id !== optimistic.id));
+      setBody(text);
+      setUploads(doneUploads);
+      setSendFailed(true);
+      setSending(false);
+      return;
+    }
 
     if (result.ok && result.message_id && doneUploads.length > 0) {
       await Promise.all(doneUploads.map(u =>
@@ -524,6 +535,11 @@ export function PortalMessageSection({
 
       {/* Compose */}
       <div className="shrink-0 px-4 py-3 border-t border-border bg-card">
+        {sendFailed && (
+          <p role="alert" className="mb-2 text-xs text-destructive">
+            Your message wasn&apos;t sent. Please try again.
+          </p>
+        )}
         <div className="flex items-end gap-2">
           {/* File picker */}
           <button

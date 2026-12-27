@@ -1157,8 +1157,10 @@ export async function getPortalConversation(
   const args: Record<string, unknown> = {
     p_token: token,
     p_mark_read: options?.markRead !== false,
+    // Always sent: the database also has a version without it, and refuses to
+    // choose between the two when it is left out.
+    p_conversation_id: options?.conversationId ?? null,
   };
-  if (options?.conversationId) args.p_conversation_id = options.conversationId;
   const { data, error } = await client.rpc("get_portal_conversation", args);
   if (error) throw error;
   if (!data || data.error) return { error: data?.error ?? "unknown_error" };
@@ -1225,8 +1227,8 @@ export async function sendPortalConversationMessage(
     p_token: token,
     p_body: body,
     p_has_attachment: hasAttachment,
+    p_conversation_id: conversationId ?? null,
   };
-  if (conversationId) args.p_conversation_id = conversationId;
   const { data, error } = await client.rpc("send_portal_conversation_message", args);
   if (error) throw error;
   return { ok: data?.ok ?? false, messageId: data?.message_id, error: data?.error };
