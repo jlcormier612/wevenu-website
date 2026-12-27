@@ -30,6 +30,7 @@ import { computeInvoiceOverpaid } from "@/lib/payments/invoice-balance";
 import { EventOrderDriftBanner } from "@/components/invoices/event-order-drift-banner";
 import { InvoiceLineItemsEditor } from "@/components/invoices/invoice-line-items-editor";
 import { RecordOfflinePaymentDialog } from "@/components/invoices/record-offline-payment-dialog";
+import { VoidInvoiceDialog } from "@/components/invoices/void-invoice-dialog";
 import { PaymentPlanEditor, PaymentPlanNeedsReview } from "@/components/payments/payment-plan-editor";
 import { InvoiceActivityHistory } from "@/components/invoices/invoice-activity-history";
 import { InvoicePrintDocument } from "@/components/invoices/invoice-print-document";
@@ -166,6 +167,7 @@ export function InvoiceDetail({
   const [editingPlan, setEditingPlan] = React.useState(false);
   const [editingName, setEditingName] = React.useState(false);
   const [recordPaymentOpen, setRecordPaymentOpen] = React.useState(false);
+  const [voidOpen, setVoidOpen] = React.useState(false);
   const [creditOpen, setCreditOpen] = React.useState(false);
   const [adjustPlanOpen, setAdjustPlanOpen] = React.useState(false);
   const [revising, setRevising] = React.useState(false);
@@ -369,6 +371,16 @@ export function InvoiceDetail({
 
   return (
     <div className="space-y-6">
+      <VoidInvoiceDialog
+        open={voidOpen}
+        onOpenChange={setVoidOpen}
+        onConfirm={() => { setVoidOpen(false); handleStatusChange("void"); }}
+        pending={pending}
+        paid={displayPaidToDate}
+        balanceDue={invoice.balanceDue}
+        processing={(scheduleLines ?? []).reduce((sum, l) => (l.status === "processing" ? sum + l.amount : sum), 0)}
+        scheduleId={linkedScheduleId ?? null}
+      />
       <RecordOfflinePaymentDialog
         invoiceId={invoice.id}
         open={recordPaymentOpen}
@@ -569,7 +581,7 @@ export function InvoiceDetail({
           )}
           {status !== "void" && status !== "paid" && (
             <Button type="button" variant="outline" size="sm"
-              onClick={() => { if (confirm("Void this invoice?")) handleStatusChange("void"); }}
+              onClick={() => setVoidOpen(true)}
               disabled={pending} className="text-muted-foreground">
               Void
             </Button>
