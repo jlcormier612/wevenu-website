@@ -278,7 +278,8 @@ describe("H. customer-facing actions are Preview, Send, and Edit", () => {
   it("does not keep competing request/copy/preview-plan buttons", () => {
     assert.match(detail, /Preview/);
     assert.doesNotMatch(detail, /Open in Payments/);
-    assert.match(detail, /Void this invoice/);
+    assert.match(detail, /<VoidInvoiceDialog/);
+    assert.match(readFileSync("components/invoices/void-invoice-dialog.tsx", "utf8"), /Void this invoice/);
     assert.match(detail, /Print/);
     assert.match(detail, /Mark as Paid/);
     assert.match(detail, /Edit payment plan/);
