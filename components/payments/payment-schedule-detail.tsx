@@ -60,6 +60,7 @@ import {
   daysUntil,
   formatDate,
   formatMoney,
+  isRefundableStatus,
   paymentMethodLabel,
   paymentPlanReviewStatus,
 } from "@/lib/payments/constants";
@@ -363,6 +364,7 @@ function LineItemRow({
   invoiceBalanceDue = null,
   invoiceOverpaid = 0,
   invoiceCollectible = true,
+  invoiceVoid = false,
 }: {
   item: PaymentLineItem;
   scheduleId: string;
@@ -379,6 +381,8 @@ function LineItemRow({
   invoiceOverpaid?: number;
   /** False for draft and void invoices — Record payment must not be offered. */
   invoiceCollectible?: boolean;
+  /** A voided invoice never counts down to a due date. */
+  invoiceVoid?: boolean;
 }) {
   const [editMode, setEditMode] = React.useState(false);
   const [payMode, setPayMode] = React.useState(false);
@@ -399,12 +403,12 @@ function LineItemRow({
   // coordinator can't manually intervene while it's in flight.
   const isProcessing = item.status === "processing";
   // Money already received or in flight has no "due today" / "past due" countdown.
-  const showDueCountdown = !isPaid && !isProcessing && !isCancelled && !isRefunded && !isPartiallyRefunded;
+  const showDueCountdown = !isPaid && !isProcessing && !isCancelled && !isRefunded && !isPartiallyRefunded && !invoiceVoid;
   // TR-M3: refunds are Owner-only server-side (and RLS-backed, TR-G5) — this
   // mirrors that here so a Manager/Coordinator/Staff never sees a button
   // that the server was always going to reject. Cosmetic-only: the real
   // enforcement remains server-side, unchanged by this.
-  const canRefund = (isPaid || isPartiallyRefunded) && currentUserRole === "owner";
+  const canRefund = isRefundableStatus(item.status) && currentUserRole === "owner";
   const remainingOnItem = isPartiallyPaid
     ? Math.max(0, item.amount - (item.paidAmount ?? 0))
     : item.amount;
@@ -477,6 +481,7 @@ function LineItemRow({
         onUpdate(item.id, {
           status: newRefundedAmount >= collected - 0.001 ? "refunded" : "partially_refunded",
           refundedAmount: newRefundedAmount,
+          refundedAt: new Date().toISOString(),
         });
         setRefundMode(false);
         if (result.warning) toast.warning(result.warning, { duration: Infinity });
@@ -737,9 +742,13 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
               <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
                 <span className="font-medium text-heading">{invoice.invoiceNumber}</span>
                 <span className="text-muted-foreground">Invoice total: <span className="font-medium text-foreground">{formatCurrency(invoice.total)}</span></span>
-                <span className={invoice.balanceDue > 0 ? "text-destructive" : "text-success"}>
-                  Balance due: <span className="font-medium">{formatCurrency(invoice.balanceDue)}</span>
-                </span>
+                {invoiceVoid ? (
+                  <span className="text-muted-foreground">Voided</span>
+                ) : (
+                  <span className={invoice.balanceDue > 0 ? "text-destructive" : "text-success"}>
+                    Balance due: <span className="font-medium">{formatCurrency(invoice.balanceDue)}</span>
+                  </span>
+                )}
                 {schedule.totalPaid - invoice.total > 0.009 ? (
                   <span className="text-heading">
                     Overpaid: <span className="font-medium">{formatCurrency(schedule.totalPaid - invoice.total)}</span>
@@ -757,17 +766,19 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
                 Preview
               </Button>
               <Button type="button" variant="outline" size="sm" render={<Link href={`/invoices/${invoice.id}`} />}>
-                Preview and send →
+                {invoiceVoid ? "View invoice" : "Preview and send →"}
               </Button>
             </div>
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            After you create a plan, preview and send it from the Invoice & Payment Plan. Sending includes the initial payment when it is due now.
-          </p>
+          {!invoiceVoid && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              After you create a plan, preview and send it from the Invoice & Payment Plan. Sending includes the initial payment when it is due now.
+            </p>
+          )}
         </div>
       )}
 
-      {(autopayOffered || autopay) && (
+      {!invoiceVoid && (autopayOffered || autopay) && (
         <div className="rounded-lg border border-border bg-card px-4 py-3 space-y-2">
           <p className="text-sm font-medium text-heading">Autopay</p>
           <p className="text-xs text-muted-foreground">
@@ -899,12 +910,12 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
             <div className="space-y-1">
               <CardTitle className="text-base">Payment Schedule</CardTitle>
               {/* Allocation summary */}
-              <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+              {!invoiceVoid && <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                 <span>Allocated: <span className="font-medium text-foreground">{formatMoney(allocated)}</span> of <span className="font-medium text-foreground">{formatMoney(schedule.totalAmount)}</span></span>
                 {remaining > 0 && <span className="text-primary font-medium">Remaining: {formatMoney(remaining)}</span>}
                 {overAllocated && <span className="text-destructive font-medium">⚠ Over-allocated by {formatMoney(allocated - schedule.totalAmount)}</span>}
                 {!overAllocated && remaining <= 0 && allocated > 0 && <span className="text-success font-medium">✓ Fully allocated</span>}
-              </div>
+              </div>}
             </div>
             {!planHasActivity && (
               <Button type="button" size="sm" variant="outline" onClick={() => setShowAdd(true)} disabled={showAdd}>
@@ -913,8 +924,9 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
             )}
           </div>
           <CardDescription>
-            Use &quot;Record payment&quot; on an unpaid installment to enter amount, method, and date.
-            Paid installments cannot be recorded again.
+            {invoiceVoid
+              ? "Unpaid installments won't be collected."
+              : <>Use &quot;Record payment&quot; on an unpaid installment to enter amount, method, and date. Paid installments cannot be recorded again.</>}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -931,7 +943,8 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
               acceptedMethods={acceptedPaymentMethods}
               invoiceBalanceDue={invoice?.balanceDue ?? null}
               invoiceOverpaid={invoice ? Math.max(0, schedule.totalPaid - invoice.total) : 0}
-              invoiceCollectible={invoice?.status !== "draft" && invoice?.status !== "void"} />
+              invoiceCollectible={invoice?.status !== "draft" && invoice?.status !== "void"}
+              invoiceVoid={invoiceVoid} />
           ))}
           {showAdd && !planHasActivity && (
             <div className="space-y-2">

@@ -159,6 +159,13 @@ export function paymentPlanOverview(input: {
   };
 }
 
+/** Statuses holding money that can be given back, including a partly paid installment. */
+export const REFUNDABLE_STATUSES = ["paid", "partially_paid", "partially_refunded"] as const;
+
+export function isRefundableStatus(status: string): boolean {
+  return (REFUNDABLE_STATUSES as readonly string[]).includes(status);
+}
+
 /** Total amount actually retained across collected line items, net of any refund (TR-M3). */
 export function computeTotalPaid(items: PaymentLineItem[]): number {
   return items

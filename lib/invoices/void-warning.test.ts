@@ -30,4 +30,16 @@ describe("void warning", () => {
     assert.doesNotMatch(detail, /confirm\("Void/);
     assert.match(readFileSync("components/invoices/void-invoice-dialog.tsx", "utf8"), /href=\{`\/payments\/\$\{scheduleId\}`\}/);
   });
+
+  it("keeps the payment plan, and its refund, reachable after voiding", () => {
+    const detail = readFileSync("components/invoices/invoice-detail.tsx", "utf8");
+    const voided = detail.slice(detail.indexOf("This invoice was voided."));
+    assert.match(voided.slice(0, 500), /linkedScheduleId && \([\s\S]*href=\{`\/payments\/\$\{linkedScheduleId\}`\}/);
+  });
+
+  it("does not offer to collect or send on a voided invoice's plan", () => {
+    const plan = readFileSync("components/payments/payment-schedule-detail.tsx", "utf8");
+    assert.match(plan, /!invoiceVoid && \(autopayOffered \|\| autopay\)/);
+    assert.match(plan, /invoiceVoid \? "View invoice" : "Preview and send →"/);
+  });
 });

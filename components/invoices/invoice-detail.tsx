@@ -616,7 +616,11 @@ export function InvoiceDetail({
             </div>
             <div>
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance Remaining</p>
-              <p className="text-xl font-semibold text-heading">{formatCurrency(invoice.balanceDue)}</p>
+              {status === "void" ? (
+                <p className="text-xl font-semibold text-muted-foreground">Voided</p>
+              ) : (
+                <p className="text-xl font-semibold text-heading">{formatCurrency(invoice.balanceDue)}</p>
+              )}
               {unresolved > 0 && (
                 <p className="text-xs text-muted-foreground mt-0.5" data-testid="invoice-overpaid">
                   Overpaid {formatCurrency(unresolved)}. Refund or credit this amount.
@@ -634,6 +638,15 @@ export function InvoiceDetail({
                   <p className="text-xs uppercase tracking-wide text-muted-foreground">Amount Due Now</p>
                   <p className="text-2xl font-semibold text-muted-foreground">Nothing due</p>
                   <p className="text-xs text-muted-foreground mt-0.5">This invoice was voided.</p>
+                  {linkedScheduleId && (
+                    <Link
+                      href={`/payments/${linkedScheduleId}`}
+                      className="mt-1 inline-block text-xs font-medium text-primary underline underline-offset-2"
+                      data-testid="voided-invoice-payment-plan"
+                    >
+                      {displayPaidToDate > 0.009 ? "View payments or refund" : "View payment plan"}
+                    </Link>
+                  )}
                 </>
               ) : amountDueNow?.kind === "paid_in_full" || (!(invoice.balanceDue > 0) && !amountDueNow) ? (
                 <>
@@ -745,9 +758,13 @@ export function InvoiceDetail({
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Balance Due</dt>
-                <dd className={`font-semibold ${invoice.balanceDue > 0 ? "text-destructive" : "text-success"}`}>
-                  {formatCurrency(invoice.balanceDue)}
-                </dd>
+                {status === "void" ? (
+                  <dd className="font-semibold text-muted-foreground">Voided</dd>
+                ) : (
+                  <dd className={`font-semibold ${invoice.balanceDue > 0 ? "text-destructive" : "text-success"}`}>
+                    {formatCurrency(invoice.balanceDue)}
+                  </dd>
+                )}
               </div>
             </dl>
           </div>

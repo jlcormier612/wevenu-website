@@ -10,7 +10,7 @@ import type {
   PaymentSchedule,
   PaymentScheduleWithDetails,
 } from "@/lib/payments/types";
-import { computeTotalPaid, deriveScheduleStatus } from "@/lib/payments/constants";
+import { computeTotalPaid, deriveScheduleStatus, isRefundableStatus, REFUNDABLE_STATUSES } from "@/lib/payments/constants";
 import {
   computeInvoiceBalanceDue,
   computeNetPaid,
@@ -719,8 +719,8 @@ export async function reconcileInvoiceBalance(client: DbClient, venueId: string,
 }
 
 /**
- * TR-M3: record a refund against a collected payment. Only 'paid' or
- * 'partially_refunded' items are eligible; the refund amount can't exceed
+ * TR-M3: record a refund against a collected payment. Only items holding
+ * collected money (REFUNDABLE_STATUSES) are eligible; the refund amount can't exceed
  * what's still refundable (collected minus any prior refund). Sets status
  * to 'refunded' once the full collected amount has been refunded, otherwise
  * 'partially_refunded' — reconcileInvoiceBalance treats both net of
@@ -758,7 +758,7 @@ export async function refundLineItem(
       method_fee_tax_refunded_amount: number | null;
     }>();
   if (!item) return { ok: false, message: "Payment not found." };
-  if (item.status !== "paid" && item.status !== "partially_refunded") {
+  if (!isRefundableStatus(item.status)) {
     return { ok: false, message: "Only a collected payment can be refunded." };
   }
   const collected = item.paid_amount != null ? Number(item.paid_amount) : Number(item.amount);
@@ -796,7 +796,11 @@ export async function refundLineItem(
         : {}),
     })
     .eq("id", itemId).eq("venue_id", venueId)
-    .in("status", ["paid", "partially_refunded"]);
+    .in("status", [...REFUNDABLE_STATUSES]);
+  // A partly paid installment can still take another payment; don't overwrite it.
+  if (item.status === "partially_paid" && item.paid_amount != null) {
+    update = update.eq("paid_amount", item.paid_amount);
+  }
   if (alreadyRefunded === 0) {
     update = update.or("refunded_amount.is.null,refunded_amount.eq.0");
   } else {

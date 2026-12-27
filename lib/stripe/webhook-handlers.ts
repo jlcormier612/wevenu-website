@@ -27,6 +27,7 @@ import type Stripe from "stripe";
 
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { installmentRefundFromStripe } from "@/lib/payments/collectible";
+import { isRefundableStatus } from "@/lib/payments/constants";
 import * as paymentsRepo from "@/lib/payments/repository";
 import {
   celebrateFinalPaymentObligationIfNeeded,
@@ -331,7 +332,7 @@ export async function handleChargeRefunded(
   // synchronous path hasn't run — e.g. a refund issued directly in the
   // Stripe Dashboard rather than through Hello to Cheers), reconcile it here so the
   // ledger doesn't silently drift from what Stripe actually did.
-  if (item.status !== "paid" && item.status !== "partially_refunded") return;
+  if (!isRefundableStatus(item.status)) return;
 
   const refundAmount = installmentRefundFromStripe({
     stripeRefundedTotal: charge.amount_refunded / 100,
