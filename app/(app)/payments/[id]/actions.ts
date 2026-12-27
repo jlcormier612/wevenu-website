@@ -94,8 +94,9 @@ export async function refundItemAction(
   scheduleId: string,
   refundAmount: number,
   reason?: string,
+  stillOwed = true,
 ): Promise<PaymentActionResult> {
-  const result = await refundLineItem_(itemId, scheduleId, refundAmount, reason);
+  const result = await refundLineItem_(itemId, scheduleId, refundAmount, reason, stillOwed);
   if (result.ok) revalidate(scheduleId);
   return result;
 }

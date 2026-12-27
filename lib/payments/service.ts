@@ -928,6 +928,8 @@ export async function refundLineItem_(
   scheduleId: string,
   refundAmount: number,
   reason?: string,
+  /** False when the refunded money is not owed again: the invoice is credited instead. */
+  stillOwed = true,
 ): Promise<PaymentActionResult> {
   const result = await withVenue(async (supabase, venueId) => {
     const { requireCapability } = await import("@/lib/authorization/membership");
@@ -976,6 +978,14 @@ export async function refundLineItem_(
     const feeTaxWithThisRefund = wouldFullyRefund ? feeTaxLeft : 0;
     const stripeRefundTotal = Math.round((refundAmount + feeWithThisRefund + feeTaxWithThisRefund) * 100) / 100;
 
+    // Read before any money moves, so nothing can fail between Stripe and the ledger.
+    const { data: sch } = await supabase.from("payment_schedules")
+      .select("invoice_id").eq("id", scheduleId).maybeSingle<{ invoice_id: string | null }>();
+    const invoices = await import("@/lib/invoices/repository");
+    const invoiceBefore = sch?.invoice_id && !stillOwed
+      ? await invoices.getInvoice(supabase, venueId, sch.invoice_id)
+      : null;
+
     if (itemRow.stripe_payment_intent_id) {
       const { data: v } = await supabase.from("venues").select("stripe_account_id").eq("id", venueId)
         .maybeSingle<{ stripe_account_id: string | null }>();
@@ -1007,10 +1017,30 @@ export async function refundLineItem_(
       reason: reason?.trim() || null,
     });
 
-    const { data: sch } = await supabase.from("payment_schedules")
-      .select("invoice_id").eq("id", scheduleId).maybeSingle<{ invoice_id: string | null }>();
     if (sch?.invoice_id) {
       await repo.reconcileInvoiceBalance(supabase, venueId, sch.invoice_id);
+      if (!stillOwed) {
+        const after = await invoices.getInvoice(supabase, venueId, sch.invoice_id);
+        // Only the balance this refund reopened. A refund of an overpayment reopens nothing.
+        const reopened = invoiceBefore && after && after.status !== "void"
+          ? Math.round((after.balanceDue - invoiceBefore.balanceDue) * 100) / 100
+          : 0;
+        if (reopened > 0) {
+          const { applyPostPaymentCredit } = await import("@/lib/invoices/service");
+          const credit = await applyPostPaymentCredit(sch.invoice_id, {
+            amount: reopened,
+            description: "Refund credit",
+          }).catch(() => ({ ok: false as const }));
+          if (!credit.ok) {
+            // The money has already gone back. Leave the plan alone so nothing
+            // comes due while staff finish the credit.
+            return {
+              ok: true,
+              warning: `The refund went through, but the invoice wasn't credited. Open the invoice and choose Apply credit for $${reopened.toFixed(2)}.`,
+            } as PaymentActionResult;
+          }
+        }
+      }
       await alignIssuedInvoicePaymentPlan(supabase, venueId, sch.invoice_id);
     }
 

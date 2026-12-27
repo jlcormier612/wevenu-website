@@ -276,23 +276,28 @@ function MarkPaidForm({
 function RefundForm({
   item,
   onInvoice,
+  overpaid,
   onSave,
   onCancel,
   pending,
 }: {
   item: PaymentLineItem;
-  /** The plan belongs to an invoice, so refunded money goes back on its balance. */
+  /** The plan belongs to an open invoice, so refunded money goes back on its balance. */
   onInvoice: boolean;
-  onSave: (amount: number, reason: string) => void;
+  /** Collected beyond the invoice total. Refunding it leaves nothing owed. */
+  overpaid: number;
+  onSave: (amount: number, reason: string, stillOwed: boolean) => void;
   onCancel: () => void;
   pending: boolean;
 }) {
+  const [stillOwed, setStillOwed] = React.useState<boolean | null>(null);
   const collected = item.paidAmount ?? item.amount;
   const refundable = collected - (item.refundedAmount ?? 0);
   const [amount, setAmount] = React.useState(String(refundable));
   const [reason, setReason] = React.useState("");
   const parsed = parseFloat(amount);
   const valid = !Number.isNaN(parsed) && parsed > 0 && parsed <= refundable + 0.001;
+  const asksIfOwed = onInvoice && !(valid && parsed <= overpaid + 0.001);
 
   return (
     <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 space-y-3">
@@ -300,12 +305,26 @@ function RefundForm({
       <p className="text-xs text-muted-foreground">
         Up to {formatMoney(refundable)} can be refunded on this payment.
       </p>
-      {onInvoice && (
-        <p className="text-xs text-foreground">
-          The client will owe {valid ? formatMoney(parsed) : "the refunded amount"}{" "}
-          again, due today, and payment reminders can go out. If they shouldn&apos;t pay it again, open the
-          invoice right after this refund and choose Apply credit.
-        </p>
+      {asksIfOwed && (
+        <fieldset className="space-y-2">
+          <legend className="text-xs font-medium text-heading">Does the client still owe this money?</legend>
+          <label className="flex items-start gap-2 text-xs text-foreground">
+            <input type="radio" name={`still-owed-${item.id}`} className="mt-0.5"
+              checked={stillOwed === true} onChange={() => setStillOwed(true)} disabled={pending} />
+            <span>
+              <span className="font-medium">Yes.</span> {valid ? formatMoney(parsed) : "The refunded amount"} goes
+              back on the invoice, and payment reminders can go out.
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-xs text-foreground">
+            <input type="radio" name={`still-owed-${item.id}`} className="mt-0.5"
+              checked={stillOwed === false} onChange={() => setStillOwed(false)} disabled={pending} />
+            <span>
+              <span className="font-medium">No.</span> The invoice is credited, so the client isn&apos;t asked to
+              pay this money again.
+            </span>
+          </label>
+        </fieldset>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
@@ -319,8 +338,8 @@ function RefundForm({
       </div>
       <div className="flex items-center justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={pending}>Cancel</Button>
-        <Button type="button" size="sm" variant="destructive" disabled={!valid || pending}
-          onClick={() => onSave(parsed, reason)}>
+        <Button type="button" size="sm" variant="destructive" disabled={!valid || pending || (asksIfOwed && stillOwed === null)}
+          onClick={() => onSave(parsed, reason, stillOwed ?? true)}>
           {pending ? <><Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />Refunding…</> : "Issue Refund"}
         </Button>
       </div>
@@ -342,6 +361,7 @@ function LineItemRow({
   planLocked = false,
   acceptedMethods,
   invoiceBalanceDue = null,
+  invoiceOverpaid = 0,
   invoiceCollectible = true,
 }: {
   item: PaymentLineItem;
@@ -356,6 +376,7 @@ function LineItemRow({
   planLocked?: boolean;
   acceptedMethods?: string[] | null;
   invoiceBalanceDue?: number | null;
+  invoiceOverpaid?: number;
   /** False for draft and void invoices — Record payment must not be offered. */
   invoiceCollectible?: boolean;
 }) {
@@ -447,9 +468,9 @@ function LineItemRow({
     });
   }
 
-  function handleRefund(amount: number, reason: string) {
+  function handleRefund(amount: number, reason: string, stillOwed: boolean) {
     startRefund(async () => {
-      const result = await refundItemAction(item.id, scheduleId, amount, reason);
+      const result = await refundItemAction(item.id, scheduleId, amount, reason, stillOwed);
       if (result.ok) {
         const collected = item.paidAmount ?? item.amount;
         const newRefundedAmount = (item.refundedAmount ?? 0) + amount;
@@ -458,7 +479,8 @@ function LineItemRow({
           refundedAmount: newRefundedAmount,
         });
         setRefundMode(false);
-        toast.success("Refund recorded.");
+        if (result.warning) toast.warning(result.warning, { duration: Infinity });
+        else toast.success(stillOwed ? "Refund recorded." : "Refund recorded and invoice credited.");
       } else toast.error(result.message ?? "Could not issue refund.");
     });
   }
@@ -571,7 +593,7 @@ function LineItemRow({
 
         {/* Actions */}
         {!isPaid && !isCancelled && !isRefunded && !isPartiallyRefunded && !isProcessing && invoiceCollectible && (
-          <div className="flex shrink-0 items-center gap-0.5 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="flex shrink-0 items-center gap-0.5">
             <Button type="button" size="sm" className="h-7 px-2 text-xs"
               onClick={() => setPayMode(true)} disabled={cancelPending || payMode}>
               <CreditCard className="mr-1 h-3 w-3" />
@@ -592,7 +614,7 @@ function LineItemRow({
           </div>
         )}
         {canRefund && (
-          <div className="flex shrink-0 items-center transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="flex shrink-0 items-center">
             <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs"
               onClick={() => setRefundMode(true)} disabled={refundPending}>
               Refund
@@ -601,7 +623,7 @@ function LineItemRow({
         )}
         {isCancelled && (
           <button type="button" onClick={() => deleteItemAction(item.id, scheduleId)}
-            className="transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-muted-foreground hover:text-destructive" aria-label="Delete">
+            className="text-muted-foreground hover:text-destructive" aria-label="Delete">
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         )}
@@ -613,7 +635,7 @@ function LineItemRow({
       )}
       {refundMode && (
         <div className="mt-1.5">
-          <RefundForm item={item} onInvoice={invoiceBalanceDue != null} onSave={handleRefund} onCancel={() => setRefundMode(false)} pending={refundPending} />
+          <RefundForm item={item} onInvoice={invoiceBalanceDue != null && invoiceCollectible} overpaid={invoiceOverpaid} onSave={handleRefund} onCancel={() => setRefundMode(false)} pending={refundPending} />
         </div>
       )}
     </div>
@@ -897,6 +919,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
               currentUserRole={currentUserRole} planLocked={planHasActivity}
               acceptedMethods={acceptedPaymentMethods}
               invoiceBalanceDue={invoice?.balanceDue ?? null}
+              invoiceOverpaid={invoice ? Math.max(0, schedule.totalPaid - invoice.total) : 0}
               invoiceCollectible={invoice?.status !== "draft" && invoice?.status !== "void"} />
           ))}
           {showAdd && !planHasActivity && (
