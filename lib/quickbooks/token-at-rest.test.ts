@@ -3,7 +3,8 @@ import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 
 import { hasCapability } from "@/lib/authorization/resolve";
-import { presetHas } from "@/lib/authorization/presets";
+import { presetCapabilities, presetHas } from "@/lib/authorization/presets";
+import { assertCanManageMember } from "@/lib/authorization/target-scope";
 import type { MembershipAccessInput } from "@/lib/authorization/types";
 import {
   isSealedQuickBooksToken,
@@ -116,8 +117,21 @@ describe("QuickBooks connection authorization and storage wiring", () => {
         }),
         "settings.integrations",
       ),
-      false,
+      // Owners may grant it to anyone. Nobody else may (checked below).
+      true,
     );
+    const grant = {
+      isOwner: false,
+      accessTitle: "custom",
+      titleBasis: "staff",
+      overrides: { "settings.integrations": true },
+    };
+    for (const accessTitle of ["administrator", "manager"] as const) {
+      const actor = { isOwner: false, accessTitle, effectiveCapabilities: presetCapabilities(accessTitle) };
+      assert.equal(assertCanManageMember(actor, grant).ok, false, accessTitle);
+    }
+    const owner = { isOwner: true, accessTitle: "administrator", effectiveCapabilities: presetCapabilities("administrator") };
+    assert.equal(assertCanManageMember(owner, grant).ok, true);
     assert.equal(
       hasCapability(
         member({
