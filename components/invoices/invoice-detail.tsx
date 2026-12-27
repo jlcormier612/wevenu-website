@@ -629,7 +629,13 @@ export function InvoiceDetail({
               )}
             </div>
             <div className="rounded-lg border border-border bg-muted/20 px-3 py-2">
-              {amountDueNow?.kind === "paid_in_full" || (!(invoice.balanceDue > 0) && !amountDueNow) ? (
+              {status === "void" ? (
+                <>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Amount Due Now</p>
+                  <p className="text-2xl font-semibold text-muted-foreground">Nothing due</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">This invoice was voided.</p>
+                </>
+              ) : amountDueNow?.kind === "paid_in_full" || (!(invoice.balanceDue > 0) && !amountDueNow) ? (
                 <>
                   <p className="text-xs uppercase tracking-wide text-muted-foreground">Amount Due Now</p>
                   <p className="text-2xl font-semibold text-success">Paid in Full</p>

@@ -31,6 +31,7 @@ export type PaymentSchedule = {
   clientId: string | null;
   eventId: string | null;
   invoiceId: string | null;   // links schedule to its source invoice (Sprint 22)
+  invoiceStatus?: string | null;
   title: string;
   totalAmount: number;
   currency: string;
@@ -111,6 +112,9 @@ export type PaymentActivity = {
   createdAt: string;
 };
 
+/** `voided`: the invoice was voided, so nothing on the plan can be collected. */
+export type PaymentScheduleStatus = "complete" | "attention" | "on_track" | "no_payments" | "voided";
+
 /** Schedule with all related data for the detail page. */
 export type PaymentScheduleWithDetails = PaymentSchedule & {
   lineItems: PaymentLineItem[];
@@ -119,7 +123,7 @@ export type PaymentScheduleWithDetails = PaymentSchedule & {
   totalPaid: number;
   balance: number;
   overdueCount: number;
-  scheduleStatus: "complete" | "attention" | "on_track" | "no_payments";
+  scheduleStatus: PaymentScheduleStatus;
 };
 
 /** Summary for the list page (line items aggregated). */
@@ -130,7 +134,7 @@ export type PaymentScheduleSummary = PaymentSchedule & {
   refundedCount: number;
   partiallyRefundedCount: number;
   pendingCount: number;
-  scheduleStatus: "complete" | "attention" | "on_track" | "no_payments";
+  scheduleStatus: PaymentScheduleStatus;
   /** Collected above the schedule total. Shown on the payments list. */
   overpaid: number;
 };

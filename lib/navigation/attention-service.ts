@@ -143,7 +143,7 @@ async function countPaymentAttentionSchedules(
   supabase: Awaited<ReturnType<typeof createClient>>,
   venueId: string,
 ): Promise<number> {
-  const [{ data: items, error: iErr }, { data: excluded, error: eErr }] = await Promise.all([
+  const [{ data: items, error: iErr }, { data: excluded, error: eErr }, { data: voided, error: vErr }] = await Promise.all([
     supabase
       .from("payment_line_items")
       .select("schedule_id")
@@ -154,12 +154,19 @@ async function countPaymentAttentionSchedules(
       .select("id, clients!inner(exclude_from_business_reporting)")
       .eq("venue_id", venueId)
       .eq("clients.exclude_from_business_reporting", true),
+    // The payments list never shows a voided plan as Action Required.
+    supabase
+      .from("payment_schedules")
+      .select("id, invoices!payment_schedules_invoice_id_fkey!inner(status)")
+      .eq("venue_id", venueId)
+      .eq("invoices.status", "void"),
   ]);
   if (iErr) throw iErr;
   if (eErr) throw eErr;
+  if (vErr) throw vErr;
 
   const excludedIds = new Set(
-    ((excluded ?? []) as { id: string }[]).map((s) => s.id),
+    ([...(excluded ?? []), ...(voided ?? [])] as { id: string }[]).map((s) => s.id),
   );
   const scheduleIds = new Set<string>();
   for (const row of (items ?? []) as { schedule_id: string }[]) {
