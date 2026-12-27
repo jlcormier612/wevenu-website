@@ -629,14 +629,16 @@ export async function applyPostPaymentCredit(
         message: "Credit cannot exceed the remaining balance.",
       } as InvoiceActionResult;
     }
+    const { discountForTotalReduction } = await import("@/lib/invoices/exclusive-tax");
+    const discount = discountForTotalReduction(invoice.lineItems, amount);
     await repo.addLineItem(c, venueId, invoiceId, {
       type: "discount",
       description,
       quantity: "1",
-      unitPrice: String(amount),
+      unitPrice: String(discount),
       packageId: "",
       discountType: "fixed",
-      discountValue: String(amount),
+      discountValue: String(discount),
       taxRatePercent: "",
     });
     await repo.insertActivity(

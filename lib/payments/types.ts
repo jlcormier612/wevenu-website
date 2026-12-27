@@ -204,6 +204,8 @@ export type PaymentActionResult =
       bookingCelebration?: { clientId: string; eventId: string };
       /** Explicit offline recording summary for UI confirmation. */
       offlineRecord?: OfflinePaymentRecordResult;
+      /** The action worked, but staff still have something to finish. */
+      warning?: string;
     }
   | { ok: false; errors?: PaymentErrors; message?: string };
 

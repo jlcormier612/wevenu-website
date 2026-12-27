@@ -261,10 +261,9 @@ describe("money defect regressions", () => {
     assert.match(shell, /!isClosed\(l\.status\) && !refunded && balanceDue != null/);
   });
 
-  it("Refund and Record payment stay visible on screens with no mouse", () => {
+  it("Refund and Record payment stay visible with or without a mouse", () => {
     const detail = readFileSync(resolve("components/payments/payment-schedule-detail.tsx"), "utf8");
-    assert.doesNotMatch(detail, /[" ]opacity-0/);
-    assert.match(detail, /\[@media\(hover:hover\)\]:opacity-0/);
+    assert.doesNotMatch(detail, /[" :]opacity-0/);
   });
 
   it("taxable fees collect tax at the invoice rate and stay out of the invoice balance", () => {

@@ -37,6 +37,37 @@ export function exclusiveTaxAmountFromRollup(
   };
 }
 
+/**
+ * Discount that lowers the invoice total by exactly `reduction`. Percent tax
+ * falls along with the discount, so a discount for the full amount would take
+ * too much off. When no cent lands exactly, the client gets the extra cent.
+ */
+export function discountForTotalReduction(
+  lines: (TaxRollupLine & { taxRateMode?: "percent" | "fixed" | null; taxRateValue?: number | null })[],
+  reduction: number,
+): number {
+  const target = roundMoney(reduction);
+  const rates = lines
+    .filter((l) => l.type === "tax" && l.taxRateMode === "percent" && l.taxRateValue != null)
+    .map((l) => Number(l.taxRateValue));
+  if (rates.length === 0 || !(target > 0)) return target;
+
+  const base = rollupLinesForExclusiveTax(lines);
+  const totalWith = (discount: number) => {
+    const next: TaxRollupLine[] = [...base, { type: "discount", amount: discount }];
+    const { subtotal, discountAmount } = computeInvoiceTotals(next);
+    const tax = rates.reduce((sum, rate) => sum + exclusiveTaxAmountFromRollup(next, rate).taxAmount, 0);
+    return roundMoney(subtotal - discountAmount + tax);
+  };
+  const before = totalWith(0);
+  const estimate = roundMoney(target / (1 + rates.reduce((sum, rate) => sum + rate, 0) / 100));
+  for (const cents of [-2, -1, 0, 1, 2]) {
+    const discount = roundMoney(estimate + cents / 100);
+    if (discount > 0 && roundMoney(before - totalWith(discount)) >= target) return discount;
+  }
+  return target;
+}
+
 /** Percentage discount frozen against charge subtotal only (same rollup as tax base charges). */
 export function percentDiscountAmountFromRollup(
   lines: TaxRollupLine[],
