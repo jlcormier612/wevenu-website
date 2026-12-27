@@ -796,6 +796,30 @@ export async function listPortalConversations(token: string) {
   return { ok: true as const, conversations: result.conversations };
 }
 
+async function startSharedConversationForPortal(token: string): Promise<boolean> {
+  const { createAdminClient } = await import("@/integrations/supabase/admin");
+  const admin = createAdminClient();
+  const { data: session } = await admin
+    .from("client_portal_sessions")
+    .select("venue_id, client_id")
+    .eq("access_token", token)
+    .maybeSingle<{ venue_id: string; client_id: string | null }>();
+  if (!session?.client_id) return false;
+  const { data: client } = await admin
+    .from("clients")
+    .select("relationship_id")
+    .eq("id", session.client_id)
+    .eq("venue_id", session.venue_id)
+    .maybeSingle<{ relationship_id: string | null }>();
+  if (!client?.relationship_id) return false;
+  const { findOrCreateVenueCoupleConversation } = await import(
+    "@/lib/conversations/venue-couple-conversation"
+  );
+  return Boolean(
+    await findOrCreateVenueCoupleConversation(admin, session.venue_id, client.relationship_id),
+  );
+}
+
 export async function sendPortalConversationMessage(
   token: string,
   body: string,
@@ -805,13 +829,19 @@ export async function sendPortalConversationMessage(
   if (!isSupabaseConfigured) return { ok: false, message: "Backend not configured." };
   if (!body.trim() && !hasAttachment) return { ok: false, message: "Message can't be empty." };
   const supabase = await createClient();
-  const result = await repo.sendPortalConversationMessage(
+  const send = () => repo.sendPortalConversationMessage(
     supabase,
     token,
     body.trim(),
     hasAttachment,
     conversationId,
   );
+  let result = await send();
+  // The database has already accepted this client's link and permission to
+  // write; there is just no shared conversation yet for the message to go in.
+  if (!result.ok && result.error === "no_conversation" && await startSharedConversationForPortal(token)) {
+    result = await send();
+  }
   if (!result.ok) return { ok: false, message: result.error ?? "Could not send message." };
   return { ok: true, messageId: result.messageId! };
 }
