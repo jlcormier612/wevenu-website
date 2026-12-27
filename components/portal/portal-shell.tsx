@@ -2639,7 +2639,7 @@ function TodoSection({ token, onCountChange, eventDate }: { token: string; onCou
                       </p>
                     )}
                   </div>
-                  <button type="button" onClick={() => handleDelete(t.id)} className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-destructive rounded">
+                  <button type="button" onClick={() => handleDelete(t.id)} className="p-1 text-muted-foreground hover:text-destructive rounded">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -3515,7 +3515,7 @@ function EngagementPhotoGrid({
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors" />
                 <button type="button" onClick={() => onDelete(photo.id)} disabled={deletingId === photo.id}
                   aria-label="Delete photo"
-                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/60 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/80 disabled:opacity-100">
+                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/60 flex items-center justify-center text-white hover:bg-black/80 disabled:opacity-100">
                   {deletingId === photo.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />}
                 </button>
                 {isHero ? (
@@ -3525,7 +3525,7 @@ function EngagementPhotoGrid({
                   </div>
                 ) : (
                   <button type="button" onClick={() => onSetHero(photo.id, photo.fileUrl)}
-                    className="absolute bottom-2 inset-x-2 text-center opacity-0 group-hover:opacity-100 transition-opacity">
+                    className="absolute bottom-2 inset-x-2 text-center">
                     <span className="inline-block text-[10px] font-semibold px-2.5 py-1 rounded-full text-white"
                       style={{ background: "rgba(0,0,0,0.60)" }}>Set as hero →</span>
                   </button>
@@ -3651,7 +3651,7 @@ function InspirationBoard({
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors" />
                 <button type="button" onClick={() => onDelete(photo.id)} disabled={deletingId === photo.id}
                   aria-label="Delete photo"
-                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/60 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/80 disabled:opacity-100">
+                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/60 flex items-center justify-center text-white hover:bg-black/80 disabled:opacity-100">
                   {deletingId === photo.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />}
                 </button>
                 {/* Category badge */}
@@ -4361,7 +4361,7 @@ function OurStorySection({
                     </div>
                     {!isAuto && (
                       <button type="button" onClick={() => deleteJournalEntry(entry.id)}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 hover:text-muted-foreground shrink-0 text-base leading-none pt-0.5">
+                        className="text-muted-foreground/50 hover:text-muted-foreground shrink-0 text-base leading-none pt-0.5">
                         ×
                       </button>
                     )}

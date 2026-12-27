@@ -282,12 +282,12 @@ export function WorkspaceDocumentCard({
             disabled={pinBusy}
             aria-label={isPinned ? "Unpin" : "Pin"}
             title={isPinned ? "Pinned — click to unpin" : "Pin to keep this always visible"}
-            className={`rounded p-1.5 hover:bg-muted ${isPinned ? "text-warning-foreground" : "text-muted-foreground sm:opacity-0 sm:group-hover:opacity-100"}`}
+            className={`rounded p-1.5 hover:bg-muted ${isPinned ? "text-warning-foreground" : "text-muted-foreground"}`}
           >
             {pinBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Star className={`h-3.5 w-3.5 ${isPinned ? "fill-current" : ""}`} />}
           </button>
         )}
-        <div className="flex items-center gap-0.5 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-0.5">
           <button type="button" onClick={handleOpen} className="rounded p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Open">
             <ExternalLink className="h-3.5 w-3.5" />
           </button>

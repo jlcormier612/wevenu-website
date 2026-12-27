@@ -214,7 +214,7 @@ export function PackageInclusionsEditor({
                 </select>
               )}
               <button type="button" onClick={() => handleRemove(item.id)} disabled={removingId === item.id}
-                className="opacity-0 group-hover:opacity-100 rounded p-0.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-opacity" aria-label="Remove">
+                className="rounded p-0.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10" aria-label="Remove">
                 {removingId === item.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
               </button>
             </li>

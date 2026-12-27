@@ -280,7 +280,7 @@ function TimelineEntryRow({
           {/* Actions — a client-owned row is read-only here; content can
               only change on the couple's side, via their next submission. */}
           {!isClientOwned && (
-          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+          <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={onStartEdit}
@@ -421,7 +421,7 @@ function TimelineSectionBlock({
           )}
           <span className="text-xs text-muted-foreground">({entries.length})</span>
           {!renaming && (
-            <div className="ml-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 hover:opacity-100">
+            <div className="ml-1 flex items-center gap-0.5">
               <button type="button" onClick={() => { setRenameValue(name); setRenaming(true); }} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Rename section">
                 <Pencil className="h-3 w-3" />
               </button>

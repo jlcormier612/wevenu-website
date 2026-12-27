@@ -187,7 +187,7 @@ function ContactCard({
           </div>
         )}
       </div>
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0 mt-0.5">
+      <div className="flex items-center gap-1 shrink-0 mt-0.5">
         <button type="button" onClick={onEdit}
           aria-label={`Edit ${[contact.firstName, contact.lastName].filter(Boolean).join(" ")}`}
           className="rounded p-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

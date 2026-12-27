@@ -667,7 +667,7 @@ function TaskRow({
         )}
 
         {!isClosed && (
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             {!request && !questionnaireTask && (
               <Button type="button" size="sm" variant="ghost" onClick={handleCreateRequest} disabled={creatingRequest} className="h-7 px-2 text-xs text-muted-foreground">
                 {creatingRequest ? <Loader2 className="h-3 w-3 animate-spin" /> : "Create Request"}
@@ -683,7 +683,7 @@ function TaskRow({
         )}
 
         {isWaived && (
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <Button type="button" size="sm" variant="ghost" onClick={handleWaive} disabled={pending} className="h-7 px-2 text-xs text-muted-foreground">
               {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Restore"}
             </Button>
@@ -691,7 +691,7 @@ function TaskRow({
         )}
 
         {isComplete && !task.packageApproved && (
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <Button type="button" size="sm" variant="ghost" onClick={handleReopen} disabled={pending} className="h-7 px-2 text-xs text-muted-foreground">
               {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Reopen"}
             </Button>

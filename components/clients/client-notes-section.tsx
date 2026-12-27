@@ -107,7 +107,7 @@ export function ClientNotesSection({ clientId, initialNotes }: { clientId: strin
                 <p className="text-xs text-muted-foreground" title={new Date(note.createdAt).toLocaleString()}>
                   {formatRelative(note.createdAt)}{note.updatedAt !== note.createdAt ? " · edited" : ""}
                 </p>
-                <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="flex items-center gap-1">
                   <button type="button" onClick={() => { setEditingId(note.id); setEditBody(note.body); }} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Edit"><Pencil className="h-3.5 w-3.5" /></button>
                   <button type="button" onClick={() => handleDelete(note.id)} disabled={deletingId === note.id} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label="Delete"><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>

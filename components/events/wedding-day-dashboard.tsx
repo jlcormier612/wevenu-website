@@ -261,7 +261,7 @@ function LiveTimeline({
             {entry.entryTime && !isDone && (
               <button type="button"
                 onClick={() => onDelay(entry.id)}
-                className="shrink-0 self-center text-[11px] text-muted-foreground opacity-0 transition-opacity hover:text-heading group-hover:opacity-100"
+                className="shrink-0 self-center text-[11px] text-muted-foreground hover:text-heading"
                 title="Push this and everything after it back">
                 Running late?
               </button>
