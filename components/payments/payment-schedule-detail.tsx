@@ -275,11 +275,14 @@ function MarkPaidForm({
 
 function RefundForm({
   item,
+  onInvoice,
   onSave,
   onCancel,
   pending,
 }: {
   item: PaymentLineItem;
+  /** The plan belongs to an invoice, so refunded money goes back on its balance. */
+  onInvoice: boolean;
   onSave: (amount: number, reason: string) => void;
   onCancel: () => void;
   pending: boolean;
@@ -297,6 +300,12 @@ function RefundForm({
       <p className="text-xs text-muted-foreground">
         Up to {formatMoney(refundable)} can be refunded on this payment.
       </p>
+      {onInvoice && (
+        <p className="text-xs text-foreground">
+          The client will owe {valid ? formatMoney(parsed) : "the refunded amount"} again, due today, and payment
+          reminders can go out. If they shouldn&apos;t pay it again, credit the invoice right after this refund.
+        </p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label className="text-xs">Refund amount *</Label>
@@ -603,7 +612,7 @@ function LineItemRow({
       )}
       {refundMode && (
         <div className="mt-1.5">
-          <RefundForm item={item} onSave={handleRefund} onCancel={() => setRefundMode(false)} pending={refundPending} />
+          <RefundForm item={item} onInvoice={invoiceBalanceDue != null} onSave={handleRefund} onCancel={() => setRefundMode(false)} pending={refundPending} />
         </div>
       )}
     </div>
