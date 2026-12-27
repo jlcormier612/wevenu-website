@@ -19,8 +19,8 @@ describe("refundLineItem concurrent-write guard", () => {
     assert.match(fn, /\.eq\("refunded_amount", alreadyRefunded\)/);
   });
 
-  it("still restricts status to paid or partially_refunded at write time", () => {
-    assert.match(fn, /\.in\("status", \["paid", "partially_refunded"\]\)/);
+  it("still restricts status to refundable installments at write time", () => {
+    assert.match(fn, /\.in\("status", \[\.\.\.REFUNDABLE_STATUSES\]\)/);
   });
 
   it("returns a conflict when zero rows match the conditional update", () => {

@@ -1059,7 +1059,7 @@ export async function alignIssuedInvoicePaymentPlan(
   venueId: string,
   invoiceId: string,
 ): Promise<void> {
-  const { planIssuedRevisionAlignment } = await import("@/lib/invoices/issued-revision");
+  const { planIssuedRevisionAlignment, remainingBalanceDueDate } = await import("@/lib/invoices/issued-revision");
   const { computeInvoiceBalanceDue } = await import("@/lib/payments/invoice-balance");
   const { getInvoice: getInvoiceRow } = await import("@/lib/invoices/repository");
   const invoice = await getInvoiceRow(supabase, venueId, invoiceId);
@@ -1135,14 +1135,15 @@ export async function alignIssuedInvoicePaymentPlan(
       .limit(1);
     const nextSort = ((maxSort?.[0] as { sort_order?: number } | undefined)?.sort_order ?? -1) + 1;
     const today = venueToday(await getVenueTimezone(supabase, venueId));
+    const dueDate = remainingBalanceDueDate(schedule.lineItems, today);
     const item = await repo.insertLineItem(supabase, venueId, schedule.id, {
       label: "Remaining balance",
       amount: String(alignment.addAmount),
-      dueDate: today,
+      dueDate,
       obligationKind: "final",
     }, nextSort);
     const cadence = await getReminderCadence();
-    await createRemindersForPaymentLineItem(supabase, venueId, item.id, today, cadence);
+    await createRemindersForPaymentLineItem(supabase, venueId, item.id, dueDate, cadence);
   }
 
   // Match regenerate / remaining-plan adjust: schedule total tracks the invoice

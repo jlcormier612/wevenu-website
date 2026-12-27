@@ -39,7 +39,7 @@ export function VoidInvoiceDialog({
       <DialogContent data-testid="void-invoice-dialog">
         <DialogHeader>
           <DialogTitle>Void this invoice?</DialogTitle>
-          <DialogDescription>{lines[0]}</DialogDescription>
+          <DialogDescription className={moneyPaid ? "font-medium text-foreground" : undefined}>{lines[0]}</DialogDescription>
         </DialogHeader>
         {lines.slice(1).map((line) => (
           <p key={line} className="text-sm text-foreground">{line}</p>
