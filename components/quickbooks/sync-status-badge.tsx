@@ -56,7 +56,7 @@ export function QuickBooksSyncStatusBadge({
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex flex-wrap items-center gap-1.5">
       <Badge variant="destructive" title={lastError ?? undefined}>
         QuickBooks sync failed
       </Badge>
@@ -71,6 +71,7 @@ export function QuickBooksSyncStatusBadge({
           Retry now
         </button>
       )}
+      {lastError && <span className="basis-full text-xs text-destructive">{lastError}</span>}
     </span>
   );
 }

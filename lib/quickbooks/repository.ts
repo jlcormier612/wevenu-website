@@ -222,7 +222,7 @@ export type SyncQueueRow = {
   entity_id: string; operation: "upsert";
   status: "pending" | "processing" | "succeeded" | "failed_retrying" | "dead_letter";
   attempt_count: number; max_attempts: number; next_attempt_at: string;
-  last_error: string | null;
+  last_error: string | null; payload_hash: string;
 };
 
 /**
@@ -289,6 +289,19 @@ export async function resetQueueItemForRetry(client: any, entityType: string, en
     status: "pending", attempt_count: 0, next_attempt_at: new Date().toISOString(), last_error: null,
   }).eq("id", row.id);
   return !error;
+}
+
+/** Why this record's latest sync failed. Session client: RLS limits it to the venue. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function getLastSyncError(client: any, entityType: string, entityId: string): Promise<string | null> {
+  const { data } = await client
+    .from("quickbooks_sync_queue")
+    .select("last_error")
+    .eq("entity_type", entityType).eq("entity_id", entityId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data as { last_error: string | null } | null)?.last_error ?? null;
 }
 
 /**
@@ -446,9 +459,13 @@ export async function claimQueueItem(client: any, id: string): Promise<boolean> 
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function markQueueSucceeded(client: any, id: string): Promise<void> {
-  const { error } = await client.from("quickbooks_sync_queue").update({ status: "succeeded" }).eq("id", id);
+export async function markQueueSucceeded(client: any, id: string, payloadHash: string): Promise<boolean> {
+  const { data, error } = await client.from("quickbooks_sync_queue")
+    .update({ status: "succeeded" }).eq("id", id).eq("payload_hash", payloadHash).select("id");
   if (error) throw error;
+  if ((data ?? []).length > 0) return true;
+  await releaseQueueItem(client, id);
+  return false;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

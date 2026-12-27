@@ -58,8 +58,10 @@ async function checkDependency(admin: any, entityType: QuickBooksEntityType, ent
   if (entityType === "customer") return { ok: true };
 
   if (entityType === "invoice") {
-    const { data } = await admin.from("invoices").select("client_id").eq("id", entityId).maybeSingle();
-    const clientId = (data as { client_id: string | null } | null)?.client_id;
+    const { data } = await admin.from("invoices").select("client_id, status").eq("id", entityId).maybeSingle();
+    const row = data as { client_id: string | null; status: string } | null;
+    if (row?.status === "void") return { ok: true };
+    const clientId = row?.client_id;
     if (!clientId) return { ok: false, error: "Invoice has no client to check." };
     const { data: client } = await admin.from("clients").select("quickbooks_customer_id").eq("id", clientId).maybeSingle();
     if (!(client as { quickbooks_customer_id: string | null } | null)?.quickbooks_customer_id) {
@@ -192,7 +194,8 @@ export async function processQuickBooksSyncQueue(): Promise<ProcessResult> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- admin client
 async function handleSuccess(admin: any, item: repo.SyncQueueRow, syncResult: Extract<QuickBooksSyncResult, { ok: true }>): Promise<void> {
   const quickbooksId = syncResult.quickbooksId;
-  await repo.markQueueSucceeded(admin, item.id);
+  // An edit that arrived while this one was in flight still has to be sent.
+  const settled = await repo.markQueueSucceeded(admin, item.id, item.payload_hash);
   await repo.insertSyncLog(admin, {
     venueId: item.venue_id, queueId: item.id, entityType: item.entity_type, entityId: item.entity_id,
     outcome: "succeeded", attemptNumber: item.attempt_count + 1, quickbooksId,
@@ -200,7 +203,7 @@ async function handleSuccess(admin: any, item: repo.SyncQueueRow, syncResult: Ex
 
   const table = SYNC_STATUS_TABLE[item.entity_type];
   const patch: Record<string, unknown> = {
-    quickbooks_sync_status: "synced",
+    quickbooks_sync_status: !settled ? "pending" : quickbooksId ? "synced" : "not_synced",
     quickbooks_synced_at: new Date().toISOString(),
   };
   if (item.entity_type === "refund" && syncResult.refundNetSynced != null) {
@@ -209,10 +212,11 @@ async function handleSuccess(admin: any, item: repo.SyncQueueRow, syncResult: Ex
     patch.quickbooks_refund_net_synced = syncResult.refundNetSynced;
     // Keep payment id authoritative; do not invent a RefundReceipt id.
     if (quickbooksId) patch.quickbooks_payment_id = quickbooksId;
-  } else {
+  } else if (quickbooksId) {
     const idColumn = SYNC_ID_COLUMN[item.entity_type];
     patch[idColumn] = quickbooksId;
   }
+  if (syncResult.invoiceFingerprint) patch.quickbooks_synced_fingerprint = syncResult.invoiceFingerprint;
   await admin.from(table).update(patch).eq("id", item.entity_id);
 
   await recordHealthCheck(item.venue_id, true);

@@ -80,6 +80,7 @@ const INVOICE_WAITING_ON: Record<InvoiceStatus, WaitingOn> = {
 
 export function InvoiceDetail({
   invoice,
+  quickBooksError = null,
   packages,
   eventOrderDrift = null,
   emailConfigured = true,
@@ -99,6 +100,8 @@ export function InvoiceDetail({
   activity = [],
 }: {
   invoice: InvoiceWithLineItems;
+  /** Why the last QuickBooks sync failed; null when it did not. */
+  quickBooksError?: string | null;
   packages: Package[];
   eventOrderDrift?: EventOrderDrift | null;
   emailConfigured?: boolean;
@@ -407,7 +410,7 @@ export function InvoiceDetail({
         title={humanTitle}
         status={<>
           <InvoiceStatusBadge status={status} />
-          <QuickBooksSyncStatusBadge status={invoice.quickbooksSyncStatus} entityType="invoice" entityId={invoice.id} />
+          <QuickBooksSyncStatusBadge status={invoice.quickbooksSyncStatus} lastError={quickBooksError} entityType="invoice" entityId={invoice.id} />
         </>}
         waitingOn={INVOICE_WAITING_ON[status]}
         lastUpdated={new Date(invoice.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}

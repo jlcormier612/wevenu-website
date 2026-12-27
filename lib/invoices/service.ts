@@ -737,6 +737,7 @@ export async function updateInvoiceStatus(invoiceId: string, status: InvoiceStat
     if (status === "void") {
       const { expireOpenInvoiceCheckouts } = await import("@/lib/stripe/checkout");
       await expireOpenInvoiceCheckouts(venueId, invoiceId);
+      void enqueueQuickBooksSync(venueId, "invoice", invoiceId, { status });
     }
     return { ok: true } as InvoiceActionResult;
   });

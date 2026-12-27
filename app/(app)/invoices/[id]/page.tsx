@@ -18,6 +18,7 @@ import { collectedFromActivity, invoiceDisplayBalance } from "@/lib/invoices/act
 import { listInvoiceActivity } from "@/lib/invoices/activity-history-load";
 import { getPaymentSchedule, getPaymentSchedules } from "@/lib/payments/service";
 import { isQuickBooksConnected, visibleQuickBooksSyncStatus } from "@/lib/quickbooks/display-status";
+import { getLastSyncError } from "@/lib/quickbooks/repository";
 import { safeInvoiceReturnPath } from "@/lib/invoices/return-path";
 import { safePaymentScheduleReturnPath } from "@/lib/payments/starters";
 import { getClient } from "@/lib/clients/service";
@@ -64,6 +65,9 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
     balanceDue,
     quickbooksSyncStatus: visibleQuickBooksSyncStatus(invoice.quickbooksSyncStatus, quickBooksConnected),
   };
+  const quickBooksError = invoiceView.quickbooksSyncStatus === "failed"
+    ? await getLastSyncError(await createClient(), "invoice", invoice.id)
+    : null;
   const amountDueNow = resolveAmountDueNow({
     balanceDue,
     scheduleLines: linked
@@ -98,6 +102,7 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
   return (
     <InvoiceDetail
       invoice={invoiceView}
+      quickBooksError={quickBooksError}
       packages={packages}
       eventOrderDrift={eventOrderDrift}
       emailConfigured={isEmailConfigured()}
