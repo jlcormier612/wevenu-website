@@ -302,8 +302,9 @@ function RefundForm({
       </p>
       {onInvoice && (
         <p className="text-xs text-foreground">
-          The client will owe {valid ? formatMoney(parsed) : "the refunded amount"} again, due today, and payment
-          reminders can go out. If they shouldn&apos;t pay it again, credit the invoice right after this refund.
+          The client will owe {valid ? formatMoney(parsed) : "the refunded amount"}{" "}
+          again, due today, and payment reminders can go out. If they shouldn&apos;t pay it again, open the
+          invoice right after this refund and choose Apply credit.
         </p>
       )}
       <div className="grid gap-3 sm:grid-cols-2">

@@ -113,6 +113,12 @@ describe("payment reminder eligibility", () => {
     );
   });
 
+  it("does not call a $0 installment overdue", () => {
+    assert.equal(pastDueOverdueStart({ status: "pending", amount: 0, paid_amount: null }, false), "none");
+    const src = readFileSync("lib/notifications/obligation-engine.ts", "utf8");
+    assert.match(src, /\.in\("status", \["pending", "partially_paid"\]\)[\s\S]{0,200}\.gt\("amount", 0\)/);
+  });
+
   it("still flips an unpaid pending line and ignores terminal lines", () => {
     assert.equal(pastDueOverdueStart({ status: "pending", amount: 100, paid_amount: 0 }, false), "pending_flip");
     assert.equal(pastDueOverdueStart({ status: "paid", amount: 100, paid_amount: 100 }, false), "none");

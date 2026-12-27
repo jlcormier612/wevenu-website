@@ -458,6 +458,9 @@ export async function processObligationTransitions(
     .from("payment_line_items")
     .select("id, venue_id, schedule_id, label, amount, paid_amount, refunded_amount, due_date, status, payment_schedules ( event_id )")
     .in("status", ["pending", "partially_paid"])
+    // A credited or revised line can be $0. It owes nothing, and left in it
+    // would hold a place in every batch.
+    .gt("amount", 0)
     .lt("due_date", utcPaymentCandidateCutoff)
     .order("due_date", { ascending: true })
     .limit(BATCH_SIZE);

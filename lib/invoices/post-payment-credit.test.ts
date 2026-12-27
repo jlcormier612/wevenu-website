@@ -38,6 +38,17 @@ describe("applyPostPaymentCredit", () => {
     assert.doesNotMatch(body, /regeneratePaymentSchedule|syncPaymentPlanToInvoiceCommitment/);
   });
 
+  it("closes the open installments only when the credit leaves nothing owed", () => {
+    assert.match(
+      body,
+      /if \(credited && credited\.balanceDue <= 0\.009\) \{[^}]*\}[^}]*alignIssuedInvoicePaymentPlan\(c, venueId, invoiceId\)/,
+    );
+  });
+
+  it("stays available after a full refund", () => {
+    assert.match(detail, /displayPaidToDate > 0 \|\| Boolean\(scheduleLines\?\.some\(\(l\) => Number\(l\.refundedAmount/);
+  });
+
   it("is wired through a server action and invoice UI", () => {
     assert.match(actions, /applyPostPaymentCreditAction/);
     assert.match(actions, /applyPostPaymentCredit\(/);
