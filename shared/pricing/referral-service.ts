@@ -990,6 +990,10 @@ export async function processReferralLifecycle(
           actorEmail: opts?.actorEmail ?? "scheduler",
         });
         if (result.status === "issued") issued += 1;
+        // A Stripe refusal is saved on the reward instead of thrown, so report it here.
+        if (result.status === "failed") {
+          errors.push(`issue:${reward.id}:${result.lastError ?? "failed"}`);
+        }
       } catch (err) {
         errors.push(
           `issue:${reward.id}:${err instanceof Error ? err.message : String(err)}`,
