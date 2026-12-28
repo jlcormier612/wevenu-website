@@ -83,7 +83,6 @@ export function staffCollectionBlockedMessage(invoiceStatus: string | null | und
 }
 
 type CollectedFee = {
-  feeKind?: string | null;
   fee: number;
   feeRefunded: number;
   feeTax: number;
@@ -98,7 +97,7 @@ function amountLeft(collected: number, refunded: number): number {
  * The payment fee, and its tax, that go back with a refund. Card rules require
  * a partial refund to return a matching share of a card fee. Shares are taken
  * from the running total, so several partial refunds return exactly the fee.
- * A Venmo / Zelle fee goes back only with a full refund.
+ * A Venmo / Zelle fee follows the same rule.
  */
 export function feeReturnedWithRefund(input: CollectedFee & {
   collected: number;
@@ -106,7 +105,7 @@ export function feeReturnedWithRefund(input: CollectedFee & {
   refundedTotal: number;
 }): { fee: number; feeTax: number } {
   const full = input.refundedTotal >= input.collected - 0.001;
-  const share = full ? 1 : input.feeKind === "venmo_zelle" ? 0 : input.refundedTotal / input.collected;
+  const share = full ? 1 : input.refundedTotal / input.collected;
   return {
     fee: amountLeft(roundMoney(input.fee * share), input.feeRefunded),
     feeTax: amountLeft(roundMoney(input.feeTax * share), input.feeTaxRefunded),
@@ -135,9 +134,7 @@ export function installmentRefundFromStripe(input: CollectedFee & {
     return { amount: refundable, fee: feeLeft, feeTax: feeTaxLeft };
   }
 
-  const share = input.feeKind === "venmo_zelle"
-    ? 0
-    : input.stripeRefundedTotal / (input.collected + input.fee + input.feeTax);
+  const share = input.stripeRefundedTotal / (input.collected + input.fee + input.feeTax);
   let fee = amountLeft(roundMoney(input.fee * share), input.feeRefunded);
   let feeTax = amountLeft(roundMoney(input.feeTax * share), input.feeTaxRefunded);
   let amount = roundMoney(added - fee - feeTax);

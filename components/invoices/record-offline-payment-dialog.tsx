@@ -28,6 +28,7 @@ import {
   type VenuePaymentFeesPrefs,
 } from "@/lib/payments/method-fees";
 import { formatCurrency } from "@/lib/invoices/constants";
+import { venueToday } from "@/lib/venue/timezone";
 
 type InstallmentOption = {
   id: string;
@@ -51,6 +52,7 @@ export function RecordOfflinePaymentDialog({
   acceptedMethods,
   paymentFees,
   taxRatePercent = null,
+  venueTimezone,
 }: {
   invoiceId: string;
   open: boolean;
@@ -61,6 +63,8 @@ export function RecordOfflinePaymentDialog({
   paymentFees?: VenuePaymentFeesPrefs | null;
   /** Invoice percent tax rate, used only when fees are marked taxable. */
   taxRatePercent?: number | null;
+  /** The payment date starts on today at the venue, not today in UTC. */
+  venueTimezone: string | null;
 }) {
   const [loading, setLoading] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -77,7 +81,7 @@ export function RecordOfflinePaymentDialog({
   const [itemId, setItemId] = React.useState("");
   const [paidAmount, setPaidAmount] = React.useState("");
   const [method, setMethod] = React.useState("");
-  const [paidDate, setPaidDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [paidDate, setPaidDate] = React.useState(() => venueToday(venueTimezone));
   const [reference, setReference] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [idempotencyKey, setIdempotencyKey] = React.useState(() => crypto.randomUUID());
@@ -117,14 +121,14 @@ export function RecordOfflinePaymentDialog({
       const def = result.installments.find((i) => i.id === defaultId);
       setPaidAmount(def ? String(def.remaining) : "");
       setMethod(methodOptions[0]?.value ?? "");
-      setPaidDate(new Date().toISOString().slice(0, 10));
+      setPaidDate(venueToday(venueTimezone));
       setReference("");
       setNotes("");
     });
     return () => {
       cancelled = true;
     };
-  }, [open, invoiceId, onOpenChange, methodOptions]);
+  }, [open, invoiceId, onOpenChange, methodOptions, venueTimezone]);
 
   React.useEffect(() => {
     if (!selected) return;

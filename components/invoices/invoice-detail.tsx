@@ -388,6 +388,7 @@ export function InvoiceDetail({
         onRecorded={() => router.refresh()}
         acceptedMethods={venue.commercialBookingPrefs?.acceptedPaymentMethods ?? null}
         paymentFees={venue.commercialBookingPrefs?.paymentFees ?? null}
+        venueTimezone={venue.timezone}
         taxRatePercent={
           invoice.lineItems.find((line) => line.type === "tax" && line.taxRateMode === "percent")?.taxRateValue ?? null
         }

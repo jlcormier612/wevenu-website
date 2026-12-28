@@ -1,14 +1,16 @@
 /**
- * Card rules: a partial refund returns a matching share of the card fee. Before
- * this, the venue kept the whole fee until the payment was fully refunded.
+ * Card rules: a partial refund returns a matching share of the card fee. A
+ * Venmo / Zelle fee follows the same rule. Before this, the venue kept the
+ * whole fee until the payment was fully refunded.
  */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { feeReturnedWithRefund, installmentRefundFromStripe, roundMoney } from "@/lib/payments/collectible";
 import { refundActivityTitle } from "@/lib/payments/constants";
 
-const card = { feeKind: "card", feeRefunded: 0, feeTax: 0, feeTaxRefunded: 0 };
+const card = { feeRefunded: 0, feeTax: 0, feeTaxRefunded: 0 };
 
 describe("the card fee on a partial refund", () => {
   it("returns $15 of a $30 fee, and half its tax, when half of $1,000 is refunded", () => {
@@ -35,10 +37,14 @@ describe("the card fee on a partial refund", () => {
     }
   });
 
-  it("keeps a Venmo / Zelle fee until the payment is fully refunded", () => {
-    const venmo = { ...card, feeKind: "venmo_zelle", collected: 100, fee: 2 };
-    assert.equal(feeReturnedWithRefund({ ...venmo, refundedTotal: 50 }).fee, 0);
-    assert.equal(feeReturnedWithRefund({ ...venmo, refundedTotal: 100 }).fee, 2);
+  it("treats a Venmo / Zelle fee the same way", () => {
+    for (const file of ["lib/payments/collectible.ts", "lib/payments/service.ts", "lib/payments/repository.ts"]) {
+      assert.doesNotMatch(readFileSync(file, "utf8"), /feeReturnedWithRefund\(\{[^}]*feeKind|venmo_zelle" \?/, file);
+    }
+    assert.deepEqual(
+      feeReturnedWithRefund({ ...card, collected: 100, refundedTotal: 50, fee: 2 }),
+      { fee: 1, feeTax: 0 },
+    );
   });
 });
 

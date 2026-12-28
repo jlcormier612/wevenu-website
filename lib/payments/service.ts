@@ -973,7 +973,6 @@ export async function refundLineItem_(
     const feeReturned = feeReturnedWithRefund({
       collected,
       refundedTotal: alreadyRefunded + refundAmount,
-      feeKind: itemRow.method_fee_kind,
       fee: Number(itemRow.method_fee_amount ?? 0),
       feeRefunded: Number(itemRow.method_fee_refunded_amount ?? 0),
       feeTax: Number(itemRow.method_fee_tax_amount ?? 0),

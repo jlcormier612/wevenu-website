@@ -44,6 +44,7 @@ export default async function PaymentScheduleDetailPage({ params }: Props) {
       activity={activity}
       currentUserRole={currentUserRole}
       acceptedPaymentMethods={venue?.commercialBookingPrefs?.acceptedPaymentMethods ?? null}
+      venueTimezone={venue?.timezone ?? null}
       autopay={autopay}
       autopayOffered={venue?.commercialBookingPrefs?.autopay?.enabled === true}
     />
