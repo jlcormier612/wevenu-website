@@ -398,7 +398,7 @@ export async function markItemPaid(
   | { ok: false; message: string }
 > {
   const { data: item } = await client.from("payment_line_items")
-    .select("id, schedule_id, status, amount, paid_amount, label, payment_method, reference_number, notes, offline_idempotency_key")
+    .select("id, schedule_id, status, amount, paid_amount, label, payment_method, reference_number, notes, offline_idempotency_key, method_fee_amount, method_fee_kind, method_fee_tax_amount")
     .eq("id", itemId)
     .eq("venue_id", venueId)
     .maybeSingle<{
@@ -412,6 +412,9 @@ export async function markItemPaid(
       reference_number: string | null;
       notes: string | null;
       offline_idempotency_key: string | null;
+      method_fee_amount: number | null;
+      method_fee_kind: "card" | "venmo_zelle" | null;
+      method_fee_tax_amount: number | null;
     }>();
   if (!item) return { ok: false, message: "Payment installment not found." };
   if (expectedScheduleId && item.schedule_id !== expectedScheduleId) {
@@ -479,6 +482,9 @@ export async function markItemPaid(
   const feeAmount = Math.max(0, Number(input.methodFeeAmount ?? 0));
   const feeKind = feeAmount > 0 ? (input.methodFeeKind ?? null) : null;
   const feeTaxAmount = feeAmount > 0 ? Math.max(0, Number(input.methodFeeTaxAmount ?? 0)) : 0;
+  // An installment paid in two parts can carry a fee on each part. Keep both.
+  const priorFee = item.status === "partially_paid" ? Number(item.method_fee_amount ?? 0) : 0;
+  const priorFeeTax = item.status === "partially_paid" ? Number(item.method_fee_tax_amount ?? 0) : 0;
 
   // Optimistic lock on current status (+ paid_amount for partials) so concurrent
   // double-submit cannot both apply money. Idempotency key stored on success.
@@ -493,10 +499,10 @@ export async function markItemPaid(
       notes: input.notes.trim() || null,
       ...(feeAmount > 0
         ? {
-            method_fee_amount: feeAmount,
+            method_fee_amount: Math.round((priorFee + feeAmount) * 100) / 100,
             method_fee_kind: feeKind,
             method_fee_refunded_amount: 0,
-            method_fee_tax_amount: feeTaxAmount,
+            method_fee_tax_amount: Math.round((priorFeeTax + feeTaxAmount) * 100) / 100,
             method_fee_tax_refunded_amount: 0,
           }
         : {}),

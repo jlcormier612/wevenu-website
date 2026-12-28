@@ -17,6 +17,7 @@ import {
   type InvoiceAndPaymentPlanPreview,
 } from "@/app/(app)/invoices/actions";
 import { venueToday } from "@/lib/venue/timezone";
+import { invoicePercentTaxRate } from "@/lib/invoices/percent-tax-rate";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import { ArtifactReviewOverlay } from "@/components/artifacts/artifact-review-overlay";
 import { AdjustPaymentPlanDialog } from "@/components/invoices/adjust-payment-plan-dialog";
@@ -389,9 +390,7 @@ export function InvoiceDetail({
         acceptedMethods={venue.commercialBookingPrefs?.acceptedPaymentMethods ?? null}
         paymentFees={venue.commercialBookingPrefs?.paymentFees ?? null}
         venueTimezone={venue.timezone}
-        taxRatePercent={
-          invoice.lineItems.find((line) => line.type === "tax" && line.taxRateMode === "percent")?.taxRateValue ?? null
-        }
+        taxRatePercent={invoicePercentTaxRate(invoice)}
       />
       <CreditOverpaymentDialog
         key={creditOverpaymentOpen ? `open-${unresolved}` : "closed"}

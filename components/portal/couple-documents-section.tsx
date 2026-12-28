@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { coupleCelebrationMessage } from "@/lib/luv/celebrations";
 import { celebrateLuv } from "@/lib/luv/celebrate";
 import { shouldPresentVerifiedCelebration } from "@/lib/luv/verified-domain-celebrations";
+import { formatPortalPaymentDate } from "@/lib/portal/payment-display-date";
 import { coupleDocumentStatusBadge } from "@/lib/portal/couple-document-status";
 import {
   coupleDocumentViewTarget,
@@ -396,7 +397,7 @@ function ReceiptRow({ r }: { r: PaidLineItem }) {
         <span className="text-sm font-medium text-heading">{r.label}</span>
         <div className="flex items-center gap-3 mt-0.5 text-[11px] text-muted-foreground">
           <span>{fmtCurrency(r.paidAmount ?? r.amount)} paid</span>
-          <span>· {fmtDate(r.paidAt)}</span>
+          <span>· {formatPortalPaymentDate(r.paidAt)}</span>
           {r.paymentMethod && <span>· {r.paymentMethod}</span>}
         </div>
       </div>

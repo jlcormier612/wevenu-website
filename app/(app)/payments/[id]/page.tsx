@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PaymentScheduleDetail } from "@/components/payments/payment-schedule-detail";
 import { createClient } from "@/integrations/supabase/server";
 import { listInvoiceActivity } from "@/lib/invoices/activity-history-load";
+import { invoicePercentTaxRate } from "@/lib/invoices/percent-tax-rate";
 import { getInvoice } from "@/lib/invoices/service";
 import { getScheduleAutopay } from "@/lib/payments/autopay-service";
 import { getPaymentSchedule } from "@/lib/payments/service";
@@ -45,6 +46,8 @@ export default async function PaymentScheduleDetailPage({ params }: Props) {
       currentUserRole={currentUserRole}
       acceptedPaymentMethods={venue?.commercialBookingPrefs?.acceptedPaymentMethods ?? null}
       venueTimezone={venue?.timezone ?? null}
+      taxRatePercent={invoicePercentTaxRate(invoice)}
+      paymentFees={venue?.commercialBookingPrefs?.paymentFees ?? null}
       autopay={autopay}
       autopayOffered={venue?.commercialBookingPrefs?.autopay?.enabled === true}
     />
