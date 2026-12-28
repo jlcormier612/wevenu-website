@@ -457,7 +457,7 @@ export function ContractBuilder({
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Selected Package</p>
           <p className="mt-1 font-medium text-heading">{selectionSummary.name}</p>
           <p className="text-muted-foreground">
-            Package ${(selectionSummary.packageAmount ?? selectionSummary.totalAmount).toFixed(2)}
+            Package {contractMoney(selectionSummary.packageAmount ?? selectionSummary.totalAmount)}
           </p>
           {(selectionSummary.discountAmount ?? 0) > 0 && (
             <p className="text-muted-foreground">
