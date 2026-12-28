@@ -71,6 +71,7 @@ export function Sidebar({
             <Link
               key={item.href}
               href={showCsSupportBadge ? openSupportHref : item.href}
+              prefetch={false}
               className={cn(
                 "flex items-center justify-between gap-2 rounded-[8px] px-3 py-2.5 text-sm tracking-wide transition-colors",
                 active

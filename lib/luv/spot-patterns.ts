@@ -14,7 +14,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getInvoices } from "@/lib/invoices/repository";
 import { getAllLineItems, getSchedules } from "@/lib/payments/repository";
 import { computePaymentsReadiness } from "@/lib/readiness/compute";
-import { onlyBusinessReporting } from "@/lib/reporting/business-scope";
+import { onlyBusinessReporting, onlyReportableLeads } from "@/lib/reporting/business-scope";
 import type { LuvObservation } from "@/lib/luv/types";
 import { getCurrentVenue } from "@/lib/venue/service";
 import { venueToday } from "@/lib/venue/timezone";
@@ -461,7 +461,7 @@ export async function syncPhase5SpotPatternRecommendations(
       paymentSchedules,
       paymentLineItems,
     ] = await Promise.all([
-      onlyBusinessReporting(
+      onlyReportableLeads(
         supabase.from("leads").select("id", { count: "exact", head: true }).eq("venue_id", venueId),
       ),
       onlyBusinessReporting(
@@ -471,7 +471,7 @@ export async function syncPhase5SpotPatternRecommendations(
           .eq("venue_id", venueId)
           .not("status", "in", "(cancelled)"),
       ),
-      onlyBusinessReporting(
+      onlyReportableLeads(
         supabase
           .from("leads")
           .select("id, created_at")
@@ -479,7 +479,7 @@ export async function syncPhase5SpotPatternRecommendations(
           .gte("created_at", priorPriorStart),
       ),
       // Booking clock — first_booked_at only (never contract/payment/client-create).
-      onlyBusinessReporting(
+      onlyReportableLeads(
         supabase
           .from("leads")
           .select("id, first_booked_at")

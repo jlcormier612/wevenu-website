@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
@@ -536,9 +536,26 @@ describe("lead merge safety contracts (source)", () => {
   });
 
   it("lead-received reporting also excludes soft-merged secondaries", () => {
+    const scope = readFileSync(resolve("lib/reporting/business-scope.ts"), "utf8");
+    assert.match(scope, /export function onlyReportableLeads[\s\S]*?merged_into_lead_id.*null/);
     const reporting = readFileSync(resolve("lib/reporting/service.ts"), "utf8");
     assert.match(reporting, /getLeadsTrend/);
-    assert.match(reporting, /merged_into_lead_id.*null/);
+    // Every report, metric and Luv count of leads goes through that filter.
+    const files = ["lib/reporting", "lib/metrics", "lib/luv"].flatMap((dir) =>
+      readdirSync(resolve(dir)).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `${dir}/${f}`));
+    for (const file of files) {
+      assert.doesNotMatch(
+        readFileSync(resolve(file), "utf8"),
+        /onlyBusinessReporting\(\s*(?:\(\(\) => \{\s*let q = )?supabase\s*\.from\("leads"\)/,
+        `${file} counts merged leads twice`,
+      );
+    }
+  });
+
+  it("the Dashboard and the new-lead badge leave out merged secondaries", () => {
+    for (const file of ["lib/dashboard/service.ts", "lib/dashboard/business-snapshot.ts", "lib/navigation/attention-service.ts"]) {
+      assert.match(readFileSync(resolve(file), "utf8"), /merged_into_lead_id.*null/, file);
+    }
   });
 
   it("duplicate banner no longer instructs manual copy/delete", () => {

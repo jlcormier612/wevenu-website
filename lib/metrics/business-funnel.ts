@@ -24,7 +24,7 @@ import {
   getOutstandingBalance,
   getPaymentsCollected,
 } from "@/lib/metrics/revenue";
-import { onlyBusinessReporting } from "@/lib/reporting/business-scope";
+import { onlyReportableLeads } from "@/lib/reporting/business-scope";
 import { getCurrentVenue } from "@/lib/venue/service";
 
 export type DateWindow = { from: string; to: string };
@@ -135,7 +135,7 @@ async function countPeriodBusinessFunnelLeads(window: DateWindow): Promise<numbe
   const venue = await getCurrentVenue();
   if (!venue) return 0;
   const supabase = await createClient();
-  const { count } = await onlyBusinessReporting(
+  const { count } = await onlyReportableLeads(
     supabase
       .from("leads")
       .select("id", { count: "exact", head: true })
@@ -154,7 +154,7 @@ async function loadBusinessFunnelCohort(window: DateWindow): Promise<BusinessFun
   if (!venue) return computeBusinessFunnelCohortStats([]);
   const supabase = await createClient();
 
-  const { data: leads } = await onlyBusinessReporting(
+  const { data: leads } = await onlyReportableLeads(
     supabase
       .from("leads")
       .select("id, status, sales_stage, first_booked_at")

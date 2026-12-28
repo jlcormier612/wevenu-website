@@ -19,7 +19,7 @@ import { getCurrentVenue } from "@/lib/venue/service";
 import { type CanonicalBooking } from "@/lib/metrics/booking";
 import type { TrendPoint } from "@/components/dashboard-system/trend-chart";
 import { eventTypeLabel, normalizeEventType } from "@/lib/event-types/canonical";
-import { onlyBusinessReporting, loadReportingExclusions } from "@/lib/reporting/business-scope";
+import { onlyBusinessReporting, onlyReportableLeads, loadReportingExclusions } from "@/lib/reporting/business-scope";
 import {
   emptyTrend,
   observationsToTrend,
@@ -176,7 +176,7 @@ export async function getLeadInquiryAts(window: DateWindow): Promise<string[]> {
   const venue = await getCurrentVenue();
   if (!venue) return [];
   const supabase = await createClient();
-  const { data } = await onlyBusinessReporting(
+  const { data } = await onlyReportableLeads(
     supabase
       .from("leads")
       .select("performance_inquiry_on")

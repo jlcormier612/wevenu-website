@@ -20,7 +20,7 @@ import {
   isAuthoritativeTourContactForUnattendedInquiry,
   UNATTENDED_INQUIRY_TOUR_CONTACT_STATUSES,
 } from "@/lib/luv/pipeline-stage-evidence";
-import { onlyBusinessReporting } from "@/lib/reporting/business-scope";
+import { onlyReportableLeads } from "@/lib/reporting/business-scope";
 import {
   isQualifyingUnattendedInquiry,
   UNATTENDED_INQUIRY_WINDOW_DAYS,
@@ -222,7 +222,7 @@ export async function loadUnattendedInquiryClusterCandidates(
   const nowMs = opts.nowMs ?? Date.now();
   const windowStart = new Date(nowMs - UNATTENDED_INQUIRY_WINDOW_DAYS * 86_400_000).toISOString();
   const fortyEightHoursAgo = new Date(nowMs - UNATTENDED_INQUIRY_HOURS * 3_600_000).toISOString();
-  const res = await onlyBusinessReporting(
+  const res = await onlyReportableLeads(
     supabase
       .from("leads")
       .select(

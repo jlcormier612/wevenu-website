@@ -8,7 +8,7 @@ import {
 } from "@/lib/attribution/bookings-by-source";
 import { createClient } from "@/integrations/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
-import { onlyBusinessReporting } from "@/lib/reporting/business-scope";
+import { onlyReportableLeads } from "@/lib/reporting/business-scope";
 import { getCurrentVenue } from "@/lib/venue/service";
 
 export type DateWindow = { from: string; to: string };
@@ -31,7 +31,7 @@ export async function getLeadsBySource(window: DateWindow): Promise<LeadsBySourc
   if (!venue) return empty();
   const supabase = await createClient();
 
-  const { data } = await onlyBusinessReporting(
+  const { data } = await onlyReportableLeads(
     supabase
       .from("leads")
       .select("acquisition_source")
