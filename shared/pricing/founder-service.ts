@@ -29,6 +29,7 @@ import type { EligibleGrant } from "./best-offer";
 import type { SaasPlanKey } from "./types";
 import type { TierUpgradeRecord } from "./tier-upgrade-types";
 import type { TierUpgradeStore } from "./tier-upgrade-store";
+import type { BillingJobVenueGuard } from "./billing-job-venue-guard";
 import { isPricingFounderV1Ready } from "./readiness";
 
 export type FounderServiceContext = {
@@ -642,6 +643,8 @@ export async function processFounderArrangementLifecycle(
   ctx: FounderServiceContext,
   input: {
     nowIso?: string;
+    /** Checked before the arrangement or Stripe is touched. */
+    skipVenue?: BillingJobVenueGuard;
     loadVenueContext: (venueId: string) => Promise<{
       planKey: SaasPlanKey;
       grants: EligibleGrant[];
@@ -656,14 +659,20 @@ export async function processFounderArrangementLifecycle(
   activated: number;
   expired: number;
   failed: number;
+  skipped: number;
 }> {
   const now = input.nowIso ?? new Date().toISOString();
   let activated = 0;
   let expired = 0;
   let failed = 0;
+  let skipped = 0;
 
   const dueActivate = await ctx.store.listDueToActivate(now);
   for (const row of dueActivate) {
+    if (await input.skipVenue?.(row.venueId)) {
+      skipped += 1;
+      continue;
+    }
     await ctx.store.updateArrangement(row.id, {
       status: "active",
       auditEntry: { at: now, action: "activated" },
@@ -687,6 +696,10 @@ export async function processFounderArrangementLifecycle(
 
   const dueExpire = await ctx.store.listDueToExpire(now);
   for (const row of dueExpire) {
+    if (await input.skipVenue?.(row.venueId)) {
+      skipped += 1;
+      continue;
+    }
     await ctx.store.updateArrangement(row.id, {
       status: "expired",
       endedAt: now,
@@ -722,5 +735,5 @@ export async function processFounderArrangementLifecycle(
     if (result.error && !result.deferred) failed += 1;
   }
 
-  return { activated, expired, failed };
+  return { activated, expired, failed, skipped };
 }

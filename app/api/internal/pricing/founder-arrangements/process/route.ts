@@ -22,6 +22,7 @@ import {
 import { getFounderArrangementStore } from "@shared/pricing/founder-store-access";
 import { getPricingOfferStore } from "@shared/pricing";
 import { createAdminClient } from "@/integrations/supabase/admin";
+import { billingJobVenueGuard } from "@/lib/billing/billing-job-venues";
 import { createSaasStripeClient } from "@/lib/billing/saas-stripe";
 import { isSupabaseConfigured } from "@/lib/env";
 
@@ -107,6 +108,7 @@ async function run(request: Request) {
       catalogPriceIdForPlan,
     },
     {
+      skipVenue: billingJobVenueGuard(),
       loadVenueContext: async (venueId) => {
         const { data: venue } = await admin
           .from("venues")

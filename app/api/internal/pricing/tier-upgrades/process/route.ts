@@ -11,6 +11,7 @@ import {
   type VenueTierUpgradeSource,
 } from "@shared/pricing";
 import { createAdminClient } from "@/integrations/supabase/admin";
+import { billingJobVenueGuard } from "@/lib/billing/billing-job-venues";
 import { createSaasStripeClient } from "@/lib/billing/saas-stripe";
 import { isSupabaseConfigured } from "@/lib/env";
 
@@ -132,7 +133,15 @@ async function runCycle(request: Request) {
     },
   };
 
-  const venueList = (venues ?? []) as VenueTierUpgradeSource[];
+  // Closed venues leave the list here, before evaluate, notice, or apply.
+  const skipVenue = billingJobVenueGuard();
+  const venueList: VenueTierUpgradeSource[] = [];
+  const skippedVenues: { venueId: string; reason: string }[] = [];
+  for (const venue of (venues ?? []) as VenueTierUpgradeSource[]) {
+    const reason = await skipVenue(venue.id);
+    if (reason) skippedVenues.push({ venueId: venue.id, reason });
+    else venueList.push(venue);
+  }
   const evaluations = [];
   let errors = 0;
   let mappedValid = 0;
@@ -265,6 +274,7 @@ async function runCycle(request: Request) {
     limit,
     counts: {
       venuesEvaluated: venueList.length,
+      venuesSkipped: skippedVenues.length,
       mappedValidSubscriptions: mappedValid,
       alreadyCorrectTier: alreadyCorrect,
       requiringUpgrade,
@@ -279,6 +289,7 @@ async function runCycle(request: Request) {
       noticeErrors,
       applyErrors,
     },
+    skippedVenues,
     evaluations,
     notices,
     applies,

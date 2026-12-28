@@ -11,6 +11,7 @@ import {
   isReferralRewardIssueEnabled,
   processReferralLifecycle,
 } from "@shared/pricing";
+import { billingJobVenueGuard } from "@/lib/billing/billing-job-venues";
 import { createReferralServiceContext } from "@/lib/referrals/service-context";
 
 export const runtime = "nodejs";
@@ -47,11 +48,20 @@ async function handle(request: Request) {
     url.searchParams.get("autoIssue") === "1" ||
     isReferralRewardIssueEnabled();
 
-  const ctx = await createReferralServiceContext({ includeStripe: true });
+  let ctx: Awaited<ReturnType<typeof createReferralServiceContext>>;
+  try {
+    ctx = await createReferralServiceContext({ includeStripe: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Stripe unavailable" },
+      { status: 503 },
+    );
+  }
   const result = await processReferralLifecycle(ctx, {
     limit: 25,
     autoIssueApproved: autoIssue,
     actorEmail: "scheduler",
+    skipVenue: billingJobVenueGuard(),
   });
 
   return NextResponse.json({
