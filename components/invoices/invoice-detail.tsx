@@ -644,7 +644,7 @@ export function InvoiceDetail({
                       className="mt-1 inline-block text-xs font-medium text-primary underline underline-offset-2"
                       data-testid="voided-invoice-payment-plan"
                     >
-                      {displayPaidToDate > 0.009 ? "View payments or refund" : "View payment plan"}
+                      {displayPaidToDate > 0.009 ? "View payments or refund" : "View payments"}
                     </Link>
                   )}
                 </>
