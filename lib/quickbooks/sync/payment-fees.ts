@@ -22,7 +22,7 @@ import {
   feeReceiptCorrelationToken,
   stripeChargeCorrelationToken,
 } from "@/lib/quickbooks/sync/correlation-token";
-import { syncPayment } from "@/lib/quickbooks/sync/payment";
+import { quickBooksPaymentDate, syncPayment } from "@/lib/quickbooks/sync/payment";
 import { syncRefund } from "@/lib/quickbooks/sync/refund";
 import type { QuickBooksSyncResult } from "@/lib/quickbooks/sync/types";
 import { getStripeProcessingCharge } from "@/lib/stripe/processing-charge";
@@ -34,6 +34,7 @@ type CreatedResult = { ok: true; id: string } | Failure;
 
 type FeeRow = {
   schedule_id: string;
+  paid_at: string | null;
   stripe_payment_intent_id: string | null;
   method_fee_amount: number | null;
   method_fee_kind: string | null;
@@ -47,7 +48,7 @@ type FeeRow = {
 };
 
 const FEE_COLUMNS =
-  "schedule_id, stripe_payment_intent_id, method_fee_amount, method_fee_kind, method_fee_refunded_amount, "
+  "schedule_id, paid_at, stripe_payment_intent_id, method_fee_amount, method_fee_kind, method_fee_refunded_amount, "
   + "method_fee_tax_amount, method_fee_tax_refunded_amount, quickbooks_payment_id, quickbooks_fees_status, "
   + "quickbooks_fee_receipt_id, quickbooks_stripe_charge_id";
 
@@ -75,11 +76,13 @@ export function buildFeeReceiptBody(input: {
   fee: number;
   tax: number;
   taxCodeId: string | null;
+  date?: { TxnDate?: string };
 }): Record<string, unknown> {
   const taxed = input.tax > 0;
   return {
     CustomerRef: { value: input.customerId },
     DocNumber: input.docNumber,
+    ...input.date,
     PrivateNote: `htc:payment_fee:${input.lineItemId}`,
     ...(input.depositAccountId ? { DepositToAccountRef: { value: input.depositAccountId } } : {}),
     GlobalTaxCalculation: taxed ? "TaxExcluded" : "NotApplicable",
@@ -107,11 +110,13 @@ export function buildStripeChargeBody(input: {
   lineItemId: string;
   description: string;
   amount: number;
+  date?: { TxnDate?: string };
 }): Record<string, unknown> {
   return {
     PaymentType: "Cash",
     AccountRef: { value: input.stripeAccountId },
     DocNumber: input.docNumber,
+    ...input.date,
     PrivateNote: `htc:stripe_charge:${input.lineItemId}`,
     Line: [{
       Amount: input.amount,
@@ -284,6 +289,8 @@ async function syncFees(venueId: string, entityId: string, readCharge: ReadCharg
     .select("client_id, invoice_number").eq("id", invoiceId).maybeSingle();
   const invoiceRow = invoice as { client_id: string | null; invoice_number: string } | null;
 
+  const date = await quickBooksPaymentDate(admin, venueId, row.paid_at);
+
   let stripeAccountId: string | null = null;
   if (row.stripe_payment_intent_id) {
     const account = await ensureStripeAccount(venueId);
@@ -318,6 +325,7 @@ async function syncFees(venueId: string, entityId: string, readCharge: ReadCharg
       fee: kept.fee,
       tax: kept.tax,
       taxCodeId,
+      date,
     }));
     if (!receipt.ok) return receipt;
     await save({ quickbooks_fee_receipt_id: receipt.id });
@@ -345,6 +353,7 @@ async function syncFees(venueId: string, entityId: string, readCharge: ReadCharg
         lineItemId: entityId,
         description: `Stripe's charge on ${invoiceRow?.invoice_number ?? "a payment"}`,
         amount: charge.amount,
+        date,
       }));
       if (!purchase.ok) return purchase;
       await save({ quickbooks_stripe_charge_id: purchase.id });
