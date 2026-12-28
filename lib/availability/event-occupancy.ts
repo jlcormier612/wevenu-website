@@ -335,14 +335,29 @@ function formatTurnaroundHours(hours: number): string {
   return Number.isInteger(hours) ? String(hours) : String(hours);
 }
 
+type KnownTimes = { startKnown: boolean; endKnown: boolean };
+type TurnaroundInterval = OperationalInterval & Partial<KnownTimes>;
+
+function knownTimes(input: Parameters<typeof operationalWindow>[0]): KnownTimes {
+  return {
+    startKnown: Boolean(normalizeClock(input.setupTime) || normalizeClock(input.startTime)),
+    endKnown: Boolean(normalizeClock(input.teardownTime) || normalizeClock(input.endTime)),
+  };
+}
+
+function turnaroundIntervals(event: Parameters<typeof eventOperationalIntervals>[0]): TurnaroundInterval[] {
+  const known = knownTimes(event);
+  return eventOperationalIntervals(event).map((interval) => ({ ...interval, ...known }));
+}
+
 /**
  * Sequential (non-overlapping) intervals violate turnaround when
  * next_start < prev_end + hours. Touching the boundary is allowed.
  * Returns the later-event constraint when the candidate follows the other.
  */
 export function turnaroundViolation(
-  candidate: OperationalInterval[],
-  other: OperationalInterval[],
+  candidate: TurnaroundInterval[],
+  other: TurnaroundInterval[],
   hours: number,
 ): { earliestStart: number; otherIsBefore: boolean } | null {
   if (hours <= 0) return null;
@@ -351,7 +366,11 @@ export function turnaroundViolation(
   for (const a of candidate) {
     for (const b of other) {
       if (a.start < b.end && b.start < a.end) continue;
+      // Across midnight, measure only between two entered times. A missing time
+      // reads as midnight and would close the whole day on either side.
+      const overnight = a.date !== b.date;
       if (b.end <= a.start) {
+        if (overnight && (b.endKnown === false || a.startKnown === false)) continue;
         const earliest = b.end + gap;
         if (a.start < earliest) {
           if (!found || earliest > found.earliestStart) {
@@ -359,6 +378,7 @@ export function turnaroundViolation(
           }
         }
       } else if (a.end <= b.start) {
+        if (overnight && (a.endKnown === false || b.startKnown === false)) continue;
         const needed = a.end + gap;
         if (b.start < needed) {
           if (!found) found = { earliestStart: needed, otherIsBefore: false };
@@ -377,7 +397,7 @@ function occupyingEvents(existing: OccupancyEvent[], excludeEventId?: string | n
   });
 }
 
-type ScheduleWindow = {
+type ScheduleWindow = KnownTimes & {
   spaceId: string | null;
   start: string;
   end: string;
@@ -385,13 +405,17 @@ type ScheduleWindow = {
   scheduledDate: string | null;
 };
 
+function scheduleWindowTimes(times: Parameters<typeof operationalWindow>[0]) {
+  return { ...operationalWindow(times), ...knownTimes(times) };
+}
+
 function scheduleWindowsForInput(input: OccupancyInput): ScheduleWindow[] {
   const precise = (input.windows ?? []).filter((row) => row.spaceId?.trim());
   if (precise.length > 0) {
     return precise.map((row) => ({
       spaceId: row.spaceId.trim(),
       scheduledDate: blankToNull(row.scheduledDate),
-      ...operationalWindow({
+      ...scheduleWindowTimes({
         setupTime: row.startTime ? null : input.setupTime,
         startTime: row.startTime ?? input.startTime,
         endTime: row.endTime ?? input.endTime,
@@ -400,7 +424,7 @@ function scheduleWindowsForInput(input: OccupancyInput): ScheduleWindow[] {
     }));
   }
   const spaces = occupiedSpaceIds({ spaceId: input.spaceId, spaceIds: input.spaceIds });
-  const window = operationalWindow(input);
+  const window = scheduleWindowTimes(input);
   if (spaces.length === 0) return [{ spaceId: null, scheduledDate: null, ...window }];
   return spaces.map((spaceId) => ({ spaceId, scheduledDate: null, ...window }));
 }
@@ -411,7 +435,7 @@ function scheduleWindowsForEvent(event: OccupancyEvent): ScheduleWindow[] {
     return precise.map((row) => ({
       spaceId: row.spaceId.trim(),
       scheduledDate: blankToNull(row.scheduledDate),
-      ...operationalWindow({
+      ...scheduleWindowTimes({
         setupTime: row.startTime ? null : event.setupTime,
         startTime: row.startTime ?? event.startTime,
         endTime: row.endTime ?? event.endTime,
@@ -420,7 +444,7 @@ function scheduleWindowsForEvent(event: OccupancyEvent): ScheduleWindow[] {
     }));
   }
   const spaces = occupiedSpaceIds(event);
-  const window = operationalWindow(event);
+  const window = scheduleWindowTimes(event);
   if (spaces.length === 0) return [{ spaceId: null, scheduledDate: null, ...window }];
   return spaces.map((spaceId) => ({ spaceId, scheduledDate: null, ...window }));
 }
@@ -441,13 +465,15 @@ export function intervalsForScheduleWindow(
   }));
 }
 
-type DatedSpaceInterval = OperationalInterval & { spaceId: string | null };
+type DatedSpaceInterval = OperationalInterval & KnownTimes & { spaceId: string | null };
 
 function datedIntervalsForInput(input: OccupancyInput): DatedSpaceInterval[] {
   return scheduleWindowsForInput(input).flatMap((row) =>
     intervalsForScheduleWindow(input.eventDate, input.eventEndDate, row).map((interval) => ({
       ...interval,
       spaceId: row.spaceId,
+      startKnown: row.startKnown,
+      endKnown: row.endKnown,
     })),
   );
 }
@@ -457,6 +483,8 @@ function datedIntervalsForEvent(event: OccupancyEvent): DatedSpaceInterval[] {
     intervalsForScheduleWindow(event.eventDate, event.eventEndDate, row).map((interval) => ({
       ...interval,
       spaceId: row.spaceId,
+      startKnown: row.startKnown,
+      endKnown: row.endKnown,
     })),
   );
 }
@@ -602,7 +630,7 @@ export function evaluateEventOccupancy(
     minTurnaroundHours: venue.minTurnaroundHours,
   });
   if (turnaroundHours > 0) {
-    const candidateIntervals = eventOperationalIntervals(input);
+    const candidateIntervals = turnaroundIntervals(input);
     const precise = (input.windows ?? []).some((row) => row.startTime && row.endTime)
       || occupying.some((event) => (event.windows ?? []).some((row) => row.startTime && row.endTime));
     for (const event of occupying) {
@@ -617,7 +645,7 @@ export function evaluateEventOccupancy(
         ? turnaroundForSharedWindows(input, event, turnaroundHours, simultaneous)
         : turnaroundViolation(
           candidateIntervals,
-          eventOperationalIntervals(event),
+          turnaroundIntervals(event),
           turnaroundHours,
         );
       if (violation) {
