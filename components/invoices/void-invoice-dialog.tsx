@@ -54,7 +54,7 @@ export function VoidInvoiceDialog({
             </Button>
           )}
           <Button type="button" variant="destructive" onClick={onConfirm} disabled={pending} data-testid="confirm-void-invoice">
-            {moneyPaid ? "Void without refunding" : "Void invoice"}
+            {pending ? "Voiding…" : moneyPaid ? "Void without refunding" : "Void invoice"}
           </Button>
         </DialogFooter>
       </DialogContent>

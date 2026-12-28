@@ -73,6 +73,11 @@ describe("December 28 payment audit", () => {
     assert.match(read("app/(app)/invoices/page.tsx"), /inv\.status !== "paid" && inv\.status !== "void" && \(/);
   });
 
+  it("8 — an unpaid installment on a voided invoice is not called overdue", () => {
+    const plan = read("components/payments/payment-schedule-detail.tsx");
+    assert.match(plan, /const isOverdue = item\.status === "overdue" && [^;]*!invoiceVoid;/);
+  });
+
   it("9 — a bank payment in flight reads as processing, not On Track or due now", () => {
     assert.equal(status([{ status: "processing", amount: 1 }], "sent"), "processing");
     assert.equal(status([{ status: "processing", amount: 1 }, { status: "overdue", amount: 1 }], "sent"), "attention");
@@ -166,5 +171,12 @@ describe("December 28 payment audit", () => {
     for (const [file, count] of saves) {
       assert.equal(read(file).match(inTransition)?.length ?? 0, count, file);
     }
+  });
+
+  it("12 — the void dialog stays open and busy until the page shows Void", () => {
+    const detail = read("components/invoices/invoice-detail.tsx");
+    assert.match(detail, /startTransition\(\(\) => \{ setVoidOpen\(false\); setStatus\(next\); router\.refresh\(\); \}\)/);
+    assert.match(detail, /onConfirm=\{\(\) => handleStatusChange\("void"\)\}/);
+    assert.match(read("components/invoices/void-invoice-dialog.tsx"), /pending \? "Voiding…"/);
   });
 });

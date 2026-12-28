@@ -378,7 +378,7 @@ export function InvoiceDetail({
       const result = await updateInvoiceStatusAction(invoice.id, next);
       if (result.ok) {
         toast.success(`Invoice marked as ${invoiceStatusLabel(next)}.`);
-        startTransition(() => { setStatus(next); router.refresh(); });
+        startTransition(() => { setVoidOpen(false); setStatus(next); router.refresh(); });
       }
       else toast.error(result.message ?? "Could not update status.");
     });
@@ -389,7 +389,7 @@ export function InvoiceDetail({
       <VoidInvoiceDialog
         open={voidOpen}
         onOpenChange={setVoidOpen}
-        onConfirm={() => { setVoidOpen(false); handleStatusChange("void"); }}
+        onConfirm={() => handleStatusChange("void")}
         pending={pending}
         paid={displayPaidToDate}
         balanceDue={invoice.balanceDue}

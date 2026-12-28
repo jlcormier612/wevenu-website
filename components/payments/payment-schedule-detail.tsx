@@ -450,7 +450,7 @@ function LineItemRow({
   const isPaid = item.status === "paid" || closedByInvoice;
   const isPartiallyPaid = item.status === "partially_paid" && !closedByInvoice;
   const nothingDue = (item.status === "pending" || item.status === "overdue") && (invoiceSettled || !(item.amount > 0));
-  const isOverdue = item.status === "overdue" && !nothingDue;
+  const isOverdue = item.status === "overdue" && !nothingDue && !invoiceVoid;
   const isCancelled = item.status === "cancelled";
   const isRefunded = item.status === "refunded";
   const isPartiallyRefunded = item.status === "partially_refunded";
