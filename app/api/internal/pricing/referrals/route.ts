@@ -18,6 +18,7 @@ import {
   type ReferralWorkflowStatus,
 } from "@shared/pricing";
 import { getReferralStore } from "@shared/pricing/referral-store-access";
+import { closedVenueRefusal } from "@/lib/billing/billing-job-venues";
 import { createReferralServiceContext } from "@/lib/referrals/service-context";
 
 export const runtime = "nodejs";
@@ -118,7 +119,15 @@ export async function POST(request: Request) {
       ? body.actorEmail.trim()
       : "founder";
 
-  const ctx = await createReferralServiceContext({ includeStripe: true });
+  let ctx: Awaited<ReturnType<typeof createReferralServiceContext>>;
+  try {
+    ctx = await createReferralServiceContext({ includeStripe: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Stripe unavailable" },
+      { status: 503 },
+    );
+  }
 
   try {
     switch (action) {
@@ -224,6 +233,14 @@ export async function POST(request: Request) {
             { status: 400 },
           );
         }
+        const attribution = await ctx.store.getAttribution(attributionId);
+        const referral = attribution
+          ? await ctx.store.getReferral(attribution.referralId)
+          : null;
+        const refusal = referral
+          ? await closedVenueRefusal(referral.referringVenueId)
+          : null;
+        if (refusal) return refusal;
         const reward = await evaluateReferralQualification(ctx, attributionId, {
           actorEmail,
           forceNow: body.forceNow === true,
@@ -266,6 +283,11 @@ export async function POST(request: Request) {
         if (!rewardId) {
           return NextResponse.json({ error: "rewardId required" }, { status: 400 });
         }
+        const pending = await ctx.store.getReward(rewardId);
+        const refusal = pending
+          ? await closedVenueRefusal(pending.referringVenueId)
+          : null;
+        if (refusal) return refusal;
         const reward = await issueReferralRewardCredit(ctx, rewardId, {
           actorEmail,
         });

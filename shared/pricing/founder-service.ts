@@ -660,80 +660,99 @@ export async function processFounderArrangementLifecycle(
   expired: number;
   failed: number;
   skipped: number;
+  errors: { venueId: string; arrangementId: string; message: string }[];
 }> {
   const now = input.nowIso ?? new Date().toISOString();
   let activated = 0;
   let expired = 0;
   let failed = 0;
   let skipped = 0;
+  const errors: { venueId: string; arrangementId: string; message: string }[] = [];
+
+  // One venue's failure is recorded on its own arrangement. The rest still run.
+  const recordFailure = async (row: FounderArrangementRecord, err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    failed += 1;
+    errors.push({ venueId: row.venueId, arrangementId: row.id, message });
+    try {
+      await ctx.store.updateArrangement(row.id, {
+        reconciliationStatus: "failed",
+        lastReconcileError: message,
+        auditEntry: { at: now, action: "reconcile_failed", error: message },
+      });
+    } catch (writeError) {
+      console.error(
+        "[founder-arrangements] could not record a failed run",
+        row.id,
+        writeError instanceof Error ? writeError.message : writeError,
+      );
+    }
+  };
 
   const dueActivate = await ctx.store.listDueToActivate(now);
   for (const row of dueActivate) {
-    if (await input.skipVenue?.(row.venueId)) {
-      skipped += 1;
-      continue;
+    try {
+      if (await input.skipVenue?.(row.venueId)) {
+        skipped += 1;
+        continue;
+      }
+      // Read everything first, so a failed read leaves the arrangement due again.
+      const venueCtx = await input.loadVenueContext(row.venueId);
+      await ctx.store.updateArrangement(row.id, {
+        status: "active",
+        auditEntry: { at: now, action: "activated" },
+      });
+      activated += 1;
+      if (!venueCtx) continue;
+      const result = await reconcileVenueFounderPricing(ctx, {
+        ...venueCtx,
+        venueId: row.venueId,
+        nowIso: now,
+      });
+      if (result.error && !result.deferred) failed += 1;
+    } catch (err) {
+      await recordFailure(row, err);
     }
-    await ctx.store.updateArrangement(row.id, {
-      status: "active",
-      auditEntry: { at: now, action: "activated" },
-    });
-    activated += 1;
-    const venueCtx = await input.loadVenueContext(row.venueId);
-    if (!venueCtx) continue;
-    const result = await reconcileVenueFounderPricing(ctx, {
-      venueId: row.venueId,
-      planKey: venueCtx.planKey,
-      stripeSubscriptionId: venueCtx.stripeSubscriptionId,
-      grants: venueCtx.grants,
-      groupEligible: venueCtx.groupEligible,
-      pendingTierUpgrade: venueCtx.pendingTierUpgrade,
-      currentStripeCouponId: venueCtx.currentStripeCouponId,
-      currentStripePriceId: venueCtx.currentStripePriceId,
-      nowIso: now,
-    });
-    if (result.error && !result.deferred) failed += 1;
   }
 
   const dueExpire = await ctx.store.listDueToExpire(now);
   for (const row of dueExpire) {
-    if (await input.skipVenue?.(row.venueId)) {
-      skipped += 1;
-      continue;
-    }
-    await ctx.store.updateArrangement(row.id, {
-      status: "expired",
-      endedAt: now,
-      endReason: "expired",
-      reconciliationStatus: "pending",
-      auditEntry: { at: now, action: "expired" },
-    });
-    expired += 1;
-    if (
-      row.kind === "tier_freeze" &&
-      row.relatedTierHoldId &&
-      ctx.tierUpgradeStore
-    ) {
-      await ctx.tierUpgradeStore.releaseHold({
-        holdId: row.relatedTierHoldId,
-        releasedBy: "system",
-        releaseReason: "tier_freeze_expired",
+    try {
+      if (await input.skipVenue?.(row.venueId)) {
+        skipped += 1;
+        continue;
+      }
+      const venueCtx = await input.loadVenueContext(row.venueId);
+      await ctx.store.updateArrangement(row.id, {
+        status: "expired",
+        endedAt: now,
+        endReason: "expired",
+        reconciliationStatus: "pending",
+        auditEntry: { at: now, action: "expired" },
       });
+      expired += 1;
+      if (
+        row.kind === "tier_freeze" &&
+        row.relatedTierHoldId &&
+        ctx.tierUpgradeStore
+      ) {
+        await ctx.tierUpgradeStore.releaseHold({
+          holdId: row.relatedTierHoldId,
+          releasedBy: "system",
+          releaseReason: "tier_freeze_expired",
+        });
+      }
+      if (!venueCtx) continue;
+      const result = await reconcileVenueFounderPricing(ctx, {
+        ...venueCtx,
+        venueId: row.venueId,
+        nowIso: now,
+      });
+      if (result.error && !result.deferred) failed += 1;
+    } catch (err) {
+      await recordFailure(row, err);
     }
-    const venueCtx = await input.loadVenueContext(row.venueId);
-    if (!venueCtx) continue;
-    const result = await reconcileVenueFounderPricing(ctx, {
-      venueId: row.venueId,
-      planKey: venueCtx.planKey,
-      stripeSubscriptionId: venueCtx.stripeSubscriptionId,
-      grants: venueCtx.grants,
-      groupEligible: venueCtx.groupEligible,
-      pendingTierUpgrade: venueCtx.pendingTierUpgrade,
-      currentStripeCouponId: venueCtx.currentStripeCouponId,
-      currentStripePriceId: venueCtx.currentStripePriceId,
-      nowIso: now,
-    });
-    if (result.error && !result.deferred) failed += 1;
   }
 
-  return { activated, expired, failed, skipped };
+  return { activated, expired, failed, skipped, errors };
 }

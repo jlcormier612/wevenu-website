@@ -7,6 +7,7 @@ import {
   releaseScheduledTierUpgrade,
 } from "@shared/pricing";
 import { createAdminClient } from "@/integrations/supabase/admin";
+import { closedVenueRefusal } from "@/lib/billing/billing-job-venues";
 import { createSaasStripeClient } from "@/lib/billing/saas-stripe";
 import { isSupabaseConfigured } from "@/lib/env";
 
@@ -45,6 +46,9 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  const refusal = await closedVenueRefusal(body.venueId.trim());
+  if (refusal) return refusal;
 
   const admin = createAdminClient();
   const { data: venue, error } = await admin
