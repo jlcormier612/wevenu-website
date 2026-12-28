@@ -72,7 +72,11 @@ export function planRegeneratedLines(input: {
   const datesByKind = (kind: PaymentObligationKind) =>
     replaced.filter((line) => line.obligationKind === kind).map((line) => line.dueDate!);
   const planningDates = datesByKind("installment");
-  const finalDate = datesByKind("final").at(-1) ?? replaced.at(-1)?.dueDate ?? null;
+  // The initial payment's date is never a final date: it would ask for
+  // everything on the day the plan started.
+  const finalDate = datesByKind("final").at(-1)
+    ?? replaced.filter((line) => line.obligationKind !== "deposit" && line.obligationKind !== "booking_retainer").at(-1)?.dueDate
+    ?? null;
 
   let planningIndex = 0;
   const firstSort = input.existing

@@ -78,6 +78,18 @@ describe("regenerating a payment plan", () => {
     assert.ok(!lines.some((l) => l.label === "Initial Payment"));
   });
 
+  it("never gives a later payment the initial payment's date", () => {
+    // Only the initial payment still has a date; the others lost theirs.
+    const lines = plan({
+      existing: [
+        line({ dueDate: TODAY, obligationKind: "deposit" }),
+        line({ sortOrder: 1 }),
+        line({ sortOrder: 2, obligationKind: "final" }),
+      ],
+    });
+    assert.deepEqual(lines.map((l) => l.dueDate), [null, null, null]);
+  });
+
   it("adds nothing when nothing is left to split", () => {
     assert.deepEqual(plan({ alreadyCollected: 19 }), []);
     assert.deepEqual(plan({ alreadyCollected: 25 }), []);
