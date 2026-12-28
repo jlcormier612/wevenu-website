@@ -22,6 +22,7 @@ import {
   pickNextOpenPaymentLine,
   resolveAmountDueNow,
 } from "@/lib/invoices/amount-due-now";
+import { remainingBalanceLine } from "@/lib/payments/split-installment";
 import { creditCardChargePreview } from "@/lib/payments/method-fees";
 import {
   parseCheckoutReturnQuery,
@@ -542,7 +543,7 @@ export function PaymentAccessShell({
                 <p className="text-sm font-semibold text-emerald-700">Payment received</p>
                 <p className="text-sm text-muted-foreground">
                   {boundAlreadyPaid
-                    ? `Thank you — ${formatCurrency(boundLine!.amount)} for ${boundLine!.label || "this payment"} has already been received.`
+                    ? `Thank you — ${formatCurrency(Number(boundLine!.amount) + Number(remainingBalanceLine(boundLine!, lines.filter((line) => isClosed(line.status)))?.amount ?? 0))} for ${boundLine!.label || "this payment"} has already been received.`
                     : "Thank you — your payment has been received."}
                 </p>
                 <div className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">

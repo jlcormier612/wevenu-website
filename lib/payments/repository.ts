@@ -620,7 +620,7 @@ export async function markItemPaidFromStripe(
     /** Installment dollars collected. Defaults to the full line amount. */
     installmentCollected?: number;
   },
-): Promise<{ ok: true; alreadyPaid: boolean } | { ok: false; message: string }> {
+): Promise<{ ok: true; alreadyPaid: boolean; splitItemId?: string } | { ok: false; message: string }> {
   const { data: item } = await client.from("payment_line_items")
     .select("status, amount, paid_amount, pending_method_fee_amount, pending_method_fee_kind, pending_method_fee_tax_amount")
     .eq("id", itemId).eq("venue_id", venueId)
@@ -639,6 +639,23 @@ export async function markItemPaidFromStripe(
   // Installment paid_amount stays the contracted installment; pending fee moves to method_fee_*.
   const installmentAmount = Number(item.amount);
   const alreadyPaid = item.status === "partially_paid" ? Math.max(0, Number(item.paid_amount ?? 0)) : 0;
+  if (alreadyPaid > 0 && installmentAmount - alreadyPaid > 0.009) {
+    // The earlier payment keeps this line. The online payment gets its own.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- newer than the generated types
+    const { data, error } = await (client as any).rpc("record_online_payment_on_partial_installment", {
+      p_venue_id: venueId,
+      p_item_id: itemId,
+      p_collected: input.installmentCollected ?? null,
+      p_payment_intent_id: input.stripePaymentIntentId,
+      p_method_type: input.stripePaymentMethodType,
+      p_checkout_session_id: input.stripeCheckoutSessionId ?? null,
+    });
+    if (error) throw error;
+    const split = data as { outcome?: string; item_id?: string } | null;
+    if (split?.outcome === "split" && split.item_id) return { ok: true, alreadyPaid: false, splitItemId: split.item_id };
+    if (split?.outcome === "already_paid") return { ok: true, alreadyPaid: true };
+    return { ok: false, message: "This payment changed while it was being recorded." };
+  }
   const collected = input.installmentCollected == null
     ? installmentAmount
     : Math.max(0, Math.round((alreadyPaid + Number(input.installmentCollected)) * 100) / 100);
