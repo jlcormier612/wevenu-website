@@ -5,6 +5,7 @@
  * A Proposal row requires an actual L1 commercial_proposals record.
  */
 
+import { remainingBalanceLine } from "@/lib/payments/split-installment";
 import type { CommercialSelection } from "@/lib/commercial-selections/types";
 import { deriveContractSigningUiState } from "@/lib/contracts/signers";
 import { formatCurrency } from "@/lib/invoices/constants";
@@ -324,11 +325,23 @@ export function depositFact(input: {
   if (!line) return null;
   const title = line.obligationKind === "booking_retainer" ? "Booking retainer" : "Initial payment";
   if (line.status === "paid") {
+    // A deposit finished online after a partial payment sits on a second line.
+    const rest = remainingBalanceLine(line, input.lines.filter((item) => item.scheduleId === line.scheduleId));
+    const restPaid = rest ? Number(rest.paidAmount ?? (rest.status === "paid" ? rest.amount : 0)) : 0;
+    const paid = (line.paidAmount ?? line.amount) + restPaid;
+    if (rest && rest.status !== "paid" && rest.status !== "refunded" && rest.status !== "partially_refunded") {
+      return {
+        key: "deposit",
+        title,
+        state: "Partially paid",
+        detail: `Amount paid ${formatCurrency(paid)} · Remaining on this installment ${formatCurrency(Math.max(0, rest.amount - restPaid))}`,
+      };
+    }
     return {
       key: "deposit",
       title,
       state: "Paid",
-      detail: `Amount paid ${formatCurrency(line.paidAmount ?? line.amount)}`,
+      detail: `Amount paid ${formatCurrency(paid)}`,
     };
   }
   if (line.status === "partially_paid") {

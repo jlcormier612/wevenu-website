@@ -180,7 +180,7 @@ export async function handlePaymentIntentSucceeded(
   await paymentsRepo.insertPaymentActivity(admin as any, venueId, scheduleId, "payment_received",
     `Payment received: $${paidAmount.toLocaleString()}`, `Via Stripe (${method === "us_bank_account" ? "ACH" : "card"})`);
 
-  void enqueueQuickBooksSync(venueId, "payment", itemId, { paidAmount });
+  void enqueueQuickBooksSync(venueId, "payment", marked.splitItemId ?? itemId, { paidAmount });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: sch } = await (admin as any).from("payment_schedules")
