@@ -9,7 +9,8 @@ import { describe, it } from "node:test";
 
 import { depositFact } from "@/lib/booking-journey/commercial-facts";
 import { markItemPaidFromStripe } from "@/lib/payments/repository";
-import { REMAINING_BALANCE_SUFFIX } from "@/lib/payments/split-installment";
+import { checkoutReturnLines, REMAINING_BALANCE_SUFFIX } from "@/lib/payments/split-installment";
+import { resolveCheckoutNotice } from "@/lib/portal/checkout-return-notice";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
 
 const MIGRATION = readFileSync("supabase/migrations/20270503020000_split_online_payment_on_partial_installment.sql", "utf8");
@@ -24,6 +25,20 @@ function psql(sql: string) {
 }
 
 describe("online payment on a partly paid installment", () => {
+  it("confirms the payment when the client comes back from checkout", () => {
+    const nowMs = Date.parse("2026-12-28T06:00:00Z");
+    const lines = [
+      { id: "a", label: "Deposit", status: "paid", amount: 2, paidAmount: 2, paidAt: "2026-12-28T00:00:00Z" },
+      { id: "b", label: `Deposit${REMAINING_BALANCE_SUFFIX}`, status: "paid", amount: 4, paidAmount: 4, paidAt: "2026-12-28T05:59:00Z" },
+    ];
+    const notice = resolveCheckoutNotice({
+      checkoutReturn: "success", lineItems: checkoutReturnLines("a", lines), baseline: null, nowMs,
+    });
+    assert.equal(notice, "confirmed");
+    assert.deepEqual(checkoutReturnLines("b", lines).map((line) => line.id), ["b"]);
+    assert.match(readFileSync("components/portal/payment-access-shell.tsx", "utf8"), /checkoutReturnLines\(requestedItemId, lines\)/);
+  });
+
   it("goes through the split and reports the new line", async () => {
     const calls: unknown[] = [];
     const row = { status: "partially_paid", amount: 1000, paid_amount: 400, pending_method_fee_amount: 18 };

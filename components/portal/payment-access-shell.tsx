@@ -22,7 +22,7 @@ import {
   pickNextOpenPaymentLine,
   resolveAmountDueNow,
 } from "@/lib/invoices/amount-due-now";
-import { remainingBalanceLine } from "@/lib/payments/split-installment";
+import { checkoutReturnLines, remainingBalanceLine } from "@/lib/payments/split-installment";
 import { creditCardChargePreview } from "@/lib/payments/method-fees";
 import {
   parseCheckoutReturnQuery,
@@ -190,7 +190,7 @@ export function PaymentAccessShell({
     lineItems: loading
       ? null
       : (requestedItemId
-          ? lines.filter((line) => line.id === requestedItemId)
+          ? checkoutReturnLines(requestedItemId, lines)
           : lines
         ).map((line) => ({
           id: line.id,
