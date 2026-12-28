@@ -72,6 +72,13 @@ import type {
   PaymentScheduleWithDetails,
 } from "@/lib/payments/types";
 import { feeReturnedWithRefund } from "@/lib/payments/collectible";
+import {
+  DEFAULT_PAYMENT_FEES_PREFS,
+  feeForOfflineMethod,
+  type VenuePaymentFeesPrefs,
+} from "@/lib/payments/method-fees";
+import { paymentDay } from "@/lib/payments/payment-day";
+import { OfflineFeePreview } from "@/components/payments/offline-fee-preview";
 import type { Invoice } from "@/lib/invoices/types";
 import { formatCurrency } from "@/lib/invoices/constants";
 import { InvoiceActivityHistory } from "@/components/invoices/invoice-activity-history";
@@ -181,6 +188,8 @@ function MarkPaidForm({
   pending,
   acceptedMethods,
   venueTimezone,
+  paymentFees,
+  taxRatePercent,
 }: {
   item: PaymentLineItem;
   onSave: (input: MarkPaidInput) => void;
@@ -189,7 +198,10 @@ function MarkPaidForm({
   acceptedMethods?: string[] | null;
   /** The payment date starts on today at the venue, not today in UTC. */
   venueTimezone: string | null;
+  paymentFees: VenuePaymentFeesPrefs | null;
+  taxRatePercent: number | null;
 }) {
+  const fees = paymentFees ?? DEFAULT_PAYMENT_FEES_PREFS;
   const methodOptions = offlineRecordMethodOptions(acceptedMethods);
   const remaining = item.status === "partially_paid"
     ? Math.max(0, item.amount - (item.paidAmount ?? 0))
@@ -239,6 +251,7 @@ function MarkPaidForm({
           <Input value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Check #, transaction ID…" disabled={pending} />
         </div>
       </div>
+      <OfflineFeePreview fees={fees} amount={amountNum} method={method} taxRatePercent={taxRatePercent} />
         <div className="space-y-1.5">
           <Label className="text-xs">{internalNotesLabel("payment")}</Label>
           <p className="text-[11px] text-muted-foreground">{INTERNAL_NOTES_PRIVACY_HINT}</p>
@@ -258,6 +271,7 @@ function MarkPaidForm({
           onClick={() => {
             if (submitLock.current || pending) return;
             submitLock.current = true;
+            const fee = feeForOfflineMethod(fees, amountNum, method);
             onSave({
               paidAmount,
               paymentMethod: method,
@@ -265,6 +279,8 @@ function MarkPaidForm({
               paidDate,
               notes,
               idempotencyKey,
+              methodFeeAmount: fee.feeAmount,
+              methodFeeKind: fee.feeKind,
             });
           }}
         >
@@ -382,6 +398,8 @@ function LineItemRow({
   planLocked = false,
   acceptedMethods,
   venueTimezone,
+  paymentFees,
+  taxRatePercent,
   invoiceBalanceDue = null,
   invoiceOverpaid = 0,
   invoiceCollectible = true,
@@ -399,6 +417,8 @@ function LineItemRow({
   planLocked?: boolean;
   acceptedMethods?: string[] | null;
   venueTimezone: string | null;
+  paymentFees: VenuePaymentFeesPrefs | null;
+  taxRatePercent: number | null;
   invoiceBalanceDue?: number | null;
   invoiceOverpaid?: number;
   /** False for draft and void invoices — Record payment must not be offered. */
@@ -461,8 +481,13 @@ function LineItemRow({
             paidAmount: rec.installmentStatus === "paid"
               ? item.amount
               : item.amount - rec.installmentRemaining,
-            paidAt: new Date().toISOString(),
+            paidAt: input.paidDate,
             paymentMethod: input.paymentMethod || null,
+            // The refund form needs the fee, including any from an earlier part payment.
+            ...(input.methodFeeAmount ? {
+              methodFeeAmount: (isPartiallyPaid ? item.methodFeeAmount : 0) + input.methodFeeAmount,
+              methodFeeKind: input.methodFeeKind ?? null,
+            } : {}),
           });
         } else {
           onMarkPaid(item.id);
@@ -580,7 +605,7 @@ function LineItemRow({
               <><span className="text-border">·</span><span className="text-amber-700 dark:text-amber-400">{formatMoney(item.paidAmount ?? 0)} paid · {formatMoney(remainingOnItem)} remaining</span></>
             )}
             {isPaid && item.paidAt && (
-              <><span className="text-border">·</span><span className="text-success">Paid {formatDate(item.paidAt.slice(0, 10))}{item.paidAmount != null && item.paidAmount !== item.amount ? ` (${formatMoney(item.paidAmount)})` : ""}</span></>
+              <><span className="text-border">·</span><span className="text-success">Paid {formatDate(paymentDay(item.paidAt, venueTimezone))}{item.paidAmount != null && item.paidAmount !== item.amount ? ` (${formatMoney(item.paidAmount)})` : ""}</span></>
             )}
             {(isPaid || isPartiallyPaid || isRefunded || isPartiallyRefunded) && item.methodFeeAmount > 0 && (
               <><span className="text-border">·</span><span>
@@ -601,7 +626,7 @@ function LineItemRow({
               <>
                 <span className="text-border">·</span>
                 <span className="font-medium text-amber-700 dark:text-amber-400">
-                  {isRefunded ? "Fully refunded" : "Partially refunded"} {formatMoney(item.refundedAmount)} on {formatDate(item.refundedAt.slice(0, 10))}
+                  {isRefunded ? "Fully refunded" : "Partially refunded"} {formatMoney(item.refundedAmount)} on {formatDate(paymentDay(item.refundedAt, venueTimezone))}
                 </span>
               </>
             )}
@@ -657,7 +682,7 @@ function LineItemRow({
       </div>
       {payMode && (
         <div className="mt-1.5">
-          <MarkPaidForm item={item} onSave={handleMarkPaid} onCancel={() => setPayMode(false)} pending={payPending} acceptedMethods={acceptedMethods} venueTimezone={venueTimezone} />
+          <MarkPaidForm item={item} onSave={handleMarkPaid} onCancel={() => setPayMode(false)} pending={payPending} acceptedMethods={acceptedMethods} venueTimezone={venueTimezone} paymentFees={paymentFees} taxRatePercent={taxRatePercent} />
         </div>
       )}
       {refundMode && (
@@ -671,7 +696,7 @@ function LineItemRow({
 
 // ---- Main component ---------------------------------------------------------
 
-export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acceptedPaymentMethods, venueTimezone, activity = [], autopay = null, autopayOffered = false }: { schedule: PaymentScheduleWithDetails; invoice?: Invoice | null; currentUserRole?: string | null; acceptedPaymentMethods?: string[] | null; venueTimezone: string | null; activity?: InvoiceActivity[]; autopay?: { status: string; methodType: string } | null; autopayOffered?: boolean }) {
+export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acceptedPaymentMethods, venueTimezone, paymentFees, taxRatePercent, activity = [], autopay = null, autopayOffered = false }: { schedule: PaymentScheduleWithDetails; invoice?: Invoice | null; currentUserRole?: string | null; acceptedPaymentMethods?: string[] | null; venueTimezone: string | null; paymentFees: VenuePaymentFeesPrefs | null; taxRatePercent: number | null; activity?: InvoiceActivity[]; autopay?: { status: string; methodType: string } | null; autopayOffered?: boolean }) {
   const router = useRouter();
   const [items, setItems] = React.useState(schedule.lineItems);
   // A refund can add an installment on the server, so take the refreshed list.
@@ -967,6 +992,8 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
               currentUserRole={currentUserRole} planLocked={planHasActivity}
               acceptedMethods={acceptedPaymentMethods}
               venueTimezone={venueTimezone}
+              paymentFees={paymentFees}
+              taxRatePercent={taxRatePercent}
               invoiceBalanceDue={invoice?.balanceDue ?? null}
               invoiceOverpaid={invoice ? Math.max(0, schedule.totalPaid - invoice.total) : 0}
               invoiceCollectible={invoice?.status !== "draft" && invoice?.status !== "void"}
