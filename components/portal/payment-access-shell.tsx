@@ -29,6 +29,7 @@ import {
   resolveCheckoutNotice,
 } from "@/lib/portal/checkout-return-notice";
 import { formatCurrency } from "@/lib/invoices/constants";
+import { isNothingDueLine } from "@/lib/portal/payment-line-display";
 import { CardPaymentForm } from "@/components/portal/card-payment-form";
 import { BankVerificationNotice, type PortalBankVerification } from "@/components/portal/bank-verification-notice";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
@@ -711,7 +712,8 @@ export function PaymentAccessShell({
                             {l.label || "Payment"}
                             {l.status === "refunded" ? " — Refunded"
                               : l.status === "partially_refunded" ? ` — ${formatCurrency(Number(l.refundedAmount ?? 0))} refunded`
-                              : showPaid ? " — Paid" : ""}
+                              : showPaid ? " — Paid"
+                              : isNothingDueLine(l) ? " — Nothing due" : ""}
                           </p>
                           <p className="text-muted-foreground">Due {formatDue(l.dueDate)}</p>
                         </div>

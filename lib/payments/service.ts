@@ -21,6 +21,7 @@ import {
 import {
   computeTotalPaid,
   deriveScheduleStatus,
+  paymentPlanBalance,
   isInstallmentOverdue,
   refundActivityTitle,
   paymentPlanOverview,
@@ -98,7 +99,7 @@ export async function getPaymentSchedules(): Promise<PaymentScheduleSummary[]> {
     return {
       ...s,
       totalPaid,
-      balance: s.invoiceStatus === "void" ? 0 : s.totalAmount - totalPaid,
+      balance: s.invoiceStatus === "void" ? 0 : paymentPlanBalance(s.totalAmount, totalPaid, s.invoiceBalanceDue),
       overdueCount: s.invoiceStatus === "void" ? 0 : overdueCount,
       refundedCount: items.filter((i) => i.status === "refunded").length,
       partiallyRefundedCount: items.filter((i) => i.status === "partially_refunded").length,
@@ -618,6 +619,12 @@ export async function listInvoiceOfflineInstallments(invoiceId: string): Promise
     dueDate: l.due_date,
     stripePaymentIntentId: l.stripe_payment_intent_id,
   }));
+  const { data: invoiceRaw } = await supabase.from("invoices")
+    .select("balance_due")
+    .eq("id", invoiceId)
+    .eq("venue_id", venueId)
+    .maybeSingle();
+  const invoiceBalanceDue = invoiceRaw ? Number((invoiceRaw as { balance_due: number }).balance_due) : null;
   const open = mapped.filter((l) => l.remaining > 0 && !l.stripePaymentIntentId);
   const picked = selectCurrentUnpaidInstallment(
     mapped.map((l) => ({
@@ -633,7 +640,13 @@ export async function listInvoiceOfflineInstallments(invoiceId: string): Promise
   return {
     ok: true,
     scheduleId: schedule.id,
-    installments: open.map(({ stripePaymentIntentId: _s, ...rest }) => rest),
+    installments: open.map(({ stripePaymentIntentId: _s, ...rest }) => ({
+      ...rest,
+      // A credit can leave the invoice owing less than this installment.
+      remaining: invoiceBalanceDue != null && invoiceBalanceDue > 0.009
+        ? Math.min(rest.remaining, invoiceBalanceDue)
+        : rest.remaining,
+    })),
     defaultItemId: picked?.id ?? open[0]?.id ?? null,
   };
 }
@@ -743,7 +756,9 @@ async function buildOfflineRecordSummary(
     planPaidInstallments: plan.paidInstallments,
     planTotalInstallments: plan.totalInstallments,
     planPaidAmount: plan.paidAmount,
-    planRemainingAmount: plan.remainingAmount,
+    planRemainingAmount: invoiceBalanceDue != null
+      ? Math.min(plan.remainingAmount, Math.max(0, invoiceBalanceDue))
+      : plan.remainingAmount,
     alreadyRecorded: marked.alreadyRecorded,
   };
 }
@@ -802,6 +817,16 @@ export async function markLineItemPaid(itemId: string, scheduleId: string, input
       .select("invoice_id, event_id").eq("id", scheduleId).maybeSingle<{ invoice_id: string | null; event_id: string | null }>();
     if (sch?.invoice_id) {
       await repo.reconcileInvoiceBalance(supabase, venueId, sch.invoice_id);
+      if (!alreadyRecorded && amountRecorded > 0) {
+        try {
+          if (await closePlanOnceInvoiceIsPaid(supabase, venueId, scheduleId, sch.invoice_id)) {
+            marked.newStatus = "paid";
+            marked.installmentRemaining = 0;
+          }
+        } catch (err) {
+          console.error("[payments] closing the paid plan failed", itemId, err instanceof Error ? err.message : err);
+        }
+      }
     }
 
     if (alreadyRecorded || amountRecorded <= 0) {
@@ -1046,6 +1071,36 @@ export async function refundLineItem_(
     return { ok: true } as PaymentActionResult;
   });
   return result as PaymentActionResult;
+}
+
+/**
+ * A credit can leave a plan asking for more than the invoice. When a payment
+ * then settles the invoice, close whatever installments are still open so
+ * nobody is asked for that money again.
+ */
+export async function closePlanOnceInvoiceIsPaid(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  scheduleId: string,
+  invoiceId: string,
+): Promise<boolean> {
+  const { data: open } = await supabase.from("payment_line_items")
+    .select("status")
+    .eq("venue_id", venueId)
+    .eq("schedule_id", scheduleId)
+    .in("status", ["pending", "overdue", "partially_paid", "processing"])
+    .gt("amount", 0);
+  const lines = (open ?? []) as { status: string }[];
+  // A bank payment still in flight is left for Stripe to finish.
+  if (lines.length === 0 || lines.some((line) => line.status === "processing")) return false;
+  const { data: invoice } = await supabase.from("invoices")
+    .select("status, balance_due")
+    .eq("id", invoiceId)
+    .eq("venue_id", venueId)
+    .maybeSingle<{ status: string; balance_due: number }>();
+  if (invoice?.status !== "paid" || Number(invoice.balance_due) > 0.009) return false;
+  await alignIssuedInvoicePaymentPlan(supabase, venueId, invoiceId);
+  return true;
 }
 
 /**

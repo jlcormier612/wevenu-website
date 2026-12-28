@@ -844,6 +844,9 @@ export function InvoiceDetail({
                 <ul className="space-y-2 text-sm">
                   {scheduleLines.map((line, i) => {
                     const isPartial = line.status === "partially_paid" && line.paidAmount != null;
+                    const settled = status === "paid" && invoice.balanceDue <= 0.009;
+                    const nothingDue = (line.status === "pending" || line.status === "overdue") && (settled || !(line.amount > 0));
+                    const closedByInvoice = settled && isPartial;
                     const remainingOnLine = isPartial
                       ? Math.max(0, Math.round((line.amount - Number(line.paidAmount)) * 100) / 100)
                       : null;
@@ -863,7 +866,9 @@ export function InvoiceDetail({
                               })
                             : "No due date"}
                           {" · "}
-                          <span className="capitalize">{line.status.replace(/_/g, " ")}</span>
+                          {nothingDue ? <span>Nothing due</span> : (
+                            <span className="capitalize">{(closedByInvoice ? "paid" : line.status).replace(/_/g, " ")}</span>
+                          )}
                           {isPartial ? (
                             <>
                               {" · "}
@@ -874,6 +879,7 @@ export function InvoiceDetail({
                       </div>
                       <p className="text-right font-semibold text-heading">
                         {(() => {
+                          if (closedByInvoice) return formatCurrency(Number(line.paidAmount));
                           const open = line.status === "pending" || line.status === "overdue" || line.status === "partially_paid";
                           const stillDue = isPartial && remainingOnLine != null ? remainingOnLine : line.amount;
                           const shown = open ? Math.min(stillDue, Math.max(0, invoice.balanceDue)) : line.amount;

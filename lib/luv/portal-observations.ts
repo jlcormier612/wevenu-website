@@ -165,7 +165,9 @@ export function getPaymentObservations(
   lineItems: { label: string; amount: number; dueDate: string | null; status: string }[],
 ): PortalObs[] {
   const obs: PortalObs[] = [];
-  const active = lineItems.filter(i => i.status !== "cancelled");
+  // A $0 installment left by a credit owes nothing.
+  const active = lineItems.filter(i => i.status !== "cancelled"
+    && !((i.status === "pending" || i.status === "overdue") && !(Number(i.amount) > 0)));
   if (active.length === 0) return obs;
 
   const paid    = active.filter(i => i.status === "paid");

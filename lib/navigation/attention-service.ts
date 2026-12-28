@@ -160,7 +160,8 @@ async function countPaymentAttentionSchedules(
       .from("payment_line_items")
       .select("schedule_id")
       .eq("venue_id", venueId)
-      .in("status", ["overdue", "refunded", "partially_refunded"]),
+      .in("status", ["overdue", "refunded", "partially_refunded"])
+      .or("status.neq.overdue,amount.gt.0"),
     supabase
       .from("payment_line_items")
       .select("schedule_id, status, amount, paid_amount, due_date, payment_schedules!inner(invoices!payment_schedules_invoice_id_fkey(status))")

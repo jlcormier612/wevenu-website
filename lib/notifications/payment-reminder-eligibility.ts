@@ -42,12 +42,26 @@ export function paymentLineStillOwes(item: PaymentReminderLine): boolean {
   return paymentLineOutstanding(item) > 0;
 }
 
-/** Draft, void, and couple-hidden invoices must not dun the couple. */
+/** What a reminder asks for: what is left on the installment, never more than the invoice still owes. */
+export function paymentReminderAmount(
+  item: PaymentReminderLine,
+  invoiceBalanceDue?: number | null,
+): number {
+  const outstanding = paymentLineOutstanding(item);
+  const amount = invoiceBalanceDue == null
+    ? outstanding
+    : Math.min(outstanding, Math.max(0, Number(invoiceBalanceDue)));
+  return Math.round(amount * 100) / 100;
+}
+
+/** Draft, void, paid, and couple-hidden invoices must not dun the couple. */
 export function invoiceAllowsPaymentReminder(
   status: string | null | undefined,
   isCoupleVisible: boolean | null | undefined = true,
+  balanceDue?: number | null,
 ): boolean {
-  if (status === "draft" || status === "void") return false;
+  if (status === "draft" || status === "void" || status === "paid") return false;
+  if (balanceDue != null && Number(balanceDue) <= 0.009) return false;
   if (isCoupleVisible === false) return false;
   return true;
 }

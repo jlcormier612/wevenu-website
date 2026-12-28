@@ -429,6 +429,7 @@ export const getDashboardFocusCore = cache(async function getDashboardFocusCore(
           .select("id, schedule_id, label, amount, due_date, status, payment_schedules(title, client_id, clients(first_name, last_name))")
           .eq("venue_id", venue.id)
           .in("status", ["pending", "overdue"])
+          .gt("amount", 0)
           .not("due_date", "is", null)
           .order("due_date", { ascending: true })
           .limit(15),

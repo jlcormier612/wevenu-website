@@ -16,6 +16,12 @@ import { computePortalScheduleTotals } from "@/lib/portal/payment-totals";
 import { formatPortalPaymentDate } from "@/lib/portal/payment-display-date";
 import { scheduleRowPrimaryAmount } from "@/lib/portal/payment-schedule-row-amount";
 import {
+  isNothingDueLine,
+  portalLineDue,
+  portalLineStatus,
+  portalPaymentMethodLabel,
+} from "@/lib/portal/payment-line-display";
+import {
   bareInvoiceNextStepCopy,
   invoicesWithoutPaymentPlan,
   labelForSchedule,
@@ -119,8 +125,17 @@ function nextUnpaidItem(items: PortalPaymentItem[]): PortalPaymentItem | null {
 
 // ── Status badge ──────────────────────────────────────────────────────────────
 
-function StatusPill({ status, dueDate, businessToday }: { status: PaymentStatus; dueDate: string | null; businessToday: string | null }) {
+function StatusPill({ status, dueDate, businessToday, nothingDue = false }: { status: PaymentStatus; dueDate: string | null; businessToday: string | null; nothingDue?: boolean }) {
   const days = dueDate ? daysUntilDate(dueDate, businessToday) : null;
+
+  if (nothingDue) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
+        style={{ background: "#F3F4F6", color: "#374151" }}>
+        Nothing due
+      </span>
+    );
+  }
 
   if (status === "paid") {
     return (
@@ -505,6 +520,9 @@ function PaymentTimeline({
       <div className="space-y-2">
         {items.map((item, idx) => {
           const isLast = idx === items.length - 1;
+          const nothingDue = isNothingDueLine(item);
+          const shownStatus = nothingDue ? "pending" : portalLineStatus(item, businessToday);
+          const methodLabel = portalPaymentMethodLabel(item.paymentMethod);
           return (
             <div key={item.id} className="relative">
               {/* Connecting line */}
@@ -518,7 +536,7 @@ function PaymentTimeline({
               <div
                 className="flex items-start gap-4 rounded-xl p-4"
                 style={{
-                  background: item.status === "overdue"
+                  background: shownStatus === "overdue"
                     ? "#FEF2F2"
                     : item.status === "paid"
                     ? "#F7FBF8"
@@ -526,7 +544,7 @@ function PaymentTimeline({
                     ? "#EFF6FF"
                     : "#FAFAF9",
                   border: `1px solid ${
-                    item.status === "overdue" ? "#FECACA"
+                    shownStatus === "overdue" ? "#FECACA"
                     : item.status === "paid" ? "#B9D1C2"
                     : item.status === "processing" ? "#BFDBFE"
                     : "#E8E2D8"
@@ -538,11 +556,11 @@ function PaymentTimeline({
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold mt-0.5"
                   style={{
                     background: item.status === "paid" ? SAGE
-                      : item.status === "overdue" ? "#FCA5A5"
+                      : shownStatus === "overdue" ? "#FCA5A5"
                       : item.status === "processing" ? "#93C5FD"
                       : "#E8E2D8",
                     color: item.status === "paid" ? "white"
-                      : item.status === "overdue" ? "#7F1D1D"
+                      : shownStatus === "overdue" ? "#7F1D1D"
                       : item.status === "processing" ? "#1E3A8A"
                       : "#6B7280",
                   }}
@@ -562,8 +580,8 @@ function PaymentTimeline({
                             : `Due ${formatDate(item.dueDate)}`}
                         </p>
                       )}
-                      {item.status === "paid" && item.paymentMethod && (
-                        <p className="text-xs text-muted-foreground">via {item.paymentMethod.replace(/_/g, " ")}</p>
+                      {item.status === "paid" && methodLabel && (
+                        <p className="text-xs text-muted-foreground">{methodLabel}</p>
                       )}
                     </div>
                     <div className="shrink-0 text-right space-y-1">
@@ -577,7 +595,7 @@ function PaymentTimeline({
                             : scheduleRowPrimaryAmount(item),
                         )}
                       </p>
-                      <StatusPill status={item.status} dueDate={item.dueDate} businessToday={businessToday} />
+                      <StatusPill status={shownStatus} dueDate={item.dueDate} businessToday={businessToday} nothingDue={nothingDue} />
                       {item.bankVerification ? (
                         <p className="text-xs text-muted-foreground">Waiting for bank verification</p>
                       ) : onlinePaymentsReady && (item.status === "pending" || item.status === "overdue" || item.status === "partially_paid") && item.amount > 0 && (balanceDue == null || balanceDue > 0) && (
@@ -870,7 +888,13 @@ export function PaymentSection({ token }: { token: string }) {
     const invoice = row.invoiceId ? invoices.find((item) => item.id === row.invoiceId) : null;
     return sum + (invoice?.balanceDue ?? computeTotals(row).remaining);
   }, 0) + bareInvoices.reduce((sum, invoice) => sum + (invoice.balanceDue ?? 0), 0);
-  const next = nextUnpaidItem(allItems);
+  const balanceFor = (row: PortalPaymentSchedule) =>
+    (row.invoiceId ? invoices.find((item) => item.id === row.invoiceId)?.balanceDue : null) ?? computeTotals(row).remaining;
+  const next = nextUnpaidItem(scheduleList.flatMap((row) =>
+    row.lineItems
+      .filter((item) => portalLineDue(item, balanceFor(row)) > 0)
+      .map((item) => ({ ...item, amount: portalLineDue(item, balanceFor(row)) })),
+  ));
 
   return (
     <div className="space-y-6 px-1">

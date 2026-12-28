@@ -85,6 +85,34 @@ export function isInstallmentStillOwed(line: { status: string; amount: number })
 }
 
 /**
+ * Once an invoice is paid in full, no installment on its plan is still owed.
+ * A partly paid installment reads as paid for what was received, and an unpaid
+ * one reads as $0, the same way a credit that settles an invoice closes them.
+ */
+export function closeSettledPlanLines<T extends PortalPaymentScheduleLike>(
+  schedules: T[],
+  invoices: readonly (PortalInvoiceBalanceRef & { status?: string | null })[],
+): T[] {
+  return schedules.map((schedule) => {
+    const invoice = schedule.invoiceId ? invoices.find((row) => row.id === schedule.invoiceId) : undefined;
+    if (!invoice || invoice.balanceDue == null || Number(invoice.balanceDue) > 0.009) return schedule;
+    if (invoice.status === "draft" || invoice.status === "void") return schedule;
+    return {
+      ...schedule,
+      lineItems: (schedule.lineItems ?? []).map((line) => {
+        if (line.status === "partially_paid") {
+          return { ...line, status: "paid", amount: Number(line.paidAmount ?? 0) };
+        }
+        if (line.status === "pending" || line.status === "overdue") {
+          return { ...line, status: "pending", amount: 0 };
+        }
+        return line;
+      }),
+    };
+  });
+}
+
+/**
  * Plan total and remaining across canonical schedules. The invoice is the
  * record of what is owed; installments are only summed when there is none.
  */
