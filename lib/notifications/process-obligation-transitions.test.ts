@@ -185,6 +185,23 @@ describe("processObligationTransitions", () => {
     assert.equal(zero.status, "partially_paid");
   });
 
+  it("leaves a paid invoice alone and names only what is still owed", async () => {
+    const base = {
+      venue_id: "venue-fancy", schedule_id: "schedule-1", label: "Deposit",
+      amount: 10, paid_amount: 6, refunded_amount: 0, due_date: "2020-01-01", status: "partially_paid",
+    };
+    const db = createTransitionStub([
+      { ...base, id: "settled", payment_schedules: { event_id: "event-1", invoices: { status: "paid", balance_due: 0 } } },
+      { ...base, id: "settled-pending", status: "pending", paid_amount: 0, payment_schedules: { event_id: "event-1", invoices: { status: "paid", balance_due: 0 } } },
+      { ...base, id: "owing", payment_schedules: { event_id: "event-1", invoices: { status: "partially_paid", balance_due: 4 } } },
+    ]);
+    await processObligationTransitions(db.client);
+    assert.equal(db.paymentUpdates.length, 0);
+    assert.deepEqual(db.reminderInserts.map((row) => row.payment_line_item_id), ["owing"]);
+    assert.equal(db.notifications.length, 1);
+    assert.match(String(db.notifications[0]?.p_body), /Deposit \(\$4\.00\)/);
+  });
+
   it("evaluates payment overdue against the venue timezone, not midnight UTC", async () => {
     const line = {
       id: "line-dec17",

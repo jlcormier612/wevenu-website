@@ -62,6 +62,7 @@ import {
   formatMoney,
   isRefundableStatus,
   paymentMethodLabel,
+  paymentPlanBalance,
   paymentPlanReviewStatus,
 } from "@/lib/payments/constants";
 import type {
@@ -190,8 +191,10 @@ function MarkPaidForm({
   venueTimezone,
   paymentFees,
   taxRatePercent,
+  invoiceBalanceDue = null,
 }: {
   item: PaymentLineItem;
+  invoiceBalanceDue?: number | null;
   onSave: (input: MarkPaidInput) => void;
   onCancel: () => void;
   pending: boolean;
@@ -203,9 +206,12 @@ function MarkPaidForm({
 }) {
   const fees = paymentFees ?? DEFAULT_PAYMENT_FEES_PREFS;
   const methodOptions = offlineRecordMethodOptions(acceptedMethods);
-  const remaining = item.status === "partially_paid"
+  const leftOnItem = item.status === "partially_paid"
     ? Math.max(0, item.amount - (item.paidAmount ?? 0))
     : item.amount;
+  const remaining = invoiceBalanceDue != null && invoiceBalanceDue > 0.009
+    ? Math.min(leftOnItem, invoiceBalanceDue)
+    : leftOnItem;
   const [paidAmount, setPaidAmount] = React.useState(String(remaining));
   const [method, setMethod] = React.useState("");
   const [ref, setRef] = React.useState("");
@@ -259,7 +265,9 @@ function MarkPaidForm({
         </div>
       <p className="text-xs text-muted-foreground">
         {fullySatisfies
-          ? `This will mark ${item.label} Paid. Other installments are unchanged.`
+          ? remaining < leftOnItem
+            ? `This will pay the invoice in full and mark ${item.label} Paid.`
+            : `This will mark ${item.label} Paid. Other installments are unchanged.`
           : `This will partially satisfy ${item.label}. ${formatMoney(Math.max(0, remaining - (Number.isFinite(amountNum) ? amountNum : 0)))} will remain on this installment.`}
       </p>
       <div className="flex items-center justify-end gap-2">
@@ -434,8 +442,13 @@ function LineItemRow({
   const [refundPending, startRefund] = React.useTransition();
 
   const days = item.dueDate ? daysUntil(item.dueDate) : null;
-  const isPaid = item.status === "paid";
-  const isPartiallyPaid = item.status === "partially_paid";
+  // A credit can settle the invoice while this installment still looks open.
+  const invoiceSettled = invoiceBalanceDue != null && invoiceBalanceDue <= 0.009 && !invoiceVoid && invoiceCollectible;
+  const closedByInvoice = invoiceSettled && item.status === "partially_paid";
+  const isPaid = item.status === "paid" || closedByInvoice;
+  const isPartiallyPaid = item.status === "partially_paid" && !closedByInvoice;
+  const nothingDue = (item.status === "pending" || item.status === "overdue") && (invoiceSettled || !(item.amount > 0));
+  const isOverdue = item.status === "overdue" && !nothingDue;
   const isCancelled = item.status === "cancelled";
   const isRefunded = item.status === "refunded";
   const isPartiallyRefunded = item.status === "partially_refunded";
@@ -444,7 +457,7 @@ function LineItemRow({
   // coordinator can't manually intervene while it's in flight.
   const isProcessing = item.status === "processing";
   // Money already received or in flight has no "due today" / "past due" countdown.
-  const showDueCountdown = !isPaid && !isProcessing && !isCancelled && !isRefunded && !isPartiallyRefunded && !invoiceVoid;
+  const showDueCountdown = !isPaid && !isProcessing && !isCancelled && !isRefunded && !isPartiallyRefunded && !invoiceVoid && !nothingDue;
   // TR-M3: refunds are Owner-only server-side (and RLS-backed, TR-G5) — this
   // mirrors that here so a Manager/Coordinator/Staff never sees a button
   // that the server was always going to reject. Cosmetic-only: the real
@@ -453,6 +466,9 @@ function LineItemRow({
   const remainingOnItem = isPartiallyPaid
     ? Math.max(0, item.amount - (item.paidAmount ?? 0))
     : item.amount;
+  const stillDueOnItem = invoiceBalanceDue != null
+    ? Math.min(remainingOnItem, Math.max(0, invoiceBalanceDue))
+    : remainingOnItem;
 
   function handleEdit(input: LineItemInput) {
     startEdit(async () => {
@@ -475,9 +491,15 @@ function LineItemRow({
       if (result.ok) {
         const rec = result.offlineRecord;
         if (rec) {
+          const received = Math.round(((isPartiallyPaid ? item.paidAmount ?? 0 : 0) + rec.amountRecorded) * 100) / 100;
+          // The invoice is settled, so this installment closed at what was received.
+          const closedAtReceived = rec.installmentStatus === "paid" && !rec.alreadyRecorded && received + 0.009 < item.amount;
           onUpdate(item.id, {
             status: rec.installmentStatus,
-            paidAmount: rec.installmentStatus === "paid"
+            ...(closedAtReceived ? { amount: received } : {}),
+            paidAmount: closedAtReceived
+              ? received
+              : rec.installmentStatus === "paid"
               ? item.amount
               : item.amount - rec.installmentRemaining,
             paidAt: input.paidDate,
@@ -568,14 +590,14 @@ function LineItemRow({
         isRefunded || isPartiallyRefunded ? "border-amber-300/50 bg-amber-50 dark:bg-amber-950/20"
           : isPaid ? "border-success/20 bg-success/5" : isCancelled ? "border-border opacity-50"
           : isProcessing ? "border-blue-300/50 bg-blue-50 dark:bg-blue-950/20"
-          : item.status === "overdue" ? "border-destructive/20 bg-destructive/5" : "border-border")}>
+          : isOverdue ? "border-destructive/20 bg-destructive/5" : "border-border")}>
         {/* Status icon */}
         <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2",
           isRefunded || isPartiallyRefunded ? "border-amber-500 bg-amber-500 text-white"
             : isPaid ? "border-success bg-success text-white"
             : isProcessing ? "border-blue-500 text-blue-500"
-            : item.status === "overdue" ? "border-destructive text-destructive" : "border-border text-muted-foreground")}>
-          {isPaid || isRefunded || isPartiallyRefunded ? <Check className="h-3.5 w-3.5" /> : isProcessing ? <Loader2 className="h-3 w-3 animate-spin" /> : item.status === "overdue" ? <AlertTriangle className="h-3 w-3" /> : <Calendar className="h-3 w-3" />}
+            : isOverdue ? "border-destructive text-destructive" : "border-border text-muted-foreground")}>
+          {isPaid || isRefunded || isPartiallyRefunded ? <Check className="h-3.5 w-3.5" /> : isProcessing ? <Loader2 className="h-3 w-3 animate-spin" /> : isOverdue ? <AlertTriangle className="h-3 w-3" /> : <Calendar className="h-3 w-3" />}
         </span>
 
         {/* Content */}
@@ -585,15 +607,19 @@ function LineItemRow({
           </p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span className="font-medium text-foreground">{formatMoney(
-              !isPaid && !isRefunded && !isPartiallyRefunded && invoiceBalanceDue != null
-                ? Math.min(remainingOnItem, Math.max(0, invoiceBalanceDue))
+              closedByInvoice ? item.paidAmount ?? 0
+              : !isPaid && !isRefunded && !isPartiallyRefunded && invoiceBalanceDue != null
+                ? stillDueOnItem
                 : item.amount,
             )}</span>
+            {nothingDue && (
+              <><span className="text-border">·</span><span>Nothing due</span></>
+            )}
             {item.dueDate && (
               <>
                 <span className="text-border">·</span>
-                <span className={item.status === "overdue" ? "font-medium text-destructive" : ""}>
-                  {item.status === "overdue" && days !== 0 && "Overdue · "}
+                <span className={isOverdue ? "font-medium text-destructive" : ""}>
+                  {isOverdue && days !== 0 && "Overdue · "}
                   {showDueCountdown && days === 0 ? "Due today · " : showDueCountdown && days != null && days > 0 ? `Due in ${days} days · ` : ""}
                   {showDueCountdown && days != null && days < 0 ? `${Math.abs(days)} days past due · ` : ""}
                   {showDueCountdown ? "" : "Due "}{formatDate(item.dueDate)}
@@ -601,10 +627,10 @@ function LineItemRow({
               </>
             )}
             {isPartiallyPaid && (
-              <><span className="text-border">·</span><span className="text-amber-700 dark:text-amber-400">{formatMoney(item.paidAmount ?? 0)} paid · {formatMoney(remainingOnItem)} remaining</span></>
+              <><span className="text-border">·</span><span className="text-amber-700 dark:text-amber-400">{formatMoney(item.paidAmount ?? 0)} paid · {formatMoney(stillDueOnItem)} remaining</span></>
             )}
             {isPaid && item.paidAt && (
-              <><span className="text-border">·</span><span className="text-success">Paid {formatDate(paymentDay(item.paidAt, venueTimezone))}{item.paidAmount != null && item.paidAmount !== item.amount ? ` (${formatMoney(item.paidAmount)})` : ""}</span></>
+              <><span className="text-border">·</span><span className="text-success">Paid {formatDate(paymentDay(item.paidAt, venueTimezone))}{!closedByInvoice && item.paidAmount != null && item.paidAmount !== item.amount ? ` (${formatMoney(item.paidAmount)})` : ""}</span></>
             )}
             {(isPaid || isPartiallyPaid || isRefunded || isPartiallyRefunded) && item.methodFeeAmount > 0 && (
               <><span className="text-border">·</span><span>
@@ -645,11 +671,13 @@ function LineItemRow({
         {/* Actions */}
         {!isPaid && !isCancelled && !isRefunded && !isPartiallyRefunded && !isProcessing && invoiceCollectible && (
           <div className="flex shrink-0 items-center gap-0.5">
+            {!nothingDue && (
             <Button type="button" size="sm" className="h-7 px-2 text-xs"
               onClick={() => setPayMode(true)} disabled={cancelPending || payMode}>
               <CreditCard className="mr-1 h-3 w-3" />
               {isPartiallyPaid ? "Record remainder" : "Record payment"}
             </Button>
+            )}
             {!planLocked && (
               <>
                 <button type="button" onClick={() => setEditMode(true)}
@@ -681,7 +709,7 @@ function LineItemRow({
       </div>
       {payMode && (
         <div className="mt-1.5">
-          <MarkPaidForm item={item} onSave={handleMarkPaid} onCancel={() => setPayMode(false)} pending={payPending} acceptedMethods={acceptedMethods} venueTimezone={venueTimezone} paymentFees={paymentFees} taxRatePercent={taxRatePercent} />
+          <MarkPaidForm item={item} invoiceBalanceDue={invoiceBalanceDue} onSave={handleMarkPaid} onCancel={() => setPayMode(false)} pending={payPending} acceptedMethods={acceptedMethods} venueTimezone={venueTimezone} paymentFees={paymentFees} taxRatePercent={taxRatePercent} />
         </div>
       )}
       {refundMode && (
@@ -710,8 +738,9 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
 
   const totalPaid = computeTotalPaid(items);
   const invoiceVoid = schedule.scheduleStatus === "voided";
-  const balance = schedule.totalAmount - totalPaid;
-  const pctPaid = schedule.totalAmount > 0 ? Math.min(100, (totalPaid / schedule.totalAmount) * 100) : 0;
+  const balance = paymentPlanBalance(schedule.totalAmount, totalPaid, invoice?.balanceDue);
+  const progressBase = invoice ? totalPaid + Math.max(0, balance) : schedule.totalAmount;
+  const pctPaid = progressBase > 0 ? Math.min(100, (totalPaid / progressBase) * 100) : 0;
 
   // Booking Financial Architecture Phase 3c — "Never update automatically.
   // Surface a clear Needs Review state." A direct comparison against the
@@ -770,7 +799,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           {!invoiceVoid && (reviewStatus === "needs_review" || commitmentMismatch) && (
             <Badge variant="warning">Payment plan needs review</Badge>
           )}
-          {!invoiceVoid && reviewStatus === "current" && invoice && !commitmentMismatch && (
+          {!invoiceVoid && reviewStatus === "current" && invoice && !commitmentMismatch && schedule.scheduleStatus !== "attention" && (
             <Badge variant="success">🟢 Current</Badge>
           )}
           <ScheduleStatusBadge status={schedule.scheduleStatus} />
@@ -932,12 +961,14 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           )}
           {!invoiceVoid && (() => {
             const next = items
-              .filter((i) => i.status === "pending" || i.status === "overdue" || i.status === "partially_paid" || i.status === "processing")
+              .filter((i) => (i.status === "pending" || i.status === "overdue" || i.status === "partially_paid" || i.status === "processing") && i.amount > 0)
               .sort((a, b) => String(a.dueDate ?? "9999").localeCompare(String(b.dueDate ?? "9999")))[0];
             if (!next) return null;
-            const nextAmount = next.status === "partially_paid"
+            const leftOnNext = next.status === "partially_paid"
               ? Math.max(0, next.amount - (next.paidAmount ?? 0))
               : next.amount;
+            const nextAmount = invoice ? Math.min(leftOnNext, Math.max(0, invoice.balanceDue)) : leftOnNext;
+            if (invoice && !(nextAmount > 0)) return null;
             return (
               <div className="rounded-lg border border-border bg-muted/20 px-4 py-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Next Payment</p>
@@ -1037,8 +1068,8 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-heading">Online payment collection</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Your clients can pay pending and overdue installments directly from their portal with a card, once
-              you&apos;ve connected a Stripe account. Connect or check your status in{" "}
+              Your clients can pay pending and overdue installments directly from their portal by card or bank
+              transfer, depending on what you accept in Stripe, once you&apos;ve connected a Stripe account. Connect or check your status in{" "}
               <a href="/settings/integrations#stripe" className="underline hover:text-foreground">Settings</a>. Payments recorded
               here manually still work exactly as they do today.
             </p>

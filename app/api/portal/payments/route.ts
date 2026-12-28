@@ -19,7 +19,7 @@ import {
   VENUE_ACCEPTED_PAYMENT_METHODS,
   type VenueAcceptedPaymentMethod,
 } from "@/lib/booking-journey/venue-prefs";
-import { selectCanonicalPaymentSchedules, type PortalPaymentScheduleLike } from "@/lib/portal/payment-schedules";
+import { closeSettledPlanLines, selectCanonicalPaymentSchedules, type PortalPaymentScheduleLike } from "@/lib/portal/payment-schedules";
 import { venueToday } from "@/lib/venue/timezone";
 import { paymentInstructionsForCheckoutState } from "@/lib/invoices/online-payment-instructions";
 import { loadInvoicePercentTaxRate } from "@/lib/payments/fee-tax";
@@ -212,7 +212,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     ...payload,
     invoices,
-    schedules: selectCanonicalPaymentSchedules(payload.schedules ?? []).map((row) => ({
+    schedules: closeSettledPlanLines(selectCanonicalPaymentSchedules(payload.schedules ?? []), invoices).map((row) => ({
       ...row,
       lineItems: (row.lineItems ?? []).map((line) => ({
         ...line,

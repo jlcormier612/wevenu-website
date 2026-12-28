@@ -229,7 +229,8 @@ export function computePaymentsReadiness(
 
   if (scheduleLines != null) {
     const open = scheduleLines.filter((l) =>
-      l.status === "pending" || l.status === "overdue" || l.status === "processing",
+      (l.status === "pending" || l.status === "overdue" || l.status === "processing")
+      && (l.amount == null || Number(l.amount) > 0),
     );
     const overdueLines = open.filter((l) =>
       l.status === "overdue" || (l.dueDate != null && l.dueDate < today),

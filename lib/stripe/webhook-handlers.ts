@@ -203,6 +203,14 @@ export async function handlePaymentIntentSucceeded(
   if (invoiceId) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await paymentsRepo.reconcileInvoiceBalance(admin as any, venueId, invoiceId);
+    try {
+      const { closePlanOnceInvoiceIsPaid } = await import("@/lib/payments/service");
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await closePlanOnceInvoiceIsPaid(admin as any, venueId, scheduleId, invoiceId);
+    } catch (err) {
+      // The payment is recorded. Reminders and screens still follow the invoice balance.
+      console.error("[stripe webhook] closing the paid plan failed", itemId, err instanceof Error ? err.message : err);
+    }
   }
   if (eventId) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

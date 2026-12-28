@@ -87,11 +87,26 @@ export function isInstallmentOverdue(
   invoiceStatus: string | null | undefined,
   today: string | undefined,
 ): boolean {
-  if (item.status === "overdue") return true;
+  // A $0 installment left by a credit owes nothing.
+  if (item.status === "overdue") return item.amount == null || Number(item.amount) > 0;
   return item.status === "partially_paid"
     && invoiceStatus !== "paid"
     && today != null && item.dueDate != null && item.dueDate < today
     && item.amount - (item.paidAmount ?? 0) > 0.009;
+}
+
+/**
+ * What a payment plan still owes. A credit can lower the invoice before the
+ * plan is updated, so the plan never shows more than the invoice balance.
+ */
+export function paymentPlanBalance(
+  planTotal: number,
+  totalPaid: number,
+  invoiceBalanceDue?: number | null,
+): number {
+  const balance = planTotal - totalPaid;
+  if (invoiceBalanceDue == null) return balance;
+  return Math.round(Math.min(balance, Math.max(0, invoiceBalanceDue)) * 100) / 100;
 }
 
 /** Derive the schedule-level status from its line items. `today` is the venue's date. */
@@ -106,6 +121,8 @@ export function deriveScheduleStatus(
   if (active.length === 0) return "no_payments";
   if (active.some((i) => isInstallmentOverdue(i, invoiceStatus, today) || i.status === "refunded" || i.status === "partially_refunded")) return "attention";
   if (active.every((i) => i.status === "paid")) return "complete";
+  if (invoiceStatus === "paid" && active.every((i) => i.status === "paid"
+    || ((i.status === "pending" || i.status === "overdue") && Number(i.amount) <= 0))) return "complete";
   return "on_track";
 }
 
