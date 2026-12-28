@@ -3,6 +3,7 @@
  */
 
 import type { EligibleGrant } from "./best-offer";
+import type { BillingJobVenueGuard } from "./billing-job-venue-guard";
 import type { FounderArrangementRecord } from "./founder-types";
 import { addDaysIso, getReferralProgramPolicy } from "./referral-policy";
 import {
@@ -865,12 +866,18 @@ export async function issueReferralRewardCredit(
 export async function reconcileIssuedReferralRewards(
   ctx: ReferralServiceContext,
   limit = 25,
+  skipVenue?: BillingJobVenueGuard,
 ) {
-  if (!ctx.stripe) return { checked: 0, applied: 0 };
+  if (!ctx.stripe) return { checked: 0, applied: 0, skipped: 0 };
   const issued = await ctx.store.listRewardsByStatus(["issued"], limit);
   let applied = 0;
+  let skipped = 0;
   for (const reward of issued) {
     if (!reward.stripeInvoiceItemId) continue;
+    if (await skipVenue?.(reward.referringVenueId)) {
+      skipped += 1;
+      continue;
+    }
     const hit = await findAppliedReferralCreditInvoice(ctx.stripe, {
       customerId: reward.referringStripeCustomerId,
       subscriptionId: reward.referringStripeSubscriptionId,
@@ -893,7 +900,7 @@ export async function reconcileIssuedReferralRewards(
     });
     applied += 1;
   }
-  return { checked: issued.length, applied };
+  return { checked: issued.length, applied, skipped };
 }
 
 /**
@@ -906,6 +913,8 @@ export async function processReferralLifecycle(
     limit?: number;
     autoIssueApproved?: boolean;
     actorEmail?: string;
+    /** Checked before a venue is valued, credited, or looked up in Stripe. */
+    skipVenue?: BillingJobVenueGuard;
   },
 ) {
   const readiness = getReferralProgramReadiness();
@@ -917,6 +926,7 @@ export async function processReferralLifecycle(
       qualified: 0,
       issued: 0,
       applied: 0,
+      skippedVenues: 0,
       errors: [] as string[],
     };
   }
@@ -927,6 +937,7 @@ export async function processReferralLifecycle(
   const errors: string[] = [];
   let qualified = 0;
   let issued = 0;
+  let skippedVenues = 0;
 
   for (const attr of due) {
     try {
@@ -937,6 +948,20 @@ export async function processReferralLifecycle(
           existingReward.status,
         )
       ) {
+        continue;
+      }
+      const referral = await ctx.store.getReferral(attr.referralId);
+      const referrerSkip = referral
+        ? await opts?.skipVenue?.(referral.referringVenueId)
+        : null;
+      const referredSkip = await opts?.skipVenue?.(attr.referredVenueId);
+      // A canceled referred venue still goes through: qualification closes that
+      // referral as not eligible in our records and never calls Stripe.
+      if (
+        referrerSkip ||
+        (referredSkip && referredSkip !== "subscription_canceled")
+      ) {
+        skippedVenues += 1;
         continue;
       }
       const reward = await evaluateReferralQualification(ctx, attr.id, {
@@ -957,6 +982,10 @@ export async function processReferralLifecycle(
     );
     for (const reward of approved) {
       try {
+        if (await opts?.skipVenue?.(reward.referringVenueId)) {
+          skippedVenues += 1;
+          continue;
+        }
         const result = await issueReferralRewardCredit(ctx, reward.id, {
           actorEmail: opts?.actorEmail ?? "scheduler",
         });
@@ -971,8 +1000,13 @@ export async function processReferralLifecycle(
 
   let applied = 0;
   try {
-    const recon = await reconcileIssuedReferralRewards(ctx, limit);
+    const recon = await reconcileIssuedReferralRewards(
+      ctx,
+      limit,
+      opts?.skipVenue,
+    );
     applied = recon.applied;
+    skippedVenues += recon.skipped;
   } catch (err) {
     errors.push(
       `reconcile:${err instanceof Error ? err.message : String(err)}`,
@@ -985,6 +1019,7 @@ export async function processReferralLifecycle(
     qualified,
     issued,
     applied,
+    skippedVenues,
     errors,
   };
 }

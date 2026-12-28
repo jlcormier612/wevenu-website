@@ -9,6 +9,7 @@ import {
   type VenueTierUpgradeSource,
 } from "@shared/pricing";
 import { createAdminClient } from "@/integrations/supabase/admin";
+import { billingJobVenueGuard } from "@/lib/billing/billing-job-venues";
 import { createSaasStripeClient } from "@/lib/billing/saas-stripe";
 import { isSupabaseConfigured } from "@/lib/env";
 
@@ -127,7 +128,14 @@ export async function POST(request: Request) {
     },
   };
 
+  const skipVenue = billingJobVenueGuard();
+  const skippedVenues: { venueId: string; reason: string }[] = [];
   for (const venue of (venues ?? []) as VenueTierUpgradeSource[]) {
+    const reason = await skipVenue(venue.id);
+    if (reason) {
+      skippedVenues.push({ venueId: venue.id, reason });
+      continue;
+    }
     const outcome = await evaluateVenueTierUpgrade(venue, deps);
     results.push({
       ...outcome,
@@ -142,6 +150,7 @@ export async function POST(request: Request) {
     offset,
     limit,
     results,
+    skippedVenues,
     stripeKeySource: keySource,
     gates: {
       applyStripe: process.env.TIER_UPGRADE_APPLY_STRIPE === "true",
