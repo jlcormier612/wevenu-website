@@ -15,6 +15,7 @@ import type {
   WorkspaceScope,
   WorkspaceVersion,
 } from "@/lib/document-workspace/types";
+import { invoicesWithNextPaymentProcessing } from "@/lib/document-workspace/invoice-processing";
 import * as contractRepo from "@/lib/contracts/repository";
 import { healSharedCoupleInsuranceVenueDocuments } from "@/lib/portal/ensure-couple-insurance-venue-document";
 
@@ -77,8 +78,17 @@ export async function getVenueWorkspaceDocuments(scope: WorkspaceScope = {}): Pr
       }
     }
   }
+  const processingInvoices = await invoicesWithNextPaymentProcessing(
+    supabase,
+    venue.id,
+    rawRows.filter((r) => r.docType === "invoice").map((r) => r.id),
+  );
   // Titles come from questionnaire-family kindLabel — not the legacy RPC hardcode.
-  const rows = applyQuestionnaireWorkspaceNames(rawRows, kindById);
+  const rows = applyQuestionnaireWorkspaceNames(rawRows, kindById).map((row) =>
+    row.docType === "invoice" && processingInvoices.has(row.id)
+      ? { ...row, paymentProcessing: true }
+      : row,
+  );
   const { isReturnedQuestionnaireDocumentStatus } = await import(
     "@/lib/document-workspace/questionnaire-document-status"
   );

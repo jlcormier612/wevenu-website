@@ -37,8 +37,11 @@ function LineItemRow({
   onRemove: () => void;
   removing: boolean;
   editable: boolean;
-  onSave?: (input: { description: string; quantity: string; unitPrice: string }) => void;
+  /** Resolves true once saved. */
+  onSave?: (input: { description: string; quantity: string; unitPrice: string }) => Promise<boolean>;
 }) {
+  const router = useRouter();
+  const [saving, startSave] = React.useTransition();
   // Booking Financial Architecture Phase 3a: a line traced back to an Event
   // Order is a live projection, not something this editor owns — it isn't
   // even a real invoice_line_items row yet. Never removable from here;
@@ -55,6 +58,17 @@ function LineItemRow({
   const [quantity, setQuantity] = React.useState(String(item.quantity));
   const [unitPrice, setUnitPrice] = React.useState(String(item.unitPrice));
 
+  function handleSave() {
+    if (!onSave) return;
+    startSave(async () => {
+      if (!(await onSave({ description, quantity, unitPrice }))) return;
+      startSave(() => {
+        setEditing(false);
+        router.refresh();
+      });
+    });
+  }
+
   if (editing && editable && onSave) {
     return (
       <div className="grid gap-2 py-2 border-b border-border last:border-0 text-sm">
@@ -62,8 +76,10 @@ function LineItemRow({
         <div className="flex gap-2">
           <Input value={quantity} onChange={(e) => setQuantity(e.target.value)} aria-label="Quantity" />
           <Input value={unitPrice} onChange={(e) => setUnitPrice(e.target.value)} aria-label="Unit price" />
-          <Button type="button" size="sm" onClick={() => { onSave({ description, quantity, unitPrice }); setEditing(false); }}>Save</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+          <Button type="button" size="sm" disabled={saving} onClick={handleSave}>
+            {saving ? <><Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />Saving…</> : "Save"}
+          </Button>
+          <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
         </div>
       </div>
     );
@@ -128,6 +144,7 @@ export function InvoiceLineItemsEditor({
   const [showAdd, setShowAdd] = React.useState(false);
   const [input, setInput] = React.useState<InvoiceLineItemInput>(EMPTY_INPUT);
   const [addPending, startAdd] = React.useTransition();
+  const [, startRefresh] = React.useTransition();
   const [removingId, setRemovingId] = React.useState<string | null>(null);
   const isEditable = invoiceStatus === "draft" || revisionMode;
 
@@ -147,10 +164,13 @@ export function InvoiceLineItemsEditor({
         ? await reviseIssuedInvoiceAddLineAction(invoiceId, input)
         : await addLineItemAction(invoiceId, input);
       if (result.ok) {
-        setItems((p) => [...p, result.item]);
-        setInput(EMPTY_INPUT);
-        setShowAdd(false);
-        router.refresh();
+        // The form stays on "Adding…" until the page has the new totals.
+        startAdd(() => {
+          setItems((p) => [...p, result.item]);
+          setInput(EMPTY_INPUT);
+          setShowAdd(false);
+          router.refresh();
+        });
       } else toast.error(result.message ?? "Could not add line item.");
     });
   }
@@ -160,11 +180,16 @@ export function InvoiceLineItemsEditor({
     const result = revisionMode
       ? await reviseIssuedInvoiceRemoveLineAction(invoiceId, itemId)
       : await removeLineItemAction(invoiceId, itemId);
-    setRemovingId(null);
     if (result.ok) {
-      setItems((p) => p.filter((i) => i.id !== itemId));
-      router.refresh();
-    } else toast.error(result.message ?? "Could not remove.");
+      startRefresh(() => {
+        setItems((p) => p.filter((i) => i.id !== itemId));
+        setRemovingId(null);
+        router.refresh();
+      });
+    } else {
+      setRemovingId(null);
+      toast.error(result.message ?? "Could not remove.");
+    }
   }
 
   const total = items.reduce((s, i) => {
@@ -206,11 +231,10 @@ export function InvoiceLineItemsEditor({
               onRemove={() => handleRemove(item.id)}
               removing={removingId === item.id}
               editable={isEditable}
-              onSave={revisionMode ? (next) => {
-                void reviseIssuedInvoiceUpdateLineAction(invoiceId, item.id, next).then((result) => {
-                  if (!result.ok) toast.error(result.message ?? "Could not update line item.");
-                  else router.refresh();
-                });
+              onSave={revisionMode ? async (next) => {
+                const result = await reviseIssuedInvoiceUpdateLineAction(invoiceId, item.id, next);
+                if (!result.ok) toast.error(result.message ?? "Could not update line item.");
+                return result.ok;
               } : undefined} />
           ))}
         </div>

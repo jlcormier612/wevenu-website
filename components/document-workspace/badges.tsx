@@ -36,6 +36,7 @@ const EXPERIENCE_VARIANT: Record<ExperienceStatus, { variant: BadgeVariant; acti
   draft: { variant: "outline", active: true },
   in_progress: { variant: "outline", active: true },
   with_someone: { variant: "accent" },
+  payment_processing: { variant: "outline", active: true },
   review: { variant: "warning" },
   changes_requested: { variant: "warning" },
   complete: { variant: "outline", active: true },

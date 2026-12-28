@@ -1,4 +1,7 @@
 /** The payment problems found in the December 28 audit, each reproduced from its test record. */
+import { describeExperience, experienceBadgeLabel } from "@/lib/document-workspace/experience";
+import { pickProcessingInvoices } from "@/lib/document-workspace/invoice-processing";
+import { planClosedByPaidInvoice } from "@/lib/payments/constants";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -105,5 +108,58 @@ describe("December 28 payment audit", () => {
 
   it("12 — a sent invoice is not offered for sending again", () => {
     assert.match(read("components/payments/payment-schedule-detail.tsx"), /invoice\.status === "draft" \? "Preview and send →" : "View invoice"/);
+  });
+
+  it("5 — a paid invoice closes its plan, unless a bank payment is still on its way", () => {
+    const paid = { status: "paid", balanceDue: 0 };
+    assert.equal(planClosedByPaidInvoice(paid, [{ status: "paid" }, { status: "partially_paid" }]), true);
+    assert.equal(planClosedByPaidInvoice(paid, [{ status: "processing" }]), false);
+    assert.equal(planClosedByPaidInvoice({ status: "partially_paid", balanceDue: 5 }, []), false);
+    assert.equal(planClosedByPaidInvoice(null, []), false);
+    const plan = read("components/payments/payment-schedule-detail.tsx");
+    assert.match(plan, /invoice && !planClosed && !planTotalsReconcile/);
+    assert.match(read("components/invoices/invoice-detail.tsx"), /&& !planClosedByPaidInvoice\(/);
+  });
+
+  it("9 — a bank payment on its way is not waiting on the client", () => {
+    const invoice = { docType: "invoice" as const, eventId: null, id: "i" };
+    for (const rawStatus of ["sent", "partially_paid"]) {
+      const view = describeExperience({ ...invoice, rawStatus, paymentProcessing: true });
+      assert.equal(experienceBadgeLabel(view.experienceStatus), "Payment Processing");
+      assert.equal(view.nextActor, null);
+    }
+    assert.equal(
+      experienceBadgeLabel(describeExperience({ ...invoice, rawStatus: "sent" }).experienceStatus),
+      "Waiting on Client",
+    );
+    assert.match(read("components/invoices/invoice-detail.tsx"), /=== "client" && nextIsProcessing \? "none"/);
+  });
+
+  it("9 — only the next installment counts as processing", () => {
+    const line = { amount: 5, paid_amount: null, sort_order: 0 };
+    const plans = new Map([["p1", "inv-1"], ["p2", "inv-2"]]);
+    const found = pickProcessingInvoices(plans, [
+      { ...line, schedule_id: "p1", status: "processing", due_date: "2026-12-01" },
+      { ...line, schedule_id: "p1", status: "pending", due_date: "2027-01-01" },
+      { ...line, schedule_id: "p2", status: "overdue", due_date: "2026-12-01" },
+      { ...line, schedule_id: "p2", status: "processing", due_date: "2027-01-01" },
+    ]);
+    assert.deepEqual([...found], ["inv-1"]);
+  });
+
+  it("12 — saving on the invoice page stays busy until the new totals arrive", () => {
+    // A refresh started outside a transition returns at once, which left the
+    // old totals on screen beside a success message.
+    const inTransition = /start\w*\(\(\) => \{[^}]*(?:router\.refresh|onCredited|onRecorded)\(\);/g;
+    const saves: [string, number][] = [
+      ["components/invoices/apply-post-payment-credit-dialog.tsx", 1],
+      ["components/invoices/credit-overpayment-dialog.tsx", 1],
+      ["components/invoices/record-offline-payment-dialog.tsx", 1],
+      ["components/invoices/invoice-line-items-editor.tsx", 3],
+      ["components/invoices/invoice-detail.tsx", 3],
+    ];
+    for (const [file, count] of saves) {
+      assert.equal(read(file).match(inTransition)?.length ?? 0, count, file);
+    }
   });
 });

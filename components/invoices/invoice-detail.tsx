@@ -48,7 +48,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { formatCurrency, invoiceLineTypesForVenue, invoiceStatusLabel, taxableAmountBeforeTax } from "@/lib/invoices/constants";
-import { paymentPlanOverview } from "@/lib/payments/constants";
+import { paymentPlanOverview, planClosedByPaidInvoice } from "@/lib/payments/constants";
 import {
   planTotalsReconcile,
   scheduleHasPaymentActivity,
@@ -216,6 +216,7 @@ export function InvoiceDetail({
     : 0;
   const planMismatch = Boolean(
     scheduleLines && scheduleLines.length > 0
+    && !planClosedByPaidInvoice({ status, balanceDue: invoice.balanceDue }, scheduleLines)
     && !planTotalsReconcile(scheduledTotal, invoice.total)
     && !(overpaid > 0.009 && openRemaining <= 0.009 && invoice.balanceDue <= 0.009),
   );
@@ -326,8 +327,10 @@ export function InvoiceDetail({
         } else {
           toast.success("Revised invoice and payment plan sent.");
         }
-        setRevisedSendOpen(false);
-        router.refresh();
+        startEmail(() => {
+          setRevisedSendOpen(false);
+          router.refresh();
+        });
       } finally {
         setSendLock(false);
       }
@@ -355,8 +358,11 @@ export function InvoiceDetail({
           setPaymentRequestSent(true);
           toast.success("Invoice and payment plan sent.");
         }
-        setSendOpen(false);
-        router.refresh();
+        // The dialog stays on "Sending…" until the page shows the invoice as sent.
+        startEmail(() => {
+          setSendOpen(false);
+          router.refresh();
+        });
       } finally {
         setSendLock(false);
       }
@@ -370,7 +376,10 @@ export function InvoiceDetail({
     }
     startTransition(async () => {
       const result = await updateInvoiceStatusAction(invoice.id, next);
-      if (result.ok) { setStatus(next); toast.success(`Invoice marked as ${invoiceStatusLabel(next)}.`); router.refresh(); }
+      if (result.ok) {
+        toast.success(`Invoice marked as ${invoiceStatusLabel(next)}.`);
+        startTransition(() => { setStatus(next); router.refresh(); });
+      }
       else toast.error(result.message ?? "Could not update status.");
     });
   }
@@ -431,7 +440,7 @@ export function InvoiceDetail({
           <InvoiceStatusBadge status={status} />
           <QuickBooksSyncStatusBadge status={invoice.quickbooksSyncStatus} lastError={quickBooksError} entityType="invoice" entityId={invoice.id} />
         </>}
-        waitingOn={INVOICE_WAITING_ON[status]}
+        waitingOn={INVOICE_WAITING_ON[status] === "client" && nextIsProcessing ? "none" : INVOICE_WAITING_ON[status]}
         lastUpdated={new Date(invoice.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
         relationship={invoice.clientName ? { name: invoice.clientName, href: `/clients/${invoice.clientId}` } : null}
         primaryAction={

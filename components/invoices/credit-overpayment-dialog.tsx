@@ -41,8 +41,10 @@ export function CreditOverpaymentDialog({
         return;
       }
       toast.success("Overpayment credited. No refund was issued.");
-      onOpenChange(false);
-      onCredited();
+      start(() => {
+        onOpenChange(false);
+        onCredited();
+      });
     });
   }
 

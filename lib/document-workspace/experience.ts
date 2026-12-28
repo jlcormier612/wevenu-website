@@ -16,6 +16,8 @@ export const EXPERIENCE_STATUS_LABEL: Record<ExperienceStatus, string> = {
   in_progress: "In Progress",
   /** Internal key kept; customer-facing copy is Waiting on Client everywhere. */
   with_someone: "Waiting on Client",
+  /** The client has paid and the bank transfer has not settled yet. */
+  payment_processing: "Payment Processing",
   review: "Review",
   changes_requested: "Changes Requested",
   complete: "Complete",
@@ -56,6 +58,8 @@ export function describeExperience(input: {
   id: string;
   isCompanionUpload?: boolean;
   hasFinalArtifact?: boolean;
+  /** Invoice only: the next installment is a bank payment already on its way. */
+  paymentProcessing?: boolean;
   relationshipName?: string | null;
   /** Contract signing progress — distinguishes Sent to Client vs Awaiting Venue. */
   venueSigned?: boolean;
@@ -221,6 +225,16 @@ export function describeExperience(input: {
         nextActor: null,
         nextActionLabel: null,
         filterStatus: "complete",
+        producerHref: `/invoices/${input.id}`,
+        artifactAuthority: "working_record",
+      };
+    }
+    if (input.paymentProcessing && (status === "sent" || status === "partially_paid")) {
+      return {
+        experienceStatus: "payment_processing",
+        nextActor: null,
+        nextActionLabel: "Bank payment on its way",
+        filterStatus: "in_progress",
         producerHref: `/invoices/${input.id}`,
         artifactAuthority: "working_record",
       };

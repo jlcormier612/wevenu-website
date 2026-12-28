@@ -109,6 +109,22 @@ export function paymentPlanBalance(
   return Math.round(Math.min(balance, Math.max(0, invoiceBalanceDue)) * 100) / 100;
 }
 
+/**
+ * A paid invoice closes its plan: nothing is left to collect, so a plan whose
+ * installments still add up to an older total is history, not a problem.
+ */
+export function planClosedByPaidInvoice(
+  invoice: { status: string; balanceDue: number } | null | undefined,
+  lines: readonly { status: string }[],
+): boolean {
+  return Boolean(
+    invoice
+    && invoice.status === "paid"
+    && invoice.balanceDue <= 0.009
+    && !lines.some((line) => line.status === "processing"),
+  );
+}
+
 /** Derive the schedule-level status from its line items. `today` is the venue's date. */
 export function deriveScheduleStatus(
   items: PaymentLineItem[],

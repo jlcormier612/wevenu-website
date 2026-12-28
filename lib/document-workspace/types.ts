@@ -40,6 +40,7 @@ export type ExperienceStatus =
   | "draft"
   | "in_progress"
   | "with_someone"
+  | "payment_processing"
   | "review"
   | "changes_requested"
   | "complete"

@@ -36,6 +36,8 @@ export type WorkspaceRawRow = {
   createdAt: string;
   updatedAt: string;
   hasFinalArtifact?: boolean;
+  /** Invoice only; added by the loader, not the RPC. */
+  paymentProcessing?: boolean;
   /** Questionnaire family kind when the RPC includes it (post kind-name migration). */
   kind?: string | null;
 };
@@ -75,6 +77,7 @@ function mapStatus(row: WorkspaceRawRow): WorkspaceStatus {
     id: row.id,
     isCompanionUpload: row.docType === "document" && row.category === "contract",
     hasFinalArtifact: !!row.hasFinalArtifact,
+    paymentProcessing: !!row.paymentProcessing,
     relationshipName: row.relationshipName,
   }).filterStatus;
 }
@@ -93,6 +96,7 @@ export function normalizeWorkspaceDocument(row: WorkspaceRawRow): WorkspaceDocum
     id: row.id,
     isCompanionUpload,
     hasFinalArtifact: !!row.hasFinalArtifact,
+    paymentProcessing: !!row.paymentProcessing,
     relationshipName: row.relationshipName,
   });
 

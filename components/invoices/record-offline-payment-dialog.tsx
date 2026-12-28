@@ -67,6 +67,9 @@ export function RecordOfflinePaymentDialog({
 }) {
   const [loading, setLoading] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
+  // Stays busy until the page behind this dialog has the new balance.
+  const [refreshing, startRefresh] = React.useTransition();
+  const busy = submitting || refreshing;
   const [scheduleId, setScheduleId] = React.useState<string | null>(null);
   const [installments, setInstallments] = React.useState<InstallmentOption[]>([]);
   const [wasOpen, setWasOpen] = React.useState(open);
@@ -133,7 +136,7 @@ export function RecordOfflinePaymentDialog({
   if (!open) return null;
 
   async function submit() {
-    if (submitLock.current || submitting || !scheduleId || !selected) return;
+    if (submitLock.current || busy || !scheduleId || !selected) return;
     const amountNum = parseFloat(paidAmount.replace(/[$,]/g, ""));
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
       toast.error("Enter a valid amount greater than zero.");
@@ -192,8 +195,10 @@ export function RecordOfflinePaymentDialog({
       } else {
         toast.success("Payment recorded.");
       }
-      onOpenChange(false);
-      onRecorded();
+      startRefresh(() => {
+        onOpenChange(false);
+        onRecorded();
+      });
     } finally {
       setSubmitting(false);
     }
@@ -254,7 +259,7 @@ export function RecordOfflinePaymentDialog({
                     value={paidAmount}
                     onChange={(e) => setPaidAmount(e.target.value)}
                     inputMode="decimal"
-                    disabled={submitting}
+                    disabled={busy}
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -263,7 +268,7 @@ export function RecordOfflinePaymentDialog({
                     type="date"
                     value={paidDate}
                     onChange={(e) => setPaidDate(e.target.value)}
-                    disabled={submitting}
+                    disabled={busy}
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -285,7 +290,7 @@ export function RecordOfflinePaymentDialog({
                   value={reference}
                   onChange={(e) => setReference(e.target.value)}
                   placeholder="Check #, ACH confirmation…"
-                  disabled={submitting}
+                  disabled={busy}
                 />
               </div>
               <div className="space-y-1.5">
@@ -294,7 +299,7 @@ export function RecordOfflinePaymentDialog({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={2}
-                  disabled={submitting}
+                  disabled={busy}
                 />
               </div>
               {selected && (
@@ -310,16 +315,16 @@ export function RecordOfflinePaymentDialog({
           )}
         </div>
         <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">
-          <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)} disabled={submitting}>
+          <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button
             type="button"
             size="sm"
-            disabled={loading || submitting || installments.length === 0 || !selected}
+            disabled={loading || busy || installments.length === 0 || !selected}
             onClick={() => void submit()}
           >
-            {submitting ? (
+            {busy ? (
               <><Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />Recording…</>
             ) : (
               `Record ${money(parseFloat(paidAmount.replace(/[$,]/g, "")) || 0)} payment`

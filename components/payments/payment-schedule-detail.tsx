@@ -64,6 +64,7 @@ import {
   paymentMethodLabel,
   paymentPlanBalance,
   paymentPlanReviewStatus,
+  planClosedByPaidInvoice,
 } from "@/lib/payments/constants";
 import type {
   LineItemInput,
@@ -747,10 +748,11 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
   // Booking Financial Architecture Phase 3c — "Never update automatically.
   // Surface a clear Needs Review state." A direct comparison against the
   // linked invoice's current total, not a timestamp or revision counter.
-  const reviewStatus = paymentPlanReviewStatus(schedule, invoice?.total ?? null);
+  const planClosed = planClosedByPaidInvoice(invoice, items);
+  const reviewStatus = planClosed ? "current" : paymentPlanReviewStatus(schedule, invoice?.total ?? null);
   const lineSum = scheduledPlanTotal(items);
   const commitmentMismatch = Boolean(
-    invoice && !planTotalsReconcile(lineSum, invoice.total),
+    invoice && !planClosed && !planTotalsReconcile(lineSum, invoice.total),
   );
   const planHasActivity = scheduleHasPaymentActivity(items, invoice?.status);
 
@@ -934,7 +936,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           <div className="grid grid-cols-3 gap-4 text-center sm:text-left sm:grid-cols-3">
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wide">Total</p>
-              <p className="text-xl font-semibold text-heading">{formatMoney(schedule.totalAmount)}</p>
+              <p className="text-xl font-semibold text-heading">{formatMoney(planClosed && invoice ? invoice.total : schedule.totalAmount)}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wide">Paid</p>
@@ -992,7 +994,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
             <div className="space-y-1">
               <CardTitle className="text-base">Payment Schedule</CardTitle>
               {/* Allocation summary */}
-              {!invoiceVoid && <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+              {!invoiceVoid && !planClosed && <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                 <span>Allocated: <span className="font-medium text-foreground">{formatMoney(allocated)}</span> of <span className="font-medium text-foreground">{formatMoney(schedule.totalAmount)}</span></span>
                 {remaining > 0 && <span className="text-primary font-medium">Remaining: {formatMoney(remaining)}</span>}
                 {overAllocated && <span className="text-destructive font-medium">⚠ Over-allocated by {formatMoney(allocated - schedule.totalAmount)}</span>}
