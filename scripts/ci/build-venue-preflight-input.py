@@ -15,6 +15,7 @@ SERVICE_REPOS = {
     "venue": "htc-production-venue-app",
     "marketing": "htc-production-marketing",
     "workspace": "htc-production-workspace",
+    "scheduler": "htc-production-scheduler",
 }
 
 
