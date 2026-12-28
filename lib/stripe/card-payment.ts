@@ -19,6 +19,7 @@ import {
   methodFeeTaxAmount,
   type CardFunding,
 } from "@/lib/payments/method-fees";
+import { onlinePaymentMethods } from "@/lib/stripe/online-payment-methods";
 import { checkoutSessionForItem, loadPortalCheckoutContext, type PortalCheckoutContext } from "@/lib/stripe/checkout";
 import { getStripeClient } from "@/lib/stripe/config";
 import { ensureStripeCustomer } from "@/lib/stripe/customer";
@@ -79,6 +80,9 @@ async function loadContext(token: string, itemId: string) {
     .eq("id", ctx.venueId)
     .maybeSingle();
   const prefs = normalizeCommercialBookingPrefs(venueRow?.commercial_booking_prefs ?? null);
+  if (!onlinePaymentMethods(ctx.acceptedPaymentMethods).includes("card")) {
+    return { ok: false as const, message: "Your venue doesn't accept cards online. Refresh this page to pay." };
+  }
   if (!cardFeeApplies(prefs.paymentFees)) {
     return { ok: false as const, message: "Refresh this page to pay." };
   }

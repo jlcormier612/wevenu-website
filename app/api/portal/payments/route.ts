@@ -12,6 +12,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { onlinePaymentMethods } from "@/lib/stripe/online-payment-methods";
 import { createClient } from "@/integrations/supabase/server";
 import {
   normalizeCommercialBookingPrefs,
@@ -59,6 +60,7 @@ export async function GET(request: Request) {
   let offlinePaymentInstructions: string | null = null;
   let cardFee: { enabled: boolean; percent: number | null } = { enabled: false, percent: null };
   let feeTaxable = false;
+  let acceptsBankTransfer = false;
   let autopayOffered = false;
   let autopay: Array<{ scheduleId: string; status: string; methodType: string }> = [];
   let coupleWorkspaceReady = false;
@@ -78,13 +80,14 @@ export async function GET(request: Request) {
       const { data: venue } = await admin
         .from("venues")
         .select(
-          "stripe_account_id, stripe_onboarding_status, stripe_charges_enabled, timezone, commercial_booking_prefs",
+          "stripe_account_id, stripe_onboarding_status, stripe_charges_enabled, stripe_accepted_payment_methods, timezone, commercial_booking_prefs",
         )
         .eq("id", session.venue_id)
         .maybeSingle<{
           stripe_account_id: string | null;
           stripe_onboarding_status: string | null;
           stripe_charges_enabled: boolean | null;
+          stripe_accepted_payment_methods: string[] | null;
           timezone: string | null;
           commercial_booking_prefs: unknown;
         }>();
@@ -138,7 +141,10 @@ export async function GET(request: Request) {
         value,
         label: VENUE_ACCEPTED_PAYMENT_METHODS.find((m) => m.value === value)?.label ?? value,
       }));
-      cardFee = prefs.paymentFees.cardFeeEnabled
+      const onlineMethods = onlinePaymentMethods(venue?.stripe_accepted_payment_methods);
+      acceptsBankTransfer = onlineMethods.includes("us_bank_account");
+      cardFee = onlineMethods.includes("card")
+        && prefs.paymentFees.cardFeeEnabled
         && prefs.paymentFees.cardFeePercent != null
         && prefs.paymentFees.cardFeePercent > 0
         && Boolean(prefs.paymentFees.cardFeeAcknowledgedAt)
@@ -218,6 +224,7 @@ export async function GET(request: Request) {
     offlinePaymentMethods,
     offlinePaymentInstructions,
     cardFee,
+    acceptsBankTransfer,
     feeTaxable,
     autopayOffered,
     autopay,

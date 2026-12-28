@@ -37,7 +37,9 @@ import { triggerAutoComplete } from "@/lib/playbooks/service";
 import { cancelRemindersForPaymentLineItem } from "@/lib/notifications/obligations";
 import { computePaymentsReadiness } from "@/lib/readiness/compute";
 import { enqueueQuickBooksSync } from "@/lib/quickbooks/queue";
+import { getStripeClient } from "@/lib/stripe/config";
 import { postPaymentFailedMessage, postPaymentReceivedReceipt } from "@/lib/stripe/notify";
+import { paidOnlineMethod, type OnlinePaymentMethod } from "@/lib/stripe/online-payment-methods";
 import type { Invoice } from "@/lib/invoices/types";
 import type { PaymentObligationKind } from "@/lib/payments/types";
 import {
@@ -76,9 +78,19 @@ function paymentMeta(meta: PiMetadata) {
   };
 }
 
-function paymentMethodTypeFrom(pi: Stripe.PaymentIntent): "card" | "us_bank_account" {
-  const type = pi.payment_method_types?.[0];
-  return type === "us_bank_account" ? "us_bank_account" : "card";
+async function paymentMethodTypeFrom(pi: Stripe.PaymentIntent, venueId: string): Promise<OnlinePaymentMethod> {
+  return paidOnlineMethod(pi.payment_method_types, async () => {
+    if (pi.payment_method && typeof pi.payment_method !== "string") return pi.payment_method.type;
+    if (!pi.payment_method) return null;
+    const { data: venue } = await createAdminClient()
+      .from("venues").select("stripe_account_id").eq("id", venueId)
+      .maybeSingle<{ stripe_account_id: string | null }>();
+    if (!venue?.stripe_account_id) return null;
+    const method = await getStripeClient().paymentMethods.retrieve(
+      pi.payment_method, {}, { stripeAccount: venue.stripe_account_id },
+    );
+    return method.type;
+  });
 }
 
 /**
@@ -109,7 +121,7 @@ export async function handlePaymentIntentSucceeded(
   if (!itemId || !venueId || !scheduleId) return; // not one of ours (or malformed) — nothing to do
 
   const admin = createAdminClient();
-  const method = paymentMethodTypeFrom(pi);
+  const method = await paymentMethodTypeFrom(pi, venueId);
   const paidAmount = pi.amount_received / 100;
   const feeAmount = Math.max(0, Number(pi.metadata?.htc_method_fee_amount ?? 0));
   const feeTaxAmount = Math.max(0, Number(pi.metadata?.htc_method_fee_tax_amount ?? 0));
@@ -270,7 +282,7 @@ export async function handlePaymentIntentProcessing(
   const admin = createAdminClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await paymentsRepo.markItemProcessing(admin as any, venueId, itemId, {
-    stripePaymentIntentId: pi.id, stripePaymentMethodType: paymentMethodTypeFrom(pi),
+    stripePaymentIntentId: pi.id, stripePaymentMethodType: await paymentMethodTypeFrom(pi, venueId),
   });
 }
 

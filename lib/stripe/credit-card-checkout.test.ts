@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { DEFAULT_PAYMENT_FEES_PREFS, feeForCardFunding } from "@/lib/payments/method-fees";
+import { hostedCheckoutMethods } from "@/lib/stripe/online-payment-methods";
 
 const checkout = readFileSync("lib/stripe/checkout.ts", "utf8");
 const card = readFileSync("lib/stripe/card-payment.ts", "utf8");
@@ -48,10 +49,12 @@ describe("card fee on one-time payments", () => {
   });
 
   it("no longer adds the card fee on Stripe's own page", () => {
-    const guard = checkout.indexOf('if (cardFeeApplies(prefs.paymentFees) && (!choiceProvided || cardChoice !== "bank_transfer"))');
+    const guard = checkout.indexOf("if (!paymentMethodTypes) {");
     assert.ok(guard > 0 && guard < checkout.indexOf("checkout.sessions.create("));
-    assert.match(checkout, /cardChoice === "bank_transfer"\) \{\s*paymentMethodTypes = \["us_bank_account"\]/);
-    assert.match(checkout, /cardChoice === "credit_card" \|\| cardChoice === "debit_or_prepaid"\) \{\s*paymentMethodTypes = \["card"\]/);
+    assert.equal(hostedCheckoutMethods(["card", "us_bank_account"], true, "credit_card"), null);
+    assert.equal(hostedCheckoutMethods(["card", "us_bank_account"], true, "debit_or_prepaid"), null);
+    assert.equal(hostedCheckoutMethods(["card", "us_bank_account"], true, null), null);
+    assert.deepEqual(hostedCheckoutMethods(["card", "us_bank_account"], true, "bank_transfer"), ["us_bank_account"]);
   });
 
   it("both client payment pages use the card check", () => {

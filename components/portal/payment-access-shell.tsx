@@ -72,6 +72,7 @@ type SchedulePayload = {
   businessToday?: string | null;
   /** Offline/manual methods from Venue Payment Collection Preferences. */
   offlinePaymentMethods?: Array<{ value: string; label: string }>;
+  acceptsBankTransfer?: boolean;
   /** Client-facing payment instructions from venue prefs. */
   offlinePaymentInstructions?: string | null;
   autopayOffered?: boolean;
@@ -614,8 +615,10 @@ export function PaymentAccessShell({
                     ) : feeOn ? (
                       <div className="space-y-2">
                         <p className="text-sm text-muted-foreground">
-                          Credit cards include a {cardFeePercent}% fee. Debit cards,
-                          prepaid cards, and bank transfers do not.
+                          Credit cards include a {cardFeePercent}% fee.{" "}
+                          {data?.acceptsBankTransfer
+                            ? "Debit cards, prepaid cards, and bank transfers do not."
+                            : "Debit and prepaid cards do not."}
                           {feeTaxAmount > 0
                             ? ` Tax on the card fee is ${formatCurrency(feeTaxAmount)}.`
                             : ""}
@@ -631,7 +634,7 @@ export function PaymentAccessShell({
                         >
                           Pay by card
                         </Button>
-                        {(data?.offlinePaymentMethods ?? []).some((m) => m.value === "ach") ? (
+                        {data?.acceptsBankTransfer ? (
                           <Button
                             type="button"
                             variant="outline"
