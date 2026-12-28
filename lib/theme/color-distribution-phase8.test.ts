@@ -78,7 +78,8 @@ describe("Phase 8 Contracts & Payments Balanced Hospitality", () => {
     assert.match(paymentList, /paymentMatchesListFilter/);
     assert.match(paymentList, /paymentMatchesListSearch/);
     assert.match(paymentList, /\/payments\/\$\{s\.id\}/);
-    assert.match(paymentList, /formatMoney\(s\.totalAmount\)/);
+    // A paid plan shows the invoice total, so the amount goes through planDisplayTotal.
+    assert.match(paymentList, /formatMoney\(planDisplayTotal\(s, s\.scheduleStatus\)\)/);
     assert.match(paymentList, /ScheduleStatusBadge/);
   });
 });
