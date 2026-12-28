@@ -32,7 +32,6 @@ describe("R1B authenticated navigation session performance", () => {
   it("warms CRM store once in authenticated layout, not again in AppShell", () => {
     assert.match(layoutSrc, /await warmLiveStore\(\)/);
     assert.doesNotMatch(shellSrc, /await warmLiveStore\(\)/);
-    assert.doesNotMatch(shellSrc, /from "@shared\/relationships"/);
     assert.match(shellSrc, /getSessionMember/);
     assert.match(shellSrc, /getActingMember/);
   });

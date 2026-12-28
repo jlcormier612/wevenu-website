@@ -219,6 +219,7 @@ export const getBusinessSnapshot = cache(async function getBusinessSnapshot(): P
         .from("leads")
         .select("sales_stage, estimated_budget, created_at, pipeline_stage_id, is_historical_import, inquiry_date")
         .eq("venue_id", venue.id)
+        .is("merged_into_lead_id", null)
         .not("sales_stage", "in", `(${[...TERMINAL_LEAD_LIFECYCLE_STATES].join(",")})`),
       supabase
         .from("pipeline_stages")

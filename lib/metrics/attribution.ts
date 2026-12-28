@@ -7,7 +7,7 @@ import { createClient } from "@/integrations/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { listLifecycleBookingsInPeriod } from "@/lib/lifecycle-bookings/service";
 import { listGrossBookedRevenueClientIds } from "@/lib/metrics/revenue";
-import { loadReportingExclusions, onlyBusinessReporting } from "@/lib/reporting/business-scope";
+import { loadReportingExclusions, onlyReportableLeads } from "@/lib/reporting/business-scope";
 import { dateInWindow, isoDateOrNull } from "@/lib/reporting/performance-dates";
 import { getCurrentVenue } from "@/lib/venue/service";
 import {
@@ -39,7 +39,7 @@ export async function getLeadSourceCoverage(window: { from: string; to: string }
   const venue = await getCurrentVenue();
   if (!venue) return emptyCoverage();
   const supabase = await createClient();
-  const { data } = await onlyBusinessReporting(
+  const { data } = await onlyReportableLeads(
     supabase
       .from("leads")
       .select("acquisition_source")

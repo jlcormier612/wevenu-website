@@ -251,6 +251,7 @@ export async function getNavAttentionCounts(): Promise<NavAttentionCounts> {
       .from("leads")
       .select("venue_seen_at, sales_stage")
       .eq("venue_id", venue.id)
+      .is("merged_into_lead_id", null)
       .is("venue_seen_at", null)
       .or(`sales_stage.is.null,sales_stage.not.in.(${TERMINAL_SALES})`),
     supabase

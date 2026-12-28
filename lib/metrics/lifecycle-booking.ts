@@ -21,7 +21,7 @@ import {
   isBusinessFunnelCohortLead,
   leadHasLifecycleBooking,
 } from "@/lib/metrics/cohort-population";
-import { onlyBusinessReporting } from "@/lib/reporting/business-scope";
+import { onlyReportableLeads } from "@/lib/reporting/business-scope";
 import { getCurrentVenue } from "@/lib/venue/service";
 
 export type DateWindow = { from?: string; to?: string };
@@ -119,7 +119,7 @@ export async function getCurrentlyBookedPipelineCount(): Promise<number> {
   const venue = await getCurrentVenue();
   if (!venue) return 0;
   const supabase = await createClient();
-  const { count } = await onlyBusinessReporting(
+  const { count } = await onlyReportableLeads(
     supabase
       .from("leads")
       .select("id", { count: "exact", head: true })
@@ -149,7 +149,7 @@ export async function getLeadCohortLifecycleBookingStats(
   if (!venue) return { leadsEntered: 0, eventuallyBooked: 0, conversionRate: 0, bySource: [] };
   const supabase = await createClient();
 
-  const { data: leads } = await onlyBusinessReporting(
+  const { data: leads } = await onlyReportableLeads(
     supabase
       .from("leads")
       .select("id, acquisition_source, first_booked_at, sales_stage, status")

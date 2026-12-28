@@ -233,6 +233,7 @@ export async function loadFocusPopulationLeads(
       .from("leads")
       .select(LEAD_FOCUS_SELECT)
       .eq("venue_id", venueId)
+      .is("merged_into_lead_id", null)
       .not("sales_stage", "in", TERMINAL_IN)
       .or(followUpOr),
     supabase

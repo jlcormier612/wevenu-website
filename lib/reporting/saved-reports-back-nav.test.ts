@@ -30,7 +30,7 @@ describe("Saved Reports navigation", () => {
     assert.match(page, /SavedReportList/);
     assert.doesNotMatch(page, /starters point at/);
     assert.doesNotMatch(list, /htc-report-saved-shell/);
-    assert.match(list, /data-report-saved-list/);
+    assert.match(list, /data-testid="saved-report-list"/);
   });
 
   it("wires the reporting layout through ReportsLayoutShell", () => {

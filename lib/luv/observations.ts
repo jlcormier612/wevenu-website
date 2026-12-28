@@ -20,7 +20,7 @@
  */
 
 import { createClient } from "@/integrations/supabase/server";
-import { onlyBusinessReporting } from "@/lib/reporting/business-scope";
+import { onlyBusinessReporting, onlyReportableLeads } from "@/lib/reporting/business-scope";
 import { getVenueTimezone } from "@/lib/venue/timezone";
 import type { LuvBriefingItem, LuvObservation } from "@/lib/luv/types";
 import type { LuvSettings } from "@/lib/luv/settings";
@@ -301,7 +301,7 @@ export async function getLuvObservations(
     // Contact / tour / inbound evidence loaded after this query — last_contacted_at
     // alone is not enough (Betty-class active tour + venue_staff exchange).
     wantLead
-      ? onlyBusinessReporting(
+      ? onlyReportableLeads(
         (() => {
           let q = supabase.from("leads")
             .select("id, first_name, last_name, partner_first_name, created_at, last_contacted_at, relationship_id, is_historical_import")
@@ -408,7 +408,7 @@ export async function getLuvObservations(
     // S3: new inquiries ≥48h with no recorded contact
     // Historical imports excluded — created_at is import time, not a fresh inquiry.
     wantLead
-      ? onlyBusinessReporting(
+      ? onlyReportableLeads(
         (() => {
           let q = supabase.from("leads")
             .select("id, first_name, last_name, sales_stage, created_at, last_contacted_at, first_booked_at, lost_at, relationship_id, inquiry_message_origin, is_historical_import")
@@ -892,7 +892,7 @@ export async function getLuvObservations(
 
   // Fetch leads with high or declining commitment for momentum observations
   const { data: momentumLeads } = wantLead
-    ? await onlyBusinessReporting(
+    ? await onlyReportableLeads(
       (() => {
         let q = supabase.from("leads")
           .select("id, first_name, last_name, first_booked_at, lost_at, commitment_score, last_contacted_at, created_at")
