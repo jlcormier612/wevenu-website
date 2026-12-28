@@ -9,11 +9,13 @@ import { describe, it } from "node:test";
 
 import { depositFact } from "@/lib/booking-journey/commercial-facts";
 import { markItemPaidFromStripe } from "@/lib/payments/repository";
-import { checkoutReturnLines, REMAINING_BALANCE_SUFFIX } from "@/lib/payments/split-installment";
+import { checkoutReturnLines, SECOND_PAYMENT_SUFFIX } from "@/lib/payments/split-installment";
 import { resolveCheckoutNotice } from "@/lib/portal/checkout-return-notice";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
 
-const MIGRATION = readFileSync("supabase/migrations/20270503020000_split_online_payment_on_partial_installment.sql", "utf8");
+const FIRST_MIGRATION = readFileSync("supabase/migrations/20270503020000_split_online_payment_on_partial_installment.sql", "utf8");
+const RENAME = readFileSync("supabase/migrations/20270504020000_second_payment_line_name.sql", "utf8");
+const MIGRATION = `${FIRST_MIGRATION}\n${RENAME}`;
 const LOCAL_DB = process.env.HTC_LOCAL_DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 const id = (n: number) => `5b117000-0000-4000-8000-00000000000${n}`;
@@ -29,7 +31,7 @@ describe("online payment on a partly paid installment", () => {
     const nowMs = Date.parse("2026-12-28T06:00:00Z");
     const lines = [
       { id: "a", label: "Deposit", status: "paid", amount: 2, paidAmount: 2, paidAt: "2026-12-28T00:00:00Z" },
-      { id: "b", label: `Deposit${REMAINING_BALANCE_SUFFIX}`, status: "paid", amount: 4, paidAmount: 4, paidAt: "2026-12-28T05:59:00Z" },
+      { id: "b", label: `Deposit${SECOND_PAYMENT_SUFFIX}`, status: "paid", amount: 4, paidAmount: 4, paidAt: "2026-12-28T05:59:00Z" },
     ];
     const notice = resolveCheckoutNotice({
       checkoutReturn: "success", lineItems: checkoutReturnLines("a", lines), baseline: null, nowMs,
@@ -62,7 +64,8 @@ describe("online payment on a partly paid installment", () => {
       },
     }]);
     assert.match(readFileSync("lib/stripe/webhook-handlers.ts", "utf8"), /"payment", marked\.splitItemId \?\? itemId/);
-    assert.ok(MIGRATION.includes(`'${REMAINING_BALANCE_SUFFIX}'`));
+    assert.equal(SECOND_PAYMENT_SUFFIX, " (second payment)");
+    assert.ok(RENAME.includes(`'${SECOND_PAYMENT_SUFFIX}'`));
   });
 
   it("the deposit summary counts both parts", () => {
@@ -71,7 +74,7 @@ describe("online payment on a partly paid installment", () => {
       selection: null,
       lines: [
         { ...base, label: "Deposit", amount: 400, paidAmount: 400 },
-        { ...base, label: `Deposit${REMAINING_BALANCE_SUFFIX}`, amount: 600, paidAmount: 600 },
+        { ...base, label: `Deposit${SECOND_PAYMENT_SUFFIX}`, amount: 600, paidAmount: 600 },
       ],
     });
     assert.equal(fact?.state, "Paid");
@@ -114,18 +117,22 @@ describe("online payment on a partly paid installment", () => {
           coalesce(stripe_payment_intent_id, '-'), sort_order)
         from public.payment_line_items where schedule_id = '${id(5)}' order by sort_order;
         select 'balance:' || balance_due from public.invoices where id = '${id(4)}';
+        update public.payment_line_items set label = 'Deposit (remaining balance)' where stripe_payment_intent_id = 'pi_split';
+        ${RENAME}
+        select 'renamed:' || label from public.payment_line_items where stripe_payment_intent_id = 'pi_split';
         select 'anon:' || has_function_privilege('anon', 'public.record_online_payment_on_partial_installment(uuid, uuid, numeric, text, text, text)', 'execute');
         rollback;
       `);
       assert.equal(out.status, 0, out.stderr);
-      const lines = out.stdout.split("\n").filter((line) => /^(first|again|line|balance|anon):/.test(line));
+      const lines = out.stdout.split("\n").filter((line) => /^(first|again|line|balance|renamed|anon):/.test(line));
       assert.deepEqual(lines.map((line) => line.replace(/(\d+)\.0+(?=\||$)/g, "$1")), [
         "first:split",
         "again:already_paid",
         "line:Deposit|400|paid|400|venmo|12|venmo_zelle|0|QB-1|-|0",
-        "line:Deposit (remaining balance)|600|paid|600|stripe|18|card|1.08|-|pi_split|1",
+        "line:Deposit (second payment)|600|paid|600|stripe|18|card|1.08|-|pi_split|1",
         "line:Final|500|pending|-|-|0|-|0|-|-|2",
         "balance:500",
+        "renamed:Deposit (second payment)",
         "anon:false",
       ]);
     });
