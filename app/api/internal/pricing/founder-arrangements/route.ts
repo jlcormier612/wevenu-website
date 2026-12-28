@@ -34,6 +34,10 @@ import {
 } from "@shared/pricing";
 import { getFounderArrangementStore } from "@shared/pricing/founder-store-access";
 import { createAdminClient } from "@/integrations/supabase/admin";
+import {
+  billingJobVenueGuard,
+  closedVenueRefusal,
+} from "@/lib/billing/billing-job-venues";
 import { createSaasStripeClient } from "@/lib/billing/saas-stripe";
 import { isSupabaseConfigured } from "@/lib/env";
 
@@ -145,7 +149,9 @@ async function loadVenueBillingContext(venueId: string) {
   let nextInvoicePreviewCents: number | null = null;
   const subId = venue.saas_stripe_subscription_id as string | null;
 
-  if (subId && resolveSaasProductId()) {
+  // Opening a closed venue here must not read its Stripe record either.
+  const closed = await billingJobVenueGuard()(venueId);
+  if (subId && resolveSaasProductId() && !closed) {
     try {
       const { stripe } = await createSaasStripeClient();
       const sub = await stripe.subscriptions.retrieve(subId, {
@@ -378,6 +384,7 @@ export async function POST(request: Request) {
 
   if (action === "process_lifecycle") {
     const result = await processFounderArrangementLifecycle(serviceCtx, {
+      skipVenue: billingJobVenueGuard(),
       loadVenueContext: async (venueId) => {
         const ctx = await loadVenueBillingContext(venueId);
         if (!ctx?.venue.stripeSubscriptionId) return null;
@@ -397,6 +404,20 @@ export async function POST(request: Request) {
 
   if (!body.venueId?.trim()) {
     return NextResponse.json({ error: "venueId required" }, { status: 400 });
+  }
+  // A preview is only arithmetic. Everything else can reach Stripe.
+  if (action !== "preview") {
+    const arrangement = body.arrangementId?.trim()
+      ? await serviceCtx.store.getArrangement(body.arrangementId.trim())
+      : null;
+    if (arrangement && arrangement.venueId !== body.venueId.trim()) {
+      return NextResponse.json(
+        { error: "Arrangement does not belong to this venue" },
+        { status: 400 },
+      );
+    }
+    const refusal = await closedVenueRefusal(body.venueId.trim());
+    if (refusal) return refusal;
   }
   const venueCtx = await loadVenueBillingContext(body.venueId.trim());
   if (!venueCtx?.venue.stripeSubscriptionId) {

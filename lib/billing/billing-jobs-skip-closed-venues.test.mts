@@ -17,6 +17,8 @@ const PAST = "2026-01-01T00:00:00.000Z";
 
 const stripeCalls: { method: string; args: string }[] = [];
 let blockLookupFails = false;
+/** Stripe refuses every call that mentions this. */
+let stripeFailsFor: string | null = null;
 
 function venue(id: string, overrides: Row = {}): Row {
   return {
@@ -83,6 +85,9 @@ function recorder(path: string[] = []): unknown {
       key === "then" ? undefined : recorder([...path, String(key)]),
     apply: (_target, _this, args) => {
       stripeCalls.push({ method: path.join("."), args: JSON.stringify(args) });
+      if (stripeFailsFor && JSON.stringify(args).includes(stripeFailsFor)) {
+        return Promise.reject(new Error("Stripe is down for this venue"));
+      }
       if (path[0] === "prices") {
         return Promise.resolve({ id: "price_fixture", data: [] });
       }
@@ -143,6 +148,7 @@ delete process.env.NEXT_PUBLIC_SUPABASE_URL;
 delete process.env.SUPABASE_URL;
 
 type Route = { GET: (request: Request) => Promise<Response> };
+type PostRoute = { POST: (request: Request) => Promise<Response> };
 let founder: Route;
 let tiers: Route;
 let referrals: Route;
@@ -162,6 +168,7 @@ before(async () => {
 beforeEach(() => {
   stripeCalls.length = 0;
   blockLookupFails = false;
+  stripeFailsFor = null;
   process.env.HTC_SAAS_STRIPE_SECRET_KEY = "sk_test_fixture";
 });
 
@@ -236,6 +243,122 @@ describe("founder arrangement job", () => {
     }
     const [, openEnding] = seeded.get(OPEN)!;
     assert.equal((await store.getArrangement(openEnding))?.status, "expired");
+  });
+});
+
+describe("founder arrangement job when Stripe fails", () => {
+  it("records the failure on that venue and still runs the next one", async (t) => {
+    tables.venues.push(venue("venue-open-2"), venue("venue-open-3"));
+    t.after(() => tables.venues.splice(-2));
+    const store = founderAccess.getFounderArrangementStore();
+    const add = (venueId: string, key: string, effectiveAt: string) =>
+      store.createArrangement({
+        venueId,
+        stripeSubscriptionId: `sub_${venueId}`,
+        kind: "fixed_rate" as const,
+        fixedRateCents: 14900,
+        effectiveAt,
+        expiresAt: FUTURE,
+        reason: "fixture",
+        idempotencyKey: key,
+        status: "scheduled",
+      });
+    const failing = await add("venue-open-2", "fail-first", PAST);
+    const next = await add("venue-open-3", "runs-after", "2026-01-02T00:00:00.000Z");
+    stripeFailsFor = failing.id;
+
+    const { status, body } = await run(founder);
+    assert.equal(status, 200);
+    const errors = body.errors as Row[];
+    assert.deepEqual(errors.map((e) => e.arrangementId), [failing.id]);
+    const failed = await store.getArrangement(failing.id);
+    assert.equal(failed?.reconciliationStatus, "failed");
+    assert.match(String(failed?.lastReconcileError), /Stripe is down/);
+    assert.equal((await store.getArrangement(next.id))?.status, "active");
+    assert.ok(stripeCalls.some((call) => call.args.includes("sub_venue-open-3")));
+  });
+});
+
+describe("manual billing tools", () => {
+  const post = async (route: PostRoute, body: Row) => {
+    const response = await route.POST(
+      new Request("https://app.example.test/tool", {
+        method: "POST",
+        headers: { authorization: "Bearer cron-fixture", "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+    return { status: response.status, body: (await response.json()) as Row };
+  };
+
+  it("refuse a closed venue before Stripe is called", async () => {
+    const root = "@/app/api/internal/pricing";
+    const notice = (await import(`${root}/tier-upgrades/notice/route`)) as PostRoute;
+    const apply = (await import(`${root}/tier-upgrades/apply/route`)) as PostRoute;
+    const release = (await import(`${root}/tier-upgrades/release/route`)) as PostRoute;
+    const deals = (await import(`${root}/founder-arrangements/route`)) as PostRoute;
+    for (const venueId of CLOSED) {
+      for (const [route, body] of [
+        [notice, { venueId }],
+        [apply, { venueId }],
+        [release, { venueId, upgradeId: "u" }],
+        [deals, { venueId, action: "create" }],
+        [deals, { venueId, action: "reconcile" }],
+        [deals, { venueId, action: "end", arrangementId: "a", endReason: "r" }],
+      ] as [PostRoute, Row][]) {
+        const { status, body: answer } = await post(route, body);
+        assert.equal(status, 409, `${venueId} ${JSON.stringify(body)}`);
+        assert.match(String(answer.error), /No billing change or notice was made/);
+      }
+    }
+    assert.deepEqual(stripeCalls, []);
+  });
+
+  it("evaluate skips closed venues and still looks up the open one", async () => {
+    const evaluate = (await import(
+      "@/app/api/internal/pricing/tier-upgrades/evaluate/route"
+    )) as PostRoute;
+    const { status, body } = await post(evaluate, {});
+    assert.equal(status, 200);
+    assertNoClosedVenueInStripe();
+    assert.equal((body.skippedVenues as Row[]).length, 3);
+    assert.ok(stripeCalls.some((call) => call.args.includes(`sub_${OPEN}`)));
+  });
+
+  it("issuing a referral credit refuses a closed venue", async () => {
+    const tool = (await import("@/app/api/internal/pricing/referrals/route")) as PostRoute;
+    const store = referralAccess.getReferralStore();
+    const reward = await store.createReward({
+      referralId: "ref-manual",
+      attributionId: "attr-manual",
+      referringVenueId: "venue-disabled",
+      referringStripeSubscriptionId: "sub_venue-disabled",
+      referringStripeCustomerId: "cus_venue-disabled",
+      referredVenueId: "venue-new",
+      rewardAmountCents: 19900,
+      currency: "usd",
+      valuationAt: PAST,
+      valuationSnapshot: {},
+      status: "approved",
+    } as Parameters<typeof store.createReward>[0]);
+    const { status } = await post(tool, { action: "issue_reward", rewardId: reward.id });
+    assert.equal(status, 409);
+    assert.equal((await store.getReward(reward.id))?.status, "approved");
+    assert.deepEqual(stripeCalls, []);
+    await store.updateReward(reward.id, { status: "voided" });
+  });
+
+  it("opening a closed venue's deals does not read its Stripe record", async () => {
+    const deals = (await import(
+      "@/app/api/internal/pricing/founder-arrangements/route"
+    )) as Route;
+    const response = await deals.GET(
+      new Request("https://app.example.test/tool?venueId=venue-blocked", {
+        headers: { authorization: "Bearer cron-fixture" },
+      }),
+    );
+    assert.equal(response.status, 200);
+    assert.deepEqual(stripeCalls, []);
   });
 });
 

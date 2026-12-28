@@ -1,5 +1,8 @@
+import { NextResponse } from "next/server";
+
 import {
   createBillingJobVenueGuard,
+  type BillingJobSkipReason,
   type BillingJobVenueGuard,
   type BillingJobVenueState,
 } from "@shared/pricing/billing-job-venue-guard";
@@ -37,4 +40,31 @@ async function loadBillingJobVenueState(
 /** Guard for one run of a Hello to Cheers billing job. */
 export function billingJobVenueGuard(): BillingJobVenueGuard {
   return createBillingJobVenueGuard(loadBillingJobVenueState);
+}
+
+const REFUSAL: Record<BillingJobSkipReason, string> = {
+  venue_not_found: "Venue not found.",
+  subscription_canceled:
+    "This venue's subscription is canceled. No billing change or notice was made.",
+  venue_disabled:
+    "This venue's access is turned off. No billing change or notice was made.",
+  venue_message_blocked:
+    "This venue's messages are blocked. No billing change or notice was made.",
+  venue_state_unknown:
+    "This venue's status could not be checked. No billing change or notice was made. Try again.",
+};
+
+/**
+ * For the manual billing tools: the answer to send back when a venue must be
+ * left alone, or null when it is open. Call it before any Stripe request.
+ */
+export async function closedVenueRefusal(
+  venueId: string,
+): Promise<NextResponse | null> {
+  const reason = await billingJobVenueGuard()(venueId);
+  if (!reason) return null;
+  return NextResponse.json(
+    { ok: false, error: REFUSAL[reason], skipReason: reason },
+    { status: reason === "venue_not_found" ? 404 : 409 },
+  );
 }
