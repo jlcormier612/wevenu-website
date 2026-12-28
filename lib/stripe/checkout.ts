@@ -21,6 +21,7 @@ import { autopayOffered } from "@/lib/payments/autopay";
 import { checkoutNotPayableMessage } from "@/lib/payments/collectible";
 import { loadInvoicePercentTaxRate } from "@/lib/payments/fee-tax";
 import {
+  cardFeeApplies,
   feeForOnlineCardChoice,
   methodFeeLabel,
   methodFeeTaxAmount,
@@ -37,7 +38,7 @@ import type { CreateCheckoutSessionResult } from "@/lib/stripe/types";
 
 export type PortalCheckoutCardChoice = "credit_card" | "debit_or_prepaid" | "bank_transfer";
 
-type PortalCheckoutContext = {
+export type PortalCheckoutContext = {
   venueId: string;
   clientId: string;
   stripeAccountId: string;
@@ -51,13 +52,11 @@ type PortalCheckoutContext = {
   error?: string;
 };
 
-export async function createPortalCheckoutSession(
+/** The installment a portal link may pay, after the same checks every payment path uses. */
+export async function loadPortalCheckoutContext(
   token: string,
   itemId: string,
-  cardChoice: PortalCheckoutCardChoice = "debit_or_prepaid",
-  enrollAutopay = false,
-  choiceProvided = true,
-): Promise<CreateCheckoutSessionResult> {
+): Promise<{ ok: true; ctx: PortalCheckoutContext } | { ok: false; message: string }> {
   if (!isStripeConfigured()) return { ok: false, message: "Online payments aren't configured." };
 
   const supabase = await createClient();
@@ -76,6 +75,20 @@ export async function createPortalCheckoutSession(
     return { ok: false, message: await checkoutRefusalForItem(token, itemId) };
   }
 
+  return { ok: true, ctx };
+}
+
+export async function createPortalCheckoutSession(
+  token: string,
+  itemId: string,
+  cardChoice: PortalCheckoutCardChoice = "debit_or_prepaid",
+  enrollAutopay = false,
+  choiceProvided = true,
+): Promise<CreateCheckoutSessionResult> {
+  const loaded = await loadPortalCheckoutContext(token, itemId);
+  if (!loaded.ok) return loaded;
+  const { ctx } = loaded;
+
   const admin = createAdminClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: venueRow } = await (admin as any).from("venues")
@@ -83,11 +96,10 @@ export async function createPortalCheckoutSession(
     .eq("id", ctx.venueId)
     .maybeSingle();
   const prefs = normalizeCommercialBookingPrefs(venueRow?.commercial_booking_prefs ?? null);
-  if (!choiceProvided && prefs.paymentFees.cardFeeEnabled
-    && prefs.paymentFees.cardFeePercent != null
-    && prefs.paymentFees.cardFeePercent > 0
-    && prefs.paymentFees.cardFeeAcknowledgedAt) {
-    return { ok: false, message: "Choose credit card, debit or prepaid, or bank transfer before paying." };
+  // Stripe's page can't check the card before charging, so with a card fee on,
+  // cards are paid on our own page (lib/stripe/card-payment.ts).
+  if (cardFeeApplies(prefs.paymentFees) && (!choiceProvided || cardChoice !== "bank_transfer")) {
+    return { ok: false, message: "Refresh this page to pay by card." };
   }
   const feePlan = feeForOnlineCardChoice(prefs.paymentFees, Number(ctx.itemAmount), cardChoice);
   const taxRate = prefs.paymentFees.feeTaxable
@@ -174,11 +186,6 @@ export async function createPortalCheckoutSession(
       mode: "payment",
       customer: customerId,
       payment_method_types: paymentMethodTypes,
-      // "card" alone still lets Stripe's Link add Bank and Klarna. The card fee
-      // is already on this page, so only cards may pay it.
-      ...(cardChoice === "credit_card"
-        ? { wallet_options: { link: { display: "never" as const } } }
-        : {}),
       line_items: lineItems,
       metadata: {
         htc_payment_line_item_id: ctx.itemId,
@@ -231,7 +238,7 @@ export async function createPortalCheckoutSession(
   return { ok: true, checkoutUrl: session.url };
 }
 
-async function checkoutSessionForItem(
+export async function checkoutSessionForItem(
   admin: ReturnType<typeof createAdminClient>,
   venueId: string,
   itemId: string,

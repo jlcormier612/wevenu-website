@@ -30,6 +30,29 @@ function isCheckoutSessionId(id: string | null | undefined): id is string {
   return typeof id === "string" && id.startsWith("cs_");
 }
 
+/** A card payment started on our own payment page, saved where a Checkout id goes. */
+export const CARD_PAYMENT_PREFIX = "card:";
+
+function cardPaymentIntentId(id: string | null | undefined): string | null {
+  return typeof id === "string" && id.startsWith(CARD_PAYMENT_PREFIX) ? id.slice(CARD_PAYMENT_PREFIX.length) : null;
+}
+
+async function loadCardPayment(stripeAccountId: string, intentId: string): Promise<Stripe.PaymentIntent | null> {
+  try {
+    return await getStripeClient().paymentIntents.retrieve(
+      intentId, {}, { stripeAccount: stripeAccountId, timeout: 8000, maxNetworkRetries: 1 },
+    );
+  } catch (err) {
+    if (typeof err === "object" && err && (err as { code?: string }).code === "resource_missing") return null;
+    throw err;
+  }
+}
+
+function cardPaymentState(intent: Stripe.PaymentIntent | null): PreviousCheckout {
+  // Succeeded but not yet recorded here: still in flight as far as this installment knows.
+  return intent?.status === "succeeded" || intent?.status === "processing" ? { state: "processing" } : { state: "clear" };
+}
+
 export function bankVerificationFromIntent(
   intent: Pick<Stripe.PaymentIntent, "id" | "status" | "next_action">,
 ): BankVerification | null {
@@ -73,6 +96,8 @@ export async function readPreviousCheckout(
   stripeAccountId: string,
   sessionId: string | null | undefined,
 ): Promise<PreviousCheckout> {
+  const cardIntentId = cardPaymentIntentId(sessionId);
+  if (cardIntentId) return cardPaymentState(await loadCardPayment(stripeAccountId, cardIntentId));
   if (!isCheckoutSessionId(sessionId)) return { state: "clear" };
   return stateOf(await loadSession(stripeAccountId, sessionId));
 }
@@ -86,6 +111,23 @@ export async function closePreviousCheckout(
   stripeAccountId: string,
   sessionId: string | null | undefined,
 ): Promise<PreviousCheckout> {
+  const cardIntentId = cardPaymentIntentId(sessionId);
+  if (cardIntentId) {
+    const intent = await loadCardPayment(stripeAccountId, cardIntentId);
+    if (!intent || intent.status === "canceled") return { state: "clear" };
+    const state = cardPaymentState(intent);
+    if (state.state !== "clear") return state;
+    try {
+      await getStripeClient().paymentIntents.cancel(cardIntentId, {}, { stripeAccount: stripeAccountId });
+      return { state: "clear" };
+    } catch (err) {
+      const latest = await loadCardPayment(stripeAccountId, cardIntentId);
+      if (!latest || latest.status === "canceled") return { state: "clear" };
+      const after = cardPaymentState(latest);
+      if (after.state !== "clear") return after;
+      throw err;
+    }
+  }
   if (!isCheckoutSessionId(sessionId)) return { state: "clear" };
   const session = await loadSession(stripeAccountId, sessionId);
   if (session?.status !== "open") return stateOf(session);

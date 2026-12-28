@@ -219,16 +219,17 @@ describe("money defect regressions", () => {
     assert.equal(visibleQuickBooksSyncStatus("failed", false), "failed");
   });
 
-  it("credit card buttons show the full charge, including tax on the fee", () => {
+  it("the card payment review shows the full charge, including tax on the fee", () => {
     assert.deepEqual(creditCardChargePreview(1000, 3, 6.25), { feeAmount: 30, feeTaxAmount: 1.88, total: 1031.88 });
     assert.deepEqual(creditCardChargePreview(1000, 3, null), { feeAmount: 30, feeTaxAmount: 0, total: 1030 });
     assert.deepEqual(creditCardChargePreview(0.5, 3, null), { feeAmount: 0.02, feeTaxAmount: 0, total: 0.52 });
     const shell = readFileSync(resolve("components/portal/payment-access-shell.tsx"), "utf8");
     const section = readFileSync(resolve("components/portal/payment-section.tsx"), "utf8");
-    assert.match(shell, /Credit card · \{formatCurrency\(creditCardTotal\)\}/);
-    assert.match(shell, /cardChoice === "credit_card" \? creditCardTotal : payableAmount/);
-    assert.match(section, /tax on fee \$\{formatMoney\(feeTaxAmount\)\}/);
-    assert.match(section, /formatMoney\(creditCardTotal\)/);
+    const form = readFileSync(resolve("components/portal/card-payment-form.tsx"), "utf8");
+    assert.match(shell, /Tax on the card fee is \$\{formatCurrency\(feeTaxAmount\)\}/);
+    assert.match(section, /Tax on the card fee is \$\{formatMoney\(feeTaxAmount\)\}/);
+    assert.match(form, /money\(review\.quote\.feeTaxAmount\)/);
+    assert.match(form, /Pay \$\{money\(review\.quote\.total\)\}/);
   });
 
   it("the invoice list and an invalid link do not name an unrelated invoice", () => {

@@ -1,24 +1,79 @@
 /**
- * The credit card page already includes the card fee, so nothing but a card may
- * pay it. Stripe's Link adds Bank and Klarna even when only "card" is requested.
+ * The card fee depends on the card the client actually enters. Only a card
+ * Stripe identifies as credit is charged it.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-const source = readFileSync("lib/stripe/checkout.ts", "utf8");
-const create = source.slice(source.indexOf("checkout.sessions.create("));
+import { DEFAULT_PAYMENT_FEES_PREFS, feeForCardFunding } from "@/lib/payments/method-fees";
 
-describe("credit card checkout", () => {
-  it("turns Link off when the client chose credit card", () => {
-    assert.match(
-      create,
-      /cardChoice === "credit_card"\s*\?\s*\{ wallet_options: \{ link: \{ display: "never" as const \} \} \}/,
-    );
+const checkout = readFileSync("lib/stripe/checkout.ts", "utf8");
+const card = readFileSync("lib/stripe/card-payment.ts", "utf8");
+const form = readFileSync("components/portal/card-payment-form.tsx", "utf8");
+
+const prefs = {
+  ...DEFAULT_PAYMENT_FEES_PREFS,
+  cardFeeEnabled: true,
+  cardFeePercent: 3,
+  cardFeeAcknowledgedAt: "2026-12-01T00:00:00Z",
+};
+
+describe("card fee on one-time payments", () => {
+  it("charges the fee on a credit card", () => {
+    assert.deepEqual(feeForCardFunding(prefs, 1000, "credit"), { feeAmount: 30, feeKind: "card", chargeTotal: 1030 });
   });
 
-  it("still asks Stripe for cards only, and keeps bank transfer as its own choice", () => {
-    assert.match(source, /cardChoice === "bank_transfer"\) \{\s*paymentMethodTypes = \["us_bank_account"\]/);
-    assert.match(source, /cardChoice === "credit_card" \|\| cardChoice === "debit_or_prepaid"\) \{\s*paymentMethodTypes = \["card"\]/);
+  it("charges no fee on debit, prepaid, or a card whose type is unknown", () => {
+    for (const funding of ["debit", "prepaid", "unknown", "", null, undefined]) {
+      assert.deepEqual(
+        feeForCardFunding(prefs, 1000, funding),
+        { feeAmount: 0, feeKind: null, chargeTotal: 1000 },
+        String(funding),
+      );
+    }
+  });
+
+  it("reads the card from Stripe and only charges the total the client saw", () => {
+    assert.match(card, /confirmationTokens\.retrieve\(/);
+    assert.match(card, /cardFundingFrom\(preview\.card\.funding\)/);
+    assert.match(card, /preview\?\.type !== "card"/);
+    assert.match(card, /payment_method_types: \["card"\]/);
+    const confirm = card.slice(card.indexOf("export async function confirmCardPayment"));
+    const check = confirm.indexOf("cents(Number(input.expectedTotal)) !== cents(quote.total)");
+    const claim = confirm.indexOf("CARD_PAYMENT_PREFIX}${intent.id}");
+    const charge = confirm.indexOf("paymentIntents.confirm(");
+    assert.ok(check > 0 && check < claim && claim < charge);
+    assert.ok(confirm.indexOf("closePreviousCheckout(") < confirm.indexOf("paymentIntents.create("));
+  });
+
+  it("no longer adds the card fee on Stripe's own page", () => {
+    const guard = checkout.indexOf('if (cardFeeApplies(prefs.paymentFees) && (!choiceProvided || cardChoice !== "bank_transfer"))');
+    assert.ok(guard > 0 && guard < checkout.indexOf("checkout.sessions.create("));
+    assert.match(checkout, /cardChoice === "bank_transfer"\) \{\s*paymentMethodTypes = \["us_bank_account"\]/);
+    assert.match(checkout, /cardChoice === "credit_card" \|\| cardChoice === "debit_or_prepaid"\) \{\s*paymentMethodTypes = \["card"\]/);
+  });
+
+  it("both client payment pages use the card check", () => {
+    for (const page of ["payment-access-shell", "payment-section"]) {
+      const source = readFileSync(`components/portal/${page}.tsx`, "utf8");
+      assert.match(source, /<CardPaymentForm/, page);
+      assert.doesNotMatch(source, /"credit_card"/, page);
+    }
+    assert.match(form, /paymentMethodTypes: \["card"\]/);
+    assert.match(form, /link: "never"/);
+  });
+
+  it("Sandbox builds include the Stripe publishable key the card form needs", () => {
+    const docker = readFileSync("Dockerfile", "utf8");
+    assert.match(docker, /ARG NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY/);
+    assert.match(docker, /"NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=\$\{NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY\}"/);
+    for (const workflow of ["deploy-sandbox", "build-sandbox-venue-image"]) {
+      assert.match(
+        readFileSync(`.github/workflows/${workflow}.yml`, "utf8"),
+        /--build-arg "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=/,
+        workflow,
+      );
+    }
   });
 });

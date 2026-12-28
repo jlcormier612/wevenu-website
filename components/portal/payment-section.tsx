@@ -22,6 +22,8 @@ import {
   portalInvoiceLabel,
 } from "@/lib/portal/payment-obligations";
 import { creditCardChargePreview } from "@/lib/payments/method-fees";
+import { CardPaymentForm } from "@/components/portal/card-payment-form";
+import { createPortal } from "react-dom";
 import { BankVerificationNotice, type PortalBankVerification } from "@/components/portal/bank-verification-notice";
 import { AutopayControls, AutopayOptIn, AutopayReplaceReturn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
 
@@ -340,27 +342,33 @@ function PayNowButton({
 }) {
   const [loading, setLoading] = React.useState(false);
   const [open, setOpen] = React.useState(false);
+  const [byCard, setByCard] = React.useState(false);
+  const [verifying, setVerifying] = React.useState(false);
   const feeOn = cardFeePercent != null && cardFeePercent > 0 && (installmentAmount ?? 0) > 0;
-  const { feeAmount, feeTaxAmount, total: creditCardTotal } = creditCardChargePreview(
+  const { feeTaxAmount } = creditCardChargePreview(
     installmentAmount ?? 0,
     feeOn ? cardFeePercent : null,
     feeTaxRatePercent,
   );
 
-  async function startCheckout(cardChoice: "credit_card" | "debit_or_prepaid" | "bank_transfer") {
+  function rememberBaseline() {
+    // Baseline for the return notice: Checkout redirect alone is not confirmation.
+    try {
+      const baseline: CheckoutBaseline = {
+        itemId,
+        paidTotal,
+        at: Date.now(),
+      };
+      sessionStorage.setItem(CHECKOUT_BASELINE_STORAGE_KEY, serializeCheckoutBaseline(baseline));
+    } catch {
+      // sessionStorage may be unavailable; return notice still stays confirming.
+    }
+  }
+
+  async function startCheckout(cardChoice: "debit_or_prepaid" | "bank_transfer") {
     setLoading(true);
     try {
-      // Baseline for the return notice: Checkout redirect alone is not confirmation.
-      try {
-        const baseline: CheckoutBaseline = {
-          itemId,
-          paidTotal,
-          at: Date.now(),
-        };
-        sessionStorage.setItem(CHECKOUT_BASELINE_STORAGE_KEY, serializeCheckoutBaseline(baseline));
-      } catch {
-        // sessionStorage may be unavailable; return notice still stays confirming.
-      }
+      rememberBaseline();
       const res = await fetch("/api/portal/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -395,7 +403,7 @@ function PayNowButton({
       {!open ? (
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => { setByCard(!acceptsBankTransfer); setOpen(true); }}
           disabled={loading}
           className="mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           style={{ background: SAGE }}
@@ -403,57 +411,69 @@ function PayNowButton({
           Pay now
         </button>
       ) : (
-        <div className="rounded-xl border border-border bg-card p-3 space-y-2 min-w-[16rem]">
-          <p className="text-xs text-muted-foreground">
-            Choose how you&apos;ll pay. Credit cards include a {cardFeePercent}% fee. Debit cards,
-            prepaid cards, and bank transfers do not.
-          </p>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void startCheckout("credit_card")}
-            className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted/40 disabled:opacity-50"
+        createPortal(
+          // Not a modal dialog: the bank's verification window must stay usable above it.
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Payment"
+            className={`fixed inset-0 z-[250] flex items-center justify-center bg-black/40 p-4 ${verifying ? "invisible" : ""}`}
           >
-            <span className="font-medium text-foreground">Credit card</span>
-            <span className="mt-0.5 block text-muted-foreground">
-              Installment {formatMoney(installmentAmount ?? 0)} + fee {formatMoney(feeAmount)}
-              {feeTaxAmount > 0 ? ` + tax on fee ${formatMoney(feeTaxAmount)}` : ""} ={" "}
-              {formatMoney(creditCardTotal)}
-            </span>
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void startCheckout("debit_or_prepaid")}
-            className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted/40 disabled:opacity-50"
-          >
-            <span className="font-medium text-foreground">Debit or prepaid card</span>
-            <span className="mt-0.5 block text-muted-foreground">
-              Installment only · {formatMoney(installmentAmount ?? 0)}
-            </span>
-          </button>
-          {acceptsBankTransfer ? (
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => void startCheckout("bank_transfer")}
-              className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted/40 disabled:opacity-50"
-            >
-              <span className="font-medium text-foreground">Bank transfer</span>
-              <span className="mt-0.5 block text-muted-foreground">
-                Installment only · {formatMoney(installmentAmount ?? 0)}
-              </span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="text-xs text-muted-foreground underline"
-            onClick={() => setOpen(false)}
-            disabled={loading}
-          >
-            Cancel
-          </button>
-        </div>
+            <div className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-lg border border-border bg-popover p-5 text-left text-sm text-popover-foreground shadow-lg">
+            <div className="space-y-1">
+              <p className="font-heading text-lg font-medium text-heading">Pay {formatMoney(installmentAmount ?? 0)}</p>
+              <p className="text-sm text-muted-foreground">
+                Credit cards include a {cardFeePercent}% fee. Debit cards, prepaid cards, and bank
+                transfers do not.
+                {feeTaxAmount > 0 ? ` Tax on the card fee is ${formatMoney(feeTaxAmount)}.` : ""}
+                {" "}You&apos;ll see your total before you pay.
+              </p>
+            </div>
+            {byCard ? (
+              <CardPaymentForm
+                token={token}
+                itemId={itemId}
+                enrollAutopay={enrollAutopay === true}
+                brand="var(--primary)"
+                onCancel={() => { setOpen(false); setByCard(false); }}
+                onPaid={rememberBaseline}
+                onVerifying={setVerifying}
+              />
+            ) : (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => setByCard(true)}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/40 disabled:opacity-50"
+                >
+                  Pay by card
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void startCheckout("bank_transfer")}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-muted/40 disabled:opacity-50"
+                >
+                  <span className="font-medium text-foreground">Bank transfer</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    Installment only · {formatMoney(installmentAmount ?? 0)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground underline"
+                  onClick={() => setOpen(false)}
+                  disabled={loading}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+            </div>
+          </div>,
+          document.body,
+        )
       )}
     </div>
   );
