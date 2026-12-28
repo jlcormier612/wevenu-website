@@ -14,7 +14,7 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { paymentAttentionReasons } from "@/lib/payments/attention-reasons";
-import { formatMoney } from "@/lib/payments/constants";
+import { formatMoney, planDisplayTotal } from "@/lib/payments/constants";
 import {
   PAYMENT_LIST_FILTERS,
   isPartiallyPaidSchedule,
@@ -151,7 +151,7 @@ export function PaymentScheduleList({
                       </p>
                     ))}
                   </TableCell>
-                  <TableCell className="text-sm font-medium">{formatMoney(s.totalAmount)}</TableCell>
+                  <TableCell className="text-sm font-medium">{formatMoney(planDisplayTotal(s, s.scheduleStatus))}</TableCell>
                   <TableCell className="text-sm text-success font-medium">{formatMoney(s.totalPaid)}</TableCell>
                   <TableCell className={`text-sm font-medium ${s.balance > 0 ? "text-foreground" : "text-success"}`}>
                     {s.overpaid > 0.009

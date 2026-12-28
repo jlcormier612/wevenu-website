@@ -125,6 +125,16 @@ export function planClosedByPaidInvoice(
   );
 }
 
+/** The total to show for a plan. A closed plan shows what the invoice came to. */
+export function planDisplayTotal(
+  schedule: Pick<PaymentSchedule, "totalAmount" | "invoiceStatus" | "invoiceTotal">,
+  scheduleStatus: PaymentScheduleStatus,
+): number {
+  return schedule.invoiceStatus === "paid" && scheduleStatus === "complete" && schedule.invoiceTotal != null
+    ? schedule.invoiceTotal
+    : schedule.totalAmount;
+}
+
 /** Derive the schedule-level status from its line items. `today` is the venue's date. */
 export function deriveScheduleStatus(
   items: PaymentLineItem[],

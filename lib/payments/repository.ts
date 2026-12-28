@@ -31,7 +31,7 @@ type ScheduleRow = {
     exclude_from_business_reporting?: boolean;
   } | null;
   events?: { event_date: string | null; booked_at: string | null } | null;
-  invoices?: { status: string; balance_due?: number | null } | null;
+  invoices?: { status: string; total?: number | null; balance_due?: number | null } | null;
 };
 
 type ItemRow = {
@@ -71,6 +71,7 @@ function mapSchedule(r: ScheduleRow): PaymentSchedule {
     id: r.id, venueId: r.venue_id, clientId: r.client_id, eventId: r.event_id,
     invoiceId: r.invoice_id,
     invoiceStatus: r.invoices?.status ?? null,
+    invoiceTotal: r.invoices?.total != null ? Number(r.invoices.total) : null,
     invoiceBalanceDue: r.invoices?.balance_due != null ? Number(r.invoices.balance_due) : null,
     title: r.title, totalAmount: Number(r.total_amount), currency: r.currency, notes: r.notes,
     acknowledgedInvoiceTotal: r.acknowledged_invoice_total != null ? Number(r.acknowledged_invoice_total) : null,
@@ -110,7 +111,7 @@ function mapItem(r: ItemRow): PaymentLineItem {
 
 export async function getSchedules(client: DbClient, venueId: string): Promise<PaymentSchedule[]> {
   const { data, error } = await client.from("payment_schedules")
-    .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at), invoices!payment_schedules_invoice_id_fkey(status, balance_due)")
+    .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at), invoices!payment_schedules_invoice_id_fkey(status, total, balance_due)")
     .eq("venue_id", venueId).order("created_at", { ascending: false });
   if (error) throw error;
   return (data as unknown as ScheduleRow[]).map(mapSchedule);
@@ -181,7 +182,7 @@ export async function getSchedule(
 ): Promise<PaymentScheduleWithDetails | null> {
   const [sRes, iRes, aRes] = await Promise.all([
     client.from("payment_schedules")
-      .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at), invoices!payment_schedules_invoice_id_fkey(status, balance_due)")
+      .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at), invoices!payment_schedules_invoice_id_fkey(status, total, balance_due)")
       .eq("id", id).eq("venue_id", venueId).maybeSingle<ScheduleRow>(),
     client.from("payment_line_items").select("*")
       .eq("schedule_id", id).eq("venue_id", venueId)

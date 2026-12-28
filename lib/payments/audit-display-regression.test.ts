@@ -1,7 +1,7 @@
 /** The payment problems found in the December 28 audit, each reproduced from its test record. */
 import { describeExperience, experienceBadgeLabel } from "@/lib/document-workspace/experience";
 import { pickProcessingInvoices } from "@/lib/document-workspace/invoice-processing";
-import { planClosedByPaidInvoice } from "@/lib/payments/constants";
+import { planClosedByPaidInvoice, planDisplayTotal } from "@/lib/payments/constants";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
@@ -116,6 +116,11 @@ describe("December 28 payment audit", () => {
     assert.equal(planClosedByPaidInvoice(paid, [{ status: "processing" }]), false);
     assert.equal(planClosedByPaidInvoice({ status: "partially_paid", balanceDue: 5 }, []), false);
     assert.equal(planClosedByPaidInvoice(null, []), false);
+    const plan20 = { totalAmount: 20, invoiceStatus: "paid", invoiceTotal: 16 };
+    assert.equal(planDisplayTotal(plan20, "complete"), 16);
+    assert.equal(planDisplayTotal(plan20, "processing"), 20);
+    assert.equal(planDisplayTotal({ ...plan20, invoiceStatus: "sent" }, "attention"), 20);
+    assert.match(read("components/payments/payment-schedule-list.tsx"), /planDisplayTotal\(s, s\.scheduleStatus\)/);
     const plan = read("components/payments/payment-schedule-detail.tsx");
     assert.match(plan, /invoice && !planClosed && !planTotalsReconcile/);
     assert.match(read("components/invoices/invoice-detail.tsx"), /&& !planClosedByPaidInvoice\(/);

@@ -32,6 +32,7 @@ export type PaymentSchedule = {
   eventId: string | null;
   invoiceId: string | null;   // links schedule to its source invoice (Sprint 22)
   invoiceStatus?: string | null;
+  invoiceTotal?: number | null;
   invoiceBalanceDue?: number | null;
   title: string;
   totalAmount: number;

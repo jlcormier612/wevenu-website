@@ -65,6 +65,7 @@ import {
   paymentPlanBalance,
   paymentPlanReviewStatus,
   planClosedByPaidInvoice,
+  planDisplayTotal,
 } from "@/lib/payments/constants";
 import type {
   LineItemInput,
@@ -936,7 +937,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           <div className="grid grid-cols-3 gap-4 text-center sm:text-left sm:grid-cols-3">
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wide">Total</p>
-              <p className="text-xl font-semibold text-heading">{formatMoney(planClosed && invoice ? invoice.total : schedule.totalAmount)}</p>
+              <p className="text-xl font-semibold text-heading">{formatMoney(planDisplayTotal(schedule, schedule.scheduleStatus))}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wide">Paid</p>
