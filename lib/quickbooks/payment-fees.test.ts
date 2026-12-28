@@ -156,6 +156,35 @@ describe("payment fees in QuickBooks", () => {
     assert.equal(row.quickbooks_fees_status, "done");
   });
 
+  it("the payment, its fee and Stripe's charge carry the day the venue received it", async () => {
+    // 8:40 PM on Dec 20 in New York.
+    start(payment({ paid_at: "2026-12-21T01:40:00.000+00:00" }));
+    tables.venues![0]!.timezone = "America/New_York";
+    assert.equal((await syncPaymentWithFees(VENUE, ITEM, charge)).ok, true);
+    for (const entity of ["Payment", "SalesReceipt", "Purchase"]) {
+      assert.equal(docs(entity)[0]!.TxnDate, "2026-12-20", entity);
+    }
+  });
+
+  it("a payment recorded by hand keeps the date that was entered", async () => {
+    start(payment({
+      paid_at: "2026-12-15T00:00:00+00:00", stripe_payment_intent_id: null, method_fee_kind: "venmo_zelle",
+    }));
+    tables.venues![0]!.timezone = "America/Los_Angeles";
+    assert.equal((await syncPaymentWithFees(VENUE, ITEM, charge)).ok, true);
+    assert.equal(docs("Payment")[0]!.TxnDate, "2026-12-15");
+    assert.equal(docs("SalesReceipt")[0]!.TxnDate, "2026-12-15");
+  });
+
+  it("a refund leaves the payment's date alone", async () => {
+    const row = start(payment({ paid_at: "2026-12-20T15:00:00+00:00" }));
+    await syncPaymentWithFees(VENUE, ITEM, charge);
+    Object.assign(row, { refunded_amount: 200, method_fee_refunded_amount: 6 });
+    assert.equal((await syncRefundWithFees(VENUE, ITEM, charge)).ok, true);
+    assert.equal(docs("Payment")[0]!.TxnDate, "2026-12-20");
+    assert.equal(docs("SalesReceipt")[0]!.TxnDate, "2026-12-20");
+  });
+
   it("tax on the fee is recorded as tax, not income", async () => {
     start(payment({ method_fee_tax_amount: 2.4 }));
     assert.equal((await syncPaymentWithFees(VENUE, ITEM, charge)).ok, true);
