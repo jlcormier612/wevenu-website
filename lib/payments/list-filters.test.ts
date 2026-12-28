@@ -133,6 +133,21 @@ describe("payment list filters", () => {
     }
   });
 
+  it("a partly paid installment past its date needs attention, until nothing is owed", () => {
+    const line = { status: "partially_paid", amount: 10, paidAmount: 4, dueDate: "2026-12-14" };
+    const status = (overrides: object, invoice = "partially_paid") =>
+      deriveScheduleStatus([{ ...line, ...overrides }] as never, invoice, TODAY);
+    assert.equal(status({}), "attention");
+    assert.equal(status({ dueDate: TODAY }), "on_track");
+    assert.equal(status({ dueDate: null }), "on_track");
+    assert.equal(status({}, "paid"), "on_track");
+    assert.equal(status({}, "void"), "voided");
+    // The list, the plan page and the menu badge must agree.
+    assert.match(readFileSync("lib/payments/service.ts", "utf8"), /deriveScheduleStatus\(items, s\.invoiceStatus, today\)/);
+    assert.match(readFileSync("lib/payments/service.ts", "utf8"), /repo\.getSchedule\(supabase, venue\.id, id, venueToday\(venue\.timezone\)\)/);
+    assert.match(readFileSync("lib/navigation/attention-service.ts", "utf8"), /isInstallmentOverdue\(/);
+  });
+
   it("the plan and invoice screens show no next payment once voided", () => {
     const detail = readFileSync("components/payments/payment-schedule-detail.tsx", "utf8");
     assert.match(detail, /\{!invoiceVoid && \(\(\) => \{\s*const next = items/);

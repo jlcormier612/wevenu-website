@@ -11,6 +11,7 @@ import {
   updateInvoiceStatus,
 } from "@/lib/invoices/service";
 import * as repo from "@/lib/payments/repository";
+import { feeReturnedWithRefund, roundMoney } from "@/lib/payments/collectible";
 import { computePaymentsReadiness } from "@/lib/readiness/compute";
 import type { Invoice } from "@/lib/invoices/types";
 import {
@@ -20,6 +21,8 @@ import {
 import {
   computeTotalPaid,
   deriveScheduleStatus,
+  isInstallmentOverdue,
+  refundActivityTitle,
   paymentPlanOverview,
   SCHEDULE_PRESETS,
 } from "@/lib/payments/constants";
@@ -87,10 +90,11 @@ export async function getPaymentSchedules(): Promise<PaymentScheduleSummary[]> {
     repo.getSchedules(supabase, venue.id),
     repo.getAllLineItems(supabase, venue.id),
   ]);
+  const today = venueToday(venue.timezone);
   return schedules.map((s) => {
     const items = allItems.filter((i) => i.scheduleId === s.id);
     const totalPaid = computeTotalPaid(items);
-    const overdueCount = items.filter((i) => i.status === "overdue").length;
+    const overdueCount = items.filter((i) => isInstallmentOverdue(i, s.invoiceStatus, today)).length;
     return {
       ...s,
       totalPaid,
@@ -99,7 +103,7 @@ export async function getPaymentSchedules(): Promise<PaymentScheduleSummary[]> {
       refundedCount: items.filter((i) => i.status === "refunded").length,
       partiallyRefundedCount: items.filter((i) => i.status === "partially_refunded").length,
       pendingCount: items.filter((i) => i.status === "pending").length,
-      scheduleStatus: deriveScheduleStatus(items, s.invoiceStatus),
+      scheduleStatus: deriveScheduleStatus(items, s.invoiceStatus, today),
       overpaid: s.invoiceStatus === "void" ? 0 : Math.max(0, Math.round((totalPaid - s.totalAmount) * 100) / 100),
     } as PaymentScheduleSummary;
   });
@@ -112,7 +116,7 @@ export async function getPaymentSchedule(id: string): Promise<PaymentScheduleWit
   const supabase = await createClient();
   // Auto-mark overdue items for this venue before fetching
   await supabase.rpc("mark_overdue_payments", { p_venue_id: venue.id });
-  return repo.getSchedule(supabase, venue.id, id);
+  return repo.getSchedule(supabase, venue.id, id, venueToday(venue.timezone));
 }
 
 /** Upcoming payments across all schedules — for the dashboard. */
@@ -948,13 +952,14 @@ export async function refundLineItem_(
     // stripe_payment_intent_id) keeps TR-M3's original ledger-only path,
     // untouched.
     const { data: itemRow } = await supabase.from("payment_line_items")
-      .select("stripe_payment_intent_id, paid_amount, amount, refunded_amount, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount, status")
+      .select("stripe_payment_intent_id, paid_amount, amount, refunded_amount, method_fee_kind, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount, status")
       .eq("id", itemId).eq("venue_id", venueId)
       .maybeSingle<{
         stripe_payment_intent_id: string | null;
         paid_amount: number | null;
         amount: number;
         refunded_amount: number | null;
+        method_fee_kind: string | null;
         method_fee_amount: number | null;
         method_fee_refunded_amount: number | null;
         method_fee_tax_amount: number | null;
@@ -965,18 +970,16 @@ export async function refundLineItem_(
 
     const collected = itemRow.paid_amount != null ? Number(itemRow.paid_amount) : Number(itemRow.amount);
     const alreadyRefunded = Number(itemRow.refunded_amount ?? 0);
-    const wouldFullyRefund = alreadyRefunded + refundAmount >= collected - 0.001;
-    const feeLeft = Math.max(
-      0,
-      Number(itemRow.method_fee_amount ?? 0) - Number(itemRow.method_fee_refunded_amount ?? 0),
-    );
-    const feeWithThisRefund = wouldFullyRefund ? feeLeft : 0;
-    const feeTaxLeft = Math.max(
-      0,
-      Number(itemRow.method_fee_tax_amount ?? 0) - Number(itemRow.method_fee_tax_refunded_amount ?? 0),
-    );
-    const feeTaxWithThisRefund = wouldFullyRefund ? feeTaxLeft : 0;
-    const stripeRefundTotal = Math.round((refundAmount + feeWithThisRefund + feeTaxWithThisRefund) * 100) / 100;
+    const feeReturned = feeReturnedWithRefund({
+      collected,
+      refundedTotal: alreadyRefunded + refundAmount,
+      feeKind: itemRow.method_fee_kind,
+      fee: Number(itemRow.method_fee_amount ?? 0),
+      feeRefunded: Number(itemRow.method_fee_refunded_amount ?? 0),
+      feeTax: Number(itemRow.method_fee_tax_amount ?? 0),
+      feeTaxRefunded: Number(itemRow.method_fee_tax_refunded_amount ?? 0),
+    });
+    const stripeRefundTotal = roundMoney(refundAmount + feeReturned.fee + feeReturned.feeTax);
 
     // Read before any money moves, so nothing can fail between Stripe and the ledger.
     const { data: sch } = await supabase.from("payment_schedules")
@@ -1002,12 +1005,9 @@ export async function refundLineItem_(
     const outcome = await repo.refundLineItem(supabase, venueId, itemId, refundAmount, reason);
     if (!outcome.ok) return { ok: false, message: outcome.message } as PaymentActionResult;
 
-    const activityAmount = outcome.stripeRefundTotal;
     await repo.insertPaymentActivity(supabase, venueId, scheduleId,
       outcome.newStatus === "refunded" ? "refunded" : "partially_refunded",
-      outcome.feeRefundedNow > 0
-        ? `Refund issued: $${activityAmount.toLocaleString()} (includes $${outcome.feeRefundedNow.toLocaleString()} payment fee)`
-        : `Refund issued: $${refundAmount.toLocaleString()}`,
+      refundActivityTitle(outcome),
       reason?.trim() || undefined);
     // Payload uses cumulative refunded total so successive partials enqueue
     // distinct work; syncRefund still reads the latest ledger at dispatch.

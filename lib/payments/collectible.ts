@@ -82,20 +82,76 @@ export function staffCollectionBlockedMessage(invoiceStatus: string | null | und
   return null;
 }
 
+type CollectedFee = {
+  feeKind?: string | null;
+  fee: number;
+  feeRefunded: number;
+  feeTax: number;
+  feeTaxRefunded: number;
+};
+
+function amountLeft(collected: number, refunded: number): number {
+  return Math.max(0, roundMoney(collected - refunded));
+}
+
 /**
- * How much of a refund made in Stripe still has to be recorded against the
- * installment. Stripe's total includes any card fee and fee tax given back;
- * the installment only ever records what was collected toward the invoice.
+ * The payment fee, and its tax, that go back with a refund. Card rules require
+ * a partial refund to return a matching share of a card fee. Shares are taken
+ * from the running total, so several partial refunds return exactly the fee.
+ * A Venmo / Zelle fee goes back only with a full refund.
  */
-export function installmentRefundFromStripe(input: {
+export function feeReturnedWithRefund(input: CollectedFee & {
+  collected: number;
+  /** Refunded toward the invoice so far, including this refund. */
+  refundedTotal: number;
+}): { fee: number; feeTax: number } {
+  const full = input.refundedTotal >= input.collected - 0.001;
+  const share = full ? 1 : input.feeKind === "venmo_zelle" ? 0 : input.refundedTotal / input.collected;
+  return {
+    fee: amountLeft(roundMoney(input.fee * share), input.feeRefunded),
+    feeTax: amountLeft(roundMoney(input.feeTax * share), input.feeTaxRefunded),
+  };
+}
+
+/**
+ * Splits a refund made in Stripe that isn't on record yet. Stripe only reports
+ * one total, which covers the installment, its card fee and the fee's tax. The
+ * three parts always add up to what Stripe returned, so a repeated notice
+ * finds nothing left to record.
+ */
+export function installmentRefundFromStripe(input: CollectedFee & {
   stripeRefundedTotal: number;
   collected: number;
   refunded: number;
-  feeRefunded: number;
-  feeTaxRefunded: number;
-}): number {
-  const recorded = input.refunded + input.feeRefunded + input.feeTaxRefunded;
-  const added = Math.round((input.stripeRefundedTotal - recorded) * 100) / 100;
-  const refundable = Math.round((input.collected - input.refunded) * 100) / 100;
-  return Math.max(0, Math.min(added, refundable));
+}): { amount: number; fee: number; feeTax: number } {
+  const added = roundMoney(
+    input.stripeRefundedTotal - input.refunded - input.feeRefunded - input.feeTaxRefunded,
+  );
+  const refundable = amountLeft(input.collected, input.refunded);
+  const feeLeft = amountLeft(input.fee, input.feeRefunded);
+  const feeTaxLeft = amountLeft(input.feeTax, input.feeTaxRefunded);
+  if (!(added > 0) || !(refundable > 0)) return { amount: 0, fee: 0, feeTax: 0 };
+  if (added >= roundMoney(refundable + feeLeft + feeTaxLeft)) {
+    return { amount: refundable, fee: feeLeft, feeTax: feeTaxLeft };
+  }
+
+  const share = input.feeKind === "venmo_zelle"
+    ? 0
+    : input.stripeRefundedTotal / (input.collected + input.fee + input.feeTax);
+  let fee = amountLeft(roundMoney(input.fee * share), input.feeRefunded);
+  let feeTax = amountLeft(roundMoney(input.feeTax * share), input.feeTaxRefunded);
+  let amount = roundMoney(added - fee - feeTax);
+  if (amount <= 0) {
+    amount = Math.min(added, refundable);
+    fee = 0;
+    feeTax = 0;
+  }
+  if (amount > refundable) {
+    const extra = roundMoney(amount - refundable);
+    const toFee = Math.min(extra, amountLeft(feeLeft, fee));
+    amount = refundable;
+    fee = roundMoney(fee + toFee);
+    feeTax = roundMoney(feeTax + extra - toFee);
+  }
+  return { amount, fee, feeTax };
 }

@@ -67,6 +67,13 @@ function quickBooks(url: URL, init?: RequestInit): Response {
     Object.assign(doc, { TotalAmt: 0, Line: [] });
     return json({ [entity]: doc });
   }
+  if (body.Id) {
+    const doc = docs(entity).find((row) => row.Id === body.Id)!;
+    const tax = Number((body.TxnTaxDetail as { TotalTax?: number } | undefined)?.TotalTax ?? 0);
+    const total = (body.Line as { Amount: number }[]).reduce((sum, line) => sum + line.Amount, tax);
+    Object.assign(doc, body, { TotalAmt: Math.round(total * 100) / 100 });
+    return json({ [entity]: doc });
+  }
   if (failNext === entity) {
     failNext = null;
     return json({ Fault: {} }, 503);
@@ -183,12 +190,32 @@ describe("payment fees in QuickBooks", () => {
     assert.equal(docs("Purchase")[0]!.TotalAmt, 30.17);
   });
 
-  it("a partial refund leaves the fee alone", async () => {
+  it("a partial refund lowers the fee to what the venue kept, and repeating it changes nothing", async () => {
+    const row = start(payment({ method_fee_tax_amount: 2.4 }));
+    await syncPaymentWithFees(VENUE, ITEM, charge);
+    Object.assign(row, { refunded_amount: 200, method_fee_refunded_amount: 6, method_fee_tax_refunded_amount: 0.48 });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await syncRefundWithFees(VENUE, ITEM, charge);
+      assert.equal(result.ok, true, JSON.stringify(result));
+      assert.equal(docs("Payment")[0]!.TotalAmt, 800);
+      assert.equal(docs("SalesReceipt").length, 1);
+      assert.equal(docs("SalesReceipt")[0]!.TotalAmt, 25.92);
+      assert.equal((docs("SalesReceipt")[0]!.Line as { Amount: number }[])[0]!.Amount, 24);
+      assert.equal(docs("Purchase")[0]!.TotalAmt, 30.17);
+    }
+  });
+
+  it("a refund before the receipt's id was saved still corrects that receipt", async () => {
     const row = start();
     await syncPaymentWithFees(VENUE, ITEM, charge);
-    row.refunded_amount = 200;
-    await syncRefundWithFees(VENUE, ITEM, charge);
-    assert.equal(docs("SalesReceipt")[0]!.TotalAmt, 30);
+    Object.assign(row, {
+      quickbooks_fee_receipt_id: null, quickbooks_fees_status: "pending",
+      refunded_amount: 200, method_fee_refunded_amount: 6,
+    });
+    const result = await syncRefundWithFees(VENUE, ITEM, charge);
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(docs("SalesReceipt").length, 1);
+    assert.equal(docs("SalesReceipt")[0]!.TotalAmt, 24);
   });
 
   it("a payment recorded by hand has no Stripe entries", async () => {

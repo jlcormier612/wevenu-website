@@ -71,6 +71,7 @@ import type {
   PaymentObligationKind,
   PaymentScheduleWithDetails,
 } from "@/lib/payments/types";
+import { feeReturnedWithRefund } from "@/lib/payments/collectible";
 import type { Invoice } from "@/lib/invoices/types";
 import { formatCurrency } from "@/lib/invoices/constants";
 import { InvoiceActivityHistory } from "@/components/invoices/invoice-activity-history";
@@ -298,6 +299,16 @@ function RefundForm({
   const [reason, setReason] = React.useState("");
   const parsed = parseFloat(amount);
   const valid = !Number.isNaN(parsed) && parsed > 0 && parsed <= refundable + 0.001;
+  const returned = feeReturnedWithRefund({
+    collected,
+    refundedTotal: (item.refundedAmount ?? 0) + (valid ? parsed : 0),
+    feeKind: item.methodFeeKind,
+    fee: item.methodFeeAmount,
+    feeRefunded: item.methodFeeRefundedAmount,
+    feeTax: item.methodFeeTaxAmount ?? 0,
+    feeTaxRefunded: item.methodFeeTaxRefundedAmount ?? 0,
+  });
+  const feeBack = returned.fee + returned.feeTax;
   const asksIfOwed = onInvoice && !(valid && parsed <= overpaid + 0.001);
 
   return (
@@ -337,6 +348,12 @@ function RefundForm({
           <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Cancellation, overpayment…" />
         </div>
       </div>
+      {valid && feeBack > 0 && (
+        <p className="text-xs text-foreground" data-testid="refund-fee-note">
+          The client also gets back {formatMoney(feeBack)} of the {item.methodFeeKind === "venmo_zelle" ? "Venmo / Zelle" : "card"} fee
+          {returned.feeTax > 0 ? " and its tax" : ""}, for {formatMoney(parsed + feeBack)} in total.
+        </p>
+      )}
       <div className="flex items-center justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={pending}>Cancel</Button>
         <Button type="button" size="sm" variant="destructive" disabled={!valid || pending || (asksIfOwed && stillOwed === null)}

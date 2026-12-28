@@ -10,7 +10,8 @@ import type {
   PaymentSchedule,
   PaymentScheduleWithDetails,
 } from "@/lib/payments/types";
-import { computeTotalPaid, deriveScheduleStatus, isRefundableStatus, REFUNDABLE_STATUSES } from "@/lib/payments/constants";
+import { feeReturnedWithRefund, roundMoney } from "@/lib/payments/collectible";
+import { computeTotalPaid, deriveScheduleStatus, isInstallmentOverdue, isRefundableStatus, REFUNDABLE_STATUSES } from "@/lib/payments/constants";
 import {
   computeInvoiceBalanceDue,
   computeNetPaid,
@@ -170,7 +171,13 @@ export async function getLineItemsForDashboardBriefing(
   }));
 }
 
-export async function getSchedule(client: DbClient, venueId: string, id: string): Promise<PaymentScheduleWithDetails | null> {
+export async function getSchedule(
+  client: DbClient,
+  venueId: string,
+  id: string,
+  /** The venue's date, so a partly paid installment can read as overdue. */
+  today?: string,
+): Promise<PaymentScheduleWithDetails | null> {
   const [sRes, iRes, aRes] = await Promise.all([
     client.from("payment_schedules")
       .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at), invoices!payment_schedules_invoice_id_fkey(status)")
@@ -198,8 +205,8 @@ export async function getSchedule(client: DbClient, venueId: string, id: string)
     activities,
     totalPaid,
     balance: schedule.invoiceStatus === "void" ? 0 : schedule.totalAmount - totalPaid,
-    overdueCount: lineItems.filter((i) => i.status === "overdue").length,
-    scheduleStatus: deriveScheduleStatus(lineItems, schedule.invoiceStatus),
+    overdueCount: lineItems.filter((i) => isInstallmentOverdue(i, schedule.invoiceStatus, today)).length,
+    scheduleStatus: deriveScheduleStatus(lineItems, schedule.invoiceStatus, today),
   };
 }
 
@@ -726,6 +733,9 @@ export async function reconcileInvoiceBalance(client: DbClient, venueId: string,
  * 'partially_refunded' — reconcileInvoiceBalance treats both net of
  * refunded_amount (and subtracts cancelled plan commitments), so the invoice
  * balance updates correctly without a separate code path.
+ *
+ * The payment fee comes back with it (feeReturnedWithRefund), unless Stripe
+ * already returned the money and `feeReturned` says how it was split.
  */
 export async function refundLineItem(
   client: DbClient,
@@ -733,6 +743,7 @@ export async function refundLineItem(
   itemId: string,
   refundAmount: number,
   reason?: string,
+  feeReturned?: { fee: number; feeTax: number },
 ): Promise<
   | {
       ok: true;
@@ -740,18 +751,20 @@ export async function refundLineItem(
       newRefundedTotal: number;
       paidAmount: number;
       feeRefundedNow: number;
+      feeTaxRefundedNow: number;
       stripeRefundTotal: number;
     }
   | { ok: false; message: string }
 > {
   const { data: item } = await client.from("payment_line_items")
-    .select("status, paid_amount, amount, refunded_amount, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount")
+    .select("status, paid_amount, amount, refunded_amount, method_fee_kind, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount")
     .eq("id", itemId).eq("venue_id", venueId)
     .maybeSingle<{
       status: string;
       paid_amount: number | null;
       amount: number;
       refunded_amount: number | null;
+      method_fee_kind: string | null;
       method_fee_amount: number | null;
       method_fee_refunded_amount: number | null;
       method_fee_tax_amount: number | null;
@@ -767,18 +780,20 @@ export async function refundLineItem(
   if (!(refundAmount > 0) || refundAmount > refundable + 0.001) {
     return { ok: false, message: `Refund amount must be between $0.01 and $${refundable.toFixed(2)}.` };
   }
-  const newRefundedTotal = alreadyRefunded + refundAmount;
+  const newRefundedTotal = roundMoney(alreadyRefunded + refundAmount);
   const newStatus: PaymentLineItem["status"] = newRefundedTotal >= collected - 0.001 ? "refunded" : "partially_refunded";
-  // Full refund of the installment returns the remaining method fee with it.
-  const feeCollected = Math.max(0, Number(item.method_fee_amount ?? 0));
   const feeAlreadyRefunded = Math.max(0, Number(item.method_fee_refunded_amount ?? 0));
-  const feeRefundable = Math.max(0, feeCollected - feeAlreadyRefunded);
-  const feeRefundedNow = newStatus === "refunded" ? feeRefundable : 0;
-  const feeTaxCollected = Math.max(0, Number(item.method_fee_tax_amount ?? 0));
   const feeTaxAlreadyRefunded = Math.max(0, Number(item.method_fee_tax_refunded_amount ?? 0));
-  const feeTaxRefundable = Math.max(0, feeTaxCollected - feeTaxAlreadyRefunded);
-  const feeTaxRefundedNow = newStatus === "refunded" ? feeTaxRefundable : 0;
-  const stripeRefundTotal = Math.round((refundAmount + feeRefundedNow + feeTaxRefundedNow) * 100) / 100;
+  const { fee: feeRefundedNow, feeTax: feeTaxRefundedNow } = feeReturned ?? feeReturnedWithRefund({
+    collected,
+    refundedTotal: newRefundedTotal,
+    feeKind: item.method_fee_kind,
+    fee: Number(item.method_fee_amount ?? 0),
+    feeRefunded: feeAlreadyRefunded,
+    feeTax: Number(item.method_fee_tax_amount ?? 0),
+    feeTaxRefunded: feeTaxAlreadyRefunded,
+  });
+  const stripeRefundTotal = roundMoney(refundAmount + feeRefundedNow + feeTaxRefundedNow);
   // Conditional update: refuse if another refund landed between read and write
   // so two concurrent refunds cannot silently overwrite each other's total.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -789,10 +804,10 @@ export async function refundLineItem(
       refunded_at: new Date().toISOString(),
       refund_reason: reason?.trim() || null,
       ...(feeRefundedNow > 0
-        ? { method_fee_refunded_amount: feeAlreadyRefunded + feeRefundedNow }
+        ? { method_fee_refunded_amount: roundMoney(feeAlreadyRefunded + feeRefundedNow) }
         : {}),
       ...(feeTaxRefundedNow > 0
-        ? { method_fee_tax_refunded_amount: feeTaxAlreadyRefunded + feeTaxRefundedNow }
+        ? { method_fee_tax_refunded_amount: roundMoney(feeTaxAlreadyRefunded + feeTaxRefundedNow) }
         : {}),
     })
     .eq("id", itemId).eq("venue_id", venueId)
@@ -820,6 +835,7 @@ export async function refundLineItem(
     newRefundedTotal,
     paidAmount: collected,
     feeRefundedNow,
+    feeTaxRefundedNow,
     stripeRefundTotal,
   };
 }
