@@ -14,9 +14,10 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { paymentAttentionReasons } from "@/lib/payments/attention-reasons";
-import { formatMoney } from "@/lib/payments/constants";
+import { formatMoney, planDisplayTotal } from "@/lib/payments/constants";
 import {
   PAYMENT_LIST_FILTERS,
+  isPartiallyPaidSchedule,
   parsePaymentListFilter,
   paymentMatchesListFilter,
   paymentMatchesListSearch,
@@ -142,7 +143,7 @@ export function PaymentScheduleList({
                     <p className="text-xs text-muted-foreground">
                       {paymentScheduleListSecondaryLine(s)}
                     </p>
-                    {s.scheduleStatus !== "voided" && paymentAttentionReasons(s)
+                    {s.scheduleStatus === "attention" && paymentAttentionReasons(s)
                       .filter((reason) => !reason.includes("overdue"))
                       .map((reason) => (
                       <p key={reason} className="text-xs font-medium text-destructive mt-0.5">
@@ -150,7 +151,7 @@ export function PaymentScheduleList({
                       </p>
                     ))}
                   </TableCell>
-                  <TableCell className="text-sm font-medium">{formatMoney(s.totalAmount)}</TableCell>
+                  <TableCell className="text-sm font-medium">{formatMoney(planDisplayTotal(s, s.scheduleStatus))}</TableCell>
                   <TableCell className="text-sm text-success font-medium">{formatMoney(s.totalPaid)}</TableCell>
                   <TableCell className={`text-sm font-medium ${s.balance > 0 ? "text-foreground" : "text-success"}`}>
                     {s.overpaid > 0.009
@@ -160,7 +161,7 @@ export function PaymentScheduleList({
                   <TableCell>
                     {s.overpaid > 0.009
                       ? <span className="text-sm font-medium text-heading">Overpaid</span>
-                      : <ScheduleStatusBadge status={s.scheduleStatus} />}
+                      : <ScheduleStatusBadge status={s.scheduleStatus} partiallyPaid={isPartiallyPaidSchedule(s)} />}
                   </TableCell>
                   <TableCell>
                     <Button variant="ghost" size="sm" render={<Link href={`/payments/${s.id}`} />}>View →</Button>

@@ -17,13 +17,18 @@ export function PaymentStatusBadge({ status }: { status: PaymentItemStatus }) {
   return <Badge variant={VARIANT[status]}>{STATUS_LABEL[status]}</Badge>;
 }
 
-export function ScheduleStatusBadge({ status }: {
+export function ScheduleStatusBadge({ status, partiallyPaid = false }: {
   status: PaymentScheduleStatus;
+  /** Money received and a balance left. Matches the Partially Paid filter. */
+  partiallyPaid?: boolean;
 }) {
   const map: Record<string, { label: string; variant: BadgeVariant }> = {
     complete:    { label: "Paid in Full", variant: "success" },
     attention:   { label: "Needs Attention", variant: "destructive" },
-    on_track:    { label: "On Track", variant: "default" },
+    processing:  { label: "Payment Processing", variant: "default" },
+    on_track:    partiallyPaid
+      ? { label: "Partially Paid", variant: "warning" }
+      : { label: "On Track", variant: "default" },
     no_payments: { label: "No Payments", variant: "muted" },
     voided:      { label: "Voided", variant: "outline" },
   };

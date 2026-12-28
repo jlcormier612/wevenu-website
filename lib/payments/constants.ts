@@ -109,6 +109,32 @@ export function paymentPlanBalance(
   return Math.round(Math.min(balance, Math.max(0, invoiceBalanceDue)) * 100) / 100;
 }
 
+/**
+ * A paid invoice closes its plan: nothing is left to collect, so a plan whose
+ * installments still add up to an older total is history, not a problem.
+ */
+export function planClosedByPaidInvoice(
+  invoice: { status: string; balanceDue: number } | null | undefined,
+  lines: readonly { status: string }[],
+): boolean {
+  return Boolean(
+    invoice
+    && invoice.status === "paid"
+    && invoice.balanceDue <= 0.009
+    && !lines.some((line) => line.status === "processing"),
+  );
+}
+
+/** The total to show for a plan. A closed plan shows what the invoice came to. */
+export function planDisplayTotal(
+  schedule: Pick<PaymentSchedule, "totalAmount" | "invoiceStatus" | "invoiceTotal">,
+  scheduleStatus: PaymentScheduleStatus,
+): number {
+  return schedule.invoiceStatus === "paid" && scheduleStatus === "complete" && schedule.invoiceTotal != null
+    ? schedule.invoiceTotal
+    : schedule.totalAmount;
+}
+
 /** Derive the schedule-level status from its line items. `today` is the venue's date. */
 export function deriveScheduleStatus(
   items: PaymentLineItem[],
@@ -119,10 +145,12 @@ export function deriveScheduleStatus(
   if (items.length === 0) return "no_payments";
   const active = items.filter((i) => i.status !== "cancelled");
   if (active.length === 0) return "no_payments";
+  const processing = active.some((i) => i.status === "processing");
+  // A paid invoice has nothing left to collect, whatever its installments still say.
+  if (invoiceStatus === "paid" && !processing) return "complete";
   if (active.some((i) => isInstallmentOverdue(i, invoiceStatus, today) || i.status === "refunded" || i.status === "partially_refunded")) return "attention";
   if (active.every((i) => i.status === "paid")) return "complete";
-  if (invoiceStatus === "paid" && active.every((i) => i.status === "paid"
-    || ((i.status === "pending" || i.status === "overdue") && Number(i.amount) <= 0))) return "complete";
+  if (processing) return "processing";
   return "on_track";
 }
 

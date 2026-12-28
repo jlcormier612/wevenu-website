@@ -20,6 +20,7 @@ import { venueToday } from "@/lib/venue/timezone";
 import { invoicePercentTaxRate } from "@/lib/invoices/percent-tax-rate";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import { ArtifactReviewOverlay } from "@/components/artifacts/artifact-review-overlay";
+import { pickNextOpenPaymentLine } from "@/lib/invoices/amount-due-now";
 import { AdjustPaymentPlanDialog } from "@/components/invoices/adjust-payment-plan-dialog";
 import { ApplyPostPaymentCreditDialog } from "@/components/invoices/apply-post-payment-credit-dialog";
 import { CreditOverpaymentDialog } from "@/components/invoices/credit-overpayment-dialog";
@@ -47,7 +48,7 @@ import {
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { formatCurrency, invoiceLineTypesForVenue, invoiceStatusLabel, taxableAmountBeforeTax } from "@/lib/invoices/constants";
-import { paymentPlanOverview } from "@/lib/payments/constants";
+import { paymentPlanOverview, planClosedByPaidInvoice } from "@/lib/payments/constants";
 import {
   planTotalsReconcile,
   scheduleHasPaymentActivity,
@@ -215,6 +216,7 @@ export function InvoiceDetail({
     : 0;
   const planMismatch = Boolean(
     scheduleLines && scheduleLines.length > 0
+    && !planClosedByPaidInvoice({ status, balanceDue: invoice.balanceDue }, scheduleLines)
     && !planTotalsReconcile(scheduledTotal, invoice.total)
     && !(overpaid > 0.009 && openRemaining <= 0.009 && invoice.balanceDue <= 0.009),
   );
@@ -241,6 +243,10 @@ export function InvoiceDetail({
       && !l.stripePaymentIntentId
     ),
   );
+  // A bank payment already on its way is not something to ask for again.
+  const nextIsProcessing = scheduleLines
+    ? pickNextOpenPaymentLine(scheduleLines)?.status === "processing"
+    : false;
   const showRecordPayment =
     Boolean(linkedScheduleId)
     && hasOpenOfflineInstallment
@@ -321,8 +327,10 @@ export function InvoiceDetail({
         } else {
           toast.success("Revised invoice and payment plan sent.");
         }
-        setRevisedSendOpen(false);
-        router.refresh();
+        startEmail(() => {
+          setRevisedSendOpen(false);
+          router.refresh();
+        });
       } finally {
         setSendLock(false);
       }
@@ -350,8 +358,11 @@ export function InvoiceDetail({
           setPaymentRequestSent(true);
           toast.success("Invoice and payment plan sent.");
         }
-        setSendOpen(false);
-        router.refresh();
+        // The dialog stays on "Sending…" until the page shows the invoice as sent.
+        startEmail(() => {
+          setSendOpen(false);
+          router.refresh();
+        });
       } finally {
         setSendLock(false);
       }
@@ -365,7 +376,10 @@ export function InvoiceDetail({
     }
     startTransition(async () => {
       const result = await updateInvoiceStatusAction(invoice.id, next);
-      if (result.ok) { setStatus(next); toast.success(`Invoice marked as ${invoiceStatusLabel(next)}.`); router.refresh(); }
+      if (result.ok) {
+        toast.success(`Invoice marked as ${invoiceStatusLabel(next)}.`);
+        startTransition(() => { setVoidOpen(false); setStatus(next); router.refresh(); });
+      }
       else toast.error(result.message ?? "Could not update status.");
     });
   }
@@ -375,7 +389,7 @@ export function InvoiceDetail({
       <VoidInvoiceDialog
         open={voidOpen}
         onOpenChange={setVoidOpen}
-        onConfirm={() => { setVoidOpen(false); handleStatusChange("void"); }}
+        onConfirm={() => handleStatusChange("void")}
         pending={pending}
         paid={displayPaidToDate}
         balanceDue={invoice.balanceDue}
@@ -426,7 +440,7 @@ export function InvoiceDetail({
           <InvoiceStatusBadge status={status} />
           <QuickBooksSyncStatusBadge status={invoice.quickbooksSyncStatus} lastError={quickBooksError} entityType="invoice" entityId={invoice.id} />
         </>}
-        waitingOn={INVOICE_WAITING_ON[status]}
+        waitingOn={INVOICE_WAITING_ON[status] === "client" && nextIsProcessing ? "none" : INVOICE_WAITING_ON[status]}
         lastUpdated={new Date(invoice.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
         relationship={invoice.clientName ? { name: invoice.clientName, href: `/clients/${invoice.clientId}` } : null}
         primaryAction={
@@ -655,7 +669,9 @@ export function InvoiceDetail({
                 </>
               ) : amountDueNow?.kind === "next_installment" ? (
                 <>
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Amount Due Now</p>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                    {nextIsProcessing ? "Payment processing" : "Amount Due Now"}
+                  </p>
                   <p className="text-2xl font-semibold text-heading">{formatCurrency(amountDueNow.amount)}</p>
                   {amountDueNow.label && (
                     <p className="text-xs text-muted-foreground mt-0.5">{amountDueNow.label}</p>

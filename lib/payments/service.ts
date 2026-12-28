@@ -1334,7 +1334,6 @@ export async function regeneratePaymentSchedule(scheduleId: string, presetId: st
   const { schedule, invoiceTotal } = ctx;
   const result = await withVenue(async (supabase, venueId) => {
     const alreadyCollected = computeTotalPaid(schedule.lineItems);
-    const remaining = Math.max(0, invoiceTotal - alreadyCollected);
 
     const preset = SCHEDULE_PRESETS.find((p) => p.id === presetId);
     if (preset && preset.items.length > 0) {
@@ -1350,31 +1349,33 @@ export async function regeneratePaymentSchedule(scheduleId: string, presetId: st
       }
     }
 
+    const { planRegeneratedLines } = await import("@/lib/payments/regenerate-plan");
+    const newLines = planRegeneratedLines({
+      presetItems: preset?.items ?? [],
+      invoiceTotal,
+      alreadyCollected,
+      existing: schedule.lineItems,
+      eventDate: schedule.eventDate,
+      bookingDate: schedule.bookedAt,
+      today: venueToday(await getVenueTimezone(supabase, venueId)),
+    });
+
+    const split = Math.round(newLines.reduce((sum, line) => sum + line.amount, 0) * 100) / 100;
     await repo.deleteUnresolvedLineItems(supabase, venueId, scheduleId);
 
-    if (preset && preset.items.length > 0) {
-      const amounts = allocatePresetAmounts(remaining, preset.items);
-      for (let i = 0; i < preset.items.length; i++) {
-        const pi = preset.items[i];
-        const amt = amounts[i] ?? 0;
-        const dueDate = resolvePresetItemDueDate(pi, {
-          eventDate: schedule.eventDate,
-          bookingDate: schedule.bookedAt,
-          today: new Date().toISOString().slice(0, 10),
-        }) ?? undefined;
-        const item = await repo.insertLineItem(supabase, venueId, scheduleId, {
-          label: pi.label, amount: String(amt), dueDate: dueDate ?? "",
-          obligationKind: pi.obligationKind,
-        }, i);
-        // Deleted pending finals SET NULL task bindings; rebind unbound Final tasks.
-        await bindFinalPaymentTaskToLine(
-          supabase, venueId, schedule.eventId, item.id, pi.obligationKind,
-        );
-      }
+    for (const line of newLines) {
+      const item = await repo.insertLineItem(supabase, venueId, scheduleId, {
+        label: line.label, amount: String(line.amount), dueDate: line.dueDate ?? "",
+        obligationKind: line.obligationKind,
+      }, line.sortOrder);
+      // Deleted pending finals SET NULL task bindings; rebind unbound Final tasks.
+      await bindFinalPaymentTaskToLine(
+        supabase, venueId, schedule.eventId, item.id, line.obligationKind,
+      );
     }
     await repo.updateScheduleTotalAmount(supabase, venueId, scheduleId, invoiceTotal);
     await repo.insertPaymentActivity(supabase, venueId, scheduleId, "review_regenerated",
-      `Schedule regenerated for the new total — ${alreadyCollected > 0 ? `remaining balance of $${remaining.toLocaleString()} split across new installments.` : "new installments created."}`);
+      `Schedule regenerated for the new total — ${alreadyCollected > 0 ? `remaining balance of $${split.toLocaleString()} split across new installments.` : "new installments created."}`);
     return { ok: true } as PaymentActionResult;
   });
   return result as PaymentActionResult;

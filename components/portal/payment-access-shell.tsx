@@ -29,7 +29,7 @@ import {
   resolveCheckoutNotice,
 } from "@/lib/portal/checkout-return-notice";
 import { formatCurrency } from "@/lib/invoices/constants";
-import { isNothingDueLine } from "@/lib/portal/payment-line-display";
+import { isNothingDueLine, portalLineKept, portalLineNote } from "@/lib/portal/payment-line-display";
 import { CardPaymentForm } from "@/components/portal/card-payment-form";
 import { BankVerificationNotice, type PortalBankVerification } from "@/components/portal/bank-verification-notice";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
@@ -573,6 +573,9 @@ export function PaymentAccessShell({
                     {payableLine.label || "Payment"}
                     {payableLine.dueDate ? ` · due ${formatDue(payableLine.dueDate)}` : " · due now"}
                   </p>
+                  {payableLine.status === "partially_paid" && portalLineNote(payableLine, formatCurrency) ? (
+                    <p className="mt-1 text-sm text-muted-foreground">{portalLineNote(payableLine, formatCurrency)}</p>
+                  ) : null}
                 </div>
                 {error && <p className="text-sm text-destructive">{error}</p>}
                 {!onlinePaymentsReady ? (
@@ -701,6 +704,7 @@ export function PaymentAccessShell({
                   {lines.map((l) => {
                     const showPaid = isClosed(l.status);
                     const refunded = l.status === "refunded" || l.status === "partially_refunded";
+                    const lineNote = l.status === "partially_paid" ? portalLineNote(l, formatCurrency) : null;
                     return (
                       <div
                         key={l.id}
@@ -716,6 +720,7 @@ export function PaymentAccessShell({
                               : isNothingDueLine(l) ? " — Nothing due" : ""}
                           </p>
                           <p className="text-muted-foreground">Due {formatDue(l.dueDate)}</p>
+                          {lineNote ? <p className="text-muted-foreground">{lineNote}</p> : null}
                         </div>
                         <p className="font-medium text-heading">{formatCurrency(
                           !isClosed(l.status) && !refunded && balanceDue != null
@@ -725,8 +730,8 @@ export function PaymentAccessShell({
                                   : Number(l.amount),
                                 Math.max(0, balanceDue),
                               )
-                            : l.amount,
-                        )}</p>
+                            : portalLineKept(l) ?? l.amount,
+                        )}{refunded ? " kept" : ""}</p>
                       </div>
                     );
                   })}

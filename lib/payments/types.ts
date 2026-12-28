@@ -32,6 +32,7 @@ export type PaymentSchedule = {
   eventId: string | null;
   invoiceId: string | null;   // links schedule to its source invoice (Sprint 22)
   invoiceStatus?: string | null;
+  invoiceTotal?: number | null;
   invoiceBalanceDue?: number | null;
   title: string;
   totalAmount: number;
@@ -114,7 +115,7 @@ export type PaymentActivity = {
 };
 
 /** `voided`: the invoice was voided, so nothing on the plan can be collected. */
-export type PaymentScheduleStatus = "complete" | "attention" | "on_track" | "no_payments" | "voided";
+export type PaymentScheduleStatus = "complete" | "attention" | "processing" | "on_track" | "no_payments" | "voided";
 
 /** Schedule with all related data for the detail page. */
 export type PaymentScheduleWithDetails = PaymentSchedule & {

@@ -17,6 +17,8 @@ import { formatPortalPaymentDate } from "@/lib/portal/payment-display-date";
 import { scheduleRowPrimaryAmount } from "@/lib/portal/payment-schedule-row-amount";
 import {
   isNothingDueLine,
+  portalLineKept,
+  portalLineNote,
   portalLineDue,
   portalLineStatus,
   portalPaymentMethodLabel,
@@ -523,6 +525,7 @@ function PaymentTimeline({
           const nothingDue = isNothingDueLine(item);
           const shownStatus = nothingDue ? "pending" : portalLineStatus(item, businessToday);
           const methodLabel = portalPaymentMethodLabel(item.paymentMethod);
+          const lineNote = portalLineNote(item, (amount) => formatMoney(amount));
           return (
             <div key={item.id} className="relative">
               {/* Connecting line */}
@@ -580,6 +583,7 @@ function PaymentTimeline({
                             : `Due ${formatDate(item.dueDate)}`}
                         </p>
                       )}
+                      {lineNote && <p className="text-xs text-muted-foreground">{lineNote}</p>}
                       {item.status === "paid" && methodLabel && (
                         <p className="text-xs text-muted-foreground">{methodLabel}</p>
                       )}
@@ -592,8 +596,8 @@ function PaymentTimeline({
                                 item.status === "partially_paid" ? Math.max(0, item.amount - (item.paidAmount ?? 0)) : scheduleRowPrimaryAmount(item),
                                 Math.max(0, balanceDue),
                               )
-                            : scheduleRowPrimaryAmount(item),
-                        )}
+                            : portalLineKept(item) ?? scheduleRowPrimaryAmount(item),
+                        )}{portalLineKept(item) != null ? " kept" : ""}
                       </p>
                       <StatusPill status={shownStatus} dueDate={item.dueDate} businessToday={businessToday} nothingDue={nothingDue} />
                       {item.bankVerification ? (

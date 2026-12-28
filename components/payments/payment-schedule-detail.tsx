@@ -64,6 +64,8 @@ import {
   paymentMethodLabel,
   paymentPlanBalance,
   paymentPlanReviewStatus,
+  planClosedByPaidInvoice,
+  planDisplayTotal,
 } from "@/lib/payments/constants";
 import type {
   LineItemInput,
@@ -448,7 +450,7 @@ function LineItemRow({
   const isPaid = item.status === "paid" || closedByInvoice;
   const isPartiallyPaid = item.status === "partially_paid" && !closedByInvoice;
   const nothingDue = (item.status === "pending" || item.status === "overdue") && (invoiceSettled || !(item.amount > 0));
-  const isOverdue = item.status === "overdue" && !nothingDue;
+  const isOverdue = item.status === "overdue" && !nothingDue && !invoiceVoid;
   const isCancelled = item.status === "cancelled";
   const isRefunded = item.status === "refunded";
   const isPartiallyRefunded = item.status === "partially_refunded";
@@ -610,8 +612,10 @@ function LineItemRow({
               closedByInvoice ? item.paidAmount ?? 0
               : !isPaid && !isRefunded && !isPartiallyRefunded && invoiceBalanceDue != null
                 ? stillDueOnItem
-                : item.amount,
-            )}</span>
+                : isRefunded || isPartiallyRefunded
+                  ? Math.max(0, (item.paidAmount ?? item.amount) - (item.refundedAmount ?? 0))
+                  : item.amount,
+            )}{isRefunded || isPartiallyRefunded ? " kept" : ""}</span>
             {nothingDue && (
               <><span className="text-border">·</span><span>Nothing due</span></>
             )}
@@ -745,10 +749,11 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
   // Booking Financial Architecture Phase 3c — "Never update automatically.
   // Surface a clear Needs Review state." A direct comparison against the
   // linked invoice's current total, not a timestamp or revision counter.
-  const reviewStatus = paymentPlanReviewStatus(schedule, invoice?.total ?? null);
+  const planClosed = planClosedByPaidInvoice(invoice, items);
+  const reviewStatus = planClosed ? "current" : paymentPlanReviewStatus(schedule, invoice?.total ?? null);
   const lineSum = scheduledPlanTotal(items);
   const commitmentMismatch = Boolean(
-    invoice && !planTotalsReconcile(lineSum, invoice.total),
+    invoice && !planClosed && !planTotalsReconcile(lineSum, invoice.total),
   );
   const planHasActivity = scheduleHasPaymentActivity(items, invoice?.status);
 
@@ -802,7 +807,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           {!invoiceVoid && reviewStatus === "current" && invoice && !commitmentMismatch && schedule.scheduleStatus !== "attention" && (
             <Badge variant="success">🟢 Current</Badge>
           )}
-          <ScheduleStatusBadge status={schedule.scheduleStatus} />
+          <ScheduleStatusBadge status={schedule.scheduleStatus} partiallyPaid={totalPaid > 0.009 && balance > 0.009} />
         </>}
         lastUpdated={new Date(schedule.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
         relationship={schedule.clientName ? { name: schedule.clientName, href: `/clients/${schedule.clientId}` } : null}
@@ -841,11 +846,11 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
                 Preview
               </Button>
               <Button type="button" variant="outline" size="sm" render={<Link href={`/invoices/${invoice.id}`} />}>
-                {invoiceVoid ? "View invoice" : "Preview and send →"}
+                {invoice.status === "draft" ? "Preview and send →" : "View invoice"}
               </Button>
             </div>
           </div>
-          {!invoiceVoid && (
+          {invoice.status === "draft" && (
             <p className="mt-2 text-xs text-muted-foreground">
               After you create a plan, preview and send it from the Invoice & Payment Plan. Sending includes the initial payment when it is due now.
             </p>
@@ -932,7 +937,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           <div className="grid grid-cols-3 gap-4 text-center sm:text-left sm:grid-cols-3">
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wide">Total</p>
-              <p className="text-xl font-semibold text-heading">{formatMoney(schedule.totalAmount)}</p>
+              <p className="text-xl font-semibold text-heading">{formatMoney(planDisplayTotal(schedule, schedule.scheduleStatus))}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground uppercase tracking-wide">Paid</p>
@@ -990,7 +995,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
             <div className="space-y-1">
               <CardTitle className="text-base">Payment Schedule</CardTitle>
               {/* Allocation summary */}
-              {!invoiceVoid && <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+              {!invoiceVoid && !planClosed && <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
                 <span>Allocated: <span className="font-medium text-foreground">{formatMoney(allocated)}</span> of <span className="font-medium text-foreground">{formatMoney(schedule.totalAmount)}</span></span>
                 {remaining > 0 && <span className="text-primary font-medium">Remaining: {formatMoney(remaining)}</span>}
                 {overAllocated && <span className="text-destructive font-medium">⚠ Over-allocated by {formatMoney(allocated - schedule.totalAmount)}</span>}

@@ -36,6 +36,32 @@ export function portalLineDue(line: DisplayLine, invoiceBalanceDue?: number | nu
   return Math.round(due * 100) / 100;
 }
 
+/**
+ * What the client should read next to one installment: money they paid that was
+ * kept after a refund, or money already received on a part-paid installment.
+ */
+export function portalLineNote(
+  line: DisplayLine & { refundedAmount?: number | null; paymentMethod?: string | null },
+  money: (amount: number) => string,
+): string | null {
+  const paid = Number(line.paidAmount ?? 0);
+  if (line.status === "partially_refunded") {
+    return `${money(Number(line.refundedAmount ?? 0))} of ${money(paid || Number(line.amount))} refunded`;
+  }
+  if (line.status !== "partially_paid" || !(paid > 0)) return null;
+  const how = portalPaymentMethodLabel(line.paymentMethod);
+  return how ? `${money(paid)} already ${how.charAt(0).toLowerCase()}${how.slice(1)}` : `${money(paid)} already paid`;
+}
+
+/** What was kept on a refunded installment. Null for any other installment. */
+export function portalLineKept(
+  line: DisplayLine & { refundedAmount?: number | null },
+): number | null {
+  if (line.status !== "refunded" && line.status !== "partially_refunded") return null;
+  const kept = Number(line.paidAmount ?? line.amount) - Number(line.refundedAmount ?? 0);
+  return Math.max(0, Math.round(kept * 100) / 100);
+}
+
 const METHOD_LABELS: Record<string, string> = {
   stripe: "Paid online",
   cash: "Paid in cash",

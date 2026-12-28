@@ -173,12 +173,12 @@ async function countPaymentAttentionSchedules(
       .select("id, clients!inner(exclude_from_business_reporting)")
       .eq("venue_id", venueId)
       .eq("clients.exclude_from_business_reporting", true),
-    // The payments list never shows a voided plan as Action Required.
+    // The payments list never shows a voided or fully paid invoice's plan as Action Required.
     supabase
       .from("payment_schedules")
       .select("id, invoices!payment_schedules_invoice_id_fkey!inner(status)")
       .eq("venue_id", venueId)
-      .eq("invoices.status", "void"),
+      .in("invoices.status", ["void", "paid"]),
   ]);
   if (iErr) throw iErr;
   if (pErr) throw pErr;

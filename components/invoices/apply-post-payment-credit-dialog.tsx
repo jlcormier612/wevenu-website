@@ -57,9 +57,12 @@ export function ApplyPostPaymentCreditDialog({
         toast.error(result.message ?? "Could not apply credit.");
         return;
       }
-      toast.success("Credit applied. Review the payment plan if totals no longer match.");
-      onOpenChange(false);
-      router.refresh();
+      toast.success("Credit applied. The unpaid installments now match the balance.");
+      // Stay on "Applying…" until the page has the new totals.
+      startTransition(() => {
+        onOpenChange(false);
+        router.refresh();
+      });
     });
   }
 
@@ -79,8 +82,8 @@ export function ApplyPostPaymentCreditDialog({
             Apply credit
           </h2>
           <p className="text-xs text-muted-foreground">
-            Reduces the invoice commitment. Already-recorded payments stay unchanged — regenerate the
-            payment plan to redistribute unpaid installments. Remaining balance{" "}
+            Reduces what is owed. Payments already recorded stay unchanged, and the credit comes off the
+            last unpaid installment first. Remaining balance{" "}
             <span className="font-medium text-foreground">{formatCurrency(balanceDue)}</span>.
           </p>
         </div>

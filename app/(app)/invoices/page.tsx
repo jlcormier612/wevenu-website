@@ -78,7 +78,7 @@ export default async function InvoicesPage({ searchParams }: Props) {
                 </div>
                 <div className="text-right shrink-0">
                   <p className="text-sm font-semibold text-heading">{formatCurrency(inv.total)}</p>
-                  {inv.balanceDue > 0 && inv.status !== "paid" && (
+                  {inv.balanceDue > 0 && inv.status !== "paid" && inv.status !== "void" && (
                     <p className="text-xs text-destructive">{formatCurrency(inv.balanceDue)} due</p>
                   )}
                 </div>
