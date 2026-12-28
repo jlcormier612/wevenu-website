@@ -40,19 +40,19 @@ function client(row: Row) {
 
 const partlyPaid: Row = {
   status: "partially_paid", amount: 6, paid_amount: 4, refunded_amount: 0,
-  method_fee_amount: 0.12, method_fee_refunded_amount: 0,
+  method_fee_kind: "card", method_fee_amount: 0.12, method_fee_refunded_amount: 0,
   method_fee_tax_amount: 0, method_fee_tax_refunded_amount: 0,
 };
 
 describe("refunding a partly paid installment", () => {
-  it("records part of it and leaves the card fee alone", async () => {
+  it("records part of it and returns the matching share of the card fee", async () => {
     const db = client(partlyPaid);
     const result = await refundLineItem(db as never, "venue", "line", 1);
     assert.ok(result.ok);
     assert.equal(result.newStatus, "partially_refunded");
-    assert.equal(result.stripeRefundTotal, 1);
+    assert.equal(result.stripeRefundTotal, 1.03);
     assert.equal(db.patches[0]!.refunded_amount, 1);
-    assert.ok(!("method_fee_refunded_amount" in db.patches[0]!));
+    assert.equal(db.patches[0]!.method_fee_refunded_amount, 0.03);
   });
 
   it("refunds what was paid, not the installment amount, and returns the fee", async () => {

@@ -7,8 +7,8 @@
  *
  * They run after the payment, as part of the same sync, so a payment reads
  * "synced" only when its fees are there too. A retry picks up where it stopped.
- * A full refund voids the fee receipt. Stripe doesn't return its charge, so
- * that expense stays.
+ * A partial refund lowers the fee receipt to what the venue kept, and a full
+ * one voids it. Stripe doesn't return its charge, so that expense stays.
  */
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { quickBooksFetch } from "@/lib/quickbooks/client";
@@ -127,7 +127,8 @@ async function findOrCreate(
   venueId: string,
   entity: "SalesReceipt" | "Purchase",
   docNumber: string,
-  expectedTotal: number,
+  /** Null when the amount is corrected afterwards. */
+  expectedTotal: number | null,
   body: Record<string, unknown>,
 ): Promise<CreatedResult> {
   type Remote = { Id?: string; TotalAmt?: number };
@@ -150,7 +151,7 @@ async function findOrCreate(
     if (!remote?.Id) return { ok: false, error: `QuickBooks did not return a ${entity} id.`, retryable: true };
   }
 
-  if (remote.TotalAmt != null && Math.abs(Number(remote.TotalAmt) - expectedTotal) > 0.009) {
+  if (expectedTotal != null && remote.TotalAmt != null && Math.abs(Number(remote.TotalAmt) - expectedTotal) > 0.009) {
     return {
       ok: false,
       error:
@@ -160,6 +161,72 @@ async function findOrCreate(
     };
   }
   return { ok: true, id: remote.Id };
+}
+
+type RemoteReceipt = {
+  Id?: string;
+  SyncToken?: string;
+  TotalAmt?: number;
+  TxnTaxDetail?: { TxnTaxCodeRef?: { value?: string } };
+  Line?: { Id?: string; DetailType?: string; SalesItemLineDetail?: Record<string, unknown> }[];
+};
+
+/** Same receipt, with only the fee and tax the venue still keeps. */
+export function buildFeeReceiptUpdateBody(
+  receipt: RemoteReceipt,
+  kept: { fee: number; tax: number },
+): Record<string, unknown> | null {
+  const line = receipt.Line?.find((row) => row.DetailType === "SalesItemLineDetail");
+  if (!line) return null;
+  const taxCode = receipt.TxnTaxDetail?.TxnTaxCodeRef;
+  return {
+    Id: receipt.Id,
+    SyncToken: receipt.SyncToken,
+    sparse: true,
+    ...(taxCode ? { TxnTaxDetail: { TxnTaxCodeRef: taxCode, TotalTax: kept.tax } } : {}),
+    Line: [{
+      ...line,
+      Amount: kept.fee,
+      SalesItemLineDetail: { ...line.SalesItemLineDetail, Qty: 1, UnitPrice: kept.fee },
+    }],
+  };
+}
+
+async function lowerFeeReceipt(
+  venueId: string,
+  receiptId: string,
+  kept: { fee: number; tax: number },
+): Promise<StepResult> {
+  const read = await quickBooksFetch(venueId, `/salesreceipt/${encodeURIComponent(receiptId)}`);
+  if (!read.ok) return { ok: false, error: read.error, retryable: read.retryable };
+  const receipt = (await read.response.json() as { SalesReceipt?: RemoteReceipt }).SalesReceipt;
+  if (!receipt?.Id || receipt.SyncToken == null) {
+    return { ok: false, error: "QuickBooks did not return the fee receipt.", retryable: true };
+  }
+  const target = cents(kept.fee + kept.tax);
+  if (cents(Number(receipt.TotalAmt ?? 0)) === target) return { ok: true };
+
+  const body = buildFeeReceiptUpdateBody(receipt, kept);
+  if (!body) {
+    return { ok: false, error: `The fee receipt was changed in QuickBooks. It should be ${target.toFixed(2)}.`, retryable: false };
+  }
+  const updated = await quickBooksFetch(venueId, "/salesreceipt", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!updated.ok) {
+    return { ok: false, error: updated.error, retryable: updated.retryable, uncertain: updated.uncertain };
+  }
+  const total = (await updated.response.json() as { SalesReceipt?: RemoteReceipt }).SalesReceipt?.TotalAmt;
+  if (total != null && cents(Number(total)) !== target) {
+    return {
+      ok: false,
+      error: `QuickBooks shows ${Number(total).toFixed(2)} instead of ${target.toFixed(2)} on the fee receipt. Correct it in QuickBooks.`,
+      retryable: false,
+    };
+  }
+  return { ok: true };
 }
 
 async function voidFeeReceipt(venueId: string, receiptId: string): Promise<StepResult> {
@@ -198,10 +265,14 @@ async function syncFees(venueId: string, entityId: string, readCharge: ReadCharg
   };
   const kept = keptFee(row);
   const keptTotal = cents(kept.fee + kept.tax);
+  const feeReturned = Number(row.method_fee_refunded_amount ?? 0) > 0 || Number(row.method_fee_tax_refunded_amount ?? 0) > 0;
 
   if (row.quickbooks_fee_receipt_id && keptTotal <= 0) {
     const voided = await voidFeeReceipt(venueId, row.quickbooks_fee_receipt_id);
     if (!voided.ok) return voided;
+  } else if (row.quickbooks_fee_receipt_id && feeReturned) {
+    const lowered = await lowerFeeReceipt(venueId, row.quickbooks_fee_receipt_id, kept);
+    if (!lowered.ok) return lowered;
   }
   if (row.quickbooks_fees_status === "done") return { ok: true };
 
@@ -237,7 +308,7 @@ async function syncFees(venueId: string, entityId: string, readCharge: ReadCharg
     }
 
     const docNumber = feeReceiptCorrelationToken(entityId);
-    const receipt = await findOrCreate(venueId, "SalesReceipt", docNumber, keptTotal, buildFeeReceiptBody({
+    const receipt = await findOrCreate(venueId, "SalesReceipt", docNumber, feeReturned ? null : keptTotal, buildFeeReceiptBody({
       customerId,
       itemId: item.id,
       depositAccountId: stripeAccountId,
@@ -250,6 +321,10 @@ async function syncFees(venueId: string, entityId: string, readCharge: ReadCharg
     }));
     if (!receipt.ok) return receipt;
     await save({ quickbooks_fee_receipt_id: receipt.id });
+    if (feeReturned) {
+      const lowered = await lowerFeeReceipt(venueId, receipt.id, kept);
+      if (!lowered.ok) return lowered;
+    }
   }
 
   if (row.stripe_payment_intent_id && stripeAccountId && !row.quickbooks_stripe_charge_id) {

@@ -27,7 +27,7 @@ import type Stripe from "stripe";
 
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { installmentRefundFromStripe } from "@/lib/payments/collectible";
-import { isRefundableStatus } from "@/lib/payments/constants";
+import { isRefundableStatus, refundActivityTitle } from "@/lib/payments/constants";
 import * as paymentsRepo from "@/lib/payments/repository";
 import {
   celebrateFinalPaymentObligationIfNeeded,
@@ -321,7 +321,7 @@ export async function handleChargeRefunded(
   const admin = createAdminClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: item } = await (admin as any).from("payment_line_items")
-    .select("id, venue_id, schedule_id, status, amount, paid_amount, refunded_amount, method_fee_refunded_amount, method_fee_tax_refunded_amount")
+    .select("id, venue_id, schedule_id, status, amount, paid_amount, refunded_amount, method_fee_kind, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount")
     .eq("stripe_payment_intent_id", paymentIntentId).maybeSingle();
   if (!item) return; // not one of ours
   if (item.status === "refunded") return; // already finalized locally — idempotent no-op
@@ -334,16 +334,19 @@ export async function handleChargeRefunded(
   // ledger doesn't silently drift from what Stripe actually did.
   if (!isRefundableStatus(item.status)) return;
 
-  const refundAmount = installmentRefundFromStripe({
+  const refund = installmentRefundFromStripe({
     stripeRefundedTotal: charge.amount_refunded / 100,
     collected: item.paid_amount != null ? Number(item.paid_amount) : Number(item.amount),
     refunded: Number(item.refunded_amount ?? 0),
+    feeKind: item.method_fee_kind,
+    fee: Number(item.method_fee_amount ?? 0),
     feeRefunded: Number(item.method_fee_refunded_amount ?? 0),
+    feeTax: Number(item.method_fee_tax_amount ?? 0),
     feeTaxRefunded: Number(item.method_fee_tax_refunded_amount ?? 0),
   });
-  if (!(refundAmount > 0)) return; // already recorded
+  if (!(refund.amount > 0)) return; // already recorded
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const outcome = await paymentsRepo.refundLineItem(admin as any, item.venue_id, item.id, refundAmount);
+  const outcome = await paymentsRepo.refundLineItem(admin as any, item.venue_id, item.id, refund.amount, undefined, refund);
   if (!outcome.ok) {
     console.error(`[stripe webhook] refund not recorded for ${item.id}`, outcome.message);
     return;
@@ -366,7 +369,7 @@ export async function handleChargeRefunded(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await paymentsRepo.insertPaymentActivity(admin as any, item.venue_id, item.schedule_id,
     outcome.newStatus === "refunded" ? "refunded" : "partially_refunded",
-    `Refund issued: $${outcome.stripeRefundTotal.toLocaleString()}`, "Issued in Stripe");
+    refundActivityTitle(outcome), "Issued in Stripe");
 }
 
 function setupIntentIdFrom(session: Stripe.Checkout.Session): string | null {

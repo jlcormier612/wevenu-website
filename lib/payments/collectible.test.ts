@@ -134,14 +134,16 @@ describe("payment collection guards", () => {
   });
 
   it("records a refund made in Stripe, including a full refund that returns the card fee", () => {
-    const base = { collected: 2, refunded: 0, feeRefunded: 0, feeTaxRefunded: 0 };
-    assert.equal(installmentRefundFromStripe({ ...base, stripeRefundedTotal: 1 }), 1);
+    const base = { collected: 2, refunded: 0, fee: 0, feeRefunded: 0, feeTax: 0, feeTaxRefunded: 0 };
+    const withFee = { ...base, feeKind: "card", fee: 0.06 };
+    const nothing = { amount: 0, fee: 0, feeTax: 0 };
+    assert.deepEqual(installmentRefundFromStripe({ ...base, stripeRefundedTotal: 1 }), { amount: 1, fee: 0, feeTax: 0 });
     // $2.00 plus a $0.06 card fee, refunded in full from the Stripe Dashboard.
-    assert.equal(installmentRefundFromStripe({ ...base, stripeRefundedTotal: 2.06 }), 2);
-    assert.equal(installmentRefundFromStripe({ ...base, refunded: 1, stripeRefundedTotal: 2.06 }), 1);
+    assert.deepEqual(installmentRefundFromStripe({ ...withFee, stripeRefundedTotal: 2.06 }), { amount: 2, fee: 0.06, feeTax: 0 });
+    assert.deepEqual(installmentRefundFromStripe({ ...withFee, refunded: 1, stripeRefundedTotal: 2.06 }), { amount: 1, fee: 0.06, feeTax: 0 });
     // Refunds started in Hello to Cheers are already on record.
-    assert.equal(installmentRefundFromStripe({ ...base, refunded: 1, stripeRefundedTotal: 1 }), 0);
-    assert.equal(installmentRefundFromStripe({ ...base, refunded: 2, feeRefunded: 0.06, stripeRefundedTotal: 2.06 }), 0);
+    assert.deepEqual(installmentRefundFromStripe({ ...base, refunded: 1, stripeRefundedTotal: 1 }), nothing);
+    assert.deepEqual(installmentRefundFromStripe({ ...withFee, refunded: 2, feeRefunded: 0.06, stripeRefundedTotal: 2.06 }), nothing);
     const webhook = readFileSync("lib/stripe/webhook-handlers.ts", "utf8");
     const handler = webhook.slice(webhook.indexOf("export async function handleChargeRefunded"), webhook.indexOf("function setupIntentIdFrom"));
     assert.match(handler, /enqueueQuickBooksSync\(item\.venue_id, "refund"/);
