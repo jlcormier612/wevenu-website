@@ -397,6 +397,37 @@ describe("referral job", () => {
       assert.equal((await store.getReward(rewards.get(id)!))?.status, "approved");
     }
   });
+
+  it("reports each reward Stripe refused, and keeps going after the first", async () => {
+    const store = referralAccess.getReferralStore();
+    const ids: string[] = [];
+    for (const n of [1, 2]) {
+      const reward = await store.createReward({
+        referralId: `ref-refused-${n}`,
+        attributionId: `attr-refused-${n}`,
+        referringVenueId: OPEN,
+        referringStripeSubscriptionId: `sub_refused_${n}`,
+        referringStripeCustomerId: `cus_refused_${n}`,
+        referredVenueId: "venue-new",
+        rewardAmountCents: 19900,
+        currency: "usd",
+        valuationAt: PAST,
+        valuationSnapshot: {},
+        status: "approved",
+      } as Parameters<typeof store.createReward>[0]);
+      ids.push(reward.id);
+    }
+    stripeFailsFor = "cus_refused_1";
+    const { status, body } = await run(referrals);
+    assert.equal(status, 200);
+    assert.equal(body.ok, false);
+    const mine = (body.errors as string[]).filter((e) => ids.some((id) => e.includes(id)));
+    // The Stripe double accepts nothing, so the second reward is refused too.
+    assert.equal(mine.length, 2);
+    assert.ok(mine.includes(`issue:${ids[0]}:Stripe is down for this venue`));
+    assert.equal((await store.getReward(ids[0]))?.status, "failed");
+    assert.ok(stripeCalls.some((call) => call.args.includes("cus_refused_2")));
+  });
 });
 
 describe("live Stripe key refusal", () => {
