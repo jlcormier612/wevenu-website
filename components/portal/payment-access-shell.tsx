@@ -29,6 +29,7 @@ import {
   resolveCheckoutNotice,
 } from "@/lib/portal/checkout-return-notice";
 import { formatCurrency } from "@/lib/invoices/constants";
+import { CardPaymentForm } from "@/components/portal/card-payment-form";
 import { BankVerificationNotice, type PortalBankVerification } from "@/components/portal/bank-verification-notice";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import type { PortalContext } from "@/lib/portal/types";
@@ -121,7 +122,7 @@ export function PaymentAccessShell({
   const [error, setError] = React.useState<string | null>(null);
   const [data, setData] = React.useState<SchedulePayload | null>(null);
   const [enrollAutopay, setEnrollAutopay] = React.useState(false);
-  const [cardChoice, setCardChoice] = React.useState<"credit_card" | "debit_or_prepaid" | "bank_transfer" | null>(null);
+  const [payingByCard, setPayingByCard] = React.useState(false);
   const [replaceError, setReplaceError] = React.useState<string | null>(null);
   const [canceledVerification, setCanceledVerification] = React.useState(false);
 
@@ -298,13 +299,13 @@ export function PaymentAccessShell({
       ? data.cardFee.percent
       : null;
   const feeOn = cardFeePercent != null && payableAmount > 0;
-  const { feeTaxAmount, total: creditCardTotal } = creditCardChargePreview(
+  const { feeTaxAmount } = creditCardChargePreview(
     payableAmount,
     feeOn ? cardFeePercent : null,
     data?.feeTaxable === true ? invoice?.taxRatePercent ?? null : null,
   );
 
-  async function payNow(choice: "credit_card" | "debit_or_prepaid" | "bank_transfer") {
+  async function payNow(choice: "debit_or_prepaid" | "bank_transfer") {
     if (!payableLine || !onlinePaymentsReady || !(payableAmount > 0)) return;
     setPaying(true);
     setError(null);
@@ -601,32 +602,34 @@ export function PaymentAccessShell({
                   </div>
                 ) : (
                   <>
-                    {feeOn ? (
+                    {feeOn && payingByCard ? (
+                      <CardPaymentForm
+                        key={payableLine.id}
+                        token={token}
+                        itemId={payableLine.id}
+                        enrollAutopay={enrollAutopay}
+                        brand={brand}
+                        onCancel={() => setPayingByCard(false)}
+                      />
+                    ) : feeOn ? (
                       <div className="space-y-2">
                         <p className="text-sm text-muted-foreground">
-                          Choose how you&apos;ll pay. Credit cards include a {cardFeePercent}% fee. Debit cards,
+                          Credit cards include a {cardFeePercent}% fee. Debit cards,
                           prepaid cards, and bank transfers do not.
                           {feeTaxAmount > 0
                             ? ` Tax on the card fee is ${formatCurrency(feeTaxAmount)}.`
                             : ""}
+                          {" "}You&apos;ll see your total before you pay.
                         </p>
                         <Button
                           type="button"
                           className="w-full"
                           style={{ backgroundColor: brand }}
                           disabled={paying || !canPayOnline}
-                          onClick={() => setCardChoice("credit_card")}
+                          onClick={() => { setError(null); setPayingByCard(true); }}
+                          data-testid="invoice-pay-now"
                         >
-                          Credit card · {formatCurrency(creditCardTotal)}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="w-full"
-                          disabled={paying || !canPayOnline}
-                          onClick={() => setCardChoice("debit_or_prepaid")}
-                        >
-                          Debit or prepaid card · {formatCurrency(payableAmount)}
+                          Pay by card
                         </Button>
                         {(data?.offlinePaymentMethods ?? []).some((m) => m.value === "ach") ? (
                           <Button
@@ -634,21 +637,11 @@ export function PaymentAccessShell({
                             variant="outline"
                             className="w-full"
                             disabled={paying || !canPayOnline}
-                            onClick={() => setCardChoice("bank_transfer")}
+                            onClick={() => void payNow("bank_transfer")}
                           >
-                            Bank transfer · {formatCurrency(payableAmount)}
+                            {paying ? "Starting checkout…" : `Bank transfer · ${formatCurrency(payableAmount)}`}
                           </Button>
                         ) : null}
-                        <Button
-                          type="button"
-                          className="w-full"
-                          style={{ backgroundColor: brand }}
-                          disabled={paying || !canPayOnline || cardChoice == null}
-                          onClick={() => cardChoice && void payNow(cardChoice)}
-                          data-testid="invoice-pay-now"
-                        >
-                          {paying ? "Starting checkout…" : cardChoice ? `Pay ${formatCurrency(cardChoice === "credit_card" ? creditCardTotal : payableAmount)} Now` : "Choose a payment method"}
-                        </Button>
                       </div>
                     ) : (
                     <Button
@@ -669,11 +662,13 @@ export function PaymentAccessShell({
                       )}
                     </Button>
                     )}
-                    <AutopayOptIn
-                      offered={autopayOffered}
-                      checked={enrollAutopay}
-                      onChange={setEnrollAutopay}
-                    />
+                    {feeOn && payingByCard ? null : (
+                      <AutopayOptIn
+                        offered={autopayOffered}
+                        checked={enrollAutopay}
+                        onChange={setEnrollAutopay}
+                      />
+                    )}
                   </>
                 )}
               </div>

@@ -111,3 +111,17 @@ describe("a bank payment waiting for account verification", () => {
     }
   });
 });
+
+describe("a card payment started on our own payment page", () => {
+  it("blocks a second payment once it went through, and cancels one left unfinished", async () => {
+    const calls = stub([]);
+    let status = "succeeded";
+    mock.method(stripe.paymentIntents, "retrieve", async (id: string) => ({ id, status }));
+    assert.deepEqual(await closePreviousCheckout("acct_1", "card:pi_card"), { state: "processing" });
+    assert.deepEqual(calls.canceled, []);
+    status = "requires_action";
+    assert.deepEqual(await readPreviousCheckout("acct_1", "card:pi_card"), { state: "clear" });
+    assert.deepEqual(await closePreviousCheckout("acct_1", "card:pi_card"), { state: "clear" });
+    assert.deepEqual(calls.canceled, ["pi_card"]);
+  });
+});

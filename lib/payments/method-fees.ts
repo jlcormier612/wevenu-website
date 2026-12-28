@@ -157,6 +157,25 @@ export function feeForOnlineCardChoice(
   return { feeAmount: 0, feeKind: null, chargeTotal: installment };
 }
 
+export type CardFunding = "credit" | "debit" | "prepaid" | "unknown";
+
+export function cardFundingFrom(funding: string | null | undefined): CardFunding {
+  return funding === "credit" || funding === "debit" || funding === "prepaid" ? funding : "unknown";
+}
+
+/** Only a card Stripe identifies as credit carries the card fee. */
+export function feeForCardFunding(
+  prefs: VenuePaymentFeesPrefs,
+  installmentAmount: number,
+  funding: string | null | undefined,
+): { feeAmount: number; feeKind: PaymentMethodFeeKind | null; chargeTotal: number } {
+  return feeForOnlineCardChoice(
+    prefs,
+    installmentAmount,
+    cardFundingFrom(funding) === "credit" ? "credit_card" : "debit_or_prepaid",
+  );
+}
+
 export function feeForOfflineMethod(
   prefs: VenuePaymentFeesPrefs,
   installmentAmount: number,
