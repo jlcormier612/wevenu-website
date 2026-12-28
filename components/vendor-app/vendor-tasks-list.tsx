@@ -252,7 +252,7 @@ export function VendorTasksList({
                     type="button"
                     onClick={() => handleDelete(t.id)}
                     disabled={pending}
-                    className="opacity-0 group-hover:opacity-100 shrink-0 text-muted-foreground hover:text-destructive transition-all"
+                    className="shrink-0 text-muted-foreground hover:text-destructive transition-all"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>

@@ -77,8 +77,9 @@ describe("Leads index truncation correctness", () => {
     assert.match(repo, /LEADS_LIST_INDEX_HARD_CAP,\s*LEADS_LIST_INDEX_HARD_CAP/);
     assert.match(repo, /truncated/);
     assert.match(repo, /return \{ leads: \[\], truncated: true \}/);
-    assert.match(service, /indexResult\.truncated/);
-    assert.match(service, /LEADS_LIST_INDEX_TRUNCATED_MESSAGE/);
+    // The live list pages and counts in the database, so no cap applies to it.
+    assert.match(service, /repo\.queryLeadsListPageHotPath\(supabase, venue\.id, params\)/);
+    assert.doesNotMatch(service, /getLeadsListIndex/);
     assert.match(service, /indexError:/);
     assert.match(list, /leads-index-error/);
     assert.match(list, /indexError/);

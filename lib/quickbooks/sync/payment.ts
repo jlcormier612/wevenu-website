@@ -12,25 +12,50 @@
  *      rather than duplicate.
  */
 import { createAdminClient } from "@/integrations/supabase/admin";
+import { paymentDay } from "@/lib/payments/payment-day";
 import { quickBooksFetch } from "@/lib/quickbooks/client";
+import { ensureStripeAccount } from "@/lib/quickbooks/fee-accounts";
 import { paymentCorrelationToken } from "@/lib/quickbooks/sync/correlation-token";
 import type { QuickBooksSyncResult } from "@/lib/quickbooks/sync/types";
+import { getVenueTimezone } from "@/lib/venue/timezone";
 
 type PaymentLineItemRow = {
   schedule_id: string;
   paid_amount: number | null;
+  paid_at: string | null;
   quickbooks_payment_id: string | null;
+  stripe_payment_intent_id: string | null;
 };
 
 function escapeQboString(value: string): string {
   return value.replace(/'/g, "''");
 }
 
+/**
+ * The day the payment was received, in the venue's time zone. Without it
+ * QuickBooks dates the record on the day it was sent.
+ */
+export async function quickBooksPaymentDate(
+  admin: ReturnType<typeof createAdminClient>,
+  venueId: string,
+  paidAt: string | null | undefined,
+): Promise<{ TxnDate?: string }> {
+  if (!paidAt) return {};
+  const timeZone = (await getVenueTimezone(admin, venueId)) || "America/New_York";
+  let day: string;
+  try {
+    day = paymentDay(paidAt, timeZone);
+  } catch {
+    day = paymentDay(paidAt, "UTC");
+  }
+  return day ? { TxnDate: day } : {};
+}
+
 export async function syncPayment(venueId: string, entityId: string): Promise<QuickBooksSyncResult> {
   const admin = createAdminClient();
 
   const { data: item } = await admin.from("payment_line_items")
-    .select("schedule_id, paid_amount, quickbooks_payment_id")
+    .select("schedule_id, paid_amount, paid_at, quickbooks_payment_id, stripe_payment_intent_id")
     .eq("id", entityId).eq("venue_id", venueId).maybeSingle();
   if (!item) return { ok: false, error: "Payment not found.", retryable: false };
   const itemRow = item as PaymentLineItemRow;
@@ -81,12 +106,25 @@ export async function syncPayment(venueId: string, entityId: string): Promise<Qu
   const existingId = queryData.QueryResponse?.Payment?.[0]?.Id;
   if (existingId) return { ok: true, quickbooksId: existingId };
 
+  // Stripe keeps its charge before paying out, so its payments never go straight
+  // to the bank. Payments recorded by hand keep QuickBooks' own default.
+  let stripeAccountId: string | null = null;
+  if (itemRow.stripe_payment_intent_id) {
+    const account = await ensureStripeAccount(venueId);
+    if (!account.ok) return account;
+    stripeAccountId = account.id;
+  }
+
+  const date = await quickBooksPaymentDate(admin, venueId, itemRow.paid_at);
+
   const createResult = await quickBooksFetch(venueId, "/payment", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       CustomerRef: { value: customerId },
       TotalAmt: itemRow.paid_amount,
+      ...date,
+      ...(stripeAccountId ? { DepositToAccountRef: { value: stripeAccountId } } : {}),
       PaymentRefNum: correlationToken,
       PrivateNote: privateNote,
       Line: [{

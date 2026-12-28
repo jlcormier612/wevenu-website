@@ -46,3 +46,6 @@ next-env.d.ts
 docs/design/hospitality-visual-baselines/diffs/
 docs/design/hospitality-visual-baselines/last-compare.json
 docs/design/hospitality-visual-baselines/current/
+
+# Local app data written when marketing and workspace tests run from the root
+/.data/

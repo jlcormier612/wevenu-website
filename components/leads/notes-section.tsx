@@ -161,7 +161,7 @@ export function NotesSection({
               </p>
               <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{note.body}</p>
               {(note.canEdit || note.canDelete) && (
-                <div className="mt-2 flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="mt-2 flex items-center justify-end gap-1">
                   {note.canEdit && (
                     <button
                       type="button"

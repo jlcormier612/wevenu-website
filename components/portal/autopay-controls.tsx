@@ -112,6 +112,58 @@ export function AutopayControls({
   );
 }
 
+export function AutopayReplaceReturn({
+  token,
+  onChanged,
+  onError,
+}: {
+  token: string;
+  onChanged?: () => void;
+  onError?: (message: string) => void;
+}) {
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("autopay_replace") !== "1") return;
+    const sessionId = params.get("session_id");
+    if (!sessionId) {
+      onError?.("The saved method could not be updated. Your previous method is unchanged.");
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/portal/autopay", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token, action: "complete_replace", sessionId }),
+    })
+      .then(async (res) => {
+        const json = (await res.json()) as { error?: string };
+        if (cancelled) return;
+        params.delete("autopay_replace");
+        params.delete("session_id");
+        const next = params.toString();
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + (next ? `?${next}` : "") + (window.location.hash || "#payments"),
+        );
+        if (!res.ok) {
+          onError?.(json.error ?? "The saved method could not be updated. Your previous method is unchanged.");
+          return;
+        }
+        onChanged?.();
+      })
+      .catch(() => {
+        if (!cancelled) {
+          onError?.("The saved method could not be updated. Your previous method is unchanged.");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, onChanged, onError]);
+  return null;
+}
+
 export function AutopayOptIn({
   offered,
   checked,

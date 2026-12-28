@@ -7,6 +7,7 @@ import {
   shouldIncludeDashboardSetupGapObservations,
   shouldShowDashboardLuvIntro,
 } from "@/lib/dashboard/luv-intro-eligibility";
+import { readPage } from "@/lib/test/read-page";
 
 const NOW = Date.parse("2026-10-12T12:00:00.000Z");
 const RECENT = "2026-10-01T12:00:00.000Z";
@@ -127,7 +128,7 @@ describe("setup-gap observations vs readiness", () => {
 
 describe("Dashboard wiring uses authoritative ready_to_invite_couples", () => {
   const service = readFileSync(resolve("lib/dashboard/service.ts"), "utf8");
-  const page = readFileSync(resolve("app/(app)/dashboard/page.tsx"), "utf8");
+  const page = readPage("app/(app)/dashboard/page.tsx");
   const intro = readFileSync(resolve("components/dashboard/luv-intro.tsx"), "utf8");
   const repository = readFileSync(resolve("lib/setup-hub/repository.ts"), "utf8");
 

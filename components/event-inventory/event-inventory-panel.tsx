@@ -125,7 +125,7 @@ function ItemRow({ item, eventInventoryId, eventId, catalogItems, editable, onRe
           )}
           <ItemSheet eventInventoryId={eventInventoryId} eventId={eventId} catalogItems={catalogItems} existingItem={item} />
           <button type="button" onClick={onRemove} disabled={removing}
-            className="opacity-0 group-hover:opacity-100 rounded p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-opacity" aria-label="Remove">
+            className="rounded p-1 text-muted-foreground hover:text-destructive hover:bg-destructive/10" aria-label="Remove">
             {removing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
           </button>
         </div>
@@ -425,8 +425,7 @@ export function EventInventoryPanel({
           </p>
           {canShare && selectableCount > 0 ? (
             <p className="text-foreground/80" data-testid="inventory-share-selection-ready">
-              {selectableCount} Additional item{selectableCount === 1 ? "" : "s"} marked for couple
-              selection — Share inventory will ask them to choose and submit.
+              {`${selectableCount} Additional item${selectableCount === 1 ? "" : "s"} marked for couple selection — Share inventory will ask them to choose and submit.`}
             </p>
           ) : canShare ? (
             <p data-testid="inventory-share-review-only-hint">

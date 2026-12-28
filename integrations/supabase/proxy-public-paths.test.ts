@@ -64,6 +64,7 @@ describe("White Glove public token paths", () => {
   it("lets the QuickBooks OAuth callback reach its 302 handler without a session redirect", () => {
     assert.equal(isPublicPath("/api/quickbooks/callback"), true);
     assert.equal(isPublicPath("/api/quickbooks/sync/process"), true);
+    assert.equal(isPublicPath("/api/internal/payments/autopay/process"), true);
     assert.equal(isPublicPath("/api/quickbooks"), false);
   });
 });

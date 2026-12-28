@@ -15,9 +15,23 @@ import { useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { AutopayControls, AutopayOptIn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
-import { pickNextOpenPaymentLine, resolveAmountDueNow } from "@/lib/invoices/amount-due-now";
+import { AutopayControls, AutopayOptIn, AutopayReplaceReturn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
+import {
+  isInstallmentCurrentlyDue,
+  linesNotInFlight,
+  pickNextOpenPaymentLine,
+  resolveAmountDueNow,
+} from "@/lib/invoices/amount-due-now";
+import { checkoutReturnLines, remainingBalanceLine } from "@/lib/payments/split-installment";
+import { creditCardChargePreview } from "@/lib/payments/method-fees";
+import {
+  parseCheckoutReturnQuery,
+  resolveCheckoutNotice,
+} from "@/lib/portal/checkout-return-notice";
 import { formatCurrency } from "@/lib/invoices/constants";
+import { isNothingDueLine } from "@/lib/portal/payment-line-display";
+import { CardPaymentForm } from "@/components/portal/card-payment-form";
+import { BankVerificationNotice, type PortalBankVerification } from "@/components/portal/bank-verification-notice";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import type { PortalContext } from "@/lib/portal/types";
 
@@ -28,8 +42,11 @@ type ScheduleLine = {
   status: string;
   obligationKind: string | null;
   paidAmount: number | null;
+  paidAt?: string | null;
+  refundedAmount?: number | null;
   dueDate?: string | null;
   sortOrder?: number;
+  bankVerification?: PortalBankVerification | null;
 };
 
 type SchedulePayload = {
@@ -48,6 +65,7 @@ type SchedulePayload = {
     balanceDue: number;
     dueDate?: string | null;
     status?: string;
+    taxRatePercent?: number | null;
   }>;
   /** False when venue Stripe Connect is missing/not chargeable — Pay must not look actionable. */
   onlinePaymentsReady?: boolean;
@@ -55,10 +73,15 @@ type SchedulePayload = {
   businessToday?: string | null;
   /** Offline/manual methods from Venue Payment Collection Preferences. */
   offlinePaymentMethods?: Array<{ value: string; label: string }>;
+  acceptsBankTransfer?: boolean;
   /** Client-facing payment instructions from venue prefs. */
   offlinePaymentInstructions?: string | null;
   autopayOffered?: boolean;
   autopay?: PortalAutopayRow[];
+  cardFee?: { enabled?: boolean; percent?: number | null };
+  feeTaxable?: boolean;
+  coupleWorkspaceReady?: boolean;
+  coupleInvitationSent?: boolean;
 };
 
 function isClosed(status: string): boolean {
@@ -94,11 +117,16 @@ export function PaymentAccessShell({
   const searchParams = useSearchParams();
   const paymentState = searchParams.get("payment");
   const requestedItemId = searchParams.get("item");
+  const requestedInvoiceId = searchParams.get("invoice");
+  const checkoutReturn = parseCheckoutReturnQuery(paymentState);
   const [loading, setLoading] = React.useState(true);
   const [paying, setPaying] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [data, setData] = React.useState<SchedulePayload | null>(null);
   const [enrollAutopay, setEnrollAutopay] = React.useState(false);
+  const [payingByCard, setPayingByCard] = React.useState(false);
+  const [replaceError, setReplaceError] = React.useState<string | null>(null);
+  const [canceledVerification, setCanceledVerification] = React.useState(false);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -115,7 +143,7 @@ export function PaymentAccessShell({
         // After Stripe redirect, webhook may land a moment after the page.
         // Refetch briefly so confirmation shows paid + remaining from SoT.
         if (paymentState === "success") {
-          const lines = payload.schedules?.[0]?.lineItems ?? [];
+          const lines = (payload.schedules ?? []).flatMap((row) => row.lineItems ?? []);
           const target = requestedItemId
             ? lines.find((l) => l.id === requestedItemId)
             : pickNextOpenPaymentLine(
@@ -125,8 +153,11 @@ export function PaymentAccessShell({
                   label: l.label ?? undefined,
                 })),
               );
-          const stillOpen = target ? !isClosed(target.status) : lines.some((l) => !isClosed(l.status));
-          if (stillOpen && attempts < 6) {
+          const stillOpen = target
+            ? !isClosed(target.status)
+            : lines.some((l) => !isClosed(l.status));
+          const stillProcessing = target?.status === "processing" || lines.some((l) => l.status === "processing");
+          if ((stillOpen || stillProcessing) && attempts < (stillProcessing ? 40 : 6)) {
             attempts += 1;
             window.setTimeout(() => {
               if (!cancelled) void load();
@@ -147,21 +178,53 @@ export function PaymentAccessShell({
     };
   }, [token, paymentState, requestedItemId]);
 
-  const schedule = data?.schedules?.[0] ?? null;
+  const schedules = (data?.schedules ?? []).filter((row) =>
+    requestedInvoiceId ? row.invoiceId === requestedInvoiceId : true,
+  );
+  const schedule = requestedItemId
+    ? schedules.find((row) => row.lineItems.some((line) => line.id === requestedItemId)) ?? null
+    : schedules.length === 1
+      ? schedules[0] ?? null
+      : null;
   const lines = schedule?.lineItems ?? [];
+  const showInvoiceList = !requestedItemId && !requestedInvoiceId && schedules.length > 1;
+  const checkoutNotice = resolveCheckoutNotice({
+    checkoutReturn,
+    lineItems: loading
+      ? null
+      : (requestedItemId
+          ? checkoutReturnLines(requestedItemId, lines)
+          : lines
+        ).map((line) => ({
+          id: line.id,
+          status: line.status,
+          amount: line.amount,
+          paidAmount: line.paidAmount,
+          paidAt: line.paidAt ?? null,
+          refundedAmount: line.refundedAmount ?? null,
+        })),
+    baseline: null,
+  });
 
   const boundLine = requestedItemId
     ? lines.find((l) => l.id === requestedItemId) ?? null
     : null;
   const boundMissing = Boolean(requestedItemId) && data != null && !boundLine;
 
-  const invoice = data?.invoices?.find((i) => i.id === schedule?.invoiceId) ?? data?.invoices?.[0];
-  const paidTotal = lines.reduce(
-    (sum, l) => sum + (Number(l.paidAmount) || (l.status === "paid" ? l.amount : 0)),
-    0,
-  );
+  // Without a chosen schedule, only name an invoice when there is no doubt which one it is.
+  const invoice = data?.invoices?.find((i) => i.id === (schedule?.invoiceId ?? requestedInvoiceId))
+    ?? (!schedule && !requestedItemId && !requestedInvoiceId && data?.invoices?.length === 1 ? data.invoices[0] : null);
+  const paidTotal = lines.reduce((sum, l) => {
+    if (l.status !== "paid" && l.status !== "partially_paid" && l.status !== "partially_refunded" && l.status !== "refunded") {
+      return sum;
+    }
+    const paid = Number(l.paidAmount) || (l.status === "paid" ? l.amount : 0);
+    return sum + Math.max(0, paid - Number(l.refundedAmount ?? 0));
+  }, 0);
   const remaining = Math.max(0, (schedule?.totalAmount ?? 0) - paidTotal);
   const balanceDue = invoice?.balanceDue ?? remaining;
+  const contractedTotal = invoice?.total ?? schedule?.totalAmount ?? 0;
+  const overpaid = Math.max(0, Math.round((paidTotal - contractedTotal) * 100) / 100);
 
   const mappedLines = lines.map((l) => ({
     amount: l.amount,
@@ -174,35 +237,52 @@ export function PaymentAccessShell({
     id: l.id,
   }));
 
-  // Bound email link → that obligation only (if still open).
+  // Voided or hidden invoices are not sent to this page, so an old link has nothing to show.
+  const requestedInvoiceUnavailable = Boolean(
+    data && requestedInvoiceId && !schedule && !data.invoices?.some((i) => i.id === requestedInvoiceId),
+  );
+
+  // Bound email link → that obligation only (if still open and not already debiting).
   // Unbound → amount-due-now (venue business day), never a future installment.
   let payableLine: ScheduleLine | null = null;
-  if (boundLine && !isClosed(boundLine.status) && Number(boundLine.amount) > 0) {
+  // A typed-in bank account still waiting for its test deposits: no second way to pay that installment.
+  const verifyingLine = boundLine
+    ? (boundLine.bankVerification ? boundLine : null)
+    : lines.find((l) => l.bankVerification) ?? null;
+  if (boundLine && !isClosed(boundLine.status) && boundLine.status !== "processing" && !boundLine.bankVerification && Number(boundLine.amount) > 0) {
     payableLine = boundLine;
   } else if (!requestedItemId && data?.businessToday) {
+    // A bank payment in flight must not hide another installment that is due.
+    const collectibleLines = linesNotInFlight(mappedLines)
+      .filter((line) => !lines.find((l) => l.id === line.id)?.bankVerification);
     const due = resolveAmountDueNow({
       balanceDue,
-      scheduleLines: mappedLines,
+      scheduleLines: collectibleLines,
       today: data.businessToday,
     });
     if (due.kind === "next_installment") {
-      const open = pickNextOpenPaymentLine(mappedLines);
+      const open = pickNextOpenPaymentLine(collectibleLines);
       payableLine = open ? lines.find((l) => l.id === open.id) ?? null : null;
     }
   }
 
   const boundAlreadyPaid = Boolean(boundLine && isClosed(boundLine.status));
-  // Stripe success redirect can race the webhook. Only optimistic-adjust while
-  // SoT still shows nothing paid for the requested/next line.
-  const webhookPending =
-    paymentState === "success" &&
-    Boolean(payableLine) &&
-    (boundLine
-      ? Number(boundLine.paidAmount || 0) === 0 && !isClosed(boundLine.status)
-      : paidTotal === 0);
-  const displayRemaining = webhookPending
-    ? Math.max(0, remaining - (payableLine?.amount ?? 0))
-    : remaining;
+  // Checkout can return success before the bank debit starts (microdeposit
+  // verification) or while the webhook is still in flight. Ledger amounts stay
+  // authoritative until the line is paid or processing.
+  const bankPaymentProcessing =
+    checkoutNotice === "processing" ||
+    boundLine?.status === "processing" ||
+    (!requestedItemId && lines.some((line) => line.status === "processing"));
+  const payableAmount = payableLine
+    ? Math.min(
+        payableLine.status === "partially_paid"
+          ? Math.max(0, Number(payableLine.amount) - Number(payableLine.paidAmount ?? 0))
+          : Number(payableLine.amount),
+        Math.max(0, balanceDue),
+      )
+    : 0;
+  const displayRemaining = balanceDue;
   const invoiceLabel = invoiceHumanLabel({
     displayName: invoice?.displayName ?? schedule?.title,
     invoiceNumber: invoice?.invoiceNumber ?? "Invoice",
@@ -216,17 +296,26 @@ export function PaymentAccessShell({
   const eventDateLabel = context.event?.eventDate
     ? formatDue(context.event.eventDate)
     : null;
-  const contractedTotal = invoice?.total ?? schedule?.totalAmount ?? 0;
+  const cardFeePercent =
+    data?.cardFee?.enabled && data.cardFee.percent != null && data.cardFee.percent > 0
+      ? data.cardFee.percent
+      : null;
+  const feeOn = cardFeePercent != null && payableAmount > 0;
+  const { feeTaxAmount } = creditCardChargePreview(
+    payableAmount,
+    feeOn ? cardFeePercent : null,
+    data?.feeTaxable === true ? invoice?.taxRatePercent ?? null : null,
+  );
 
-  async function payNow() {
-    if (!payableLine || !onlinePaymentsReady) return;
+  async function payNow(choice: "debit_or_prepaid" | "bank_transfer") {
+    if (!payableLine || !onlinePaymentsReady || !(payableAmount > 0)) return;
     setPaying(true);
     setError(null);
     try {
       const res = await fetch("/api/portal/checkout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, itemId: payableLine.id, enrollAutopay }),
+        body: JSON.stringify({ token, itemId: payableLine.id, enrollAutopay, cardChoice: choice }),
       });
       const json = (await res.json()) as { checkoutUrl?: string; error?: string; message?: string };
       if (!res.ok || !json.checkoutUrl) {
@@ -243,8 +332,8 @@ export function PaymentAccessShell({
 
   const confirmed =
     boundAlreadyPaid ||
-    paymentState === "success" ||
-    (payableLine == null && paidTotal > 0 && !requestedItemId);
+    checkoutNotice === "confirmed" ||
+    (payableLine == null && paidTotal > 0 && !requestedItemId && checkoutReturn !== "success");
 
   return (
     <div className="min-h-screen bg-[#F7F5F1] text-foreground">
@@ -273,7 +362,7 @@ export function PaymentAccessShell({
           </div>
           <div className="text-right">
             <p className="text-lg font-semibold tracking-wide">
-              {invoice?.invoiceNumber ?? "—"}
+              {invoice?.invoiceNumber ?? ""}
             </p>
             <p className="text-sm opacity-80">{invoiceLabel}</p>
           </div>
@@ -281,9 +370,80 @@ export function PaymentAccessShell({
       </header>
 
       <main className="mx-auto max-w-2xl px-4 py-8">
+        <AutopayReplaceReturn token={token} onError={setReplaceError} onChanged={() => {
+          void fetch(`/api/portal/payments?token=${encodeURIComponent(token)}`)
+            .then((res) => res.json())
+            .then((payload: SchedulePayload) => setData(payload));
+        }} />
+        {replaceError ? (
+          <p className="mb-4 text-sm text-destructive">{replaceError}</p>
+        ) : null}
         {loading ? (
           <div className="flex justify-center py-16">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : showInvoiceList ? (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">Choose the invoice you want to pay.</p>
+            {schedules.map((row) => {
+              const rowInvoice = data?.invoices?.find((item) => item.id === row.invoiceId);
+              const rowPaid = row.lineItems.reduce((sum, line) => {
+                if (line.status !== "paid" && line.status !== "partially_paid" && line.status !== "partially_refunded" && line.status !== "refunded") {
+                  return sum;
+                }
+                const paid = Number(line.paidAmount) || (line.status === "paid" ? line.amount : 0);
+                return sum + Math.max(0, paid - Number(line.refundedAmount ?? 0));
+              }, 0);
+              const rowOverpaid = Math.max(0, Math.round((rowPaid - Number(rowInvoice?.total ?? row.totalAmount)) * 100) / 100);
+              const rowLines = row.lineItems.map((line) => ({
+                ...line,
+                dueDate: line.dueDate ?? null,
+                label: line.label ?? undefined,
+              }));
+              const next = pickNextOpenPaymentLine(rowLines);
+              const dueWhileProcessing = next?.status === "processing"
+                ? pickNextOpenPaymentLine(linesNotInFlight(rowLines))
+                : null;
+              const open = dueWhileProcessing && data?.businessToday
+                && isInstallmentCurrentlyDue(dueWhileProcessing.dueDate, data.businessToday)
+                ? dueWhileProcessing
+                : next;
+              return (
+                <div key={row.id} className="rounded-2xl border border-border bg-white p-5 shadow-sm">
+                  <p className="text-sm font-semibold text-heading">
+                    {rowInvoice?.displayName || rowInvoice?.invoiceNumber || row.title || "Invoice"}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Balance {formatCurrency(rowInvoice?.balanceDue ?? 0)}
+                  </p>
+                  {rowOverpaid > 0 ? (
+                    <p className="mt-1 text-sm font-medium text-heading">
+                      Overpaid {formatCurrency(rowOverpaid)}
+                    </p>
+                  ) : null}
+                  {open ? (
+                    <a
+                      className="mt-3 inline-flex text-sm font-medium underline"
+                      href={`/p/${token}?invoice=${encodeURIComponent(row.invoiceId ?? "")}&item=${encodeURIComponent(open.id)}`}
+                    >
+                      View and pay
+                    </a>
+                  ) : rowOverpaid > 0 ? (
+                    <p className="mt-2 text-sm text-muted-foreground">This invoice is overpaid. Nothing more is due.</p>
+                  ) : (
+                    <p className="mt-2 text-sm text-muted-foreground">Nothing is due on this invoice.</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : requestedInvoiceUnavailable ? (
+          <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
+            <p className="text-sm font-semibold text-heading">This invoice is not available</p>
+            <p className="text-sm text-muted-foreground">
+              There is nothing to pay on it. Please contact {context.venue.name} if you were expecting an
+              invoice here.
+            </p>
           </div>
         ) : boundMissing ? (
           <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
@@ -319,11 +479,7 @@ export function PaymentAccessShell({
                     Paid to date
                   </p>
                   <p className="mt-1 text-base font-semibold text-heading">
-                    {formatCurrency(
-                      webhookPending
-                        ? paidTotal + (payableLine?.amount ?? 0)
-                        : Math.max(0, contractedTotal - balanceDue),
-                    )}
+                    {formatCurrency(paidTotal)}
                   </p>
                 </div>
                 <div className="rounded-xl bg-muted/40 p-3">
@@ -334,22 +490,73 @@ export function PaymentAccessShell({
                     {formatCurrency(displayRemaining)}
                   </p>
                 </div>
+                {overpaid > 0 ? (
+                  <div className="rounded-xl bg-muted/40 p-3">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Overpaid
+                    </p>
+                    <p className="mt-1 text-base font-semibold text-heading">
+                      {formatCurrency(overpaid)}
+                    </p>
+                  </div>
+                ) : null}
               </div>
             </div>
 
-            {confirmed ? (
+            {verifyingLine?.bankVerification ? (
+              <BankVerificationNotice
+                token={token}
+                itemId={verifyingLine.id}
+                label={verifyingLine.label || "this payment"}
+                amountLabel={formatCurrency(
+                  Math.min(
+                    verifyingLine.status === "partially_paid"
+                      ? Math.max(0, Number(verifyingLine.amount) - Number(verifyingLine.paidAmount ?? 0))
+                      : Number(verifyingLine.amount),
+                    Math.max(0, balanceDue),
+                  ),
+                )}
+                verification={verifyingLine.bankVerification}
+                onChanged={async () => {
+                  const res = await fetch(`/api/portal/payments?token=${encodeURIComponent(token)}`);
+                  setData((await res.json()) as SchedulePayload);
+                  setCanceledVerification(true);
+                }}
+              />
+            ) : checkoutNotice === "confirming" && !canceledVerification ? (
+              <div className="space-y-2 rounded-2xl border border-border bg-white p-6 shadow-sm">
+                <p className="text-sm font-semibold text-heading">Confirming your payment</p>
+                <p className="text-sm text-muted-foreground">
+                  Checkout finished. Your balance updates when the payment is confirmed.
+                </p>
+              </div>
+            ) : bankPaymentProcessing ? (
+              <div className="space-y-2 rounded-2xl border border-border bg-white p-6 shadow-sm">
+                <p className="text-sm font-semibold text-heading">Payment processing</p>
+                <p className="text-sm text-muted-foreground">
+                  Your bank payment is processing. It is not marked paid until it clears.
+                </p>
+              </div>
+            ) : null}
+
+            {(checkoutNotice === "confirming" && !verifyingLine && !canceledVerification)
+              || (bankPaymentProcessing && !payableLine)
+              || (verifyingLine && !payableLine) ? null : confirmed ? (
               <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
                 <p className="text-sm font-semibold text-emerald-700">Payment received</p>
                 <p className="text-sm text-muted-foreground">
                   {boundAlreadyPaid
-                    ? `Thank you — ${formatCurrency(boundLine!.amount)} for ${boundLine!.label || "this payment"} has already been received.`
+                    ? `Thank you — ${formatCurrency(Number(boundLine!.amount) + Number(remainingBalanceLine(boundLine!, lines.filter((line) => isClosed(line.status)))?.amount ?? 0))} for ${boundLine!.label || "this payment"} has already been received.`
                     : "Thank you — your payment has been received."}
                 </p>
                 <div className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">
                   <p className="font-medium text-heading">What&apos;s next?</p>
                   <p className="mt-1">
-                    Your venue is completing your booking setup. You&apos;ll receive an invitation when your
-                    client workspace is ready.
+                    {data?.coupleWorkspaceReady
+                      ? "Your client workspace is ready."
+                      : data?.coupleInvitationSent
+                        ? "Your venue has sent an invitation to your client workspace."
+                        : "Your venue is completing your booking setup. You'll receive an invitation when your client workspace is ready."}
                   </p>
                 </div>
               </div>
@@ -360,7 +567,7 @@ export function PaymentAccessShell({
                     Amount due now
                   </p>
                   <p className="mt-1 text-3xl font-semibold text-heading">
-                    {formatCurrency(payableLine.amount)}
+                    {formatCurrency(payableAmount)}
                   </p>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {payableLine.label || "Payment"}
@@ -397,12 +604,56 @@ export function PaymentAccessShell({
                   </div>
                 ) : (
                   <>
+                    {feeOn && payingByCard ? (
+                      <CardPaymentForm
+                        key={payableLine.id}
+                        token={token}
+                        itemId={payableLine.id}
+                        enrollAutopay={enrollAutopay}
+                        brand={brand}
+                        onCancel={() => setPayingByCard(false)}
+                      />
+                    ) : feeOn ? (
+                      <div className="space-y-2">
+                        <p className="text-sm text-muted-foreground">
+                          Credit cards include a {cardFeePercent}% fee.{" "}
+                          {data?.acceptsBankTransfer
+                            ? "Debit cards, prepaid cards, and bank transfers do not."
+                            : "Debit and prepaid cards do not."}
+                          {feeTaxAmount > 0
+                            ? ` Tax on the card fee is ${formatCurrency(feeTaxAmount)}.`
+                            : ""}
+                          {" "}You&apos;ll see your total before you pay.
+                        </p>
+                        <Button
+                          type="button"
+                          className="w-full"
+                          style={{ backgroundColor: brand }}
+                          disabled={paying || !canPayOnline}
+                          onClick={() => { setError(null); setPayingByCard(true); }}
+                          data-testid="invoice-pay-now"
+                        >
+                          Pay by card
+                        </Button>
+                        {data?.acceptsBankTransfer ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full"
+                            disabled={paying || !canPayOnline}
+                            onClick={() => void payNow("bank_transfer")}
+                          >
+                            {paying ? "Starting checkout…" : `Bank transfer · ${formatCurrency(payableAmount)}`}
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : (
                     <Button
                       type="button"
                       className="w-full"
                       style={{ backgroundColor: brand }}
                       disabled={paying || !canPayOnline}
-                      onClick={() => void payNow()}
+                      onClick={() => void payNow("debit_or_prepaid")}
                       data-testid="invoice-pay-now"
                     >
                       {paying ? (
@@ -411,14 +662,17 @@ export function PaymentAccessShell({
                           Starting checkout…
                         </>
                       ) : (
-                        `Pay ${formatCurrency(payableLine.amount)} Now`
+                        `Pay ${formatCurrency(payableAmount)} Now`
                       )}
                     </Button>
-                    <AutopayOptIn
-                      offered={autopayOffered}
-                      checked={enrollAutopay}
-                      onChange={setEnrollAutopay}
-                    />
+                    )}
+                    {feeOn && payingByCard ? null : (
+                      <AutopayOptIn
+                        offered={autopayOffered}
+                        checked={enrollAutopay}
+                        onChange={setEnrollAutopay}
+                      />
+                    )}
                   </>
                 )}
               </div>
@@ -445,9 +699,8 @@ export function PaymentAccessShell({
               ) : (
                 <div className="mt-4 divide-y divide-border">
                   {lines.map((l) => {
-                    const showPaid =
-                      isClosed(l.status) ||
-                      (webhookPending && payableLine?.id === l.id);
+                    const showPaid = isClosed(l.status);
+                    const refunded = l.status === "refunded" || l.status === "partially_refunded";
                     return (
                       <div
                         key={l.id}
@@ -457,11 +710,23 @@ export function PaymentAccessShell({
                         <div>
                           <p className="font-medium text-heading">
                             {l.label || "Payment"}
-                            {showPaid ? " — Paid" : ""}
+                            {l.status === "refunded" ? " — Refunded"
+                              : l.status === "partially_refunded" ? ` — ${formatCurrency(Number(l.refundedAmount ?? 0))} refunded`
+                              : showPaid ? " — Paid"
+                              : isNothingDueLine(l) ? " — Nothing due" : ""}
                           </p>
                           <p className="text-muted-foreground">Due {formatDue(l.dueDate)}</p>
                         </div>
-                        <p className="font-medium text-heading">{formatCurrency(l.amount)}</p>
+                        <p className="font-medium text-heading">{formatCurrency(
+                          !isClosed(l.status) && !refunded && balanceDue != null
+                            ? Math.min(
+                                l.status === "partially_paid"
+                                  ? Math.max(0, Number(l.amount) - Number(l.paidAmount ?? 0))
+                                  : Number(l.amount),
+                                Math.max(0, balanceDue),
+                              )
+                            : l.amount,
+                        )}</p>
                       </div>
                     );
                   })}

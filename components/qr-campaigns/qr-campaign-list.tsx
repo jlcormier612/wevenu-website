@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { resolveArchiveToggle } from "@/lib/qr-campaigns/archive-ui-state";
+import { saveQrCampaignDraft, takeQrCampaignDraft } from "@/lib/qr-campaigns/qr-draft";
 import type { QrCampaign, QrCampaignAnalytics, QrDestinationType } from "@/lib/qr-campaigns/types";
 
 const DESTINATION_LABELS: Record<QrDestinationType, string> = {
@@ -144,6 +145,16 @@ export const QrCampaignList = React.forwardRef<
     openCreate: () => setShowForm(true),
   }));
 
+  // Back from "Create new form": reopen the unfinished campaign with its name.
+  React.useEffect(() => {
+    const draft = takeQrCampaignDraft(window.sessionStorage);
+    if (!draft) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser storage can only be read after the page loads
+    setName(draft.name);
+    setDestinationType("public_form");
+    setShowForm(true);
+  }, []);
+
   const analyticsById = new Map(analytics.map((a) => [a.id, a]));
   const formLabelById = new Map(publishedPublicForms.map((f) => [f.id, f.internalName]));
   const active = campaigns.filter((c) => c.status === "active");
@@ -221,6 +232,7 @@ export const QrCampaignList = React.forwardRef<
               <div className="flex flex-wrap gap-2">
                 <Link
                   href="/library/public-forms"
+                  onClick={() => saveQrCampaignDraft(window.sessionStorage, { name })}
                   className="inline-flex h-7 items-center rounded-lg border border-border bg-background px-2.5 text-[0.8rem] font-medium hover:bg-muted"
                 >
                   Create new form

@@ -41,7 +41,7 @@ describe("QuickBooks connection health semantics", () => {
   it("Settings only shows lastError when lastHealthCheckOk is false", () => {
     assert.match(
       settingsUi,
-      /lastHealthCheckOk === false && connection\.lastError/,
+      /lastHealthCheckOk === false && \(\s*<div[\s\S]*?\{connection\.lastError \? \(/,
     );
   });
 });

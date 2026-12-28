@@ -38,7 +38,7 @@ describe("Date hold HELD dark-mode contrast", () => {
   it("does not change hold bar surface or action controls for contrast", () => {
     assert.match(
       section,
-      /className="flex h-8 w-fit[^"]*border-warning\/30 bg-warning\/5[^"]*"\s*\n\s*data-testid="date-hold-active"/,
+      /className="flex min-h-8[^"]*border-warning\/30 bg-warning\/5[^"]*"\s*\n\s*data-testid="date-hold-active"/,
     );
     assert.doesNotMatch(section, /bg-warning\/5 dark:bg-/);
     assert.match(section, /data-testid="date-hold-edit"/);

@@ -181,7 +181,8 @@ export function PaymentFeesSection({
           After the client enters a card, a credit card shows the installment, the fee, and the new
           total before they submit. They can change method. Debit, prepaid, and bank transfer pay the
           installment only. The payment-plan amount stays the contracted installment. The receipt
-          lists the fee separately. A refund of that payment returns the fee with it.
+          lists the fee separately. A full refund returns the whole fee. A partial refund returns a
+          matching share of it.
         </p>
       </div>
 
@@ -199,8 +200,8 @@ export function PaymentFeesSection({
         <p>
           Payment instructions tell the couple about the fee before they pay. When the venue records
           the payment, the screen shows the installment, the fee, and the total received. The
-          installment is marked paid. The fee is stored separately. Cash and check do not get this
-          fee.
+          installment is marked paid. The fee is stored separately. A full refund returns the whole
+          fee. A partial refund returns a matching share of it. Cash and check do not get this fee.
         </p>
       </div>
 

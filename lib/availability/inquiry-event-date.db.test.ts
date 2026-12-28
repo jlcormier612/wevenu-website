@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 
 import { withLocalDbSchemaLockSync } from "@/lib/test/local-db-schema-lock";
+import { localMigrationApplied } from "@/lib/test/apply-local-migrations";
 
 const LOCAL_URL = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -14,6 +15,10 @@ const TURNAROUND = resolve("supabase/migrations/20261319000000_event_turnaround_
 const CORRECTION = resolve("supabase/migrations/20261320000000_availability_correction_pass.sql");
 const RECURRENCE = resolve("supabase/migrations/20261321000000_calendar_block_recurrence_coverage.sql");
 const CASES = resolve("lib/availability/inquiry-event-date.db.sql");
+const OVERNIGHT = [
+  resolve("supabase/migrations/20270503010000_booking_move_and_overnight_turnaround.sql"),
+  resolve("supabase/migrations/20270503030000_overnight_turnaround_needs_both_times.sql"),
+];
 
 function psql(args: string[], extra?: { timeoutMs?: number }): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync("psql", [LOCAL_URL, "-v", "ON_ERROR_STOP=1", ...args], {
@@ -33,6 +38,7 @@ function localDbAvailable(): boolean {
 }
 
 function applySql(file: string): void {
+  if (localMigrationApplied(file, LOCAL_URL)) return;
   let last = { status: 1 as number | null, stdout: "", stderr: "" };
   for (let attempt = 0; attempt < 4; attempt++) {
     last = psql(["-f", file]);
@@ -58,7 +64,7 @@ describe("inquiry event-date availability live database", () => {
       applySql(TURNAROUND);
       applySql(CORRECTION);
       applySql(RECURRENCE);
-      const cases = readFileSync(CASES, "utf8");
+      const cases = [...OVERNIGHT, CASES].map((file) => readFileSync(file, "utf8")).join("\n");
       const run = psql(["-c", `begin;\n${cases}\nrollback;`]);
       assert.equal(run.status, 0, run.stderr || run.stdout);
     });

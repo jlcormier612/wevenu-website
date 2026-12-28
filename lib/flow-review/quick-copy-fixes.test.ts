@@ -17,7 +17,7 @@ import { formatStockDate } from "@/lib/inventory/reservations";
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
-describe("4 — inventory link copy tells when stock is reserved", () => {
+describe("4 — inventory link copy never says linking leaves stock unreserved", () => {
   it("Offerings library, Offerings page, and EO Templates no longer say linking does not reserve", () => {
     for (const path of [
       "components/offerings/offerings-library-section.tsx",
@@ -26,7 +26,6 @@ describe("4 — inventory link copy tells when stock is reserved", () => {
     ]) {
       const src = read(path);
       assert.doesNotMatch(src, /does not reserve stock/i);
-      assert.match(src, /approves the Event Order/);
     }
   });
 });

@@ -61,7 +61,7 @@ describe("venue setup profiles", () => {
     assert.equal(wedding.name, "Standard Wedding Setup");
     assert.equal(missingProfileDecisions(STEPS, wedding.decisions).length, 0);
     assert.equal(wedding.decisions.questionnaires, "skipped");
-    assert.equal(wedding.decisions.inventory, "set_up");
+    assert.equal(wedding.decisions.vendors, "set_up");
     const resolved = resolveSetupProfile(
       [wedding, corporate],
       [
@@ -114,22 +114,22 @@ describe("venue setup profiles", () => {
 
   it("H–L — an override stays on that event and the other event keeps the profile", () => {
     const first = snapshotInheritedSetup(wedding);
-    const overridden = withProfileOverride(first, STEPS, "inventory", "skipped");
-    assert.equal(overridden.overrides?.inventory, "skipped");
-    assert.equal(effectiveSetupDecision(overridden, "inventory"), "skipped");
-    assert.equal(setupStepSource(overridden, "inventory"), "event");
+    const overridden = withProfileOverride(first, STEPS, "vendors", "skipped");
+    assert.equal(overridden.overrides?.vendors, "skipped");
+    assert.equal(effectiveSetupDecision(overridden, "vendors"), "skipped");
+    assert.equal(setupStepSource(overridden, "vendors"), "event");
     assert.equal(effectiveSetupDecision(overridden, "planning"), "set_up");
     assert.equal(setupStepSource(overridden, "planning"), "profile");
     assert.equal(effectiveSetupDecision(overridden, "questionnaires"), "skipped");
     const second = snapshotInheritedSetup(wedding);
-    assert.equal(effectiveSetupDecision(second, "inventory"), "set_up");
-    assert.equal(second.overrides?.inventory, undefined);
+    assert.equal(effectiveSetupDecision(second, "vendors"), "set_up");
+    assert.equal(second.overrides?.vendors, undefined);
     assert.notEqual(first.profileId, undefined);
-    assert.deepEqual(wedding.decisions.inventory, "set_up");
+    assert.deepEqual(wedding.decisions.vendors, "set_up");
   });
 
   it("M — summary counts use the effective state", () => {
-    const overridden = withProfileOverride(snapshotInheritedSetup(wedding), STEPS, "inventory", "skipped");
+    const overridden = withProfileOverride(snapshotInheritedSetup(wedding), STEPS, "vendors", "skipped");
     const counts = setupDecisionCounts(STEPS, effectiveDecisionMap(overridden));
     assert.equal(counts.needsDecision, 0);
     assert.equal(counts.included + counts.skipped, STEPS.length);
@@ -137,11 +137,11 @@ describe("venue setup profiles", () => {
   });
 
   it("N — refresh persistence keeps inherited and override apart", () => {
-    const overridden = withProfileOverride(snapshotInheritedSetup(wedding), STEPS, "inventory", "skipped");
+    const overridden = withProfileOverride(snapshotInheritedSetup(wedding), STEPS, "vendors", "skipped");
     const stored = eventSetupToColumns(overridden);
     assert.deepEqual(stored.decisions, {});
-    assert.equal(stored.inherited_decisions.inventory, "set_up");
-    assert.equal(stored.overrides.inventory, "skipped");
+    assert.equal(stored.inherited_decisions.vendors, "set_up");
+    assert.equal(stored.overrides.vendors, "skipped");
     const loaded = eventSetupFromColumns({
       collapsed_at: stored.collapsed_at,
       decisions: stored.decisions,
@@ -152,8 +152,8 @@ describe("venue setup profiles", () => {
       inherited_template_refs: stored.inherited_template_refs,
       overrides: stored.overrides,
     });
-    assert.equal(effectiveSetupDecision(loaded, "inventory"), "skipped");
-    assert.equal(effectiveSetupDecision(loaded, "vendors"), "set_up");
+    assert.equal(effectiveSetupDecision(loaded, "vendors"), "skipped");
+    assert.equal(effectiveSetupDecision(loaded, "planning"), "set_up");
     assert.equal(loaded.profileName, "Standard Wedding Setup");
   });
 
@@ -185,20 +185,20 @@ describe("venue setup profiles", () => {
   });
 
   it("P — a profile edit does not rewrite an event override", () => {
-    const first = withProfileOverride(snapshotInheritedSetup(wedding), STEPS, "inventory", "skipped");
-    const edited = profile(wedding.id, wedding.name, weddingDecisions({ questionnaires: "set_up", inventory: "skipped" }));
+    const first = withProfileOverride(snapshotInheritedSetup(wedding), STEPS, "vendors", "skipped");
+    const edited = profile(wedding.id, wedding.name, weddingDecisions({ questionnaires: "set_up", vendors: "skipped" }));
     assert.equal(first.inheritedDecisions?.questionnaires, "skipped");
-    assert.equal(first.overrides?.inventory, "skipped");
+    assert.equal(first.overrides?.vendors, "skipped");
     const future = snapshotInheritedSetup(edited);
     assert.equal(future.inheritedDecisions?.questionnaires, "set_up");
-    assert.equal(future.inheritedDecisions?.inventory, "skipped");
-    assert.equal(first.overrides?.inventory, "skipped");
+    assert.equal(future.inheritedDecisions?.vendors, "skipped");
+    assert.equal(first.overrides?.vendors, "skipped");
     const reassigned = reassignInheritedSetup(first, edited);
-    assert.equal(reassigned.overrides?.inventory, "skipped");
+    assert.equal(reassigned.overrides?.vendors, "skipped");
     assert.equal(reassigned.inheritedDecisions?.questionnaires, "set_up");
-    assert.equal(effectiveSetupDecision(reassigned, "inventory"), "skipped");
-    const back = withProfileOverride(reassigned, STEPS, "inventory", "skipped");
-    assert.equal(back.overrides?.inventory, undefined);
+    assert.equal(effectiveSetupDecision(reassigned, "vendors"), "skipped");
+    const back = withProfileOverride(reassigned, STEPS, "vendors", "skipped");
+    assert.equal(back.overrides?.vendors, undefined);
     const profilesSource = readFileSync(resolve("lib/event-setup/profiles.ts"), "utf8");
     assert.doesNotMatch(profilesSource, /\.from\("event_setup_states"\)/);
     assert.doesNotMatch(profilesSource, /\.from\("event_tasks"\)/);
@@ -218,8 +218,8 @@ describe("venue setup profiles", () => {
     assert.match(inherit, /upsertOffer/);
     assert.doesNotMatch(inherit, /addRecommendation/);
     assert.doesNotMatch(inherit, /assignVendor/);
-    assert.match(inherit, /ensureEventInventory/);
-    assert.match(inherit, /ensureEventOrder/);
+    assert.doesNotMatch(inherit, /ensureEventInventory/);
+    assert.doesNotMatch(inherit, /ensureEventOrder/);
     assert.doesNotMatch(inherit, /startOrApplyEventOrderTemplate/);
     assert.doesNotMatch(inherit, /timelineTemplateIds/);
     assert.doesNotMatch(inherit, /sendQuestionnaireToCouple/);

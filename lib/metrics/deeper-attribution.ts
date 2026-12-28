@@ -34,7 +34,7 @@ import {
   listFirstBookedLeadIds,
   listLifecycleBookingsInPeriod,
 } from "@/lib/lifecycle-bookings/service";
-import { onlyBusinessReporting } from "@/lib/reporting/business-scope";
+import { onlyReportableLeads } from "@/lib/reporting/business-scope";
 import { getCurrentVenue } from "@/lib/venue/service";
 
 export type DateWindow = { from: string; to: string };
@@ -211,7 +211,7 @@ export async function getAcquisitionSourceCohortBreakdown(
   if (!venue) return [];
   const supabase = await createClient();
 
-  const { data: leads } = await onlyBusinessReporting(
+  const { data: leads } = await onlyReportableLeads(
     supabase
       .from("leads")
       .select("id, acquisition_source, first_booked_at, sales_stage, status")
@@ -328,7 +328,7 @@ export async function getEventTypeCohortBreakdown(
   if (!venue) return [];
   const supabase = await createClient();
 
-  const { data: leads } = await onlyBusinessReporting(
+  const { data: leads } = await onlyReportableLeads(
     supabase
       .from("leads")
       .select("id, event_type, first_booked_at, sales_stage, status")

@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 
 import { withLocalDbSchemaLock, withLocalDbSchemaLockSync } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { localMigrationApplied } from "@/lib/test/apply-local-migrations";
 
 const LOCAL_URL = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -34,6 +36,7 @@ function localDbAvailable(): boolean {
 }
 
 function applySql(file: string): void {
+  if (localMigrationApplied(file, LOCAL_URL)) return;
   let last = { status: 1 as number | null, stdout: "", stderr: "" };
   for (let attempt = 0; attempt < 6; attempt++) {
     last = psql(["-f", file]);
@@ -88,7 +91,7 @@ describe("recurring calendar_blocks live database", () => {
       const venueId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeecb";
       const ownerId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeecc";
       const setup = psql(["-c", `
-        delete from public.venues where id = '${venueId}';
+        ${removeTestVenueSql(venueId)}
         delete from auth.users where id = '${ownerId}';
         insert into auth.users (
           instance_id, id, aud, role, email, encrypted_password,
@@ -146,7 +149,7 @@ describe("recurring calendar_blocks live database", () => {
           "-c", `
             set lock_timeout = '2s';
             insert into public.events (venue_id, name, event_date, start_time, end_time, status)
-            values ('${venueId}', 'Later Sunday', '2099-06-28', '10:00', '12:00', 'draft');
+            values ('${venueId}', 'Later Sunday', '2099-06-28', '10:00', '12:00', 'confirmed');
           `,
         ], { timeoutMs: 8000 });
 
@@ -170,7 +173,7 @@ describe("recurring calendar_blocks live database", () => {
         );
       } finally {
         psql(["-c", `
-          delete from public.venues where id = '${venueId}';
+          ${removeTestVenueSql(venueId)}
           delete from auth.users where id = '${ownerId}';
         `]);
       }

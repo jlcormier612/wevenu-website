@@ -10,6 +10,7 @@ import { buildLuvAskPortalContext } from "@/lib/luv/portal-context/build";
 import type { LuvAskPortalContext } from "@/lib/luv/portal-context/types";
 import type { PortalInvoiceRef } from "@/lib/portal/payment-obligations";
 import {
+  closeSettledPlanLines,
   selectCanonicalPaymentSchedules,
   type PortalPaymentScheduleLike,
 } from "@/lib/portal/payment-schedules";
@@ -110,8 +111,8 @@ export async function loadLuvAskPortalContext(token: string): Promise<LuvAskPort
     invoices?: PortalInvoiceRef[];
     error?: string;
   };
-  const schedules = selectCanonicalPaymentSchedules(payPayload.schedules ?? []);
   const invoices = payPayload.invoices ?? [];
+  const schedules = closeSettledPlanLines(selectCanonicalPaymentSchedules(payPayload.schedules ?? []), invoices);
 
   const docPayload = (documentsRes.data ?? {}) as { documents?: DocRow[] };
   const documents = docPayload.documents ?? [];

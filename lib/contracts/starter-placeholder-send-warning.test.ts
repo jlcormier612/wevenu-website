@@ -107,7 +107,8 @@ describe("starter-policy placeholder send warning", () => {
   it("all send UI entry points use the same warning dialog", () => {
     assert.match(builder, /StarterPolicyPlaceholderDialog/);
     assert.match(detail, /StarterPolicyPlaceholderDialog/);
-    assert.match(documentsTab, /StarterPolicyPlaceholderDialog/);
+    // The booking's Documents tab lists files; it no longer sends contracts.
+    assert.doesNotMatch(documentsTab, /sendContract/);
     assert.match(dialog, /starter-policy-placeholder-warning/);
   });
 

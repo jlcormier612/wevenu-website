@@ -30,7 +30,7 @@ describe("pre-portal payment access", () => {
     assert.doesNotMatch(shell, /Timeline/);
     assert.doesNotMatch(shell, /Floor Plan/);
     assert.doesNotMatch(shell, /Vendors/);
-    assert.match(shell, /Pay \$\{formatCurrency\(payableLine\.amount\)\} Now/);
+    assert.match(shell, /Pay \$\{formatCurrency\(payableAmount\)\} Now/);
     assert.match(shell, /What&apos;s next/);
     assert.match(shell, /Invoice &amp; Payment Plan/);
   });

@@ -2,7 +2,7 @@
  * Payments reference data and display helpers (Sprint 16).
  */
 import { formatMoneyDisplay } from "@/lib/money/format";
-import type { PaymentItemStatus, PaymentObligationKind, PaymentPlanReviewStatus, PaymentSchedule, PaymentLineItem } from "@/lib/payments/types";
+import type { PaymentItemStatus, PaymentObligationKind, PaymentPlanReviewStatus, PaymentSchedule, PaymentScheduleStatus, PaymentLineItem } from "@/lib/payments/types";
 
 export type Option = { value: string; label: string };
 
@@ -66,23 +66,83 @@ export function formatDate(iso: string | null | undefined): string {
 }
 
 export function daysUntil(iso: string): number {
-  const target = new Date(iso);
+  const dateOnly = iso.slice(0, 10);
+  const [year, month, day] = dateOnly.split("-").map(Number);
+  const target = Number.isFinite(year) && Number.isFinite(month) && Number.isFinite(day)
+    ? new Date(year, month - 1, day)
+    : new Date(iso);
   target.setHours(0, 0, 0, 0);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   return Math.round((target.getTime() - today.getTime()) / 86_400_000);
 }
 
-/** Derive the schedule-level status from its line items. */
+/**
+ * Overdue, including a partly paid installment whose date has passed. Only
+ * unpaid installments are ever saved as "overdue", so the partly paid ones are
+ * checked against the venue's own date. Nothing is owed on a paid invoice.
+ */
+export function isInstallmentOverdue(
+  item: Pick<PaymentLineItem, "status" | "amount" | "paidAmount" | "dueDate">,
+  invoiceStatus: string | null | undefined,
+  today: string | undefined,
+): boolean {
+  // A $0 installment left by a credit owes nothing.
+  if (item.status === "overdue") return item.amount == null || Number(item.amount) > 0;
+  return item.status === "partially_paid"
+    && invoiceStatus !== "paid"
+    && today != null && item.dueDate != null && item.dueDate < today
+    && item.amount - (item.paidAmount ?? 0) > 0.009;
+}
+
+/**
+ * What a payment plan still owes. A credit can lower the invoice before the
+ * plan is updated, so the plan never shows more than the invoice balance.
+ */
+export function paymentPlanBalance(
+  planTotal: number,
+  totalPaid: number,
+  invoiceBalanceDue?: number | null,
+): number {
+  const balance = planTotal - totalPaid;
+  if (invoiceBalanceDue == null) return balance;
+  return Math.round(Math.min(balance, Math.max(0, invoiceBalanceDue)) * 100) / 100;
+}
+
+/** Derive the schedule-level status from its line items. `today` is the venue's date. */
 export function deriveScheduleStatus(
   items: PaymentLineItem[],
-): "complete" | "attention" | "on_track" | "no_payments" {
+  invoiceStatus?: string | null,
+  today?: string,
+): PaymentScheduleStatus {
+  if (invoiceStatus === "void") return "voided";
   if (items.length === 0) return "no_payments";
   const active = items.filter((i) => i.status !== "cancelled");
   if (active.length === 0) return "no_payments";
-  if (active.some((i) => i.status === "overdue" || i.status === "refunded" || i.status === "partially_refunded")) return "attention";
+  if (active.some((i) => isInstallmentOverdue(i, invoiceStatus, today) || i.status === "refunded" || i.status === "partially_refunded")) return "attention";
   if (active.every((i) => i.status === "paid")) return "complete";
+  if (invoiceStatus === "paid" && active.every((i) => i.status === "paid"
+    || ((i.status === "pending" || i.status === "overdue") && Number(i.amount) <= 0))) return "complete";
   return "on_track";
+}
+
+/**
+ * What one installment still contributes to the plan. A refunded installment
+ * keeps its original amount on record, and the refunded money is owed again on
+ * another installment, so only what was kept counts here.
+ */
+export function installmentPlanAmount(line: {
+  amount: number;
+  status?: string;
+  paidAmount?: number | null;
+  refundedAmount?: number | null;
+}): number {
+  if (line.status === "cancelled") return 0;
+  const amount = Number(line.amount) || 0;
+  const refunded = Number(line.refundedAmount ?? 0);
+  if ((line.status !== "refunded" && line.status !== "partially_refunded") || !(refunded > 0)) return amount;
+  const kept = Math.max(0, Number(line.paidAmount ?? amount) - refunded);
+  return Math.round(Math.min(amount, kept) * 100) / 100;
 }
 
 /**
@@ -91,7 +151,7 @@ export function deriveScheduleStatus(
  */
 export function paymentPlanOverview(input: {
   invoiceStatus: string | null | undefined;
-  items: readonly Pick<PaymentLineItem, "status" | "amount" | "paidAmount">[];
+  items: readonly (Pick<PaymentLineItem, "status" | "amount" | "paidAmount"> & { refundedAmount?: number | null })[];
 }): {
   invoiceLabel: string;
   paidInstallments: number;
@@ -104,7 +164,7 @@ export function paymentPlanOverview(input: {
   const paidInstallments = active.filter((i) => i.status === "paid").length;
   const totalInstallments = active.length;
   const paidAmount = computeTotalPaid(active as PaymentLineItem[]);
-  const planTotal = active.reduce((sum, i) => sum + Number(i.amount), 0);
+  const planTotal = active.reduce((sum, i) => sum + installmentPlanAmount(i), 0);
   const remainingAmount = Math.max(0, planTotal - paidAmount);
   let invoiceLabel = "Sent";
   if (input.invoiceStatus === "paid" || remainingAmount <= 0) invoiceLabel = "Paid";
@@ -132,6 +192,26 @@ export function paymentPlanOverview(input: {
     remainingAmount,
     summaryLine,
   };
+}
+
+/** Statuses holding money that can be given back, including a partly paid installment. */
+export const REFUNDABLE_STATUSES = ["paid", "partially_paid", "partially_refunded"] as const;
+
+export function isRefundableStatus(status: string): boolean {
+  return (REFUNDABLE_STATUSES as readonly string[]).includes(status);
+}
+
+/** Payment history line for a refund, naming any fee that went back with it. */
+export function refundActivityTitle(outcome: {
+  stripeRefundTotal: number;
+  feeRefundedNow: number;
+  feeTaxRefundedNow: number;
+}): string {
+  const fees = [
+    outcome.feeRefundedNow > 0 ? `${formatMoney(outcome.feeRefundedNow)} payment fee` : null,
+    outcome.feeTaxRefundedNow > 0 ? `${formatMoney(outcome.feeTaxRefundedNow)} fee tax` : null,
+  ].filter(Boolean).join(" and ");
+  return `Refund issued: ${formatMoney(outcome.stripeRefundTotal)}${fees ? ` (includes ${fees})` : ""}`;
 }
 
 /** Total amount actually retained across collected line items, net of any refund (TR-M3). */

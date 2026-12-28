@@ -421,6 +421,8 @@ async function finishIssuedInvoiceRevision(
   await alignIssuedInvoicePaymentPlan(c, venueId, invoiceId);
   const { holdAutopayAfterInvoiceRevision } = await import("@/lib/payments/autopay-service");
   await holdAutopayAfterInvoiceRevision(venueId, invoiceId);
+  const { expireOpenInvoiceCheckouts } = await import("@/lib/stripe/checkout");
+  await expireOpenInvoiceCheckouts(venueId, invoiceId);
   await settleClosedOverpaymentCycle(c, venueId, invoiceId);
   await enqueueInvoiceSyncIfNotDraft(c, venueId, invoiceId);
   await repo.insertActivity(c, venueId, invoiceId, "invoice_revised", activityTitle);
@@ -627,14 +629,16 @@ export async function applyPostPaymentCredit(
         message: "Credit cannot exceed the remaining balance.",
       } as InvoiceActionResult;
     }
+    const { discountForTotalReduction } = await import("@/lib/invoices/exclusive-tax");
+    const discount = discountForTotalReduction(invoice.lineItems, amount);
     await repo.addLineItem(c, venueId, invoiceId, {
       type: "discount",
       description,
       quantity: "1",
-      unitPrice: String(amount),
+      unitPrice: String(discount),
       packageId: "",
       discountType: "fixed",
-      discountValue: String(amount),
+      discountValue: String(discount),
       taxRatePercent: "",
     });
     await repo.insertActivity(
@@ -645,8 +649,19 @@ export async function applyPostPaymentCredit(
       `Post-payment credit applied: ${description} ($${amount.toFixed(2)})`,
     );
     await enqueueInvoiceSyncIfNotDraft(c, venueId, invoiceId);
+    const { holdAutopayAfterInvoiceRevision } = await import("@/lib/payments/autopay-service");
+    await holdAutopayAfterInvoiceRevision(venueId, invoiceId);
+    const { expireOpenInvoiceCheckouts } = await import("@/lib/stripe/checkout");
+    await expireOpenInvoiceCheckouts(venueId, invoiceId);
     // Do not auto-rewrite the payment plan — coordinator regenerates unpaid
-    // installments explicitly so paid history stays untouched.
+    // installments explicitly so paid history stays untouched. Except when
+    // nothing is owed: an installment left open would go overdue and chase the
+    // client for money the credit just forgave.
+    const credited = await repo.getInvoice(c, venueId, invoiceId);
+    if (credited && credited.balanceDue <= 0.009) {
+      const { alignIssuedInvoicePaymentPlan } = await import("@/lib/payments/service");
+      await alignIssuedInvoicePaymentPlan(c, venueId, invoiceId);
+    }
     return { ok: true } as InvoiceActionResult;
   });
   return result as InvoiceActionResult;
@@ -728,6 +743,11 @@ export async function updateInvoiceStatus(invoiceId: string, status: InvoiceStat
     }
     await repo.updateInvoiceStatus(c, venueId, invoiceId, status);
     await repo.insertActivity(c, venueId, invoiceId, "status_changed", `Status updated to ${status}`);
+    if (status === "void") {
+      const { expireOpenInvoiceCheckouts } = await import("@/lib/stripe/checkout");
+      await expireOpenInvoiceCheckouts(venueId, invoiceId);
+      void enqueueQuickBooksSync(venueId, "invoice", invoiceId, { status });
+    }
     return { ok: true } as InvoiceActionResult;
   });
   return result as InvoiceActionResult;

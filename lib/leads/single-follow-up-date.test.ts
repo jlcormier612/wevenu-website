@@ -41,6 +41,11 @@ describe("single customer-facing follow-up date", () => {
     const dd = String(today.getDate()).padStart(2, "0");
     assert.equal(isDueToday(`${yyyy}-${mm}-${dd}`), true);
     assert.equal(isDueToday("2099-12-31"), false);
+    // A task due today is due today, not overdue, whatever the time zone.
+    assert.equal(isOverdue(`${yyyy}-${mm}-${dd}`), false);
+    assert.equal(isOverdue("2026-12-27", "2026-12-27"), false);
+    assert.equal(isOverdue("2026-12-26", "2026-12-27"), true);
+    assert.equal(isDueToday("2026-12-27T00:00:00Z", "2026-12-27"), true);
   });
 
   it("Luv no-follow-up observation still keys off follow_up_date null", () => {

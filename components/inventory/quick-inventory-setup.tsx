@@ -129,7 +129,7 @@ function QuickInventorySetupInner({
           Your inventory quantities have been saved. You can update them anytime in Available Inventory.
         </p>
         <p className="text-sm text-muted-foreground" data-testid="quick-inv-changed-count">
-          {changed} item{changed === 1 ? "" : "s"} updated
+          {`${changed} item${changed === 1 ? "" : "s"} updated`}
         </p>
         <div className="flex flex-wrap gap-2">
           {fromGuided ? (

@@ -1,11 +1,12 @@
 /**
  * POST /api/portal/autopay
- * body: { token, scheduleId, action: "off" | "accept" | "replace" }
+ * body: { token, scheduleId?, action: "off" | "accept" | "replace" | "complete_replace", sessionId? }
  */
 import { NextResponse } from "next/server";
 
 import {
   acceptRevisedAutopayAmounts,
+  completeAutopayReplaceFromReturn,
   createAutopayReplaceCheckout,
   disableAutopay,
   resolvePortalPaymentSession,
@@ -16,11 +17,12 @@ export async function POST(request: Request) {
     token?: string;
     scheduleId?: string;
     action?: string;
+    sessionId?: string;
   } | null;
   const token = body?.token ?? "";
   const scheduleId = body?.scheduleId ?? "";
   const action = body?.action ?? "";
-  if (!token || !scheduleId || !action) {
+  if (!token || !action || (action !== "complete_replace" && !scheduleId)) {
     return NextResponse.json({ error: "missing_params" }, { status: 400 });
   }
 
@@ -44,6 +46,14 @@ export async function POST(request: Request) {
       clientId: session.clientId,
       scheduleId,
     });
+    if (!result.ok) return NextResponse.json({ error: result.message }, { status: 400 });
+    return NextResponse.json({ ok: true });
+  }
+
+  if (action === "complete_replace") {
+    const sessionId = body?.sessionId ?? "";
+    if (!sessionId) return NextResponse.json({ error: "missing_params" }, { status: 400 });
+    const result = await completeAutopayReplaceFromReturn({ token, sessionId });
     if (!result.ok) return NextResponse.json({ error: result.message }, { status: 400 });
     return NextResponse.json({ ok: true });
   }

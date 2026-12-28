@@ -875,7 +875,7 @@ function StepPreview({
               </div>
               {venueReview && plan && plan.heldCount > 0 ? (
                 <p className="text-xs text-amber-800 dark:text-amber-200" data-testid="byb-held-count">
-                  {plan.heldCount} {plan.heldCount === 1 ? "row still needs" : "rows still need"} your decision. Ready rows can still be imported; unresolved rows stay held.
+                  {`${plan.heldCount} ${plan.heldCount === 1 ? "row still needs" : "rows still need"} your decision. Ready rows can still be imported; unresolved rows stay held.`}
                 </p>
               ) : null}
               <ul className="space-y-2">

@@ -47,11 +47,15 @@ describe("selection offering context (preview + couple form)", () => {
     const portal = readFileSync(
       resolve(root, "components/portal/choices-section.tsx"),
       "utf8",
+    )
+    + readFileSync(
+      resolve(root, "components/client-choices/choices-interactive-form.tsx"),
+      "utf8",
     );
     assert.match(portal, /Your Choices/);
     assert.match(portal, /Included with your event/);
     assert.match(portal, /fieldset/);
-    assert.match(portal, /Pick one|Pick many/);
+    assert.match(portal, /data-testid="choices-group-rules">\{progress\.label\}/);
     assert.match(portal, /fixedLines/);
     assert.match(portal, /data-testid="choices-definition-view"/);
   });

@@ -50,8 +50,8 @@ describe("B0 contracts — schema + UI labels", () => {
     assert.match(form, /Guaranteed guest count/);
     assert.match(form, /guaranteedGuestCount/);
     const detail = read("components/events/event-detail.tsx");
-    assert.match(detail, /Estimated/);
-    assert.match(detail, /Guaranteed/);
+    assert.match(detail, /Estimated guests/);
+    assert.match(detail, /Final guest count/);
     assert.match(detail, /guaranteedGuestCount/);
   });
 

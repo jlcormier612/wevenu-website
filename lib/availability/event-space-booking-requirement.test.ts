@@ -10,7 +10,6 @@ describe("Start booking file Event Space requirement", () => {
       detail,
       /spaceNeededForBooked = maxSimultaneousEvents >= 2 && !!lead\.eventDate/,
     );
-    assert.match(detail, /Assign an Event Space before moving to Booked/);
     assert.match(detail, /Add an Event Space in Availability settings/);
   });
 

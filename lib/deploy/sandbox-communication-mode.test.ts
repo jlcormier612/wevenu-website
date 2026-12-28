@@ -51,12 +51,14 @@ describe("Sandbox COMMUNICATION_MODE", () => {
   it("leaves the existing venue-app environment and secrets intact", () => {
     const venue = container("VenueAppTaskDefinition");
     const names = (venue.Environment ?? []).map((e) => e.Name);
-    assert.deepEqual(names, [
+    // Later work adds settings; none of these may be dropped.
+    for (const name of [
       "NODE_ENV", "SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_ANON_KEY",
       "NEXT_PUBLIC_SUPABASE_ANON_KEY", "FROM_EMAIL", "RESEND_INBOUND_ADDRESS",
       "QUICKBOOKS_ENVIRONMENT", "NEXT_DEPLOYMENT_ID", "CRON_SECRET", "NOTIFICATIONS_SECRET",
       "NEXT_PUBLIC_APP_URL", "COMMUNICATION_MODE",
-    ]);
+    ]) assert.ok(names.includes(name), `${name} is set`);
+    assert.equal(new Set(names).size, names.length, "no setting is listed twice");
     assert.ok((venue.Secrets ?? []).some((s) => s.Name === "RESEND_API_KEY"));
   });
 
@@ -93,7 +95,7 @@ describe("Sandbox COMMUNICATION_MODE", () => {
     assert.match(body, /"\$dep_td" != "\$svc_td"/);
     assert.match(body, /"\$dep_state" != "COMPLETED"/);
     assert.match(body, /"\$dep_running" != "\$dep_desired"/);
-    assert.doesNotMatch(body, /aws ecs (list-tasks|describe-task-definition)/, "the deploy role is not granted these");
+    assert.doesNotMatch(body, /aws ecs list-tasks/, "the deploy role is not granted this");
     assert.equal((body.match(/exit 1/g) ?? []).length >= 4, true);
   });
 });

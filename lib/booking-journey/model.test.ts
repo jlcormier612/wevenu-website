@@ -484,7 +484,7 @@ describe("Booking Journey derivation", () => {
     assert.equal(recordedLess.commercialReady, true);
     assert.match(recordedLess.direction, /\$2,000(?:\.00)? paid/);
     assert.doesNotMatch(recordedLess.direction, /\$3,750(?:\.00)? paid/);
-    assert.match(recordedLess.direction, /\$13,000(?:\.00)? remains on the payment plan/);
+    assert.match(recordedLess.direction, /\$1,750(?:\.00)? remains on the payment plan/);
   });
 
   it("ignores legacy processOrder deposit_first", () => {

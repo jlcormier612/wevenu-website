@@ -147,7 +147,7 @@ export function classifyDashboardItems(data: DashboardData): ClassifiedItem[] {
   // crossSectionSubject stays null: these are lead_tasks (pipeline-stage
   // tasks), a different table from Task Center event_tasks.
   for (const task of data.openTasks) {
-    if (!isOverdue(task.dueDate)) continue;
+    if (!isOverdue(task.dueDate, today)) continue;
     items.push({
       id: `task-${task.id}`,
       priority: "critical",

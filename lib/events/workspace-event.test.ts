@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import { clientWorkspaceHref, resolveClientWorkspaceEventId } from "@/lib/events/workspace-event";
+import { readPage } from "@/lib/test/read-page";
 
 describe("resolveClientWorkspaceEventId", () => {
   const events = [{ id: "event-early" }, { id: "event-later" }];
@@ -43,7 +44,7 @@ describe("clientWorkspaceHref", () => {
 
 describe("Client workspace honors eventId without leaking other records", () => {
   it("Booking workspace resolves ?eventId= against this Client's Events", () => {
-    const page = readFileSync(resolve("app/(app)/clients/[id]/page.tsx"), "utf8");
+    const page = readPage("app/(app)/clients/[id]/page.tsx");
     const detail = readFileSync(resolve("app/(app)/clients/[id]/booked-workspace-detail.tsx"), "utf8");
     const fallback = readFileSync(resolve("components/clients/booking-identity-fallback.tsx"), "utf8");
     assert.match(page, /listEventsForClient/);
@@ -58,10 +59,13 @@ describe("Client workspace honors eventId without leaking other records", () => 
   });
 
   it("celebration uses the Event being viewed, not always the linked Event", () => {
-    const page = readFileSync(resolve("app/(app)/clients/[id]/page.tsx"), "utf8");
+    const page = readPage("app/(app)/clients/[id]/page.tsx");
     const resolveAt = page.indexOf("const eventId = resolveClientWorkspaceEventId");
-    const celebAt = page.indexOf("bookingCelebrationPending(eventId)");
+    const celebAt = page.indexOf("<BookedIdentityGate");
     assert.ok(resolveAt > 0 && celebAt > resolveAt);
+    const gate = readFileSync(resolve("app/(app)/clients/[id]/booked-identity-gate.tsx"), "utf8");
+    assert.match(page.slice(celebAt, celebAt + 200), /eventId=\{eventId\}/);
+    assert.match(gate, /bookingCelebrationPending\(eventId\)/);
     assert.doesNotMatch(page, /bookingCelebrationPending\(client\.linkedEventId\)/);
   });
 

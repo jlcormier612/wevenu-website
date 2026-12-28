@@ -14,20 +14,18 @@ function read(path: string) {
 }
 
 describe("inventory and Event Order profile preset coverage", () => {
-  it("booking inherit ensures inventory and Event Order drafts when Included with a template", () => {
+  it("booking leaves inventory and Event Orders to their own workflow", () => {
     const inherit = read("lib/event-setup/inherit.ts");
-    assert.match(inherit, /applyInheritedInventoryAndEventOrder/);
-    assert.match(inherit, /ensureEventInventory/);
-    assert.match(inherit, /ensureEventOrder/);
+    assert.doesNotMatch(inherit, /ensureEventInventory/);
+    assert.doesNotMatch(inherit, /ensureEventOrder/);
     assert.doesNotMatch(inherit, /shareEventInventory/);
     assert.doesNotMatch(inherit, /shareEventOrderWithClient/);
     assert.doesNotMatch(inherit, /createInvoice/);
   });
 
-  it("Setup Profile UI states booking prepares drafts without sharing or invoicing", () => {
+  it("Setup Profile UI says inventory and Event Orders are set up separately", () => {
     const profiles = read("components/settings/setup-profiles-section.tsx");
-    assert.match(profiles, /inventory draft is prepared automatically/);
-    assert.match(profiles, /Event Order draft is prepared automatically/);
+    assert.match(profiles, /Inventory and Event Order are commercial workflows/);
   });
 
   it("Event Setup recovers missing drafts only via Release to client portal", () => {

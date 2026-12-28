@@ -73,8 +73,8 @@ describe("choices portal link", () => {
 
   it("invoice outbound still uses a financial token and does not force choices", () => {
     const src = readFileSync(resolve("lib/invoices/outbound.ts"), "utf8");
-    assert.match(src, /accessLevel === "financial"/);
     assert.match(src, /createPortalSession\(clientId, "Payment", "financial"\)/);
+    assert.match(src, /params\.set\("invoice", invoiceId\)/);
     assert.doesNotMatch(src, /view=choices/);
   });
 });

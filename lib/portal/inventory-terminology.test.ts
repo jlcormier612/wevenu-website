@@ -20,7 +20,7 @@ describe("Client portal Inventory terminology", () => {
     assert.doesNotMatch(shell, /shortLabel: "Included"/);
     assert.match(shell, /portal-home-inventory-entry/);
     assert.match(shell, /Open Inventory/);
-    assert.match(shell, /package items and add-ons/);
+    assert.match(shell, /Items \{venueName\} listed for your event — review or submit your selections/);
     assert.doesNotMatch(shell, /is including for your event/);
   });
 
@@ -56,7 +56,7 @@ describe("Client portal Inventory terminology", () => {
   it("task CTA and share notice say inventory, not what's included", () => {
     assert.match(tasks, /actionLabel: "Review inventory"/);
     assert.doesNotMatch(tasks, /Review what's included/);
-    assert.match(service, /shared your event inventory/);
+    assert.match(service, /We've shared inventory for/);
     assert.doesNotMatch(service, /shared what's included/);
   });
 });

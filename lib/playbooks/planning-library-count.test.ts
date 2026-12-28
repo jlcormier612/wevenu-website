@@ -65,11 +65,12 @@ describe("Planning Templates library count", () => {
   });
 });
 
-describe("Setup Profile remains client-only", () => {
-  it("Client Planning selectable; Venue Planning excluded from dropdown source", () => {
+describe("Setup Profile keeps client and venue checklists apart", () => {
+  it("the Client Planning list has no Venue Planning checklists", () => {
     const page = read("app/(app)/settings/leads/setup-profiles/page.tsx");
     assert.match(page, /template\.kind === "client" && !template\.isArchived/);
-    assert.doesNotMatch(page, /kind === "venue"/);
+    // Venue checklists have their own list, never mixed into the client one.
+    assert.match(page, /venuePlaybooks=\{playbooks\.filter\(\(template\) => template\.kind === "venue" && !template\.isArchived\)/);
   });
 });
 

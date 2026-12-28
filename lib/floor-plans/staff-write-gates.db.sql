@@ -47,16 +47,20 @@ begin
   values (v_venue, v_owner, 'Floor Plan RLS Fixture Venue');
 
   insert into public.venue_staff (
-    venue_id, user_id, full_name, email, role, is_owner, accepted_at, is_active, invite_token
+    venue_id, user_id, full_name, email, role, is_owner, access_title, title_basis, accepted_at, is_active, invite_token
   ) values
     (v_venue, v_owner, 'Owner', 'fp-rls-owner-' || v_owner::text || '@example.test',
-     'owner', true, now(), true, null),
+     'owner', true, 'administrator', 'administrator', now(), true, null),
     (v_venue, v_staff, 'Staff', 'fp-rls-staff-' || v_staff::text || '@example.test',
-     'staff', false, now(), true, null),
+     'staff', false, 'staff', 'staff', now(), true, null),
     (v_venue, v_coord, 'Coordinator', 'fp-rls-coord-' || v_coord::text || '@example.test',
-     'coordinator', false, now(), true, null),
+     'coordinator', false, 'coordinator', 'coordinator', now(), true, null),
     (v_venue, v_mgr, 'Manager', 'fp-rls-mgr-' || v_mgr::text || '@example.test',
-     'manager', false, now(), true, null);
+     'manager', false, 'manager', 'manager', now(), true, null);
+
+  insert into public.venue_staff_active_context (user_id, active_venue_id)
+  values (v_owner, v_venue), (v_staff, v_venue), (v_coord, v_venue), (v_mgr, v_venue)
+  on conflict (user_id) do update set active_venue_id = excluded.active_venue_id;
 
   insert into public.events (id, venue_id, name, event_date, status)
   values (v_event, v_venue, 'RLS Floor Plan Event', '2031-06-15', 'draft');

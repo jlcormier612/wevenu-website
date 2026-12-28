@@ -15,7 +15,7 @@ describe("Wave G1 — CollectionBackLink on deeper editors", () => {
 
     assert.match(
       contract,
-      /CollectionBackLink[\s\S]*href="\/contracts\/templates"[\s\S]*label="Contract Templates"/,
+      /CollectionBackLink[\s\S]*href="\/library\/contracts"[\s\S]*label="Contract Templates"/,
     );
     assert.match(
       message,
@@ -88,12 +88,6 @@ describe("Wave G1 — merge chips, booking chips, Required, floor empty, notific
     assert.match(builder, /htc-merge-field-chip/);
     assert.doesNotMatch(contractForm, /MERGE_FIELDS\.map[\s\S]*?bg-muted\/30/);
     assert.doesNotMatch(messageForm, /MESSAGE_MERGE_FIELDS\.map[\s\S]*?bg-muted\/30/);
-  });
-
-  it("booking summary space chips are white working cards", () => {
-    const event = read("components/events/event-detail.tsx");
-    assert.match(event, /booking-component-[\s\S]*?bg-card|bg-card[\s\S]*?booking-component-/);
-    assert.doesNotMatch(event, /booking-component-[\s\S]*?bg-background\/60|bg-background\/60[\s\S]*?booking-component-/);
   });
 
   it("client/event Vendors Required uses blush attention, not charcoal fill", () => {

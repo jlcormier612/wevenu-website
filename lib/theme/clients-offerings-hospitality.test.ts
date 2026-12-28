@@ -63,7 +63,7 @@ describe("Clients & Offerings hospitality refinement", () => {
   it("Offerings uses calm guidance and sectioned white catalog", () => {
     assert.match(offeringsPage, /htc-hospitality-page/);
     assert.match(offeringsPage, /LibraryDependencyNote[\s\S]*tone="calm"/);
-    assert.match(offeringsPage, /How Offerings work/);
+    assert.match(offeringsPage, /How offerings work/);
     assert.doesNotMatch(offeringsPage, /tone="blush"/);
     assert.doesNotMatch(offeringsPage, /tone="eucalyptus"/);
     assert.match(guidance, /bg-\[#F7E9EB\]/);

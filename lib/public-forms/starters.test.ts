@@ -199,7 +199,7 @@ describe("Public Forms starters", () => {
   it("is wired into ensureVenueStarters with intentional-deletion gap-fill", () => {
     const src = readFileSync(join(root, "lib/provisioning/starters.ts"), "utf8");
     assert.match(src, /key: "public_forms"/);
-    assert.match(src, /seededSteps\.includes\("public_forms"\)/);
+    assert.match(src, /if \(!nextSteps\.includes\("public_forms"\)\)/);
     assert.match(src, /status: "incomplete"/);
   });
 
@@ -431,7 +431,7 @@ describe("Public Forms customization preservation", () => {
     // seedPublicFormStarters would recreate a missing starter_key; intentional
     // deletion is enforced by ensureVenueStarters seeded_steps lifecycle.
     const src = readFileSync(join(root, "lib/provisioning/starters.ts"), "utf8");
-    assert.match(src, /if \(snap\.seededSteps\.includes\("public_forms"\)\)/);
+    assert.match(src, /let nextSteps = \[\.\.\.snap\.seededSteps\];[\s\S]*?if \(!nextSteps\.includes\("public_forms"\)\) \{\s*const \{ seedPublicFormStarters \}/);
     assert.match(src, /recreateDeleted/);
     assert.doesNotMatch(
       src.slice(src.indexOf("export async function ensureVenueStarters")),
@@ -544,7 +544,7 @@ describe("Public Forms migration safety (SQL contract)", () => {
 describe("Public Forms intentional deletion + submission contract", () => {
   it("ensureVenueStarters does not recreate after public_forms is in seeded_steps", () => {
     const src = readFileSync(join(root, "lib/provisioning/starters.ts"), "utf8");
-    assert.match(src, /if \(snap\.seededSteps\.includes\("public_forms"\)\)/);
+    assert.match(src, /let nextSteps = \[\.\.\.snap\.seededSteps\];[\s\S]*?if \(!nextSteps\.includes\("public_forms"\)\) \{\s*const \{ seedPublicFormStarters \}/);
     assert.match(src, /recreateDeleted/);
   });
 

@@ -47,7 +47,8 @@ describe("Documents permission matrix", () => {
   });
 
   it("portal couple file route requires token and visibility check", () => {
-    const route = readFileSync(join(root, "app/api/portal/documents/[id]/file/route.ts"), "utf8");
+    const route = readFileSync(join(root, "app/api/portal/documents/[id]/file/route.ts"), "utf8")
+    + readFileSync(join(root, "lib/documents/signed-url.ts"), "utf8");
     assert.match(route, /_resolve_portal_ids/);
     assert.match(route, /kind: "couple"/);
     assert.match(route, /createDocumentsSignedUrl/);

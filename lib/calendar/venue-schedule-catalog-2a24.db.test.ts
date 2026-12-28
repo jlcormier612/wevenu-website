@@ -8,6 +8,7 @@ import { describe, it, type TestContext } from "node:test";
 import { spawnSync } from "node:child_process";
 
 import { withLocalDbSchemaLockSync } from "@/lib/test/local-db-schema-lock";
+import { localMigrationApplied } from "@/lib/test/apply-local-migrations";
 
 const LOCAL_URL = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -34,6 +35,7 @@ function localDbAvailable(): boolean {
 }
 
 function applySql(file: string): void {
+  if (localMigrationApplied(file, LOCAL_URL)) return;
   let last = { status: 1 as number | null, stdout: "", stderr: "" };
   for (let attempt = 0; attempt < 6; attempt++) {
     last = psql(["-f", file]);

@@ -38,7 +38,7 @@ describe("couple HTC knowledge — projection", () => {
   });
 
   it("keeps staff publishable set unchanged (couple-only excluded)", () => {
-    assert.equal(PUBLISHABLE_HELP_ARTICLES.length, 35);
+    assert.equal(PUBLISHABLE_HELP_ARTICLES.length, 40);
     assert.ok(PUBLISHABLE_HELP_ARTICLES.every((a) => (a.audience ?? "staff") !== "couple"));
   });
 

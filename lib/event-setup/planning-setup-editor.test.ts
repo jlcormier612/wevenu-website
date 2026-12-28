@@ -61,9 +61,9 @@ describe("Open Planning vs Change for this event destinations", () => {
     assert.doesNotMatch(changeFn.slice(0, 500), /navigateStep\(step\)/);
   });
 
-  it("Change for Inventory and Event Order open setup editors, not management tabs", () => {
-    assert.match(panel, /setInventoryEditorOpen\(true\)/);
-    assert.match(panel, /setEventOrderEditorOpen\(true\)/);
+  it("Change for Floor Plans and Vendors open setup editors, not management tabs", () => {
+    assert.match(panel, /setFloorPlansEditorOpen\(true\)/);
+    assert.match(panel, /setVendorsEditorOpen\(true\)/);
     const changeFn = panel.slice(panel.indexOf("function changeForEvent"));
     assert.doesNotMatch(changeFn.slice(0, 1200), /navigateStep\(step\)/);
   });

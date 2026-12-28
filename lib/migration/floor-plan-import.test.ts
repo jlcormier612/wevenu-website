@@ -229,10 +229,8 @@ describe("floor plan import adapter + library surfacing", () => {
 describe("floor plan ZIP expansion accounting", () => {
   it("counts non-floor-plan entries inside a ZIP as skipped (not silent)", async () => {
     const { collectFloorPlanUploadFiles } = await import("@/lib/migration/floor-plan-zip");
-    const { readFileSync, existsSync } = await import("node:fs");
-    const zipPath = "/tmp/fp-phase3-fixtures/floor-plans-batch.zip";
-    if (!existsSync(zipPath)) return;
-    const zip = new File([readFileSync(zipPath)], "batch.zip", { type: "application/zip" });
+    const { floorPlansZip } = await import("@/lib/test/floor-plan-files");
+    const zip = new File([floorPlansZip()], "batch.zip", { type: "application/zip" });
     const result = await collectFloorPlanUploadFiles([zip]);
     assert.equal(result.files.length, 4);
     assert.equal(result.skippedNonFloorPlan, 1);

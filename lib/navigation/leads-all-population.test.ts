@@ -7,6 +7,7 @@ import {
   navAttentionHref,
   UNSEEN_LEADS_ATTENTION_HREF,
 } from "@/lib/navigation/attention";
+import { readPage } from "@/lib/test/read-page";
 
 function read(path: string): string {
   return readFileSync(resolve(path), "utf8");
@@ -14,7 +15,7 @@ function read(path: string): string {
 
 describe("Leads All vs unseen attention", () => {
   it("/leads with no params is the full active population and does not default unseen", () => {
-    const page = read("app/(app)/leads/page.tsx");
+    const page = readPage("app/(app)/leads/page.tsx");
     const island = read("components/leads/leads-list-island.tsx");
     assert.match(page, /LeadsListIsland/);
     assert.match(island, /getLeadsListPage/);
@@ -48,9 +49,9 @@ describe("Leads All vs unseen attention", () => {
     const list = read("components/leads/lead-list.tsx");
     assert.match(list, /function showAllActiveLeads\(\)/);
     assert.match(list, /setAttentionFilter\("all"\)/);
-    assert.match(list, /router\.replace\("\/leads"\)/);
     const showAll = list.slice(list.indexOf("function showAllActiveLeads"));
     assert.match(showAll, /setAttentionFilter\("all"\)/);
+    assert.match(showAll, /applySoftFilter\(\s*\{[^}]*status: "all",[^}]*attention: "all",[^}]*outcome: "active"/);
     assert.match(list, /chip\.key === "all"/);
     assert.match(list, /showAllActiveLeads\(\)/);
     assert.match(list, /Showing unseen open leads/);

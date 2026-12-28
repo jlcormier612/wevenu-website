@@ -23,6 +23,7 @@ import type { Invoice } from "@/lib/invoices/types";
 import { deriveScheduleStatus } from "@/lib/payments/constants";
 import type { PaymentLineItem } from "@/lib/payments/types";
 import { isPaymentAttentionSchedule } from "@/lib/navigation/attention";
+import { readPage } from "@/lib/test/read-page";
 
 function inv(partial: Partial<Invoice>): Invoice {
   return {
@@ -223,10 +224,10 @@ describe("Dashboard Lead Flow remains separate", () => {
   });
 
   it("Lead Flow click-through still uses open population", () => {
-    const page = readFileSync(resolve("app/(app)/leads/page.tsx"), "utf8");
+    const page = readPage("app/(app)/leads/page.tsx");
     assert.match(page, /attention === "open"/);
-    const list = readFileSync(resolve("components/leads/lead-list.tsx"), "utf8");
-    assert.match(list, /isOpenLeadLifecycle/);
+    const query = readFileSync(resolve("lib/leads/list-query.ts"), "utf8");
+    assert.match(query, /isOpenLeadLifecycle/);
   });
 
   it("ownership migration filters by inbox_owner_kind, not open sales_stage", () => {

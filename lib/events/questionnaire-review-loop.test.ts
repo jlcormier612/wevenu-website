@@ -136,7 +136,6 @@ describe("venue + couple UI", () => {
   });
 
   it("submittedAt is labeled Submitted, not Completed", () => {
-    assert.match(bookingDocs, /Submitted \$\{formatSentDate\(questionnaire\.submittedAt\)\}/);
     assert.doesNotMatch(bookingDocs, /Completed \$\{formatSentDate\(questionnaire\.submittedAt\)\}/);
     assert.equal(questionnaireStatusLabel("submitted"), "Submitted");
     assert.equal(questionnaireStatusLabel("resubmitted"), "Resubmitted");

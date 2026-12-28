@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
+import { emailBrandFromVenue } from "@/lib/email/venue-brand";
 import {
   formatPhoneDisplay,
   normalizeVenuePhoneInput,
@@ -37,9 +38,12 @@ describe("venue phone normalization and customer-facing display", () => {
   });
 
   it("formats signature contact via emailBrandFromVenue", () => {
-    const brand = readFileSync(resolve("lib/email/venue-brand.ts"), "utf8");
-    assert.match(brand, /formatPhoneDisplay/);
-    assert.match(brand, /phoneDisplay/);
+    const venue = { name: "Venue", email: "hello@example.com", phone: "9788703988" };
+    assert.equal(
+      emailBrandFromVenue({ ...venue, emailFooterShowPhone: true }).replyContact,
+      "hello@example.com · (978) 870-3988",
+    );
+    assert.equal(emailBrandFromVenue(venue).replyContact, "hello@example.com");
   });
 
   it("stores normalized phone on venue info and representation save", () => {

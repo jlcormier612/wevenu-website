@@ -109,7 +109,8 @@ describe("Phase 4 financial readiness seams", () => {
     const release = readFileSync(resolve("lib/playbooks/service.ts"), "utf8");
     const fnStart = release.indexOf("export async function releasePlaybookApplication");
     const fn = release.slice(fnStart, release.indexOf("export async function updateEventTaskDaysOffset", fnStart));
-    assert.match(fn, /inviteClient\(/);
+    // Releasing planning and inviting the couple are separate steps.
+    assert.doesNotMatch(fn, /inviteClient\(/);
     assert.doesNotMatch(fn, /buildFinancialReadiness/);
     assert.doesNotMatch(fn, /getContracts/);
     assert.doesNotMatch(fn, /getPaymentSchedules/);

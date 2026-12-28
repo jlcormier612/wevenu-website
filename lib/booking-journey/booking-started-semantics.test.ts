@@ -38,7 +38,7 @@ describe("Pipeline terminology — Booking Started vs commercial Booked", () => 
     const lead = read("components/leads/lead-detail.tsx");
     const event = read("components/events/event-detail.tsx");
     assert.match(lead, /Pipeline stage/);
-    assert.doesNotMatch(lead, /Booking Journey/);
+    assert.doesNotMatch(lead, /[>"'`]\s*Booking Journey/);
     assert.doesNotMatch(event, />\s*Booking Journey/);
   });
 
@@ -199,7 +199,7 @@ describe("Direct Add and celebration destinations", () => {
     const page = read("app/(app)/clients/[id]/booked/page.tsx");
     assert.match(page, /event\?\.bookedAt/);
     assert.match(page, /consumeBookingCelebration/);
-    assert.match(page, /redirect\(`\/clients\/\$\{client\.id\}`\)/);
+    assert.match(page, /redirect\(clientWorkspaceHref\(client\.id, resolvedEventId\)\)/);
     assert.match(page, /They're Booked/);
   });
 });

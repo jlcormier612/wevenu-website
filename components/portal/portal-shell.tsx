@@ -83,7 +83,12 @@ import {
   type NextStepsItem,
 } from "@/lib/portal/next-steps";
 import { documentPortalReturnPath, isDocumentPortalSection } from "@/lib/portal/document-return";
-import { remainingBalanceFromSchedules, selectCanonicalPaymentSchedules } from "@/lib/portal/payment-schedules";
+import {
+  isInstallmentStillOwed,
+  planTotalsFromSchedules,
+  selectCanonicalPaymentSchedules,
+  type PortalInvoiceBalanceRef,
+} from "@/lib/portal/payment-schedules";
 import { resolvePlanningJourney } from "@/lib/portal/planning-journey";
 import {
   computePlanningProgress,
@@ -2634,7 +2639,7 @@ function TodoSection({ token, onCountChange, eventDate }: { token: string; onCou
                       </p>
                     )}
                   </div>
-                  <button type="button" onClick={() => handleDelete(t.id)} className="opacity-0 group-hover:opacity-100 p-1 text-muted-foreground hover:text-destructive rounded">
+                  <button type="button" onClick={() => handleDelete(t.id)} className="p-1 text-muted-foreground hover:text-destructive rounded">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -3510,7 +3515,7 @@ function EngagementPhotoGrid({
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors" />
                 <button type="button" onClick={() => onDelete(photo.id)} disabled={deletingId === photo.id}
                   aria-label="Delete photo"
-                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/60 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/80 disabled:opacity-100">
+                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/60 flex items-center justify-center text-white hover:bg-black/80 disabled:opacity-100">
                   {deletingId === photo.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />}
                 </button>
                 {isHero ? (
@@ -3520,7 +3525,7 @@ function EngagementPhotoGrid({
                   </div>
                 ) : (
                   <button type="button" onClick={() => onSetHero(photo.id, photo.fileUrl)}
-                    className="absolute bottom-2 inset-x-2 text-center opacity-0 group-hover:opacity-100 transition-opacity">
+                    className="absolute bottom-2 inset-x-2 text-center">
                     <span className="inline-block text-[10px] font-semibold px-2.5 py-1 rounded-full text-white"
                       style={{ background: "rgba(0,0,0,0.60)" }}>Set as hero →</span>
                   </button>
@@ -3646,7 +3651,7 @@ function InspirationBoard({
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/15 transition-colors" />
                 <button type="button" onClick={() => onDelete(photo.id)} disabled={deletingId === photo.id}
                   aria-label="Delete photo"
-                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/60 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity hover:bg-black/80 disabled:opacity-100">
+                  className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-black/60 flex items-center justify-center text-white hover:bg-black/80 disabled:opacity-100">
                   {deletingId === photo.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />}
                 </button>
                 {/* Category badge */}
@@ -4356,7 +4361,7 @@ function OurStorySection({
                     </div>
                     {!isAuto && (
                       <button type="button" onClick={() => deleteJournalEntry(entry.id)}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground/50 hover:text-muted-foreground shrink-0 text-base leading-none pt-0.5">
+                        className="text-muted-foreground/50 hover:text-muted-foreground shrink-0 text-base leading-none pt-0.5">
                         ×
                       </button>
                     )}
@@ -5088,10 +5093,10 @@ export function PortalShell({
       const venueTasks = (tasksRes.tasks ?? initialTasks) as PortalTask[];
       const vendorTasks = (tasksRes.vendorTasks ?? initialVendorTasks) as PortalVendorTask[];
       const schedules = (paymentsRes.schedules ?? []) as {
-        lineItems?: { status?: string }[];
+        lineItems?: { status?: string; amount?: number }[];
       }[];
       const overduePayments = schedules.reduce((sum, s) => (
-        sum + (s.lineItems ?? []).filter((li) => li.status === "overdue").length
+        sum + (s.lineItems ?? []).filter((li) => li.status === "overdue" && (li.amount ?? 0) > 0).length
       ), 0);
       setPaymentsOverdueCount(overduePayments);
 
@@ -5881,11 +5886,15 @@ function NextStepsCard({
 
 function PaymentsCard({ token, onNavigate }: { token: string; onNavigate: (s: PortalSection) => void }) {
   const [schedules, setSchedules] = React.useState<PaymentScheduleLite[] | null>(null);
+  const [invoices, setInvoices] = React.useState<PortalInvoiceBalanceRef[]>([]);
 
   React.useEffect(() => {
     fetch(`/api/portal/payments?token=${token}`)
       .then((r) => r.json())
-      .then((d: { schedules?: PaymentScheduleLite[] }) => setSchedules(d.schedules ?? []));
+      .then((d: { schedules?: PaymentScheduleLite[]; invoices?: PortalInvoiceBalanceRef[] }) => {
+        setInvoices(d.invoices ?? []);
+        setSchedules(d.schedules ?? []);
+      });
   }, [token]);
 
   if (!schedules) return null;
@@ -5893,9 +5902,8 @@ function PaymentsCard({ token, onNavigate }: { token: string; onNavigate: (s: Po
     schedules.map((s, i) => ({ ...s, id: s.id ?? `anon_${i}` })),
   );
   const lineItems = canonical.flatMap((s) => s.lineItems);
-  const outstanding = lineItems.filter((li) => li.status !== "paid" && li.status !== "cancelled");
-  const remaining = remainingBalanceFromSchedules(canonical);
-  const total = lineItems.reduce((sum, li) => sum + li.amount, 0);
+  const outstanding = lineItems.filter(isInstallmentStillOwed);
+  const { total, remaining } = planTotalsFromSchedules(canonical, invoices);
   const paidPct = total > 0 ? Math.round(((total - remaining) / total) * 100) : 0;
   const next = outstanding.filter((li) => li.dueDate).sort((a, b) => (a.dueDate! < b.dueDate! ? -1 : 1))[0] ?? null;
   const fmt = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
@@ -6032,7 +6040,7 @@ function WeddingPlanningProgressCard({
   const required = tasks.filter((t) => t.isRequired);
   const paymentItems = selectCanonicalPaymentSchedules(
     paymentSchedules.map((s, i) => ({ ...s, id: s.id ?? `anon_${i}` })),
-  ).flatMap((s) => s.lineItems);
+  ).flatMap((s) => s.lineItems).filter((li) => li.status === "paid" || isInstallmentStillOwed(li));
   const contracts = documents.filter((d) => d.docType === "contract" && (d.status === "sent" || d.status === "signed"));
   const vendorOpenRequestCount = countOwnedPendingVendorRequests(liveVendorTasks);
   const vendorWaitingOnVendorCount = countVendorRequestsWaitingOnVendor(liveVendorTasks);
@@ -6580,7 +6588,7 @@ function LuvDailyCard({
     paymentSchedules.map((s, i) => ({ ...s, id: s.id ?? `anon_${i}` })),
   )
     .flatMap((s) => s.lineItems)
-    .filter((li) => li.status !== "paid" && li.status !== "cancelled" && li.dueDate);
+    .filter((li) => isInstallmentStillOwed(li) && li.dueDate);
   outstanding.sort((a, b) => (a.dueDate! < b.dueDate! ? -1 : 1));
   const nextLi = outstanding[0] ?? null;
   const nextPayment = nextLi

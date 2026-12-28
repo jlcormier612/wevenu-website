@@ -11,8 +11,9 @@ import {
   chooseAttachmentDocumentTarget,
   documentsWorkspaceHref,
 } from "@/lib/conversations/attachment-document";
+import { readPage } from "@/lib/test/read-page";
 
-const page = readFileSync(resolve("app/(app)/clients/[id]/page.tsx"), "utf8");
+const page = readPage("app/(app)/clients/[id]/page.tsx");
 const detail = readFileSync(resolve("app/(app)/clients/[id]/booked-workspace-detail.tsx"), "utf8");
 const leadPage = readFileSync(resolve("app/(app)/leads/[id]/page.tsx"), "utf8");
 const leadDetail = readFileSync(resolve("components/leads/lead-detail.tsx"), "utf8");

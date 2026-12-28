@@ -82,8 +82,13 @@ export type JourneyPaymentLine = {
   status: PaymentItemStatus;
   amount: number;
   paidAmount?: number | null;
+  refundedAmount?: number | null;
   dueDate?: string | null;
   label?: string | null;
+  invoiceId?: string | null;
+  invoiceNumber?: string | null;
+  invoiceTotal?: number | null;
+  invoiceBalanceDue?: number | null;
 };
 
 export type JourneyInputs = {

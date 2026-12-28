@@ -9,7 +9,7 @@ describe("payment-access obligation binding", () => {
   it("invoice email CTA embeds the due-now payment_line_item id", () => {
     const source = readFileSync(resolve("lib/invoices/outbound.ts"), "utf8");
     assert.match(source, /pickNextOpenPaymentLine/);
-    assert.match(source, /\?item=\$\{encodeURIComponent\(dueNowLine\.id\)\}/);
+    assert.match(source, /params\.set\("item", dueNowLine\.id\)/);
     assert.match(source, /dueNowLine/);
   });
 
@@ -25,7 +25,7 @@ describe("payment-access obligation binding", () => {
   it("checkout return URLs preserve item binding", () => {
     const checkout = readFileSync(resolve("lib/stripe/checkout.ts"), "utf8");
     assert.match(checkout, /item=\$\{encodeURIComponent\(ctx\.itemId\)\}/);
-    assert.match(checkout, /unit_amount: Math\.round\(ctx\.itemAmount \* 100\)/);
+    assert.match(checkout, /unit_amount: Math\.round\(Number\(ctx\.itemAmount\) \* 100\)/);
   });
 
   it("pickNextOpen still selects deposit before remaining when both pending", () => {

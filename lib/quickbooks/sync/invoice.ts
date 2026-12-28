@@ -7,6 +7,9 @@
  * one. Existing matches are still total-checked so a prior mismatched create
  * is never silently adopted as synced.
  *
+ * Once synced, a revision updates that same QuickBooks invoice and a void voids
+ * it, unless someone edited it in QuickBooks (see invoice-remote.ts).
+ *
  * Line mapping follows the US QBO tax model (TAX/NON + DiscountLineDetail).
  * Taxable invoices also set TxnTaxDetail.TxnTaxCodeRef from the company
  * Preferences.TaxPrefs.TaxGroupCodeRef so QBO calculates sales tax. Taxable
@@ -22,21 +25,24 @@ import {
   type HtcInvoiceLineItem,
   type QuickBooksInvoiceLinePayload,
 } from "@/lib/quickbooks/sync/invoice-line-payload";
+import type { QboInvoice } from "@/lib/quickbooks/sync/invoice-remote";
+import {
+  syncedInvoice,
+  updateInvoiceInQuickBooks,
+  voidInvoiceInQuickBooks,
+} from "@/lib/quickbooks/sync/invoice-update";
 import type { QuickBooksSyncResult } from "@/lib/quickbooks/sync/types";
 
 type InvoiceRow = {
   client_id: string | null;
   invoice_number: string;
   due_date: string | null;
+  status: string;
+  quickbooks_invoice_id: string | null;
+  quickbooks_synced_fingerprint: string | null;
 };
 
 type LineItemRow = HtcInvoiceLineItem;
-
-type QboInvoiceTotals = {
-  Id: string;
-  TotalAmt?: number;
-  TxnTaxDetail?: { TotalTax?: number };
-};
 
 function escapeQboString(value: string): string {
   return value.replace(/'/g, "''");
@@ -48,7 +54,7 @@ function totalsMatch(expected: number, actual: number): boolean {
 
 function totalMismatchError(
   mapped: QuickBooksInvoiceLinePayload,
-  qbo: QboInvoiceTotals,
+  qbo: QboInvoice,
   opts?: { adopted?: boolean },
 ): QuickBooksSyncResult {
   const qboTotal = Number(qbo.TotalAmt);
@@ -75,10 +81,18 @@ export async function syncInvoice(venueId: string, entityId: string): Promise<Qu
   const admin = createAdminClient();
 
   const { data: invoice } = await admin.from("invoices")
-    .select("client_id, invoice_number, due_date")
+    .select("client_id, invoice_number, due_date, status, quickbooks_invoice_id, quickbooks_synced_fingerprint")
     .eq("id", entityId).eq("venue_id", venueId).maybeSingle();
   if (!invoice) return { ok: false, error: "Invoice not found.", retryable: false };
   const invoiceRow = invoice as InvoiceRow;
+
+  if (invoiceRow.status === "void") {
+    return voidInvoiceInQuickBooks(venueId, {
+      quickbooksId: invoiceRow.quickbooks_invoice_id,
+      storedFingerprint: invoiceRow.quickbooks_synced_fingerprint,
+      invoiceNumber: invoiceRow.invoice_number,
+    });
+  }
 
   if (!invoiceRow.client_id) {
     return { ok: false, error: "Invoice has no client to sync against.", retryable: false };
@@ -127,13 +141,23 @@ export async function syncInvoice(venueId: string, entityId: string): Promise<Qu
     txnTaxDetail = { TxnTaxCodeRef: { value: taxCode.taxCodeId } };
   }
 
+  if (invoiceRow.quickbooks_invoice_id) {
+    return updateInvoiceInQuickBooks(venueId, {
+      quickbooksId: invoiceRow.quickbooks_invoice_id,
+      storedFingerprint: invoiceRow.quickbooks_synced_fingerprint,
+      dueDate: invoiceRow.due_date,
+      mapped,
+      txnTaxDetail,
+    });
+  }
+
   // Idempotency: does an Invoice with this exact DocNumber already exist?
   const query = `select * from Invoice where DocNumber = '${escapeQboString(invoiceRow.invoice_number)}'`;
   const queryResult = await quickBooksFetch(venueId, `/query?query=${encodeURIComponent(query)}`);
   if (!queryResult.ok) return { ok: false, error: queryResult.error, retryable: queryResult.retryable };
 
   const queryData = await queryResult.response.json() as {
-    QueryResponse?: { Invoice?: QboInvoiceTotals[] };
+    QueryResponse?: { Invoice?: QboInvoice[] };
   };
   const existing = queryData.QueryResponse?.Invoice?.[0];
   const existingId = existing?.Id;
@@ -142,7 +166,7 @@ export async function syncInvoice(venueId: string, entityId: string): Promise<Qu
     if (Number.isFinite(qboTotal) && !totalsMatch(mapped.expectedTotal, qboTotal)) {
       return totalMismatchError(mapped, existing, { adopted: true });
     }
-    return { ok: true, quickbooksId: existingId };
+    return syncedInvoice(existing);
   }
 
   const createResult = await quickBooksFetch(venueId, "/invoice", {
@@ -171,7 +195,7 @@ export async function syncInvoice(venueId: string, entityId: string): Promise<Qu
   }
 
   const createData = await createResult.response.json() as {
-    Invoice?: QboInvoiceTotals;
+    Invoice?: QboInvoice;
   };
   const created = createData.Invoice;
   const newId = created?.Id;
@@ -182,5 +206,5 @@ export async function syncInvoice(venueId: string, entityId: string): Promise<Qu
     return totalMismatchError(mapped, created!);
   }
 
-  return { ok: true, quickbooksId: newId };
+  return syncedInvoice(created!);
 }

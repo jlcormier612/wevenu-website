@@ -14,23 +14,16 @@ import {
 } from "@/lib/migration/operational-timeline";
 import { genericCsvAdapter } from "@/lib/migration/sources/generic-csv";
 
-describe("operational guest list normalize + validate", () => {
-  it("normalizes a guest row for an active Event", () => {
+describe("operational guest list", () => {
+  it("refuses guest rows from a venue import, because the client owns the guest list", () => {
     const result = genericCsvAdapter.normalizeRow({
       clientEmail: "smith@example.com",
       eventDate: "2026-10-17",
       firstName: "Jordan",
       lastName: "Lee",
-      guestEmail: "jordan@example.com",
-      household: "Lee",
-      rsvpStatus: "attending",
       sourceId: "g-1",
     }, "guest_list");
-    assert.equal(result.ok, true);
-    if (!result.ok) return;
-    assert.equal(result.normalized.firstName, "Jordan");
-    assert.equal(result.normalized.email, "jordan@example.com");
-    assert.equal(result.normalized.clientEmail, "smith@example.com");
+    assert.equal(result.ok, false);
   });
 
   it("rejects missing first name", () => {
@@ -39,36 +32,6 @@ describe("operational guest list normalize + validate", () => {
       clientEmail: "a@b.com",
       eventDate: "2026-10-17",
     }) ?? "", /first name/i);
-  });
-
-  it("normalizes the native guest fields (plus-one, dietary/accessibility tags, child fields, vendor meal)", () => {
-    const result = genericCsvAdapter.normalizeRow({
-      clientEmail: "smith@example.com",
-      eventDate: "2026-10-17",
-      firstName: "Jordan",
-      lastName: "Lee",
-      plusOne: "yes",
-      plusOneName: "Sam Lee",
-      dietaryTags: "Vegetarian, Nut_Allergy",
-      accessibilityTags: "wheelchair; hearing_assistance",
-      accessibilityNotes: "Needs an aisle seat.",
-      age: "7",
-      highChairRequired: "yes",
-      childNotes: "Seated with parents.",
-      isVendorMeal: "no",
-      sourceId: "g-2",
-    }, "guest_list");
-    assert.equal(result.ok, true);
-    if (!result.ok) return;
-    assert.equal(result.normalized.plusOne, true);
-    assert.equal(result.normalized.plusOneName, "Sam Lee");
-    assert.deepEqual(result.normalized.dietaryTags, ["vegetarian", "nut_allergy"]);
-    assert.deepEqual(result.normalized.accessibilityTags, ["wheelchair", "hearing_assistance"]);
-    assert.equal(result.normalized.accessibilityNotes, "Needs an aisle seat.");
-    assert.equal(result.normalized.age, "7");
-    assert.equal(result.normalized.highChairRequired, true);
-    assert.equal(result.normalized.childNotes, "Seated with parents.");
-    assert.equal(result.normalized.isVendorMeal, false);
   });
 });
 

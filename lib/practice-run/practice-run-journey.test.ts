@@ -19,6 +19,7 @@ import {
   practiceSampleEmail,
   practiceSideEffectBlockResult,
 } from "@/lib/practice-run/isolation";
+import { readPage } from "@/lib/test/read-page";
 
 function read(path: string): string {
   return readFileSync(resolve(path), "utf8");
@@ -38,7 +39,7 @@ describe("Practice Run PM-02 journey", () => {
     assert.match(copy, /Build their perfect celebration/);
     assert.match(copy, /Make it official/);
     assert.match(copy, /Your wedding workspace is ready/);
-    assert.match(copy, /Plan with Maya & Jordan/);
+    assert.match(copy, /Bring their celebration to life\./);
     const journeyUi = read("components/setup-hub/practice-run-journey.tsx");
     assert.match(journeyUi, /I've explored this inquiry/);
     assert.match(journeyUi, /Simulate client selection/);
@@ -106,7 +107,7 @@ describe("Practice Run PM-02 journey", () => {
 
   it("wires Back to Practice Run into Lead and Client workspaces", () => {
     const leadPage = read("app/(app)/leads/[id]/page.tsx");
-    const clientPage = read("app/(app)/clients/[id]/page.tsx");
+    const clientPage = readPage("app/(app)/clients/[id]/page.tsx");
     assert.match(leadPage, /PracticeContextBanner/);
     assert.match(clientPage, /PracticeContextBanner/);
     assert.match(leadPage, /findPracticeRunForSample/);

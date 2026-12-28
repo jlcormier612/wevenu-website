@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
+import { readPage } from "@/lib/test/read-page";
 
-const page = readFileSync(resolve("app/(app)/dashboard/page.tsx"), "utf8");
+const page = readPage("app/(app)/dashboard/page.tsx");
 const service = readFileSync(resolve("lib/dashboard/service.ts"), "utf8");
 const nav = readFileSync(resolve("lib/navigation.ts"), "utf8");
 const engine = readFileSync(resolve("lib/dashboard-system/decision-engine.ts"), "utf8");
@@ -25,10 +26,14 @@ describe("Dashboard page information architecture", () => {
   });
 
   it("places sections in Greeting → Snapshot → Focus → Luv → Coming up → Reports order", () => {
-    const greeting = page.indexOf("<Greeting");
-    const snap = page.indexOf("<BusinessSnapshotSection");
+    // The page places its three sections in this order…
+    const greeting = page.indexOf("<DashboardHeaderIsland");
+    const snap = page.indexOf("<DashboardSnapshotIsland");
+    const focusSection = page.indexOf("<DashboardFocusIsland");
+    assert.ok(greeting >= 0 && snap > greeting && focusSection > snap);
+    // …and the last one renders Focus, Luv, Coming up and Reports.
     const focus = page.indexOf('title="Today\'s Focus"');
-    const luv = page.indexOf("{luvEntry &&");
+    const luv = page.indexOf("<DashboardLuvEntryIsland />");
     const upcoming = page.indexOf('title="Coming up"');
     const reports = page.indexOf(">View Reports<");
     assert.ok(
@@ -139,9 +144,8 @@ describe("Dashboard page information architecture", () => {
   });
 
   it("Payments list attention filter is unchanged", () => {
-    const paymentsPage = readFileSync(resolve("app/(app)/payments/page.tsx"), "utf8");
-    assert.match(paymentsPage, /scheduleStatus === "attention"/);
-    assert.match(paymentsPage, /excludeFromBusinessReporting/);
+    const filters = readFileSync(resolve("lib/payments/list-filters.ts"), "utf8");
+    assert.match(filters, /scheduleStatus === "attention" && !s\.excludeFromBusinessReporting/);
   });
 
   it("keeps Reports navigation", () => {
@@ -150,9 +154,8 @@ describe("Dashboard page information architecture", () => {
 });
 
 describe("Dashboard Coming up is the Clients Coming-up (30-day) population", () => {
-  it("counts through getClientListFilterCounts.coming_up, not all-future Upcoming", () => {
-    assert.match(service, /getClientListFilterCounts/);
-    assert.match(service, /upcomingEventCount: clientListCounts\.coming_up/);
+  it("counts the same 30-day events it lists, not all-future Upcoming", () => {
+    assert.match(service, /upcomingEventCount: upcomingEvents\.length/);
   });
 
   it("loads Coming up events from the events table, not payment lines", () => {

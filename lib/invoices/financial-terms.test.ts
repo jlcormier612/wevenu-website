@@ -155,7 +155,7 @@ describe("formatPackageSection financial transparency", () => {
       finalTotal: 972,
       depositAmount: 250,
     });
-    assert.match(text, /Package price: \$1000\.00/);
+    assert.match(text, /Package price: \$1,000\.00/);
     assert.match(text, /Discount \(10%\): −\$100\.00/);
     assert.match(text, /Tax \(8%\): \$72\.00/);
     assert.match(text, /Agreed total: \$972\.00/);
@@ -170,7 +170,7 @@ describe("formatPackageSection financial transparency", () => {
       depositAmount: 1000,
       initialPaymentAppliesToBalance: false,
     });
-    assert.match(text, /Booking retainer: \$1000\.00 \(does not apply toward venue rental\)/);
+    assert.match(text, /Booking retainer: \$1,000\.00 \(does not apply toward venue rental\)/);
     assert.doesNotMatch(text, /Remaining after deposit/);
   });
 });

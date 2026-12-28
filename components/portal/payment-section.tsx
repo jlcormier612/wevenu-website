@@ -16,12 +16,22 @@ import { computePortalScheduleTotals } from "@/lib/portal/payment-totals";
 import { formatPortalPaymentDate } from "@/lib/portal/payment-display-date";
 import { scheduleRowPrimaryAmount } from "@/lib/portal/payment-schedule-row-amount";
 import {
+  isNothingDueLine,
+  portalLineDue,
+  portalLineStatus,
+  portalPaymentMethodLabel,
+} from "@/lib/portal/payment-line-display";
+import {
   bareInvoiceNextStepCopy,
   invoicesWithoutPaymentPlan,
   labelForSchedule,
   portalInvoiceLabel,
 } from "@/lib/portal/payment-obligations";
-import { AutopayControls, AutopayOptIn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
+import { creditCardChargePreview } from "@/lib/payments/method-fees";
+import { CardPaymentForm } from "@/components/portal/card-payment-form";
+import { createPortal } from "react-dom";
+import { BankVerificationNotice, type PortalBankVerification } from "@/components/portal/bank-verification-notice";
+import { AutopayControls, AutopayOptIn, AutopayReplaceReturn, type PortalAutopayRow } from "@/components/portal/autopay-controls";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -32,7 +42,7 @@ import { AutopayControls, AutopayOptIn, type PortalAutopayRow } from "@/componen
 // upcoming payment — a real, customer-facing correctness gap for a couple
 // checking their own portal. Kept as this component's own local type
 // (it receives plain data, not a live import) but now matching the real set.
-type PaymentStatus = "pending" | "processing" | "overdue" | "paid" | "cancelled" | "partially_refunded" | "refunded";
+type PaymentStatus = "pending" | "processing" | "overdue" | "paid" | "cancelled" | "partially_paid" | "partially_refunded" | "refunded";
 
 type PortalPaymentItem = {
   id: string;
@@ -46,6 +56,7 @@ type PortalPaymentItem = {
   paymentMethod: string | null;
   notes: string | null;
   sortOrder: number;
+  bankVerification?: PortalBankVerification | null;
 };
 
 const CHECKOUT_POLL_MS = 2500;
@@ -74,7 +85,7 @@ const SAGE  = "var(--venue-primary)";
 function formatMoney(amount: number, currency = "USD"): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency", currency,
-    minimumFractionDigits: 0, maximumFractionDigits: 0,
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
   }).format(amount);
 }
 
@@ -82,12 +93,13 @@ function formatDate(iso: string | null | undefined): string {
   return formatPortalPaymentDate(iso);
 }
 
-function daysUntilDate(iso: string): number {
-  const target = new Date(iso);
-  target.setHours(0, 0, 0, 0);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
+function daysUntilDate(iso: string, today: string | null): number | null {
+  if (!today) return null;
+  const due = iso.slice(0, 10);
+  const dueMs = Date.parse(`${due}T12:00:00Z`);
+  const todayMs = Date.parse(`${today}T12:00:00Z`);
+  if (!Number.isFinite(dueMs) || !Number.isFinite(todayMs)) return null;
+  return Math.round((dueMs - todayMs) / 86_400_000);
 }
 
 function computeTotals(schedule: PortalPaymentSchedule) {
@@ -101,7 +113,7 @@ function computeTotals(schedule: PortalPaymentSchedule) {
 
 function nextUnpaidItem(items: PortalPaymentItem[]): PortalPaymentItem | null {
   const open = items
-    .filter((i) => (i.status === "pending" || i.status === "overdue" || i.status === "processing") && i.amount > 0)
+    .filter((i) => (i.status === "pending" || i.status === "overdue" || i.status === "processing" || i.status === "partially_paid") && i.amount > 0)
     .sort((a, b) => {
       if (!a.dueDate && !b.dueDate) return a.sortOrder - b.sortOrder;
       if (!a.dueDate) return 1;
@@ -113,8 +125,17 @@ function nextUnpaidItem(items: PortalPaymentItem[]): PortalPaymentItem | null {
 
 // ── Status badge ──────────────────────────────────────────────────────────────
 
-function StatusPill({ status, dueDate }: { status: PaymentStatus; dueDate: string | null }) {
-  const days = dueDate ? daysUntilDate(dueDate) : null;
+function StatusPill({ status, dueDate, businessToday, nothingDue = false }: { status: PaymentStatus; dueDate: string | null; businessToday: string | null; nothingDue?: boolean }) {
+  const days = dueDate ? daysUntilDate(dueDate, businessToday) : null;
+
+  if (nothingDue) {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
+        style={{ background: "#F3F4F6", color: "#374151" }}>
+        Nothing due
+      </span>
+    );
+  }
 
   if (status === "paid") {
     return (
@@ -124,7 +145,7 @@ function StatusPill({ status, dueDate }: { status: PaymentStatus; dueDate: strin
       </span>
     );
   }
-  if (status === "overdue") {
+  if (status === "overdue" && days !== 0) {
     return (
       <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
         style={{ background: "#FEF2F2", color: "#991B1B" }}>
@@ -191,10 +212,11 @@ function StatusPill({ status, dueDate }: { status: PaymentStatus; dueDate: strin
 // ── Summary bar ───────────────────────────────────────────────────────────────
 
 function SummaryBar({
-  schedule, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer,
+  schedule, invoice, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer,
   autopayOffered, enrollAutopay, onEnrollAutopayChange,
 }: {
   schedule: PortalPaymentSchedule;
+  invoice: PortalInvoiceRow | null;
   token: string;
   paidTotal: number;
   onlinePaymentsReady: boolean;
@@ -204,11 +226,17 @@ function SummaryBar({
   enrollAutopay: boolean;
   onEnrollAutopayChange: (next: boolean) => void;
 }) {
-  const { remaining, planTotal, paid } = computeTotals(schedule);
-  const displayPaid = paidTotal > 0 ? paidTotal : paid;
-  const paidPct = planTotal > 0 ? Math.round((displayPaid / planTotal) * 100) : 0;
+  const totals = computeTotals(schedule);
+  const planTotal = invoice?.total ?? totals.planTotal;
+  const displayPaid = totals.paid;
+  const remaining = invoice?.balanceDue ?? totals.remaining;
+  const overpaid = Math.max(0, Math.round((displayPaid - planTotal) * 100) / 100);
+  const paidPct = planTotal > 0 ? Math.min(100, Math.round((displayPaid / planTotal) * 100)) : 0;
   const allPaid = remaining <= 0;
   const next = nextUnpaidItem(schedule.lineItems);
+  const nextDue = next
+    ? Math.min(next.status === "partially_paid" ? Math.max(0, next.amount - (next.paidAmount ?? 0)) : next.amount, remaining)
+    : 0;
 
   return (
     <div className="space-y-4">
@@ -258,10 +286,16 @@ function SummaryBar({
               <p className="text-base font-semibold text-heading">{formatMoney(remaining, schedule.currency)}</p>
             </div>
           )}
+          {overpaid > 0 && (
+            <div className="flex-1 rounded-xl p-3 text-center" style={{ background: "rgba(255,255,255,0.7)" }}>
+              <p className="text-xs text-muted-foreground mb-0.5">Overpaid</p>
+              <p className="text-base font-semibold text-heading">{formatMoney(overpaid, schedule.currency)}</p>
+            </div>
+          )}
         </div>
       </div>
 
-      {next && (
+      {next && remaining > 0 && nextDue > 0 && (
         <div
           className="rounded-2xl p-5 space-y-3"
           style={{ background: "#FAFAF9", border: `1px solid ${ROSE}40` }}
@@ -272,21 +306,24 @@ function SummaryBar({
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="font-heading text-2xl font-medium text-heading">
-                {formatMoney(next.amount, schedule.currency)}
+                {formatMoney(nextDue, schedule.currency)}
               </p>
               <p className="text-sm text-muted-foreground mt-0.5">
                 {next.label}
                 {next.dueDate ? ` · Due ${formatDate(next.dueDate)}` : ""}
               </p>
             </div>
-            {onlinePaymentsReady && (next.status === "pending" || next.status === "overdue") && (
+            {next.bankVerification ? (
+              <p className="text-xs text-muted-foreground">Waiting for bank verification</p>
+            ) : onlinePaymentsReady && (next.status === "pending" || next.status === "overdue" || next.status === "partially_paid") && (
               <div>
                 <PayNowButton
                   token={token}
                   itemId={next.id}
                   paidTotal={paidTotal}
-                  installmentAmount={next.amount}
+                  installmentAmount={nextDue}
                   cardFeePercent={cardFeePercent}
+                  feeTaxRatePercent={invoice?.taxRatePercent ?? null}
                   acceptsBankTransfer={acceptsBankTransfer}
                   enrollAutopay={enrollAutopay}
                 />
@@ -307,37 +344,46 @@ function SummaryBar({
 // ── Pay Now ───────────────────────────────────────────────────────────────────
 
 function PayNowButton({
-  token, itemId, paidTotal, installmentAmount, cardFeePercent, acceptsBankTransfer, enrollAutopay,
+  token, itemId, paidTotal, installmentAmount, cardFeePercent, feeTaxRatePercent, acceptsBankTransfer, enrollAutopay,
 }: {
   token: string;
   itemId: string;
   paidTotal: number;
   installmentAmount?: number;
   cardFeePercent?: number | null;
+  feeTaxRatePercent?: number | null;
   acceptsBankTransfer?: boolean;
   enrollAutopay?: boolean;
 }) {
   const [loading, setLoading] = React.useState(false);
   const [open, setOpen] = React.useState(false);
+  const [byCard, setByCard] = React.useState(false);
+  const [verifying, setVerifying] = React.useState(false);
   const feeOn = cardFeePercent != null && cardFeePercent > 0 && (installmentAmount ?? 0) > 0;
-  const feeAmount = feeOn
-    ? Math.round(((installmentAmount ?? 0) * cardFeePercent!) / 100 * 100) / 100
-    : 0;
+  const { feeTaxAmount } = creditCardChargePreview(
+    installmentAmount ?? 0,
+    feeOn ? cardFeePercent : null,
+    feeTaxRatePercent,
+  );
 
-  async function startCheckout(cardChoice: "credit_card" | "debit_or_prepaid" | "bank_transfer") {
+  function rememberBaseline() {
+    // Baseline for the return notice: Checkout redirect alone is not confirmation.
+    try {
+      const baseline: CheckoutBaseline = {
+        itemId,
+        paidTotal,
+        at: Date.now(),
+      };
+      sessionStorage.setItem(CHECKOUT_BASELINE_STORAGE_KEY, serializeCheckoutBaseline(baseline));
+    } catch {
+      // sessionStorage may be unavailable; return notice still stays confirming.
+    }
+  }
+
+  async function startCheckout(cardChoice: "debit_or_prepaid" | "bank_transfer") {
     setLoading(true);
     try {
-      // Baseline for the return notice: Checkout redirect alone is not confirmation.
-      try {
-        const baseline: CheckoutBaseline = {
-          itemId,
-          paidTotal,
-          at: Date.now(),
-        };
-        sessionStorage.setItem(CHECKOUT_BASELINE_STORAGE_KEY, serializeCheckoutBaseline(baseline));
-      } catch {
-        // sessionStorage may be unavailable; return notice still stays confirming.
-      }
+      rememberBaseline();
       const res = await fetch("/api/portal/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -372,7 +418,7 @@ function PayNowButton({
       {!open ? (
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => { setByCard(!acceptsBankTransfer); setOpen(true); }}
           disabled={loading}
           className="mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           style={{ background: SAGE }}
@@ -380,56 +426,71 @@ function PayNowButton({
           Pay now
         </button>
       ) : (
-        <div className="rounded-xl border border-border bg-card p-3 space-y-2 min-w-[16rem]">
-          <p className="text-xs text-muted-foreground">
-            Choose how you&apos;ll pay. Credit cards include a {cardFeePercent}% fee. Debit cards,
-            prepaid cards, and bank transfers do not.
-          </p>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void startCheckout("credit_card")}
-            className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted/40 disabled:opacity-50"
+        createPortal(
+          // Not a modal dialog: the bank's verification window must stay usable above it.
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Payment"
+            className={`fixed inset-0 z-[250] flex items-center justify-center bg-black/40 p-4 ${verifying ? "invisible" : ""}`}
           >
-            <span className="font-medium text-foreground">Credit card</span>
-            <span className="mt-0.5 block text-muted-foreground">
-              Installment {formatMoney(installmentAmount ?? 0)} + fee {formatMoney(feeAmount)} ={" "}
-              {formatMoney((installmentAmount ?? 0) + feeAmount)}
-            </span>
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void startCheckout("debit_or_prepaid")}
-            className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted/40 disabled:opacity-50"
-          >
-            <span className="font-medium text-foreground">Debit or prepaid card</span>
-            <span className="mt-0.5 block text-muted-foreground">
-              Installment only · {formatMoney(installmentAmount ?? 0)}
-            </span>
-          </button>
-          {acceptsBankTransfer ? (
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => void startCheckout("bank_transfer")}
-              className="w-full rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted/40 disabled:opacity-50"
-            >
-              <span className="font-medium text-foreground">Bank transfer</span>
-              <span className="mt-0.5 block text-muted-foreground">
-                Installment only · {formatMoney(installmentAmount ?? 0)}
-              </span>
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="text-xs text-muted-foreground underline"
-            onClick={() => setOpen(false)}
-            disabled={loading}
-          >
-            Cancel
-          </button>
-        </div>
+            <div className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-lg border border-border bg-popover p-5 text-left text-sm text-popover-foreground shadow-lg">
+            <div className="space-y-1">
+              <p className="font-heading text-lg font-medium text-heading">Pay {formatMoney(installmentAmount ?? 0)}</p>
+              <p className="text-sm text-muted-foreground">
+                Credit cards include a {cardFeePercent}% fee.{" "}
+                {acceptsBankTransfer
+                  ? "Debit cards, prepaid cards, and bank transfers do not."
+                  : "Debit and prepaid cards do not."}
+                {feeTaxAmount > 0 ? ` Tax on the card fee is ${formatMoney(feeTaxAmount)}.` : ""}
+                {" "}You&apos;ll see your total before you pay.
+              </p>
+            </div>
+            {byCard ? (
+              <CardPaymentForm
+                token={token}
+                itemId={itemId}
+                enrollAutopay={enrollAutopay === true}
+                brand="var(--primary)"
+                onCancel={() => { setOpen(false); setByCard(false); }}
+                onPaid={rememberBaseline}
+                onVerifying={setVerifying}
+              />
+            ) : (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => setByCard(true)}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-left text-sm font-medium text-foreground hover:bg-muted/40 disabled:opacity-50"
+                >
+                  Pay by card
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void startCheckout("bank_transfer")}
+                  className="w-full rounded-lg border border-border px-3 py-2 text-left text-sm hover:bg-muted/40 disabled:opacity-50"
+                >
+                  <span className="font-medium text-foreground">Bank transfer</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
+                    Installment only · {formatMoney(installmentAmount ?? 0)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground underline"
+                  onClick={() => setOpen(false)}
+                  disabled={loading}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+            </div>
+          </div>,
+          document.body,
+        )
       )}
     </div>
   );
@@ -438,14 +499,17 @@ function PayNowButton({
 // ── Payment timeline ──────────────────────────────────────────────────────────
 
 function PaymentTimeline({
-  items, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer, enrollAutopay,
+  items, token, paidTotal, onlinePaymentsReady, cardFeePercent, feeTaxRatePercent, acceptsBankTransfer, enrollAutopay, businessToday, balanceDue,
 }: {
   items: PortalPaymentItem[];
   token: string;
   paidTotal: number;
   onlinePaymentsReady: boolean;
   cardFeePercent: number | null;
+  feeTaxRatePercent: number | null;
   acceptsBankTransfer: boolean;
+  businessToday: string | null;
+  balanceDue: number | null;
   enrollAutopay: boolean;
 }) {
   return (
@@ -456,6 +520,9 @@ function PaymentTimeline({
       <div className="space-y-2">
         {items.map((item, idx) => {
           const isLast = idx === items.length - 1;
+          const nothingDue = isNothingDueLine(item);
+          const shownStatus = nothingDue ? "pending" : portalLineStatus(item, businessToday);
+          const methodLabel = portalPaymentMethodLabel(item.paymentMethod);
           return (
             <div key={item.id} className="relative">
               {/* Connecting line */}
@@ -469,7 +536,7 @@ function PaymentTimeline({
               <div
                 className="flex items-start gap-4 rounded-xl p-4"
                 style={{
-                  background: item.status === "overdue"
+                  background: shownStatus === "overdue"
                     ? "#FEF2F2"
                     : item.status === "paid"
                     ? "#F7FBF8"
@@ -477,7 +544,7 @@ function PaymentTimeline({
                     ? "#EFF6FF"
                     : "#FAFAF9",
                   border: `1px solid ${
-                    item.status === "overdue" ? "#FECACA"
+                    shownStatus === "overdue" ? "#FECACA"
                     : item.status === "paid" ? "#B9D1C2"
                     : item.status === "processing" ? "#BFDBFE"
                     : "#E8E2D8"
@@ -489,11 +556,11 @@ function PaymentTimeline({
                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold mt-0.5"
                   style={{
                     background: item.status === "paid" ? SAGE
-                      : item.status === "overdue" ? "#FCA5A5"
+                      : shownStatus === "overdue" ? "#FCA5A5"
                       : item.status === "processing" ? "#93C5FD"
                       : "#E8E2D8",
                     color: item.status === "paid" ? "white"
-                      : item.status === "overdue" ? "#7F1D1D"
+                      : shownStatus === "overdue" ? "#7F1D1D"
                       : item.status === "processing" ? "#1E3A8A"
                       : "#6B7280",
                   }}
@@ -513,23 +580,36 @@ function PaymentTimeline({
                             : `Due ${formatDate(item.dueDate)}`}
                         </p>
                       )}
-                      {item.status === "paid" && item.paymentMethod && (
-                        <p className="text-xs text-muted-foreground">via {item.paymentMethod.replace(/_/g, " ")}</p>
+                      {item.status === "paid" && methodLabel && (
+                        <p className="text-xs text-muted-foreground">{methodLabel}</p>
                       )}
                     </div>
                     <div className="shrink-0 text-right space-y-1">
                       <p className="text-sm font-semibold text-heading">
-                        {formatMoney(scheduleRowPrimaryAmount(item))}
+                        {formatMoney(
+                          (item.status === "pending" || item.status === "overdue" || item.status === "partially_paid") && balanceDue != null
+                            ? Math.min(
+                                item.status === "partially_paid" ? Math.max(0, item.amount - (item.paidAmount ?? 0)) : scheduleRowPrimaryAmount(item),
+                                Math.max(0, balanceDue),
+                              )
+                            : scheduleRowPrimaryAmount(item),
+                        )}
                       </p>
-                      <StatusPill status={item.status} dueDate={item.dueDate} />
-                      {onlinePaymentsReady && (item.status === "pending" || item.status === "overdue") && item.amount > 0 && (
+                      <StatusPill status={shownStatus} dueDate={item.dueDate} businessToday={businessToday} nothingDue={nothingDue} />
+                      {item.bankVerification ? (
+                        <p className="text-xs text-muted-foreground">Waiting for bank verification</p>
+                      ) : onlinePaymentsReady && (item.status === "pending" || item.status === "overdue" || item.status === "partially_paid") && item.amount > 0 && (balanceDue == null || balanceDue > 0) && (
                         <div>
                           <PayNowButton
                             token={token}
                             itemId={item.id}
                             paidTotal={paidTotal}
-                            installmentAmount={item.amount}
+                            installmentAmount={Math.min(
+                              item.status === "partially_paid" ? Math.max(0, item.amount - (item.paidAmount ?? 0)) : item.amount,
+                              balanceDue == null ? item.amount : balanceDue,
+                            )}
                             cardFeePercent={cardFeePercent}
+                            feeTaxRatePercent={feeTaxRatePercent}
                             acceptsBankTransfer={acceptsBankTransfer}
                             enrollAutopay={enrollAutopay}
                           />
@@ -558,6 +638,8 @@ type PortalInvoiceRow = {
   status?: string;
   dueDate?: string | null;
   amendsInvoiceId?: string | null;
+  /** Sent only when the venue taxes payment fees. */
+  taxRatePercent?: number | null;
 };
 
 type PortalPaymentsPayload = {
@@ -577,14 +659,17 @@ async function fetchPortalPayments(token: string): Promise<{
   acceptsBankTransfer: boolean;
   autopayOffered: boolean;
   autopay: PortalAutopayRow[];
+  businessToday: string | null;
 }> {
   const res = await fetch(`/api/portal/payments?token=${encodeURIComponent(token)}`);
   const data = await res.json() as PortalPaymentsPayload & {
     offlinePaymentMethods?: Array<{ value: string; label: string }>;
     offlinePaymentInstructions?: string | null;
     cardFee?: { enabled?: boolean; percent?: number | null };
+    acceptsBankTransfer?: boolean;
     autopayOffered?: boolean;
     autopay?: PortalAutopayRow[];
+    businessToday?: string | null;
   };
   const cardFeePercent =
     data.cardFee?.enabled && data.cardFee.percent != null && data.cardFee.percent > 0
@@ -597,9 +682,10 @@ async function fetchPortalPayments(token: string): Promise<{
     offlinePaymentMethods: data.offlinePaymentMethods ?? [],
     offlinePaymentInstructions: data.offlinePaymentInstructions ?? null,
     cardFeePercent,
-    acceptsBankTransfer: (data.offlinePaymentMethods ?? []).some((m) => m.value === "ach"),
+    acceptsBankTransfer: data.acceptsBankTransfer === true,
     autopayOffered: data.autopayOffered === true,
     autopay: data.autopay ?? [],
+    businessToday: data.businessToday ?? null,
   };
 }
 
@@ -615,7 +701,9 @@ export function PaymentSection({ token }: { token: string }) {
   const [acceptsBankTransfer, setAcceptsBankTransfer] = React.useState(false);
   const [autopayOffered, setAutopayOffered] = React.useState(false);
   const [autopay, setAutopay] = React.useState<PortalAutopayRow[]>([]);
-  const [enrollAutopay, setEnrollAutopay] = React.useState(false);
+  const [enrollAutopayBySchedule, setEnrollAutopayBySchedule] = React.useState<Record<string, boolean>>({});
+  const [businessToday, setBusinessToday] = React.useState<string | null>(null);
+  const [replaceError, setReplaceError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [checkoutReturn, setCheckoutReturn] = React.useState<"success" | "cancelled" | null>(null);
   const [checkoutBaseline, setCheckoutBaseline] = React.useState<CheckoutBaseline | null>(null);
@@ -656,6 +744,7 @@ export function PaymentSection({ token }: { token: string }) {
         setAcceptsBankTransfer(next.acceptsBankTransfer);
         setAutopayOffered(next.autopayOffered);
         setAutopay(next.autopay);
+        setBusinessToday(next.businessToday);
       })
       .catch(() => {
         if (cancelled) return;
@@ -795,13 +884,39 @@ export function PaymentSection({ token }: { token: string }) {
 
   const luvObs = getPaymentObservations(allItems);
   const currency = scheduleList[0]?.currency ?? "USD";
-  const remaining = scheduleList.reduce((sum, row) => sum + computeTotals(row).remaining, 0)
-    + bareInvoices.reduce((sum, invoice) => sum + (invoice.balanceDue ?? 0), 0);
-  const next = nextUnpaidItem(allItems);
+  const remaining = scheduleList.reduce((sum, row) => {
+    const invoice = row.invoiceId ? invoices.find((item) => item.id === row.invoiceId) : null;
+    return sum + (invoice?.balanceDue ?? computeTotals(row).remaining);
+  }, 0) + bareInvoices.reduce((sum, invoice) => sum + (invoice.balanceDue ?? 0), 0);
+  const balanceFor = (row: PortalPaymentSchedule) =>
+    (row.invoiceId ? invoices.find((item) => item.id === row.invoiceId)?.balanceDue : null) ?? computeTotals(row).remaining;
+  const next = nextUnpaidItem(scheduleList.flatMap((row) =>
+    row.lineItems
+      .filter((item) => portalLineDue(item, balanceFor(row)) > 0)
+      .map((item) => ({ ...item, amount: portalLineDue(item, balanceFor(row)) })),
+  ));
 
   return (
     <div className="space-y-6 px-1">
-      {checkoutNotice === "confirming" && (
+      <AutopayReplaceReturn
+        token={token}
+        onChanged={() => {
+          void fetchPortalPayments(token).then((next) => {
+            setSchedules(next.schedules);
+            setInvoices(next.invoices);
+            setAutopay(next.autopay);
+            setAutopayOffered(next.autopayOffered);
+            setBusinessToday(next.businessToday);
+          });
+        }}
+        onError={setReplaceError}
+      />
+      {replaceError ? (
+        <div className="rounded-xl px-4 py-3 text-sm font-medium" style={{ background: "#FEF2F2", border: "1px solid #FECACA", color: "#991B1B" }}>
+          {replaceError}
+        </div>
+      ) : null}
+      {checkoutNotice === "confirming" && !allItems.some((item) => item.bankVerification) && (
         <div className="rounded-xl px-4 py-3 text-sm space-y-1" style={{ background: "#EFF6FF", border: "1px solid #BFDBFE", color: "#1E3A8A" }}>
           <p className="font-medium">Confirming your payment</p>
           <p>Checkout finished. Your balance updates when Hello to Cheers confirms the payment — this can take a moment.</p>
@@ -845,8 +960,8 @@ export function PaymentSection({ token }: { token: string }) {
               Combined outstanding: {formatMoney(remaining, currency)}
             </p>
             <p className="text-xs text-muted-foreground">
-              This total adds remaining balances across {scheduleList.length + bareInvoices.length} invoices.
-              Each invoice keeps its own schedule (if any) — an additional-charges invoice does not inherit
+              This total adds remaining balances across {scheduleList.length + bareInvoices.length}{" "}
+              invoices. Each invoice keeps its own schedule (if any) — an additional-charges invoice does not inherit
               another invoice&apos;s payment plan.
             </p>
           </div>
@@ -878,16 +993,36 @@ export function PaymentSection({ token }: { token: string }) {
         return (
           <section key={row.id} className="space-y-4" aria-label={labelForSchedule(row, invoices)}>
             <h3 className="text-sm font-semibold text-heading">{labelForSchedule(row, invoices)}</h3>
+            {row.lineItems.map((item) => item.bankVerification ? (
+              <BankVerificationNotice
+                key={item.id}
+                token={token}
+                itemId={item.id}
+                label={item.label || "this payment"}
+                amountLabel={formatMoney(
+                  item.status === "partially_paid" ? Math.max(0, item.amount - (item.paidAmount ?? 0)) : item.amount,
+                  row.currency,
+                )}
+                verification={item.bankVerification}
+                onChanged={async () => {
+                  const next = await fetchPortalPayments(token);
+                  setSchedules(next.schedules);
+                  setInvoices(next.invoices);
+                  setCheckoutReturn(null);
+                }}
+              />
+            ) : null)}
             <SummaryBar
               schedule={row}
+              invoice={row.invoiceId ? invoices.find((item) => item.id === row.invoiceId) ?? null : null}
               token={token}
               paidTotal={rowPaid}
               onlinePaymentsReady={onlinePaymentsReady}
               cardFeePercent={cardFeePercent}
               acceptsBankTransfer={acceptsBankTransfer}
               autopayOffered={autopayOffered}
-              enrollAutopay={enrollAutopay}
-              onEnrollAutopayChange={setEnrollAutopay}
+              enrollAutopay={enrollAutopayBySchedule[row.id] === true}
+              onEnrollAutopayChange={(next) => setEnrollAutopayBySchedule((prev) => ({ ...prev, [row.id]: next }))}
             />
             <AutopayControls
               token={token}
@@ -910,8 +1045,11 @@ export function PaymentSection({ token }: { token: string }) {
                 paidTotal={rowPaid}
                 onlinePaymentsReady={onlinePaymentsReady}
                 cardFeePercent={cardFeePercent}
+                feeTaxRatePercent={row.invoiceId ? invoices.find((item) => item.id === row.invoiceId)?.taxRatePercent ?? null : null}
                 acceptsBankTransfer={acceptsBankTransfer}
-                enrollAutopay={enrollAutopay}
+                enrollAutopay={enrollAutopayBySchedule[row.id] === true}
+                businessToday={businessToday}
+                balanceDue={row.invoiceId ? invoices.find((item) => item.id === row.invoiceId)?.balanceDue ?? null : null}
               />
             )}
             {row.notes && (

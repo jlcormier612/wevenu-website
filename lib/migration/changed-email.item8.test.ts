@@ -16,11 +16,14 @@ type DupCall = { email: string; firstName: string; lastName: string };
  * through their real query shape: email branch vs name branch.
  */
 function duplicateAwareClient(opts: {
-  emailHit?: { id: string; email: string };
-  nameHit?: { id: string; firstName: string; lastName: string };
+  emailHit?: { id: string; email: string; firstName: string; lastName: string };
+  nameHit?: { id: string; email?: string; firstName: string; lastName: string };
   table: "clients" | "leads";
 }) {
   const calls: DupCall[] = [];
+  const row = (p: { id: string; email?: string; firstName: string; lastName: string }) => ({
+    id: p.id, first_name: p.firstName, last_name: p.lastName, email: p.email ?? null,
+  });
   return {
     calls,
     client: {
@@ -67,7 +70,7 @@ function duplicateAwareClient(opts: {
             lastName: state.last ?? "",
           });
           if (state.mode === "email" && opts.emailHit && state.email?.toLowerCase() === opts.emailHit.email.toLowerCase()) {
-            return { data: { id: opts.emailHit.id }, error: null };
+            return { data: row(opts.emailHit), error: null };
           }
           if (
             state.mode === "name"
@@ -75,7 +78,7 @@ function duplicateAwareClient(opts: {
             && state.first?.toLowerCase() === opts.nameHit.firstName.toLowerCase()
             && state.last?.toLowerCase() === opts.nameHit.lastName.toLowerCase()
           ) {
-            return { data: { id: opts.nameHit.id }, error: null };
+            return { data: row(opts.nameHit), error: null };
           }
           return { data: null, error: null };
         };
@@ -89,7 +92,7 @@ describe("Item 8 — client changed-email matching", () => {
   it("exact-matches when email still matches", async () => {
     const { client } = duplicateAwareClient({
       table: "clients",
-      emailHit: { id: "client-1", email: "jamie@example.com" },
+      emailHit: { id: "client-1", email: "jamie@example.com", firstName: "Jamie", lastName: "Rivera" },
       nameHit: { id: "client-1", firstName: "Jamie", lastName: "Rivera" },
     });
     const result = await dedupeClientLike(client as never, "venue-1", {
@@ -104,7 +107,7 @@ describe("Item 8 — client changed-email matching", () => {
   it("flags likely when email changed but first+last still match", async () => {
     const { client, calls } = duplicateAwareClient({
       table: "clients",
-      nameHit: { id: "client-1", firstName: "Jamie", lastName: "Rivera" },
+      nameHit: { id: "client-1", email: "jamie@example.com", firstName: "Jamie", lastName: "Rivera" },
     });
     const result = await dedupeClientLike(client as never, "venue-1", {
       firstName: "Jamie",
@@ -131,7 +134,7 @@ describe("Item 8 — client changed-email matching", () => {
     assert.equal(result.matchType, "none");
   });
 
-  it("keeps name-only exact match when no email is supplied", async () => {
+  it("asks the venue to decide when only the name matches and no email is supplied", async () => {
     const { client } = duplicateAwareClient({
       table: "clients",
       nameHit: { id: "client-1", firstName: "Jamie", lastName: "Rivera" },
@@ -141,7 +144,7 @@ describe("Item 8 — client changed-email matching", () => {
       lastName: "Rivera",
       email: "",
     });
-    assert.equal(result.matchType, "exact");
+    assert.equal(result.matchType, "likely");
     assert.equal(result.matchedEntityId, "client-1");
   });
 });
@@ -150,7 +153,7 @@ describe("Item 8 — lead changed-email matching", () => {
   it("flags likely when lead email changed but name still matches", async () => {
     const { client } = duplicateAwareClient({
       table: "leads",
-      nameHit: { id: "lead-9", firstName: "Alex", lastName: "Ng" },
+      nameHit: { id: "lead-9", email: "alex@example.com", firstName: "Alex", lastName: "Ng" },
     });
     const result = await dedupeLeadLike(client as never, "venue-1", {
       firstName: "Alex",

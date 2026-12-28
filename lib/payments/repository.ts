@@ -10,7 +10,8 @@ import type {
   PaymentSchedule,
   PaymentScheduleWithDetails,
 } from "@/lib/payments/types";
-import { computeTotalPaid, deriveScheduleStatus } from "@/lib/payments/constants";
+import { feeReturnedWithRefund, roundMoney } from "@/lib/payments/collectible";
+import { computeTotalPaid, deriveScheduleStatus, isInstallmentOverdue, isRefundableStatus, paymentPlanBalance, REFUNDABLE_STATUSES } from "@/lib/payments/constants";
 import {
   computeInvoiceBalanceDue,
   computeNetPaid,
@@ -30,6 +31,7 @@ type ScheduleRow = {
     exclude_from_business_reporting?: boolean;
   } | null;
   events?: { event_date: string | null; booked_at: string | null } | null;
+  invoices?: { status: string; balance_due?: number | null } | null;
 };
 
 type ItemRow = {
@@ -46,6 +48,8 @@ type ItemRow = {
   method_fee_amount?: number | null;
   method_fee_kind?: "card" | "venmo_zelle" | null;
   method_fee_refunded_amount?: number | null;
+  method_fee_tax_amount?: number | null;
+  method_fee_tax_refunded_amount?: number | null;
   pending_method_fee_amount?: number | null;
   pending_method_fee_kind?: "card" | "venmo_zelle" | null;
   created_at: string; updated_at: string;
@@ -66,6 +70,8 @@ function mapSchedule(r: ScheduleRow): PaymentSchedule {
   return {
     id: r.id, venueId: r.venue_id, clientId: r.client_id, eventId: r.event_id,
     invoiceId: r.invoice_id,
+    invoiceStatus: r.invoices?.status ?? null,
+    invoiceBalanceDue: r.invoices?.balance_due != null ? Number(r.invoices.balance_due) : null,
     title: r.title, totalAmount: Number(r.total_amount), currency: r.currency, notes: r.notes,
     acknowledgedInvoiceTotal: r.acknowledged_invoice_total != null ? Number(r.acknowledged_invoice_total) : null,
     createdAt: r.created_at, updatedAt: r.updated_at,
@@ -92,6 +98,8 @@ function mapItem(r: ItemRow): PaymentLineItem {
     methodFeeAmount: Number(r.method_fee_amount ?? 0),
     methodFeeKind: r.method_fee_kind ?? null,
     methodFeeRefundedAmount: Number(r.method_fee_refunded_amount ?? 0),
+    methodFeeTaxAmount: Number(r.method_fee_tax_amount ?? 0),
+    methodFeeTaxRefundedAmount: Number(r.method_fee_tax_refunded_amount ?? 0),
     pendingMethodFeeAmount: Number(r.pending_method_fee_amount ?? 0),
     pendingMethodFeeKind: r.pending_method_fee_kind ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
@@ -102,7 +110,7 @@ function mapItem(r: ItemRow): PaymentLineItem {
 
 export async function getSchedules(client: DbClient, venueId: string): Promise<PaymentSchedule[]> {
   const { data, error } = await client.from("payment_schedules")
-    .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at)")
+    .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at), invoices!payment_schedules_invoice_id_fkey(status, balance_due)")
     .eq("venue_id", venueId).order("created_at", { ascending: false });
   if (error) throw error;
   return (data as unknown as ScheduleRow[]).map(mapSchedule);
@@ -164,10 +172,16 @@ export async function getLineItemsForDashboardBriefing(
   }));
 }
 
-export async function getSchedule(client: DbClient, venueId: string, id: string): Promise<PaymentScheduleWithDetails | null> {
+export async function getSchedule(
+  client: DbClient,
+  venueId: string,
+  id: string,
+  /** The venue's date, so a partly paid installment can read as overdue. */
+  today?: string,
+): Promise<PaymentScheduleWithDetails | null> {
   const [sRes, iRes, aRes] = await Promise.all([
     client.from("payment_schedules")
-      .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at)")
+      .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at), invoices!payment_schedules_invoice_id_fkey(status, balance_due)")
       .eq("id", id).eq("venue_id", venueId).maybeSingle<ScheduleRow>(),
     client.from("payment_line_items").select("*")
       .eq("schedule_id", id).eq("venue_id", venueId)
@@ -191,9 +205,9 @@ export async function getSchedule(client: DbClient, venueId: string, id: string)
     lineItems,
     activities,
     totalPaid,
-    balance: schedule.totalAmount - totalPaid,
-    overdueCount: lineItems.filter((i) => i.status === "overdue").length,
-    scheduleStatus: deriveScheduleStatus(lineItems),
+    balance: schedule.invoiceStatus === "void" ? 0 : paymentPlanBalance(schedule.totalAmount, totalPaid, schedule.invoiceBalanceDue),
+    overdueCount: lineItems.filter((i) => isInstallmentOverdue(i, schedule.invoiceStatus, today)).length,
+    scheduleStatus: deriveScheduleStatus(lineItems, schedule.invoiceStatus, today),
   };
 }
 
@@ -370,6 +384,7 @@ export async function markItemPaid(
   venueId: string,
   itemId: string,
   input: MarkPaidInput,
+  expectedScheduleId?: string,
 ): Promise<
   | {
       ok: true;
@@ -384,11 +399,12 @@ export async function markItemPaid(
   | { ok: false; message: string }
 > {
   const { data: item } = await client.from("payment_line_items")
-    .select("id, status, amount, paid_amount, label, payment_method, reference_number, notes, offline_idempotency_key")
+    .select("id, schedule_id, status, amount, paid_amount, label, payment_method, reference_number, notes, offline_idempotency_key, method_fee_amount, method_fee_kind, method_fee_tax_amount")
     .eq("id", itemId)
     .eq("venue_id", venueId)
     .maybeSingle<{
       id: string;
+      schedule_id: string;
       status: string;
       amount: number;
       paid_amount: number | null;
@@ -397,8 +413,14 @@ export async function markItemPaid(
       reference_number: string | null;
       notes: string | null;
       offline_idempotency_key: string | null;
+      method_fee_amount: number | null;
+      method_fee_kind: "card" | "venmo_zelle" | null;
+      method_fee_tax_amount: number | null;
     }>();
   if (!item) return { ok: false, message: "Payment installment not found." };
+  if (expectedScheduleId && item.schedule_id !== expectedScheduleId) {
+    return { ok: false, message: "Payment installment not found." };
+  }
   if (item.status === "cancelled") {
     return { ok: false, message: "This payment was cancelled and can't be marked as received." };
   }
@@ -460,6 +482,10 @@ export async function markItemPaid(
 
   const feeAmount = Math.max(0, Number(input.methodFeeAmount ?? 0));
   const feeKind = feeAmount > 0 ? (input.methodFeeKind ?? null) : null;
+  const feeTaxAmount = feeAmount > 0 ? Math.max(0, Number(input.methodFeeTaxAmount ?? 0)) : 0;
+  // An installment paid in two parts can carry a fee on each part. Keep both.
+  const priorFee = item.status === "partially_paid" ? Number(item.method_fee_amount ?? 0) : 0;
+  const priorFeeTax = item.status === "partially_paid" ? Number(item.method_fee_tax_amount ?? 0) : 0;
 
   // Optimistic lock on current status (+ paid_amount for partials) so concurrent
   // double-submit cannot both apply money. Idempotency key stored on success.
@@ -474,9 +500,11 @@ export async function markItemPaid(
       notes: input.notes.trim() || null,
       ...(feeAmount > 0
         ? {
-            method_fee_amount: feeAmount,
+            method_fee_amount: Math.round((priorFee + feeAmount) * 100) / 100,
             method_fee_kind: feeKind,
             method_fee_refunded_amount: 0,
+            method_fee_tax_amount: Math.round((priorFeeTax + feeTaxAmount) * 100) / 100,
+            method_fee_tax_refunded_amount: 0,
           }
         : {}),
       pending_method_fee_amount: 0,
@@ -526,15 +554,17 @@ export async function setCheckoutSession(
   venueId: string,
   itemId: string,
   stripeCheckoutSessionId: string,
-  pendingFee?: { amount: number; kind: "card" | "venmo_zelle" | null },
+  pendingFee?: { amount: number; kind: "card" | "venmo_zelle" | null; taxAmount?: number },
 ): Promise<void> {
   const feeAmount = Math.max(0, Number(pendingFee?.amount ?? 0));
+  const feeTaxAmount = feeAmount > 0 ? Math.max(0, Number(pendingFee?.taxAmount ?? 0)) : 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (client.from("payment_line_items") as any)
     .update({
       stripe_checkout_session_id: stripeCheckoutSessionId,
       pending_method_fee_amount: feeAmount,
       pending_method_fee_kind: feeAmount > 0 ? (pendingFee?.kind ?? null) : null,
+      pending_method_fee_tax_amount: feeTaxAmount,
     })
     .eq("id", itemId).eq("venue_id", venueId);
   if (error) throw error;
@@ -583,16 +613,25 @@ export async function markItemPaidFromStripe(
   client: DbClient,
   venueId: string,
   itemId: string,
-  input: { paidAmount: number; stripePaymentIntentId: string; stripeCheckoutSessionId?: string; stripePaymentMethodType: "card" | "us_bank_account" },
-): Promise<{ ok: true; alreadyPaid: boolean } | { ok: false; message: string }> {
+  input: {
+    paidAmount: number;
+    stripePaymentIntentId: string;
+    stripeCheckoutSessionId?: string;
+    stripePaymentMethodType: "card" | "us_bank_account";
+    /** Installment dollars collected. Defaults to the full line amount. */
+    installmentCollected?: number;
+  },
+): Promise<{ ok: true; alreadyPaid: boolean; splitItemId?: string } | { ok: false; message: string }> {
   const { data: item } = await client.from("payment_line_items")
-    .select("status, amount, pending_method_fee_amount, pending_method_fee_kind")
+    .select("status, amount, paid_amount, pending_method_fee_amount, pending_method_fee_kind, pending_method_fee_tax_amount")
     .eq("id", itemId).eq("venue_id", venueId)
     .maybeSingle<{
       status: string;
       amount: number;
+      paid_amount: number | null;
       pending_method_fee_amount: number | null;
       pending_method_fee_kind: "card" | "venmo_zelle" | null;
+      pending_method_fee_tax_amount: number | null;
     }>();
   if (!item) return { ok: false, message: "Payment not found." };
   if (item.status === "paid") return { ok: true, alreadyPaid: true };
@@ -600,11 +639,34 @@ export async function markItemPaidFromStripe(
 
   // Installment paid_amount stays the contracted installment; pending fee moves to method_fee_*.
   const installmentAmount = Number(item.amount);
+  const alreadyPaid = item.status === "partially_paid" ? Math.max(0, Number(item.paid_amount ?? 0)) : 0;
+  if (alreadyPaid > 0 && installmentAmount - alreadyPaid > 0.009) {
+    // The earlier payment keeps this line. The online payment gets its own.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- newer than the generated types
+    const { data, error } = await (client as any).rpc("record_online_payment_on_partial_installment", {
+      p_venue_id: venueId,
+      p_item_id: itemId,
+      p_collected: input.installmentCollected ?? null,
+      p_payment_intent_id: input.stripePaymentIntentId,
+      p_method_type: input.stripePaymentMethodType,
+      p_checkout_session_id: input.stripeCheckoutSessionId ?? null,
+    });
+    if (error) throw error;
+    const split = data as { outcome?: string; item_id?: string } | null;
+    if (split?.outcome === "split" && split.item_id) return { ok: true, alreadyPaid: false, splitItemId: split.item_id };
+    if (split?.outcome === "already_paid") return { ok: true, alreadyPaid: true };
+    return { ok: false, message: "This payment changed while it was being recorded." };
+  }
+  const collected = input.installmentCollected == null
+    ? installmentAmount
+    : Math.max(0, Math.round((alreadyPaid + Number(input.installmentCollected)) * 100) / 100);
+  const fullyPaid = collected + 0.009 >= installmentAmount;
   const pendingFee = Math.max(0, Number(item.pending_method_fee_amount ?? 0));
+  const pendingFeeTax = pendingFee > 0 ? Math.max(0, Number(item.pending_method_fee_tax_amount ?? 0)) : 0;
   const patch: Record<string, unknown> = {
-    status: "paid",
+    status: fullyPaid ? "paid" : "partially_paid",
     paid_at: new Date().toISOString(),
-    paid_amount: installmentAmount,
+    paid_amount: fullyPaid ? installmentAmount : collected,
     payment_method: "stripe",
     reference_number: input.stripePaymentIntentId,
     stripe_payment_intent_id: input.stripePaymentIntentId,
@@ -612,8 +674,11 @@ export async function markItemPaidFromStripe(
     method_fee_amount: pendingFee,
     method_fee_kind: pendingFee > 0 ? item.pending_method_fee_kind : null,
     method_fee_refunded_amount: 0,
+    method_fee_tax_amount: pendingFeeTax,
+    method_fee_tax_refunded_amount: 0,
     pending_method_fee_amount: 0,
     pending_method_fee_kind: null,
+    pending_method_fee_tax_amount: 0,
   };
   if (input.stripeCheckoutSessionId) patch.stripe_checkout_session_id = input.stripeCheckoutSessionId;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -685,13 +750,16 @@ export async function reconcileInvoiceBalance(client: DbClient, venueId: string,
 }
 
 /**
- * TR-M3: record a refund against a collected payment. Only 'paid' or
- * 'partially_refunded' items are eligible; the refund amount can't exceed
+ * TR-M3: record a refund against a collected payment. Only items holding
+ * collected money (REFUNDABLE_STATUSES) are eligible; the refund amount can't exceed
  * what's still refundable (collected minus any prior refund). Sets status
  * to 'refunded' once the full collected amount has been refunded, otherwise
  * 'partially_refunded' — reconcileInvoiceBalance treats both net of
  * refunded_amount (and subtracts cancelled plan commitments), so the invoice
  * balance updates correctly without a separate code path.
+ *
+ * The payment fee comes back with it (feeReturnedWithRefund), unless Stripe
+ * already returned the money and `feeReturned` says how it was split.
  */
 export async function refundLineItem(
   client: DbClient,
@@ -699,6 +767,7 @@ export async function refundLineItem(
   itemId: string,
   refundAmount: number,
   reason?: string,
+  feeReturned?: { fee: number; feeTax: number },
 ): Promise<
   | {
       ok: true;
@@ -706,23 +775,27 @@ export async function refundLineItem(
       newRefundedTotal: number;
       paidAmount: number;
       feeRefundedNow: number;
+      feeTaxRefundedNow: number;
       stripeRefundTotal: number;
     }
   | { ok: false; message: string }
 > {
   const { data: item } = await client.from("payment_line_items")
-    .select("status, paid_amount, amount, refunded_amount, method_fee_amount, method_fee_refunded_amount")
+    .select("status, paid_amount, amount, refunded_amount, method_fee_kind, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount")
     .eq("id", itemId).eq("venue_id", venueId)
     .maybeSingle<{
       status: string;
       paid_amount: number | null;
       amount: number;
       refunded_amount: number | null;
+      method_fee_kind: string | null;
       method_fee_amount: number | null;
       method_fee_refunded_amount: number | null;
+      method_fee_tax_amount: number | null;
+      method_fee_tax_refunded_amount: number | null;
     }>();
   if (!item) return { ok: false, message: "Payment not found." };
-  if (item.status !== "paid" && item.status !== "partially_refunded") {
+  if (!isRefundableStatus(item.status)) {
     return { ok: false, message: "Only a collected payment can be refunded." };
   }
   const collected = item.paid_amount != null ? Number(item.paid_amount) : Number(item.amount);
@@ -731,14 +804,19 @@ export async function refundLineItem(
   if (!(refundAmount > 0) || refundAmount > refundable + 0.001) {
     return { ok: false, message: `Refund amount must be between $0.01 and $${refundable.toFixed(2)}.` };
   }
-  const newRefundedTotal = alreadyRefunded + refundAmount;
+  const newRefundedTotal = roundMoney(alreadyRefunded + refundAmount);
   const newStatus: PaymentLineItem["status"] = newRefundedTotal >= collected - 0.001 ? "refunded" : "partially_refunded";
-  // Full refund of the installment returns the remaining method fee with it.
-  const feeCollected = Math.max(0, Number(item.method_fee_amount ?? 0));
   const feeAlreadyRefunded = Math.max(0, Number(item.method_fee_refunded_amount ?? 0));
-  const feeRefundable = Math.max(0, feeCollected - feeAlreadyRefunded);
-  const feeRefundedNow = newStatus === "refunded" ? feeRefundable : 0;
-  const stripeRefundTotal = Math.round((refundAmount + feeRefundedNow) * 100) / 100;
+  const feeTaxAlreadyRefunded = Math.max(0, Number(item.method_fee_tax_refunded_amount ?? 0));
+  const { fee: feeRefundedNow, feeTax: feeTaxRefundedNow } = feeReturned ?? feeReturnedWithRefund({
+    collected,
+    refundedTotal: newRefundedTotal,
+    fee: Number(item.method_fee_amount ?? 0),
+    feeRefunded: feeAlreadyRefunded,
+    feeTax: Number(item.method_fee_tax_amount ?? 0),
+    feeTaxRefunded: feeTaxAlreadyRefunded,
+  });
+  const stripeRefundTotal = roundMoney(refundAmount + feeRefundedNow + feeTaxRefundedNow);
   // Conditional update: refuse if another refund landed between read and write
   // so two concurrent refunds cannot silently overwrite each other's total.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -749,11 +827,18 @@ export async function refundLineItem(
       refunded_at: new Date().toISOString(),
       refund_reason: reason?.trim() || null,
       ...(feeRefundedNow > 0
-        ? { method_fee_refunded_amount: feeAlreadyRefunded + feeRefundedNow }
+        ? { method_fee_refunded_amount: roundMoney(feeAlreadyRefunded + feeRefundedNow) }
+        : {}),
+      ...(feeTaxRefundedNow > 0
+        ? { method_fee_tax_refunded_amount: roundMoney(feeTaxAlreadyRefunded + feeTaxRefundedNow) }
         : {}),
     })
     .eq("id", itemId).eq("venue_id", venueId)
-    .in("status", ["paid", "partially_refunded"]);
+    .in("status", [...REFUNDABLE_STATUSES]);
+  // A partly paid installment can still take another payment; don't overwrite it.
+  if (item.status === "partially_paid" && item.paid_amount != null) {
+    update = update.eq("paid_amount", item.paid_amount);
+  }
   if (alreadyRefunded === 0) {
     update = update.or("refunded_amount.is.null,refunded_amount.eq.0");
   } else {
@@ -773,6 +858,7 @@ export async function refundLineItem(
     newRefundedTotal,
     paidAmount: collected,
     feeRefundedNow,
+    feeTaxRefundedNow,
     stripeRefundTotal,
   };
 }

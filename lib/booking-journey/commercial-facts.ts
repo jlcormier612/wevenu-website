@@ -5,6 +5,7 @@
  * A Proposal row requires an actual L1 commercial_proposals record.
  */
 
+import { remainingBalanceLine } from "@/lib/payments/split-installment";
 import type { CommercialSelection } from "@/lib/commercial-selections/types";
 import { deriveContractSigningUiState } from "@/lib/contracts/signers";
 import { formatCurrency } from "@/lib/invoices/constants";
@@ -233,16 +234,24 @@ export function paymentPlanFact(
   const paidInstallments = active.filter((line) => line.status === "paid").length;
   const paidAmount = active.reduce((sum, line) => {
     if (line.status === "paid" || line.status === "partially_paid" || line.status === "partially_refunded" || line.status === "refunded") {
-      return sum + (line.paidAmount ?? (line.status === "paid" ? line.amount : 0));
+      const collected = line.paidAmount ?? (line.status === "paid" ? line.amount : 0);
+      return sum + Math.max(0, collected - (line.refundedAmount ?? 0));
     }
     return sum;
   }, 0);
-  const planTotal = active.reduce((sum, line) => sum + line.amount, 0);
-  const remainingAmount = Math.max(0, planTotal - paidAmount);
+  const invoiceIds = new Set(active.map((line) => line.invoiceId).filter((id): id is string => Boolean(id)));
+  const invoiceTotals = [...invoiceIds].map((id) => active.find((line) => line.invoiceId === id));
+  const hasInvoiceTotals = invoiceTotals.length > 0 && invoiceTotals.every((line) => line?.invoiceTotal != null && line.invoiceBalanceDue != null);
+  const planTotal = hasInvoiceTotals
+    ? invoiceTotals.reduce((sum, line) => sum + Number(line?.invoiceTotal ?? 0), 0)
+    : active.reduce((sum, line) => sum + line.amount, 0);
+  const remainingAmount = hasInvoiceTotals
+    ? invoiceTotals.reduce((sum, line) => sum + Math.max(0, Number(line?.invoiceBalanceDue ?? 0)), 0)
+    : Math.max(0, planTotal - paidAmount);
   const nextOpen = active.find(
     (line) => line.status === "overdue" || line.status === "partially_paid" || line.status === "pending",
   );
-  const installmentLines = active.map((line) => {
+  const installmentLine = (line: JourneyPaymentLine) => {
     const when = formatInstallmentDue(line.dueDate, today);
     const name = line.label?.trim() || (
       line.obligationKind === "deposit" ? "Initial payment"
@@ -251,13 +260,36 @@ export function paymentPlanFact(
             : "Installment"
     );
     if (line.status === "paid") return `${name} — Paid (${formatCurrency(line.amount)})`;
+    if (line.status === "refunded") return `${name} — Refunded`;
+    if (line.status === "partially_refunded") {
+      const retained = Math.max(0, (line.paidAmount ?? line.amount) - (line.refundedAmount ?? 0));
+      return `${name} — Partially refunded (${formatCurrency(retained)} kept)`;
+    }
+    const openAmount = line.invoiceBalanceDue == null
+      ? line.amount
+      : Math.min(line.amount, Math.max(0, Number(line.invoiceBalanceDue)));
     if (line.status === "partially_paid") {
       const received = line.paidAmount ?? 0;
-      return `${name} — ${formatCurrency(received)} paid · ${formatCurrency(Math.max(0, line.amount - received))} remaining · due ${when}`;
+      const stillDue = Math.min(Math.max(0, line.amount - received), line.invoiceBalanceDue == null ? line.amount : Math.max(0, Number(line.invoiceBalanceDue)));
+      return `${name} — ${formatCurrency(received)} paid · ${formatCurrency(stillDue)} remaining · due ${when}`;
     }
-    if (line.status === "overdue") return `${name} — ${formatCurrency(line.amount)} overdue · was due ${when}`;
-    return `${name} — ${formatCurrency(line.amount)} due ${when}`;
-  });
+    if (line.status === "overdue") return `${name} — ${formatCurrency(openAmount)} overdue · was due ${when}`;
+    return `${name} — ${formatCurrency(openAmount)} due ${when}`;
+  };
+  const invoiceGroups = new Map<string, JourneyPaymentLine[]>();
+  for (const line of active) {
+    const key = line.invoiceId || line.scheduleId || "unlinked";
+    const group = invoiceGroups.get(key) ?? [];
+    group.push(line);
+    invoiceGroups.set(key, group);
+  }
+  const grouped = invoiceGroups.size > 1;
+  const installmentLines = grouped
+    ? [...invoiceGroups.values()].flatMap((group) => {
+        const heading = group[0]?.invoiceNumber?.trim() || "Invoice";
+        return [heading, ...group.map(installmentLine)];
+      })
+    : active.map(installmentLine);
   const nextLine = nextOpen
     ? `Next payment — Due ${formatInstallmentDue(nextOpen.dueDate, today)}`
     : paidInstallments === active.length
@@ -293,11 +325,23 @@ export function depositFact(input: {
   if (!line) return null;
   const title = line.obligationKind === "booking_retainer" ? "Booking retainer" : "Initial payment";
   if (line.status === "paid") {
+    // A deposit finished online after a partial payment sits on a second line.
+    const rest = remainingBalanceLine(line, input.lines.filter((item) => item.scheduleId === line.scheduleId));
+    const restPaid = rest ? Number(rest.paidAmount ?? (rest.status === "paid" ? rest.amount : 0)) : 0;
+    const paid = (line.paidAmount ?? line.amount) + restPaid;
+    if (rest && rest.status !== "paid" && rest.status !== "refunded" && rest.status !== "partially_refunded") {
+      return {
+        key: "deposit",
+        title,
+        state: "Partially paid",
+        detail: `Amount paid ${formatCurrency(paid)} · Remaining on this installment ${formatCurrency(Math.max(0, rest.amount - restPaid))}`,
+      };
+    }
     return {
       key: "deposit",
       title,
       state: "Paid",
-      detail: `Amount paid ${formatCurrency(line.paidAmount ?? line.amount)}`,
+      detail: `Amount paid ${formatCurrency(paid)}`,
     };
   }
   if (line.status === "partially_paid") {

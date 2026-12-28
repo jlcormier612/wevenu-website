@@ -128,9 +128,7 @@ describe("Customer-facing Lead → Booking cohort alignment", () => {
     assert.match(lifecycleMetrics, /select\("id, acquisition_source, first_booked_at, sales_stage, status"\)/);
   });
 
-  it("Overview Lead → Booking and Business Funnel share the approved population", () => {
-    assert.match(overview, /Lost leads stay in this rate|later marked Lost/);
-    assert.match(overview, /getLeadCohortLifecycleBookingStats/);
+  it("the Overview funnel uses the approved population", () => {
     assert.match(overview, /getBusinessFunnel/);
     const funnelSrc = readFileSync(resolve("lib/metrics/business-funnel.ts"), "utf8");
     assert.match(funnelSrc, /isBusinessFunnelCohortLead/);
@@ -139,7 +137,7 @@ describe("Customer-facing Lead → Booking cohort alignment", () => {
 
   it("Sales cohort Lead → Booking uses the same helper (not a second population)", () => {
     assert.match(salesPage, /getLeadCohortLifecycleBookingStats/);
-    assert.match(salesPage, /lost leads stay in this group/);
+    assert.match(salesPage, /Lost leads stay in this group/);
   });
 });
 
@@ -156,8 +154,8 @@ describe("Reporting distinctions", () => {
 
   it("Bookings page is dated by first marked-booked and has no origin taxonomy", () => {
     assert.match(bookingsPage, /getLifecycleBookingsWithNames/);
-    assert.match(bookingsPage, /Bookings by source/);
-    assert.match(bookingsPage, /Not recorded/);
+    assert.match(bookingsPage, /<BookingsBySourceChart report=\{bookingsBySource\}/);
+    assert.match(bookingsPage, /have a known source/);
     assert.doesNotMatch(bookingsPage, /Bookings by origin/);
     assert.doesNotMatch(bookingsPage, /Financially Committed/);
     assert.doesNotMatch(bookingsPage, /Coming later/);

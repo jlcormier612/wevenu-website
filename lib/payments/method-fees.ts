@@ -21,7 +21,8 @@ export type VenuePaymentFeesPrefs = {
   venmoZelleFeeAcknowledgedAt: string | null;
   /**
    * When false (default), method fees stay out of rental tax.
-   * When true, the venue has marked fees taxable (application is separate).
+   * When true, a collected method fee is taxed at the invoice tax rate.
+   * Fee tax is collected with the fee and is not added to the invoice balance.
    */
   feeTaxable: boolean;
 };
@@ -156,6 +157,25 @@ export function feeForOnlineCardChoice(
   return { feeAmount: 0, feeKind: null, chargeTotal: installment };
 }
 
+export type CardFunding = "credit" | "debit" | "prepaid" | "unknown";
+
+export function cardFundingFrom(funding: string | null | undefined): CardFunding {
+  return funding === "credit" || funding === "debit" || funding === "prepaid" ? funding : "unknown";
+}
+
+/** Only a card Stripe identifies as credit carries the card fee. */
+export function feeForCardFunding(
+  prefs: VenuePaymentFeesPrefs,
+  installmentAmount: number,
+  funding: string | null | undefined,
+): { feeAmount: number; feeKind: PaymentMethodFeeKind | null; chargeTotal: number } {
+  return feeForOnlineCardChoice(
+    prefs,
+    installmentAmount,
+    cardFundingFrom(funding) === "credit" ? "credit_card" : "debit_or_prepaid",
+  );
+}
+
 export function feeForOfflineMethod(
   prefs: VenuePaymentFeesPrefs,
   installmentAmount: number,
@@ -177,4 +197,28 @@ export function methodFeeLabel(kind: PaymentMethodFeeKind | null | undefined): s
   if (kind === "card") return "Card fee";
   if (kind === "venmo_zelle") return "Venmo / Zelle fee";
   return "Payment fee";
+}
+
+/** Tax on a method fee. Zero unless the venue marked fees taxable and the invoice has a percent tax rate. */
+export function methodFeeTaxAmount(
+  feeAmount: number,
+  taxRatePercent: number | null | undefined,
+  feeTaxable: boolean,
+): number {
+  const fee = roundMoney(Math.max(0, feeAmount));
+  const rate = taxRatePercent == null ? 0 : Number(taxRatePercent);
+  if (!feeTaxable || !(fee > 0) || !Number.isFinite(rate) || !(rate > 0)) return 0;
+  return roundMoney((fee * rate) / 100);
+}
+
+/** Credit-card fee, its tax, and the total a client will be charged. Rounds the same way checkout does. */
+export function creditCardChargePreview(
+  installmentAmount: number,
+  cardFeePercent: number | null | undefined,
+  feeTaxRatePercent: number | null | undefined,
+): { feeAmount: number; feeTaxAmount: number; total: number } {
+  const installment = roundMoney(Math.max(0, installmentAmount));
+  const feeAmount = computeMethodFeeAmount(installment, cardFeePercent);
+  const feeTaxAmount = methodFeeTaxAmount(feeAmount, feeTaxRatePercent, feeTaxRatePercent != null);
+  return { feeAmount, feeTaxAmount, total: roundMoney(installment + feeAmount + feeTaxAmount) };
 }

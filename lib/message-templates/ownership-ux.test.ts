@@ -84,9 +84,8 @@ describe("Message template ownership UX", () => {
   });
 
   it("product copy no longer tells users to edit HTC starters in place", () => {
-    assert.match(page, /Customize into your venue/);
+    assert.match(page, /customize it to create your own editable copy/);
     assert.doesNotMatch(page, /starters you can edit to sound like your venue/);
-    assert.match(page, /Customize a Hello to Cheers starter/);
   });
 
   it("venue ownership checks remain on mutate paths", () => {

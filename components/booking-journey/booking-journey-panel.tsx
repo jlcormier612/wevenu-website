@@ -277,6 +277,7 @@ export function BookingJourneyPanel({
           onRecorded={() => router.refresh()}
           acceptedMethods={journey.prefs.acceptedPaymentMethods}
           paymentFees={journey.prefs.paymentFees}
+          venueTimezone={venueTimezone ?? null}
         />
       ) : null}
 

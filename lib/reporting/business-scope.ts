@@ -13,6 +13,14 @@ export function onlyBusinessReporting<T>(query: T): T {
   );
 }
 
+/**
+ * Leads that count in reports. A duplicate that was merged into another lead
+ * keeps its row, so without this the same couple is counted twice.
+ */
+export function onlyReportableLeads<T>(query: T): T {
+  return (onlyBusinessReporting(query) as { is: (column: string, value: null) => T }).is("merged_into_lead_id", null);
+}
+
 export type ReportingExclusionSets = {
   leadIds: Set<string>;
   clientIds: Set<string>;

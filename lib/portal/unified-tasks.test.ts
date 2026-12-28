@@ -446,7 +446,7 @@ describe("verified action completion policy", () => {
   it("triggered tasks never Mark complete and route to domain workspaces", () => {
     const cases: { trigger: string; section: string; label: string; focus: string | null }[] = [
       { trigger: "guest_count_finalized", section: "guests", label: "Submit guest count", focus: "finalize" },
-      { trigger: "vendor_selected", section: "vendors", label: "Add vendors", focus: "pick" },
+      { trigger: "vendor_selected", section: "vendors", label: "Review vendors", focus: "pick" },
       { trigger: "seating_submitted", section: "seating", label: "Submit seating", focus: "submit" },
       { trigger: "timeline_submitted", section: "timeline", label: "Submit timeline", focus: "submit" },
       { trigger: "contract_signed", section: "documents", label: "Review & sign", focus: "sign" },

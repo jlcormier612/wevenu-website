@@ -66,6 +66,6 @@ describe("Setup excludes Inventory and Event Order", () => {
     assert.doesNotMatch(panel, /EventInventorySetupEditor/);
     assert.doesNotMatch(panel, /EventOrderSetupEditor/);
     assert.doesNotMatch(panel, /"inventory", "event_order"/);
-    assert.match(panel, /commercial workflows on their own event tabs/);
+    assert.match(panel, /separate commercial workflows on the Celebration summary card/);
   });
 });

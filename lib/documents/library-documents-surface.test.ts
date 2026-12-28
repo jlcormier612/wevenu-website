@@ -95,7 +95,7 @@ describe("Library Documents surface", () => {
   it("removes the uploaded object when the row fails to save", () => {
     const upload = manager.match(/async function handleUpload[\s\S]*?\n {2}\}/)?.[0] ?? "";
     assert.match(upload, /if \(!saved\.ok\)/);
-    assert.match(upload, /storage\.from\("documents"\)\.remove\(\[storagePath\]\)/);
+    assert.match(upload, /removeStoragePaths\("documents", \[storagePath\]\)/);
   });
 
   it("uploads under {venue_id}/ so the bucket policies permit it", () => {

@@ -170,7 +170,7 @@ describe("Phase B1 Milestone 02 guided copy and routes", () => {
     assert.match(src, /Set up lead capture/);
     assert.match(src, /\/settings\/leads#inquiry/);
     assert.match(src, /Tour scheduling/);
-    assert.match(src, /\/settings\/leads#tours/);
+    assert.match(src, /\/settings\/availability#tour-availability/);
     assert.match(src, /Facebook \/ Instagram Lead Ads/);
     assert.match(src, /\/settings\/integrations#facebook/);
     assert.match(src, /Happy with your communication setup\?/);

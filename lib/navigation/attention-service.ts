@@ -18,6 +18,7 @@ import {
   rollupContractsToCurrentAgreements,
 } from "@/lib/contracts/list-filters";
 import type { Contract } from "@/lib/contracts/types";
+import { isInstallmentOverdue } from "@/lib/payments/constants";
 import { getCurrentStaffMember } from "@/lib/team/service";
 import { getCurrentVenue } from "@/lib/venue/service";
 import { venueToday } from "@/lib/venue/timezone";
@@ -31,6 +32,15 @@ type SignerProgressRow = {
   signer_type: string;
   signed_at: string | null;
   is_required: boolean;
+};
+
+type PartlyPaidRow = {
+  schedule_id: string;
+  status: "partially_paid";
+  amount: number;
+  paid_amount: number | null;
+  due_date: string | null;
+  payment_schedules: { invoices: { status: string } | null } | null;
 };
 
 type SlimContractRow = {
@@ -136,35 +146,61 @@ async function countActionRequiredContracts(
 
 /**
  * Same attention schedules as the prior getSchedules+all-line-items path:
- * schedules with any overdue/refunded/partially_refunded line, excluding
+ * schedules with any overdue/refunded/partially_refunded line, or a partly
+ * paid line past its date (isInstallmentOverdue), excluding
  * exclude_from_business_reporting clients.
  */
 async function countPaymentAttentionSchedules(
   supabase: Awaited<ReturnType<typeof createClient>>,
   venueId: string,
+  today: string,
 ): Promise<number> {
-  const [{ data: items, error: iErr }, { data: excluded, error: eErr }] = await Promise.all([
+  const [{ data: items, error: iErr }, { data: partlyPaid, error: pErr }, { data: excluded, error: eErr }, { data: voided, error: vErr }] = await Promise.all([
     supabase
       .from("payment_line_items")
       .select("schedule_id")
       .eq("venue_id", venueId)
-      .in("status", ["overdue", "refunded", "partially_refunded"]),
+      .in("status", ["overdue", "refunded", "partially_refunded"])
+      .or("status.neq.overdue,amount.gt.0"),
+    supabase
+      .from("payment_line_items")
+      .select("schedule_id, status, amount, paid_amount, due_date, payment_schedules!inner(invoices!payment_schedules_invoice_id_fkey(status))")
+      .eq("venue_id", venueId)
+      .eq("status", "partially_paid")
+      .lt("due_date", today),
     supabase
       .from("payment_schedules")
       .select("id, clients!inner(exclude_from_business_reporting)")
       .eq("venue_id", venueId)
       .eq("clients.exclude_from_business_reporting", true),
+    // The payments list never shows a voided plan as Action Required.
+    supabase
+      .from("payment_schedules")
+      .select("id, invoices!payment_schedules_invoice_id_fkey!inner(status)")
+      .eq("venue_id", venueId)
+      .eq("invoices.status", "void"),
   ]);
   if (iErr) throw iErr;
+  if (pErr) throw pErr;
   if (eErr) throw eErr;
+  if (vErr) throw vErr;
 
   const excludedIds = new Set(
-    ((excluded ?? []) as { id: string }[]).map((s) => s.id),
+    ([...(excluded ?? []), ...(voided ?? [])] as { id: string }[]).map((s) => s.id),
   );
   const scheduleIds = new Set<string>();
   for (const row of (items ?? []) as { schedule_id: string }[]) {
     if (excludedIds.has(row.schedule_id)) continue;
     scheduleIds.add(row.schedule_id);
+  }
+  for (const row of (partlyPaid ?? []) as unknown as PartlyPaidRow[]) {
+    if (excludedIds.has(row.schedule_id)) continue;
+    if (isInstallmentOverdue({
+      status: row.status,
+      amount: Number(row.amount),
+      paidAmount: Number(row.paid_amount ?? 0),
+      dueDate: row.due_date,
+    }, row.payment_schedules?.invoices?.status, today)) scheduleIds.add(row.schedule_id);
   }
   return scheduleIds.size;
 }
@@ -216,6 +252,7 @@ export async function getNavAttentionCounts(): Promise<NavAttentionCounts> {
       .from("leads")
       .select("venue_seen_at, sales_stage")
       .eq("venue_id", venue.id)
+      .is("merged_into_lead_id", null)
       .is("venue_seen_at", null)
       .or(`sales_stage.is.null,sales_stage.not.in.(${TERMINAL_SALES})`),
     supabase
@@ -229,7 +266,7 @@ export async function getNavAttentionCounts(): Promise<NavAttentionCounts> {
       .select("id", { count: "exact", head: true })
       .eq("venue_id", venue.id)
       .eq("status", "paid_unbooked"),
-    countPaymentAttentionSchedules(supabase, venue.id),
+    countPaymentAttentionSchedules(supabase, venue.id, today),
     countActionRequiredContracts(supabase, venue.id, today),
     taskQueries ? taskQueries[0] : Promise.resolve({ data: [] as unknown[], error: null }),
     taskQueries ? taskQueries[1] : Promise.resolve({ data: [] as unknown[], error: null }),

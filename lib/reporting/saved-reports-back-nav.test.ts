@@ -30,7 +30,13 @@ describe("Saved Reports navigation", () => {
     assert.match(page, /SavedReportList/);
     assert.doesNotMatch(page, /starters point at/);
     assert.doesNotMatch(list, /htc-report-saved-shell/);
-    assert.match(list, /data-report-saved-list/);
+    assert.match(list, /data-testid="saved-report-list"/);
+    assert.match(list, /htc-surface-guidance[^"]*border-dashed/);
+    assert.match(list, /className="htc-badge-active text-\[10px\]"/);
+    assert.match(
+      readFileSync("components/reporting/save-report-button.tsx", "utf8"),
+      /className="htc-report-save-button"/,
+    );
   });
 
   it("wires the reporting layout through ReportsLayoutShell", () => {

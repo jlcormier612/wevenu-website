@@ -12,14 +12,17 @@
  */
 
 import { NextResponse } from "next/server";
+import { onlinePaymentMethods } from "@/lib/stripe/online-payment-methods";
 import { createClient } from "@/integrations/supabase/server";
 import {
   normalizeCommercialBookingPrefs,
   VENUE_ACCEPTED_PAYMENT_METHODS,
   type VenueAcceptedPaymentMethod,
 } from "@/lib/booking-journey/venue-prefs";
-import { selectCanonicalPaymentSchedules, type PortalPaymentScheduleLike } from "@/lib/portal/payment-schedules";
+import { closeSettledPlanLines, selectCanonicalPaymentSchedules, type PortalPaymentScheduleLike } from "@/lib/portal/payment-schedules";
 import { venueToday } from "@/lib/venue/timezone";
+import { paymentInstructionsForCheckoutState } from "@/lib/invoices/online-payment-instructions";
+import { loadInvoicePercentTaxRate } from "@/lib/payments/fee-tax";
 
 type PortalInvoicePayload = {
   id: string;
@@ -30,6 +33,7 @@ type PortalInvoicePayload = {
   balanceDue?: number;
   status?: string;
   amendsInvoiceId?: string | null;
+  taxRatePercent?: number | null;
 };
 
 export async function GET(request: Request) {
@@ -55,8 +59,14 @@ export async function GET(request: Request) {
   let offlinePaymentMethods: { value: string; label: string }[] = [];
   let offlinePaymentInstructions: string | null = null;
   let cardFee: { enabled: boolean; percent: number | null } = { enabled: false, percent: null };
+  let feeTaxable = false;
+  let acceptsBankTransfer = false;
   let autopayOffered = false;
   let autopay: Array<{ scheduleId: string; status: string; methodType: string }> = [];
+  let coupleWorkspaceReady = false;
+  let coupleInvitationSent = false;
+  let sessionVenueId: string | null = null;
+  const bankVerifications = new Map<string, { verifyUrl: string | null; arrivalDate: string | null }>();
   try {
     const { createAdminClient } = await import("@/integrations/supabase/admin");
     const admin = createAdminClient();
@@ -66,16 +76,18 @@ export async function GET(request: Request) {
       .eq("access_token", token)
       .maybeSingle<{ venue_id: string; client_id: string }>();
     if (session?.venue_id) {
+      sessionVenueId = session.venue_id;
       const { data: venue } = await admin
         .from("venues")
         .select(
-          "stripe_account_id, stripe_onboarding_status, stripe_charges_enabled, timezone, commercial_booking_prefs",
+          "stripe_account_id, stripe_onboarding_status, stripe_charges_enabled, stripe_accepted_payment_methods, timezone, commercial_booking_prefs",
         )
         .eq("id", session.venue_id)
         .maybeSingle<{
           stripe_account_id: string | null;
           stripe_onboarding_status: string | null;
           stripe_charges_enabled: boolean | null;
+          stripe_accepted_payment_methods: string[] | null;
           timezone: string | null;
           commercial_booking_prefs: unknown;
         }>();
@@ -84,11 +96,44 @@ export async function GET(request: Request) {
           venue.stripe_onboarding_status === "connected" &&
           venue.stripe_charges_enabled === true,
       );
+      if (onlinePaymentsReady && venue?.stripe_account_id) {
+        const stripeAccountId = venue.stripe_account_id;
+        const openIds = (payload.schedules ?? [])
+          .flatMap((row) => row.lineItems ?? [])
+          .filter((line) => line.status === "pending" || line.status === "overdue" || line.status === "partially_paid")
+          .map((line) => line.id);
+        const { data: started } = openIds.length > 0
+          ? await admin
+              .from("payment_line_items")
+              .select("id, stripe_checkout_session_id")
+              .eq("venue_id", session.venue_id)
+              .in("id", openIds)
+              .like("stripe_checkout_session_id", "cs_%")
+          : { data: [] };
+        const { readPreviousCheckout } = await import("@/lib/stripe/pending-checkout");
+        await Promise.all(
+          ((started ?? []) as Array<{ id: string; stripe_checkout_session_id: string }>).map(async (line) => {
+            try {
+              const previous = await readPreviousCheckout(stripeAccountId, line.stripe_checkout_session_id);
+              if (previous.state === "verifying") {
+                const { verifyUrl, arrivalDate } = previous.verification;
+                bankVerifications.set(line.id, { verifyUrl, arrivalDate });
+              }
+            } catch {
+              // Pay stays visible; checkout repeats this check and refuses if it can't be made.
+            }
+          }),
+        );
+      }
       if (venue?.timezone) {
         businessToday = venueToday(venue.timezone);
       }
       const prefs = normalizeCommercialBookingPrefs(venue?.commercial_booking_prefs);
-      offlinePaymentInstructions = prefs.clientPaymentInstructions;
+      feeTaxable = prefs.paymentFees.feeTaxable === true;
+      offlinePaymentInstructions = paymentInstructionsForCheckoutState(
+        prefs.clientPaymentInstructions,
+        onlinePaymentsReady,
+      );
       const offline: VenueAcceptedPaymentMethod[] = prefs.acceptedPaymentMethods.filter(
         (m) => m !== "online",
       );
@@ -96,7 +141,10 @@ export async function GET(request: Request) {
         value,
         label: VENUE_ACCEPTED_PAYMENT_METHODS.find((m) => m.value === value)?.label ?? value,
       }));
-      cardFee = prefs.paymentFees.cardFeeEnabled
+      const onlineMethods = onlinePaymentMethods(venue?.stripe_accepted_payment_methods);
+      acceptsBankTransfer = onlineMethods.includes("us_bank_account");
+      cardFee = onlineMethods.includes("card")
+        && prefs.paymentFees.cardFeeEnabled
         && prefs.paymentFees.cardFeePercent != null
         && prefs.paymentFees.cardFeePercent > 0
         && Boolean(prefs.paymentFees.cardFeeAcknowledgedAt)
@@ -109,6 +157,26 @@ export async function GET(request: Request) {
       if (session.client_id) {
         const { listPortalAutopay } = await import("@/lib/payments/autopay-service");
         autopay = await listPortalAutopay(session.venue_id, session.client_id);
+        const { data: coupleSession } = await admin
+          .from("client_portal_sessions")
+          .select("id")
+          .eq("venue_id", session.venue_id)
+          .eq("client_id", session.client_id)
+          .eq("access_level", "couple")
+          .limit(1)
+          .maybeSingle<{ id: string }>();
+        coupleWorkspaceReady = Boolean(coupleSession?.id);
+        if (!coupleWorkspaceReady) {
+          const { data: invitation } = await admin
+            .from("client_invitations")
+            .select("id")
+            .eq("venue_id", session.venue_id)
+            .eq("client_id", session.client_id)
+            .in("status", ["pending", "sent", "delivered"])
+            .limit(1)
+            .maybeSingle<{ id: string }>();
+          coupleInvitationSent = Boolean(invitation?.id);
+        }
       }
     }
 
@@ -130,6 +198,13 @@ export async function GET(request: Request) {
         amendsInvoiceId: byId.get(row.id) ?? row.amendsInvoiceId ?? null,
       }));
     }
+    if (feeTaxable && invoices.length > 0 && sessionVenueId) {
+      const venueIdForTax = sessionVenueId;
+      invoices = await Promise.all(invoices.map(async (row) => ({
+        ...row,
+        taxRatePercent: await loadInvoicePercentTaxRate(admin, venueIdForTax, row.id),
+      })));
+    }
   } catch {
     onlinePaymentsReady = false;
   }
@@ -137,13 +212,23 @@ export async function GET(request: Request) {
   return NextResponse.json({
     ...payload,
     invoices,
-    schedules: selectCanonicalPaymentSchedules(payload.schedules ?? []),
+    schedules: closeSettledPlanLines(selectCanonicalPaymentSchedules(payload.schedules ?? []), invoices).map((row) => ({
+      ...row,
+      lineItems: (row.lineItems ?? []).map((line) => ({
+        ...line,
+        bankVerification: bankVerifications.get(line.id) ?? null,
+      })),
+    })),
     onlinePaymentsReady,
     businessToday,
     offlinePaymentMethods,
     offlinePaymentInstructions,
     cardFee,
+    acceptsBankTransfer,
+    feeTaxable,
     autopayOffered,
     autopay,
+    coupleWorkspaceReady,
+    coupleInvitationSent,
   });
 }

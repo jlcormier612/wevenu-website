@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import {
@@ -10,6 +11,16 @@ import {
 } from "@/lib/notifications/payment-reminder-eligibility";
 
 describe("payment reminder eligibility", () => {
+  it("does not remind on draft, void, or couple-hidden invoices", async () => {
+    const { invoiceAllowsPaymentReminder } = await import("@/lib/notifications/payment-reminder-eligibility");
+    assert.equal(invoiceAllowsPaymentReminder("sent", true), true);
+    assert.equal(invoiceAllowsPaymentReminder("draft", true), false);
+    assert.equal(invoiceAllowsPaymentReminder("void", true), false);
+    assert.equal(invoiceAllowsPaymentReminder("sent", false), false);
+    const engine = readFileSync(resolve("lib/notifications/obligation-engine.ts"), "utf8");
+    assert.match(engine, /invoiceAllowsPaymentReminder/);
+  });
+
   it("allows pending unpaid lines for upcoming reminders", () => {
     const item = { status: "pending", amount: 1000, paid_amount: 0 };
     assert.equal(isPaymentLineEligibleForReminder(item, "upcoming").eligible, true);
@@ -100,6 +111,12 @@ describe("payment reminder eligibility", () => {
       pastDueOverdueStart({ status: "partially_paid", amount: 1000, paid_amount: 1000 }, false),
       "none",
     );
+  });
+
+  it("does not call a $0 installment overdue", () => {
+    assert.equal(pastDueOverdueStart({ status: "pending", amount: 0, paid_amount: null }, false), "none");
+    const src = readFileSync("lib/notifications/obligation-engine.ts", "utf8");
+    assert.match(src, /\.in\("status", \["pending", "partially_paid"\]\)[\s\S]{0,200}\.gt\("amount", 0\)/);
   });
 
   it("still flips an unpaid pending line and ignores terminal lines", () => {

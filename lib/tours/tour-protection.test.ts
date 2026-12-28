@@ -101,8 +101,10 @@ describe("Tour protection refund permissions", () => {
     assert.equal(canRefundEventPayment("owner"), true);
     assert.equal(canRefundEventPayment("manager"), false);
     const payments = read(PAYMENTS);
-    assert.match(payments, /Only the venue Owner can issue a refund/);
-    assert.match(payments, /role !== "owner"/);
+    const presets = read("lib/authorization/presets.ts");
+    assert.match(payments, /requireCapability\(\s*"payments\.refund"/);
+    assert.match(payments, /You do not have permission to issue refunds/);
+    assert.match(presets, /payments\.refund OFF by default/);
   });
 });
 

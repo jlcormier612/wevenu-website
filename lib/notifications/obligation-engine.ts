@@ -31,6 +31,7 @@ import {
   isPaymentLineEligibleForReminder,
   pastDueOverdueStart,
   paymentLineStillOwes,
+  paymentReminderAmount,
 } from "@/lib/notifications/payment-reminder-eligibility";
 import { emptyProcessResult, type ProcessResult } from "@/lib/notifications/types";
 import { cadenceIntervalDays, type CadenceLabel } from "@/lib/notifications/obligations";
@@ -117,6 +118,12 @@ export async function processObligationReminders(
   return result;
 }
 
+type OverdueInvoiceRow = { status: string; balance_due: number | null };
+type OverdueScheduleRow = {
+  event_id: string | null;
+  invoices?: OverdueInvoiceRow[] | OverdueInvoiceRow | null;
+};
+
 async function processPaymentReminders(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: any,
@@ -174,11 +181,23 @@ async function processPaymentReminders(
       }
 
       const { data: schedule } = await supabase.from("payment_schedules")
-        .select("client_id, event_id").eq("id", item.schedule_id).maybeSingle();
+        .select("client_id, event_id, invoice_id").eq("id", item.schedule_id).maybeSingle();
       if (!schedule?.client_id) {
         await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
         result.skipped++;
         continue;
+      }
+      let invoiceBalanceDue: number | null = null;
+      if (schedule.invoice_id) {
+        const { data: invoice } = await supabase.from("invoices")
+          .select("status, is_couple_visible, balance_due").eq("id", schedule.invoice_id).maybeSingle();
+        const { invoiceAllowsPaymentReminder } = await import("@/lib/notifications/payment-reminder-eligibility");
+        if (!invoiceAllowsPaymentReminder(invoice?.status, invoice?.is_couple_visible, invoice?.balance_due)) {
+          await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+          result.skipped++;
+          continue;
+        }
+        invoiceBalanceDue = invoice?.balance_due ?? null;
       }
 
       const { data: client } = await supabase.from("clients")
@@ -200,7 +219,8 @@ async function processPaymentReminders(
       const dueLabel = item.due_date
         ? new Date(item.due_date + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })
         : "soon";
-      const amountLabel = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(item.amount);
+      const amountLabel = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
+        .format(paymentReminderAmount(item, invoiceBalanceDue));
       const isOverdueReminder = reminder.reminder_type === "overdue";
       const subject = isOverdueReminder
         ? `Payment overdue: ${item.label} — ${venueName}`
@@ -446,8 +466,11 @@ export async function processObligationTransitions(
   // for a pending line.
   const { data: overdueItems, error: paymentError } = await supabase
     .from("payment_line_items")
-    .select("id, venue_id, schedule_id, label, amount, paid_amount, refunded_amount, due_date, status, payment_schedules ( event_id )")
+    .select("id, venue_id, schedule_id, label, amount, paid_amount, refunded_amount, due_date, status, payment_schedules ( event_id, invoices!payment_schedules_invoice_id_fkey ( status, balance_due ) )")
     .in("status", ["pending", "partially_paid"])
+    // A credited or revised line can be $0. It owes nothing, and left in it
+    // would hold a place in every batch.
+    .gt("amount", 0)
     .lt("due_date", utcPaymentCandidateCutoff)
     .order("due_date", { ascending: true })
     .limit(BATCH_SIZE);
@@ -457,10 +480,14 @@ export async function processObligationTransitions(
   for (const item of (overdueItems ?? []) as unknown as {
     id: string; venue_id: string; schedule_id: string; label: string; amount: number;
     paid_amount: number | null; refunded_amount: number | null; due_date: string; status: string;
-    payment_schedules: { event_id: string | null }[] | { event_id: string | null } | null;
+    payment_schedules: OverdueScheduleRow[] | OverdueScheduleRow | null;
   }[]) {
     const localToday = await getLocalToday(item.venue_id);
     if (!(item.due_date < localToday)) continue;
+    const scheduleRow = Array.isArray(item.payment_schedules) ? item.payment_schedules[0] : item.payment_schedules;
+    const invoiceRow = Array.isArray(scheduleRow?.invoices) ? scheduleRow.invoices[0] : scheduleRow?.invoices;
+    // A credit can settle the invoice while an installment still looks open.
+    if (invoiceRow && (invoiceRow.status === "paid" || (invoiceRow.balance_due != null && Number(invoiceRow.balance_due) <= 0.009))) continue;
     let hasExistingOverdueReminder = false;
     if (item.status === "partially_paid") {
       const { data: existingOverdue } = await supabase
@@ -491,7 +518,8 @@ export async function processObligationTransitions(
       const scheduleEventId = Array.isArray(item.payment_schedules)
         ? item.payment_schedules[0]?.event_id ?? null
         : item.payment_schedules?.event_id ?? null;
-      const amountLabel = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(item.amount);
+      const amountLabel = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
+        .format(paymentReminderAmount(item, invoiceRow?.balance_due));
       const { error: notifyError } = await supabase.rpc("create_venue_notification", {
         p_venue_id: item.venue_id,
         p_event_id: scheduleEventId,

@@ -31,7 +31,7 @@ describe("acceptOutboundEmail", () => {
     const accepted = acceptOutboundEmail({ ok: false, message: "422 invalid `to` field" });
     assert.equal(accepted.ok, false);
     if (!accepted.ok) {
-      assert.match(accepted.message, /not valid|rejected/i);
+      assert.match(accepted.message, /isn't valid for delivery/i);
       assert.doesNotMatch(accepted.message, /couldn't be delivered/i);
     }
   });

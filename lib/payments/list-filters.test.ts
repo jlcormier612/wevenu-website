@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { deriveScheduleStatus } from "@/lib/payments/constants";
 import {
   DEFAULT_PAYMENT_LIST_FILTER,
   PAYMENT_LIST_FILTERS,
@@ -41,6 +43,7 @@ function schedule(
     partiallyRefundedCount: 0,
     pendingCount: 4,
     scheduleStatus: "on_track",
+    overpaid: 0,
     ...overrides,
   };
 }
@@ -117,6 +120,38 @@ describe("payment list filters", () => {
     assert.equal(found.length, 1);
     assert.equal(found[0]?.id, "s1");
     assert.equal(paymentMatchesListSearch(b, "essential"), true);
+  });
+
+  it("a voided plan is only under All, never On Track or Action Required", () => {
+    const items = [{ status: "pending" }, { status: "overdue" }] as never;
+    assert.equal(deriveScheduleStatus(items, "sent"), "attention");
+    assert.equal(deriveScheduleStatus(items, "void"), "voided");
+    const voided = schedule({ scheduleStatus: "voided", totalPaid: 500, balance: 0 });
+    assert.equal(paymentMatchesListFilter(voided, "all", TODAY), true);
+    for (const f of ["on_track", "action_required", "partially_paid", "paid_in_full", "no_payments"] as const) {
+      assert.equal(paymentMatchesListFilter(voided, f, TODAY), false, f);
+    }
+  });
+
+  it("a partly paid installment past its date needs attention, until nothing is owed", () => {
+    const line = { status: "partially_paid", amount: 10, paidAmount: 4, dueDate: "2026-12-14" };
+    const status = (overrides: object, invoice = "partially_paid") =>
+      deriveScheduleStatus([{ ...line, ...overrides }] as never, invoice, TODAY);
+    assert.equal(status({}), "attention");
+    assert.equal(status({ dueDate: TODAY }), "on_track");
+    assert.equal(status({ dueDate: null }), "on_track");
+    assert.equal(status({}, "paid"), "on_track");
+    assert.equal(status({}, "void"), "voided");
+    // The list, the plan page and the menu badge must agree.
+    assert.match(readFileSync("lib/payments/service.ts", "utf8"), /deriveScheduleStatus\(items, s\.invoiceStatus, today\)/);
+    assert.match(readFileSync("lib/payments/service.ts", "utf8"), /repo\.getSchedule\(supabase, venue\.id, id, venueToday\(venue\.timezone\)\)/);
+    assert.match(readFileSync("lib/navigation/attention-service.ts", "utf8"), /isInstallmentOverdue\(/);
+  });
+
+  it("the plan and invoice screens show no next payment once voided", () => {
+    const detail = readFileSync("components/payments/payment-schedule-detail.tsx", "utf8");
+    assert.match(detail, /\{!invoiceVoid && \(\(\) => \{\s*const next = items/);
+    assert.match(readFileSync("components/invoices/invoice-detail.tsx", "utf8"), /\{status === "void" \? \([\s\S]{0,250}Nothing due/);
   });
 
   it("On Track excludes overdue attention schedules", () => {

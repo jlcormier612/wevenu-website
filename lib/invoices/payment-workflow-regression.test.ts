@@ -181,7 +181,7 @@ describe("F. payment link publication", () => {
   const outbound = readFileSync("lib/invoices/outbound.ts", "utf8");
   const actions = readFileSync("app/(app)/invoices/actions.ts", "utf8");
   const rpc = readFileSync(
-    "supabase/migrations/20261403900000_portal_payments_omit_line_item_notes.sql",
+    "supabase/migrations/20270427010000_payment_collection_guards.sql",
     "utf8",
   );
   const shell = readFileSync("components/portal/payment-access-shell.tsx", "utf8");
@@ -194,7 +194,8 @@ describe("F. payment link publication", () => {
   });
 
   it("keeps the draft publication guard on get_portal_payments", () => {
-    assert.match(rpc, /inv\.status != 'draft'/);
+    assert.match(rpc, /inv\.status not in \('draft', 'void'\)/);
+    assert.match(rpc, /inv\.is_couple_visible = true/);
   });
 
   it("invalid token and Stripe-unavailable remain distinct", () => {
@@ -277,7 +278,8 @@ describe("H. customer-facing actions are Preview, Send, and Edit", () => {
   it("does not keep competing request/copy/preview-plan buttons", () => {
     assert.match(detail, /Preview/);
     assert.doesNotMatch(detail, /Open in Payments/);
-    assert.match(detail, /Void this invoice/);
+    assert.match(detail, /<VoidInvoiceDialog/);
+    assert.match(readFileSync("components/invoices/void-invoice-dialog.tsx", "utf8"), /Void this invoice/);
     assert.match(detail, /Print/);
     assert.match(detail, /Mark as Paid/);
     assert.match(detail, /Edit payment plan/);

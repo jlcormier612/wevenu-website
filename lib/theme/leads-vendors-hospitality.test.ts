@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
+import { readPage } from "@/lib/test/read-page";
 
 const css = readFileSync(resolve("app/globals.css"), "utf8");
 const staff = css.slice(css.indexOf(".htc-staff,"), css.indexOf("/* CRM dark remap"));
 const pageHeader = readFileSync(resolve("components/shell/module-placeholder.tsx"), "utf8");
 const selected = readFileSync(resolve("lib/ui/selected-state.ts"), "utf8");
-const leadsPage = readFileSync(resolve("app/(app)/leads/page.tsx"), "utf8");
+const leadsPage = readPage("app/(app)/leads/page.tsx");
 const leadList = readFileSync(resolve("components/leads/lead-list.tsx"), "utf8");
 const pipelinePage = readFileSync(resolve("app/(app)/leads/pipeline/page.tsx"), "utf8");
 const vendorsPage = readFileSync(resolve("app/(app)/vendors/page.tsx"), "utf8");
@@ -20,7 +21,7 @@ const requiredCats = readFileSync(
   "utf8",
 );
 const luvSpot = readFileSync(resolve("components/luv/spot-pattern-recommendations.tsx"), "utf8");
-const dashboardPage = readFileSync(resolve("app/(app)/dashboard/page.tsx"), "utf8");
+const dashboardPage = readPage("app/(app)/dashboard/page.tsx");
 const clientsPage = readFileSync(resolve("app/(app)/clients/page.tsx"), "utf8");
 const offeringsPage = readFileSync(resolve("components/offerings/offerings-page-client.tsx"), "utf8");
 const leadDetail = readFileSync(resolve("app/(app)/leads/[id]/page.tsx"), "utf8");
@@ -97,8 +98,8 @@ describe("Stage 1 — Vendors list hospitality", () => {
     assert.match(vendorList, /SELECTED_CHIP/);
   });
 
-  it("gives required categories a restrained eucalyptus header support surface", () => {
-    assert.match(requiredCats, /--htc-eucalyptus-surface/);
+  it("gives required categories the shared guidance surface", () => {
+    assert.match(requiredCats, /htc-surface-guidance/);
     assert.match(requiredCats, /data-vendor-required-categories/);
   });
 

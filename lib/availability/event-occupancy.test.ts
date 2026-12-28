@@ -601,20 +601,34 @@ describe("min_turnaround_hours", () => {
     assert.equal(afterTeardown.ok, true);
   });
 
-  it("missing times occupy 00:00–23:59 so the next day stays inside 12h until 11:59", () => {
+  it("an overnight gap is checked only when both facing times are entered", () => {
     const allDay = event({ id: "e1", eventDate: "2099-06-15", name: "All day" });
-    const morning = evaluateEventOccupancy(
-      input({ eventDate: "2099-06-16", startTime: "10:00", endTime: "12:00" }),
-      simple,
-      [allDay],
-    );
-    assert.equal(morning.ok, false);
-    const noon = evaluateEventOccupancy(
-      input({ eventDate: "2099-06-16", startTime: "11:59", endTime: "13:00" }),
-      simple,
-      [allDay],
-    );
-    assert.equal(noon.ok, true);
+    const morning = input({ eventDate: "2099-06-16", startTime: "09:00", endTime: "12:00" });
+    assert.equal(evaluateEventOccupancy(morning, simple, [allDay]).ok, true);
+    assert.equal(evaluateEventOccupancy(input({ eventDate: "2099-06-16" }), simple, [allDay]).ok, true);
+    assert.equal(evaluateEventOccupancy(input({ eventDate: "2099-06-16" }), simple, [evening]).ok, true);
+    assert.equal(evaluateEventOccupancy(input({ eventDate: "2099-06-14" }), simple, [evening]).ok, true);
+    // Only the facing times matter.
+    assert.equal(evaluateEventOccupancy(input({ eventDate: "2099-06-16", startTime: "09:00" }), simple, [evening]).ok, false);
+    const startOnly = event({ id: "e2", eventDate: "2099-06-15", startTime: "18:00" });
+    assert.equal(evaluateEventOccupancy(morning, simple, [startOnly]).ok, true);
+    // The booking still holds its own date.
+    assert.equal(evaluateEventOccupancy(input({ eventDate: "2099-06-15" }), simple, [allDay]).ok, false);
+  });
+
+  it("the same overnight rule applies to per-space times", () => {
+    const multi = venue({ effectiveMax: 2, minTurnaroundHours: 12 });
+    const timed = event({
+      id: "e1", eventDate: "2099-06-15", spaceId: BALLROOM,
+      windows: [{ spaceId: BALLROOM, startTime: "18:00", endTime: "22:00" }],
+    });
+    const untimed = event({ id: "e2", eventDate: "2099-06-15", spaceId: BALLROOM, windows: [{ spaceId: BALLROOM }] });
+    const next = (startTime?: string, endTime?: string) => input({
+      eventDate: "2099-06-16", spaceId: BALLROOM, windows: [{ spaceId: BALLROOM, startTime, endTime }],
+    });
+    assert.equal(evaluateEventOccupancy(next(), multi, [timed]).ok, true);
+    assert.equal(evaluateEventOccupancy(next("09:00", "11:00"), multi, [untimed]).ok, true);
+    assert.equal(evaluateEventOccupancy(next("09:00", "11:00"), multi, [timed]).ok, false);
   });
 
   it("cancelled Events impose no turnaround", () => {
@@ -805,14 +819,11 @@ describe("isInquiryEventDateAvailable (date-level, same occupancy authority)", (
     assert.equal(isInquiryEventDateAvailable("2027-06-15", simple, existing), true);
   });
 
-  it("turnaround: a full-day inquiry the next morning is unavailable when hours remain", () => {
+  it("turnaround: an inquiry for the next day stays available because it has no times", () => {
     const withTurnaround = venue({ effectiveMax: 1, minTurnaroundHours: 12, activeSpaceIds: [], allSpaceIds: [] });
     const existing = [event({ id: "a", eventDate: "2099-06-15", startTime: "18:00", endTime: "22:00" })];
-    assert.equal(isInquiryEventDateAvailable("2099-06-16", withTurnaround, existing), false);
-    assert.equal(
-      evaluateEventOccupancy(input({ eventDate: "2099-06-16" }), withTurnaround, existing).ok,
-      false,
-    );
+    assert.equal(isInquiryEventDateAvailable("2099-06-16", withTurnaround, existing), true);
+    assert.equal(isInquiryEventDateAvailable("2099-06-15", withTurnaround, existing), false);
   });
 
   it("missing capacity rules behave as max 1", () => {

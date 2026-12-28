@@ -14,6 +14,7 @@ import {
   sealQuickBooksToken,
 } from "@/lib/quickbooks/token-crypto";
 import type { QuickBooksConnection, QuickBooksConnectionStatus } from "@/lib/quickbooks/types";
+import type { FeeAccountRefs } from "@/lib/quickbooks/fee-accounts";
 import { classifyClaim } from "@/lib/quickbooks/queue-recovery";
 
 type DbClient = Awaited<ReturnType<typeof createClient>>;
@@ -29,6 +30,7 @@ type ConnectionRow = {
   default_item_quickbooks_id: string | null;
   default_income_account_quickbooks_id: string | null;
   default_income_account_name: string | null;
+  fee_account_refs?: FeeAccountRefs | null;
   company_name: string | null;
   connected_at: string; disconnected_at: string | null;
 };
@@ -42,6 +44,7 @@ export type ConnectionWithTokens = {
   refreshTokenExpiresAt: string;
   status: QuickBooksConnectionStatus;
   defaultItemQuickBooksId: string | null;
+  feeAccountRefs: FeeAccountRefs | null;
   defaultIncomeAccountQuickBooksId: string | null;
 };
 
@@ -66,6 +69,7 @@ function mapConnectionWithTokens(r: ConnectionRow): ConnectionWithTokens {
     refreshToken: openQuickBooksToken(r.refresh_token),
     refreshTokenExpiresAt: r.refresh_token_expires_at,
     status: r.status, defaultItemQuickBooksId: r.default_item_quickbooks_id,
+    feeAccountRefs: r.fee_account_refs ?? null,
     defaultIncomeAccountQuickBooksId: r.default_income_account_quickbooks_id,
   };
 }
@@ -195,6 +199,12 @@ export async function setDefaultItemId(client: any, venueId: string, itemId: str
   if (error) throw error;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function setFeeAccountRefs(client: any, venueId: string, refs: FeeAccountRefs): Promise<void> {
+  const { error } = await client.from("quickbooks_connections").update({ fee_account_refs: refs }).eq("venue_id", venueId);
+  if (error) throw error;
+}
+
 /**
  * Records the venue's explicit income-account choice. Scoped to the one
  * connection row for this venue — a venue can never write another venue's
@@ -222,7 +232,7 @@ export type SyncQueueRow = {
   entity_id: string; operation: "upsert";
   status: "pending" | "processing" | "succeeded" | "failed_retrying" | "dead_letter";
   attempt_count: number; max_attempts: number; next_attempt_at: string;
-  last_error: string | null;
+  last_error: string | null; payload_hash: string;
 };
 
 /**
@@ -289,6 +299,19 @@ export async function resetQueueItemForRetry(client: any, entityType: string, en
     status: "pending", attempt_count: 0, next_attempt_at: new Date().toISOString(), last_error: null,
   }).eq("id", row.id);
   return !error;
+}
+
+/** Why this record's latest sync failed. Session client: RLS limits it to the venue. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function getLastSyncError(client: any, entityType: string, entityId: string): Promise<string | null> {
+  const { data } = await client
+    .from("quickbooks_sync_queue")
+    .select("last_error")
+    .eq("entity_type", entityType).eq("entity_id", entityId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return (data as { last_error: string | null } | null)?.last_error ?? null;
 }
 
 /**
@@ -446,9 +469,13 @@ export async function claimQueueItem(client: any, id: string): Promise<boolean> 
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function markQueueSucceeded(client: any, id: string): Promise<void> {
-  const { error } = await client.from("quickbooks_sync_queue").update({ status: "succeeded" }).eq("id", id);
+export async function markQueueSucceeded(client: any, id: string, payloadHash: string): Promise<boolean> {
+  const { data, error } = await client.from("quickbooks_sync_queue")
+    .update({ status: "succeeded" }).eq("id", id).eq("payload_hash", payloadHash).select("id");
   if (error) throw error;
+  if ((data ?? []).length > 0) return true;
+  await releaseQueueItem(client, id);
+  return false;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

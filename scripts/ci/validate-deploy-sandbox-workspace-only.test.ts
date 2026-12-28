@@ -21,42 +21,24 @@ describe("deploy-sandbox-workspace-only workflow", () => {
     assert.equal(src.includes("schedule:"), false);
   });
 
-  it("requires full sha input and main ancestry gate", () => {
-    assert.match(src, /inputs:\s*\n\s*sha:/);
-    assert.match(src, /\[0-9a-f\]\{40\}/);
-    assert.match(src, /merge-base --is-ancestor/);
-    assert.match(src, /origin\/main/);
-    assert.match(src, /Unmerged feature tips are rejected/);
+  it("requires the exact approved commit, image digest and rollback digest", () => {
+    assert.match(src, /expected_sha:/);
+    assert.match(src, /\^\[0-9a-f\]\{40\}\$/);
+    assert.match(src, /expected_digest must match sha256/);
+    assert.match(src, /rollback_digest must match sha256/);
+    assert.match(src, /does not equal approved expected_sha/);
+    assert.match(src, /Refusing deploy \(no rebuild\)/);
   });
 
-  it("uses sandbox environment and sandbox-only stack/account guards", () => {
+  it("runs in the sandbox environment and touches only the Workspace service", () => {
     assert.match(src, /environment:\s*sandbox/);
-    assert.match(src, /htc-sandbox/);
-    assert.match(src, /405254329873/);
-    assert.match(src, /Refusing non-sandbox stack/);
-    assert.match(src, /Refusing production-looking stack/);
     assert.match(src, /us-east-1/);
-  });
-
-  it("updates only WorkspaceImage and preserves other images", () => {
-    assert.match(src, /ParameterKey=WorkspaceImage,ParameterValue=/);
-    assert.match(src, /ParameterKey=VenueAppImage,UsePreviousValue=true/);
-    assert.match(src, /ParameterKey=MarketingImage,UsePreviousValue=true/);
-    assert.match(src, /ParameterKey=SchedulerImage,UsePreviousValue=true/);
-    assert.match(src, /get-template --stack-name/);
-    assert.match(src, /template-stage Processed/);
-  });
-
-  it("fail-closes change sets that touch non-Workspace resources", () => {
-    assert.match(src, /non-workspace resources/);
-    assert.match(src, /if "Workspace" in lid/);
-  });
-
-  it("does not build or deploy venue/marketing/scheduler images", () => {
+    assert.match(src, /htc-sandbox-workspace/);
     assert.equal(src.includes("htc-sandbox-venue-app:"), false);
     assert.equal(src.includes("Dockerfile.scheduler"), false);
-    assert.match(src, /htc-sandbox-workspace/);
-    assert.match(src, /workspace\/Dockerfile/);
+    // Building is a separate workflow, and the application stack is left alone.
+    assert.equal(/docker build|docker\/build-push-action/.test(src), false);
+    assert.equal(/aws\s+cloudformation/i.test(src), false);
   });
 
   it("verifies sibling services unchanged and does not print secrets", () => {

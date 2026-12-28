@@ -181,6 +181,11 @@ jobs:
           fi
           [ -z "${{ vars.NEXT_PUBLIC_SUPABASE_URL }}" ] && { echo "::error::NEXT_PUBLIC_SUPABASE_URL missing"; exit 1; }
           [ -z "${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" ] && { echo "::error::NEXT_PUBLIC_SUPABASE_ANON_KEY missing"; exit 1; }
+          # Clients of a venue with a card fee can't pay by card without this key.
+          case "${{ vars.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}" in
+            pk_live_*) ;;
+            *) echo "::error::production NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY must be a live publishable key"; exit 1 ;;
+          esac
           attempt=1
           delay=10
           while [ "$attempt" -le 3 ]; do
@@ -192,6 +197,7 @@ jobs:
               --build-arg "NEXT_PUBLIC_SITE_URL=https://hellotocheers.com" \
               --build-arg "NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL }}" \
               --build-arg "NEXT_PUBLIC_SUPABASE_ANON_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}" \
+              --build-arg "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=${{ vars.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY }}" \
               --build-arg "NEXT_DEPLOYMENT_ID=${{ steps.sha.outputs.sha }}" \
               -t "$IMAGE_URI" .; then
               rm -f "$REWRITTEN"

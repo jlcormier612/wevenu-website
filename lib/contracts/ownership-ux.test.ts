@@ -79,7 +79,7 @@ describe("Contract template ownership UX", () => {
   });
 
   it("product copy points to Customize for starters", () => {
-    assert.match(page, /Customize a starter/);
+    assert.match(page, /redirect\("\/library\/contracts"\)/);
     assert.match(list, /Customize a Hello to Cheers starter/);
   });
 

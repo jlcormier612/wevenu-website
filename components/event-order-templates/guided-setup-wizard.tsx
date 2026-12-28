@@ -285,7 +285,7 @@ export function GuidedSetupWizard({
                 </div>
                 {!expanded && warnings.length > 0 ? (
                   <p className="pl-6 text-xs text-heading" data-testid="eo-guided-review-warning-collapsed">
-                    {warnings.length} item{warnings.length === 1 ? "" : "s"} to finish — expand to edit
+                    {`${warnings.length} item${warnings.length === 1 ? "" : "s"} to finish — expand to edit`}
                   </p>
                 ) : null}
               </CardHeader>

@@ -13,14 +13,16 @@ import { commitEventVendorAssignmentQuietly } from "@/lib/migration/event-vendor
 import { commitOperationalTimelineEntry } from "@/lib/migration/operational-timeline";
 import { applyLocalMigrationFiles } from "@/lib/test/apply-local-migrations";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { LOCAL_SUPABASE_SERVICE_KEY, localSupabaseUrl } from "@/lib/test/local-supabase";
 
 const LOCAL_DB = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const LOCAL_API = process.env.NEXT_PUBLIC_SUPABASE_URL
-  ?? process.env.SUPABASE_URL
-  ?? "http://127.0.0.1:54321";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-  ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+const LOCAL_API = localSupabaseUrl();
+const SERVICE_KEY = LOCAL_SUPABASE_SERVICE_KEY;
+// Adding a vendor to an event uses the app's own admin connection. Keep it local too.
+process.env.NEXT_PUBLIC_SUPABASE_URL = LOCAL_API;
+process.env.SUPABASE_SERVICE_ROLE_KEY = SERVICE_KEY;
 
 const MIGRATIONS = [
   resolve("supabase/migrations/20261324000000_active_financial_cutover.sql"),
@@ -66,7 +68,7 @@ describe("Smith Wedding operational continuity (guests, vendors, timeline)", () 
     const clientId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeb3";
     const eventId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeb4";
 
-    psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+    psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
     const setup = psql(`
       insert into auth.users (
         instance_id, id, aud, role, email, encrypted_password,
@@ -84,7 +86,7 @@ describe("Smith Wedding operational continuity (guests, vendors, timeline)", () 
       insert into public.clients (id, venue_id, first_name, last_name, email, status)
       values ('${clientId}', '${venueId}', 'Alex', 'Smith', 'smith-continuity@example.com', 'confirmed');
       insert into public.events (id, venue_id, client_id, name, event_date, guest_count, status)
-      values ('${eventId}', '${venueId}', '${clientId}', 'Smith Wedding', '2026-10-17', 150, 'confirmed');
+      values ('${eventId}', '${venueId}', '${clientId}', 'Smith Wedding', current_date + 300, 150, 'confirmed');
     `);
     assert.equal(setup.status, 0, setup.stderr);
 
@@ -194,7 +196,7 @@ describe("Smith Wedding operational continuity (guests, vendors, timeline)", () 
       .eq("type", "assigned_to_event");
     assert.equal((leftoverNotifs ?? []).length, 0);
 
-    // Timeline — far event (>21d from 2026-09-03) needs finalized/force
+    // Timeline — an event more than 21 days away needs finalized/force
     const skipped = await commitOperationalTimelineEntry(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       supabase as any,
@@ -261,7 +263,7 @@ describe("Smith Wedding operational continuity (guests, vendors, timeline)", () 
       assert.match(JSON.stringify(portalGuests), /Guest1/);
     }
 
-    psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+    psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
     });
   });
 });

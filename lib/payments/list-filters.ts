@@ -52,7 +52,8 @@ export function isPartiallyPaidSchedule(s: PaymentScheduleSummary): boolean {
 
 export function paymentScheduleFilterKey(
   s: PaymentScheduleSummary,
-): Exclude<PaymentListFilterKey, "all" | "action_required" | "past"> {
+): Exclude<PaymentListFilterKey, "all" | "action_required" | "past"> | null {
+  if (s.scheduleStatus === "voided") return null;
   if (s.scheduleStatus === "complete") return "paid_in_full";
   if (s.scheduleStatus === "no_payments") return "no_payments";
   if (isPartiallyPaidSchedule(s)) return "partially_paid";

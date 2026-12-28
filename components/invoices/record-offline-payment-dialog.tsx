@@ -8,6 +8,7 @@ import {
   listInvoiceOfflineInstallmentsAction,
   recordOfflineInstallmentPaymentAction,
 } from "@/app/(app)/invoices/actions";
+import { OfflineFeePreview } from "@/components/payments/offline-fee-preview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,10 +24,10 @@ import { offlineRecordMethodOptions, paymentMethodLabel } from "@/lib/payments/c
 import {
   DEFAULT_PAYMENT_FEES_PREFS,
   feeForOfflineMethod,
-  methodFeeLabel,
   type VenuePaymentFeesPrefs,
 } from "@/lib/payments/method-fees";
 import { formatCurrency } from "@/lib/invoices/constants";
+import { venueToday } from "@/lib/venue/timezone";
 
 type InstallmentOption = {
   id: string;
@@ -49,6 +50,8 @@ export function RecordOfflinePaymentDialog({
   onRecorded,
   acceptedMethods,
   paymentFees,
+  taxRatePercent = null,
+  venueTimezone,
 }: {
   invoiceId: string;
   open: boolean;
@@ -57,6 +60,10 @@ export function RecordOfflinePaymentDialog({
   /** Venue-accepted offline methods (check/cash/ach/other). Falls back to all offline methods. */
   acceptedMethods?: string[] | null;
   paymentFees?: VenuePaymentFeesPrefs | null;
+  /** Invoice percent tax rate, used only when fees are marked taxable. */
+  taxRatePercent?: number | null;
+  /** The payment date starts on today at the venue, not today in UTC. */
+  venueTimezone: string | null;
 }) {
   const [loading, setLoading] = React.useState(false);
   const [submitting, setSubmitting] = React.useState(false);
@@ -73,7 +80,7 @@ export function RecordOfflinePaymentDialog({
   const [itemId, setItemId] = React.useState("");
   const [paidAmount, setPaidAmount] = React.useState("");
   const [method, setMethod] = React.useState("");
-  const [paidDate, setPaidDate] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [paidDate, setPaidDate] = React.useState(() => venueToday(venueTimezone));
   const [reference, setReference] = React.useState("");
   const [notes, setNotes] = React.useState("");
   const [idempotencyKey, setIdempotencyKey] = React.useState(() => crypto.randomUUID());
@@ -87,9 +94,6 @@ export function RecordOfflinePaymentDialog({
 
   const selected = installments.find((i) => i.id === itemId) ?? null;
   const amountNumPreview = parseFloat(paidAmount.replace(/[$,]/g, ""));
-  const feePreview = Number.isFinite(amountNumPreview) && amountNumPreview > 0
-    ? feeForOfflineMethod(fees, amountNumPreview, method)
-    : { feeAmount: 0, feeKind: null, totalReceived: 0 };
 
   React.useEffect(() => {
     if (!open) return;
@@ -112,14 +116,14 @@ export function RecordOfflinePaymentDialog({
       const def = result.installments.find((i) => i.id === defaultId);
       setPaidAmount(def ? String(def.remaining) : "");
       setMethod(methodOptions[0]?.value ?? "");
-      setPaidDate(new Date().toISOString().slice(0, 10));
+      setPaidDate(venueToday(venueTimezone));
       setReference("");
       setNotes("");
     });
     return () => {
       cancelled = true;
     };
-  }, [open, invoiceId, onOpenChange, methodOptions]);
+  }, [open, invoiceId, onOpenChange, methodOptions, venueTimezone]);
 
   React.useEffect(() => {
     if (!selected) return;
@@ -274,20 +278,7 @@ export function RecordOfflinePaymentDialog({
                   </Select>
                 </div>
               </div>
-              {feePreview.feeAmount > 0 && feePreview.feeKind ? (
-                <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-foreground space-y-1">
-                  <p>Installment: {money(Number.isFinite(amountNumPreview) ? amountNumPreview : 0)}</p>
-                  <p>
-                    {methodFeeLabel(feePreview.feeKind)}: {money(feePreview.feeAmount)}
-                  </p>
-                  <p className="font-medium">
-                    Total received: {money(feePreview.totalReceived)}
-                  </p>
-                  <p className="text-muted-foreground">
-                    The installment is marked paid for the installment amount. The fee is stored separately.
-                  </p>
-                </div>
-              ) : null}
+              <OfflineFeePreview fees={fees} amount={amountNumPreview} method={method} taxRatePercent={taxRatePercent} />
               <div className="space-y-1.5">
                 <Label className="text-xs">Reference / note <span className="font-normal text-muted-foreground">(optional)</span></Label>
                 <Input

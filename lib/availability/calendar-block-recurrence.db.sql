@@ -43,7 +43,7 @@ begin
   -- matching later Sunday occurrence blocks Event create
   begin
     insert into public.events (venue_id, name, event_date, start_time, end_time, status)
-    values (v_venue, 'Sunday brunch', '2099-06-21', '10:00', '12:00', 'draft');
+    values (v_venue, 'Sunday brunch', '2099-06-21', '10:00', '12:00', 'confirmed');
     raise exception 'matching weekly Sunday occurrence must block Event create';
   exception
     when others then
@@ -52,27 +52,27 @@ begin
 
   -- non-matching weekday is allowed
   insert into public.events (venue_id, name, event_date, start_time, end_time, status)
-  values (v_venue, 'Monday event', '2099-06-15', '10:00', '12:00', 'draft')
+  values (v_venue, 'Monday event', '2099-06-15', '10:00', '12:00', 'confirmed')
   returning id into v_event;
 
   -- recurrence start boundary: first Sunday is blocked; the Sunday before is not
   begin
     insert into public.events (venue_id, name, event_date, start_time, end_time, status)
-    values (v_venue, 'First Sunday', '2099-06-14', '10:00', '12:00', 'draft');
+    values (v_venue, 'First Sunday', '2099-06-14', '10:00', '12:00', 'confirmed');
     raise exception 'recurrence start Sunday must block';
   exception
     when others then
       if sqlerrm not like '%calendar is blocked%' then raise; end if;
   end;
   insert into public.events (venue_id, name, event_date, start_time, end_time, status)
-  values (v_venue, 'Week before', '2099-06-07', '10:00', '12:00', 'draft');
+  values (v_venue, 'Week before', '2099-06-07', '10:00', '12:00', 'confirmed');
 
   -- touching 17:00 start is allowed; 16:00–18:00 on a later Sunday overlaps the block
   insert into public.events (venue_id, name, event_date, start_time, end_time, status)
-  values (v_venue, 'Evening Sunday', '2099-06-21', '17:00', '22:00', 'draft');
+  values (v_venue, 'Evening Sunday', '2099-06-21', '17:00', '22:00', 'confirmed');
   begin
     insert into public.events (venue_id, name, event_date, start_time, end_time, status)
-    values (v_venue, 'Overlap Sunday', '2099-06-28', '16:00', '18:00', 'draft');
+    values (v_venue, 'Overlap Sunday', '2099-06-28', '16:00', '18:00', 'confirmed');
     raise exception 'overlapping Sunday window must block';
   exception
     when others then
@@ -82,14 +82,14 @@ begin
   -- multi-day Event hitting a later Sunday (isolated from earlier occupancy)
   begin
     insert into public.events (venue_id, name, event_date, event_end_date, status)
-    values (v_venue, 'Weekend takeover', '2099-07-10', '2099-07-13', 'draft');
+    values (v_venue, 'Weekend takeover', '2099-07-10', '2099-07-13', 'confirmed');
     raise exception 'multi-day Event covering a Sunday occurrence must block';
   exception
     when others then
       if sqlerrm not like '%calendar is blocked%' then raise; end if;
   end;
   insert into public.events (venue_id, name, event_date, event_end_date, start_time, end_time, status)
-  values (v_venue, 'Evening weekend', '2099-07-10', '2099-07-13', '18:00', '22:00', 'draft');
+  values (v_venue, 'Evening weekend', '2099-07-10', '2099-07-13', '18:00', '22:00', 'confirmed');
 
   -- edit/reschedule onto a covered Sunday is refused; row stays on Monday
   begin
@@ -109,7 +109,7 @@ begin
   values (v_venue, 'Cancelled Sunday', '2099-06-28', '10:00', '12:00', 'cancelled')
   returning id into v_event;
   begin
-    update public.events set status = 'draft' where id = v_event;
+    update public.events set status = 'confirmed' where id = v_event;
     raise exception 'restore onto a recurring Sunday must be rejected';
   exception
     when others then
@@ -259,7 +259,7 @@ begin
   );
   begin
     insert into public.events (venue_id, name, event_date, status)
-    values (v_venue, 'Friday Event', '2099-07-02', 'draft');
+    values (v_venue, 'Friday Event', '2099-07-02', 'confirmed');
     raise exception 'recurring personal_appointment must block Events';
   exception
     when others then
@@ -273,6 +273,10 @@ begin
     raise exception 'personal_appointment must not close Tours';
   end if;
 
+  -- Built-in schedule types can't be deleted while their guard is on.
+  execute 'set local session_replication_role = replica';
+  delete from public.venue_schedule_item_types where venue_id = v_venue;
+  execute 'set local session_replication_role = origin';
   delete from public.venues where id = v_venue;
   delete from auth.users where id = v_owner;
 end;

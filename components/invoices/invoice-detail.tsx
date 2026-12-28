@@ -17,6 +17,7 @@ import {
   type InvoiceAndPaymentPlanPreview,
 } from "@/app/(app)/invoices/actions";
 import { venueToday } from "@/lib/venue/timezone";
+import { invoicePercentTaxRate } from "@/lib/invoices/percent-tax-rate";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import { ArtifactReviewOverlay } from "@/components/artifacts/artifact-review-overlay";
 import { AdjustPaymentPlanDialog } from "@/components/invoices/adjust-payment-plan-dialog";
@@ -30,6 +31,7 @@ import { computeInvoiceOverpaid } from "@/lib/payments/invoice-balance";
 import { EventOrderDriftBanner } from "@/components/invoices/event-order-drift-banner";
 import { InvoiceLineItemsEditor } from "@/components/invoices/invoice-line-items-editor";
 import { RecordOfflinePaymentDialog } from "@/components/invoices/record-offline-payment-dialog";
+import { VoidInvoiceDialog } from "@/components/invoices/void-invoice-dialog";
 import { PaymentPlanEditor, PaymentPlanNeedsReview } from "@/components/payments/payment-plan-editor";
 import { InvoiceActivityHistory } from "@/components/invoices/invoice-activity-history";
 import { InvoicePrintDocument } from "@/components/invoices/invoice-print-document";
@@ -80,6 +82,7 @@ const INVOICE_WAITING_ON: Record<InvoiceStatus, WaitingOn> = {
 
 export function InvoiceDetail({
   invoice,
+  quickBooksError = null,
   packages,
   eventOrderDrift = null,
   emailConfigured = true,
@@ -99,6 +102,8 @@ export function InvoiceDetail({
   activity = [],
 }: {
   invoice: InvoiceWithLineItems;
+  /** Why the last QuickBooks sync failed; null when it did not. */
+  quickBooksError?: string | null;
   packages: Package[];
   eventOrderDrift?: EventOrderDrift | null;
   emailConfigured?: boolean;
@@ -163,6 +168,7 @@ export function InvoiceDetail({
   const [editingPlan, setEditingPlan] = React.useState(false);
   const [editingName, setEditingName] = React.useState(false);
   const [recordPaymentOpen, setRecordPaymentOpen] = React.useState(false);
+  const [voidOpen, setVoidOpen] = React.useState(false);
   const [creditOpen, setCreditOpen] = React.useState(false);
   const [adjustPlanOpen, setAdjustPlanOpen] = React.useState(false);
   const [revising, setRevising] = React.useState(false);
@@ -222,6 +228,7 @@ export function InvoiceDetail({
           status: l.status as import("@/lib/payments/types").PaymentItemStatus,
           amount: l.amount,
           paidAmount: l.paidAmount ?? null,
+          refundedAmount: l.refundedAmount ?? null,
         })),
       })
     : null;
@@ -241,7 +248,9 @@ export function InvoiceDetail({
   const showApplyCredit =
     invoice.balanceDue > 0
     && (status === "sent" || status === "partially_paid" || status === "paid")
-    && displayPaidToDate > 0;
+    // After a full refund nothing is left paid, but the credit is still how
+    // staff say the client should not pay that money again.
+    && (displayPaidToDate > 0 || Boolean(scheduleLines?.some((l) => Number(l.refundedAmount ?? 0) > 0)));
   const showAdjustPlan =
     Boolean(linkedScheduleId && scheduleLines && scheduleLines.length > 0)
     && invoice.balanceDue > 0
@@ -363,6 +372,16 @@ export function InvoiceDetail({
 
   return (
     <div className="space-y-6">
+      <VoidInvoiceDialog
+        open={voidOpen}
+        onOpenChange={setVoidOpen}
+        onConfirm={() => { setVoidOpen(false); handleStatusChange("void"); }}
+        pending={pending}
+        paid={displayPaidToDate}
+        balanceDue={invoice.balanceDue}
+        processing={(scheduleLines ?? []).reduce((sum, l) => (l.status === "processing" ? sum + l.amount : sum), 0)}
+        scheduleId={linkedScheduleId ?? null}
+      />
       <RecordOfflinePaymentDialog
         invoiceId={invoice.id}
         open={recordPaymentOpen}
@@ -370,6 +389,8 @@ export function InvoiceDetail({
         onRecorded={() => router.refresh()}
         acceptedMethods={venue.commercialBookingPrefs?.acceptedPaymentMethods ?? null}
         paymentFees={venue.commercialBookingPrefs?.paymentFees ?? null}
+        venueTimezone={venue.timezone}
+        taxRatePercent={invoicePercentTaxRate(invoice)}
       />
       <CreditOverpaymentDialog
         key={creditOverpaymentOpen ? `open-${unresolved}` : "closed"}
@@ -403,7 +424,7 @@ export function InvoiceDetail({
         title={humanTitle}
         status={<>
           <InvoiceStatusBadge status={status} />
-          <QuickBooksSyncStatusBadge status={invoice.quickbooksSyncStatus} entityType="invoice" entityId={invoice.id} />
+          <QuickBooksSyncStatusBadge status={invoice.quickbooksSyncStatus} lastError={quickBooksError} entityType="invoice" entityId={invoice.id} />
         </>}
         waitingOn={INVOICE_WAITING_ON[status]}
         lastUpdated={new Date(invoice.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
@@ -560,7 +581,7 @@ export function InvoiceDetail({
           )}
           {status !== "void" && status !== "paid" && (
             <Button type="button" variant="outline" size="sm"
-              onClick={() => { if (confirm("Void this invoice?")) handleStatusChange("void"); }}
+              onClick={() => setVoidOpen(true)}
               disabled={pending} className="text-muted-foreground">
               Void
             </Button>
@@ -595,7 +616,11 @@ export function InvoiceDetail({
             </div>
             <div>
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance Remaining</p>
-              <p className="text-xl font-semibold text-heading">{formatCurrency(invoice.balanceDue)}</p>
+              {status === "void" ? (
+                <p className="text-xl font-semibold text-muted-foreground">Voided</p>
+              ) : (
+                <p className="text-xl font-semibold text-heading">{formatCurrency(invoice.balanceDue)}</p>
+              )}
               {unresolved > 0 && (
                 <p className="text-xs text-muted-foreground mt-0.5" data-testid="invoice-overpaid">
                   Overpaid {formatCurrency(unresolved)}. Refund or credit this amount.
@@ -608,7 +633,22 @@ export function InvoiceDetail({
               )}
             </div>
             <div className="rounded-lg border border-border bg-muted/20 px-3 py-2">
-              {amountDueNow?.kind === "paid_in_full" || (!(invoice.balanceDue > 0) && !amountDueNow) ? (
+              {status === "void" ? (
+                <>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Amount Due Now</p>
+                  <p className="text-2xl font-semibold text-muted-foreground">Nothing due</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">This invoice was voided.</p>
+                  {linkedScheduleId && (
+                    <Link
+                      href={`/payments/${linkedScheduleId}`}
+                      className="mt-1 inline-block text-xs font-medium text-primary underline underline-offset-2"
+                      data-testid="voided-invoice-payment-plan"
+                    >
+                      {displayPaidToDate > 0.009 ? "View payments or refund" : "View payments"}
+                    </Link>
+                  )}
+                </>
+              ) : amountDueNow?.kind === "paid_in_full" || (!(invoice.balanceDue > 0) && !amountDueNow) ? (
                 <>
                   <p className="text-xs uppercase tracking-wide text-muted-foreground">Amount Due Now</p>
                   <p className="text-2xl font-semibold text-success">Paid in Full</p>
@@ -718,9 +758,13 @@ export function InvoiceDetail({
               </div>
               <div className="flex justify-between">
                 <dt className="text-muted-foreground">Balance Due</dt>
-                <dd className={`font-semibold ${invoice.balanceDue > 0 ? "text-destructive" : "text-success"}`}>
-                  {formatCurrency(invoice.balanceDue)}
-                </dd>
+                {status === "void" ? (
+                  <dd className="font-semibold text-muted-foreground">Voided</dd>
+                ) : (
+                  <dd className={`font-semibold ${invoice.balanceDue > 0 ? "text-destructive" : "text-success"}`}>
+                    {formatCurrency(invoice.balanceDue)}
+                  </dd>
+                )}
               </div>
             </dl>
           </div>
@@ -750,7 +794,7 @@ export function InvoiceDetail({
                         {" · "}
                         {formatCurrency(planOverview.paidAmount)} paid
                         {" · "}
-                        {formatCurrency(planOverview.remainingAmount)} remaining
+                        {formatCurrency(Math.min(planOverview.remainingAmount, invoice.balanceDue))} remaining
                       </p>
                     ) : (
                       <p className="text-xs text-muted-foreground">
@@ -800,6 +844,9 @@ export function InvoiceDetail({
                 <ul className="space-y-2 text-sm">
                   {scheduleLines.map((line, i) => {
                     const isPartial = line.status === "partially_paid" && line.paidAmount != null;
+                    const settled = status === "paid" && invoice.balanceDue <= 0.009;
+                    const nothingDue = (line.status === "pending" || line.status === "overdue") && (settled || !(line.amount > 0));
+                    const closedByInvoice = settled && isPartial;
                     const remainingOnLine = isPartial
                       ? Math.max(0, Math.round((line.amount - Number(line.paidAmount)) * 100) / 100)
                       : null;
@@ -819,7 +866,9 @@ export function InvoiceDetail({
                               })
                             : "No due date"}
                           {" · "}
-                          <span className="capitalize">{line.status.replace(/_/g, " ")}</span>
+                          {nothingDue ? <span>Nothing due</span> : (
+                            <span className="capitalize">{(closedByInvoice ? "paid" : line.status).replace(/_/g, " ")}</span>
+                          )}
                           {isPartial ? (
                             <>
                               {" · "}
@@ -829,16 +878,23 @@ export function InvoiceDetail({
                         </p>
                       </div>
                       <p className="text-right font-semibold text-heading">
-                        {isPartial && remainingOnLine != null ? (
-                          <>
-                            <span className="block">{formatCurrency(remainingOnLine)} due</span>
-                            <span className="block text-xs font-normal text-muted-foreground">
-                              of {formatCurrency(line.amount)}
-                            </span>
-                          </>
-                        ) : (
-                          formatCurrency(line.amount)
-                        )}
+                        {(() => {
+                          if (closedByInvoice) return formatCurrency(Number(line.paidAmount));
+                          const open = line.status === "pending" || line.status === "overdue" || line.status === "partially_paid";
+                          const stillDue = isPartial && remainingOnLine != null ? remainingOnLine : line.amount;
+                          const shown = open ? Math.min(stillDue, Math.max(0, invoice.balanceDue)) : line.amount;
+                          if (open && shown + 0.009 < line.amount) {
+                            return (
+                              <>
+                                <span className="block">{formatCurrency(shown)} due</span>
+                                <span className="block text-xs font-normal text-muted-foreground">
+                                  of {formatCurrency(line.amount)}
+                                </span>
+                              </>
+                            );
+                          }
+                          return formatCurrency(line.amount);
+                        })()}
                       </p>
                     </li>
                     );
@@ -871,7 +927,7 @@ export function InvoiceDetail({
           </CardContent>
         </Card>
       )}
-      {status !== "void" && invoice.total <= 0 && (
+      {status === "draft" && invoice.total <= 0 && (
         <Card>
           <CardContent className="pt-6 space-y-1">
             <p className="text-sm font-medium text-heading">Add an amount before creating a payment schedule</p>

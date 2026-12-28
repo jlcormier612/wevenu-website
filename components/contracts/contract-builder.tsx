@@ -26,6 +26,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { clientDisplayName } from "@/lib/clients/constants";
 import type { Client } from "@/lib/clients/types";
+import { contractMoney } from "@/lib/commercial-selections/constants";
 import { DEFERRED_MERGE_FIELD_KEYS, MERGE_FIELDS } from "@/lib/contracts/constants";
 import {
   allocateClientInitialsToken,
@@ -456,23 +457,23 @@ export function ContractBuilder({
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Selected Package</p>
           <p className="mt-1 font-medium text-heading">{selectionSummary.name}</p>
           <p className="text-muted-foreground">
-            Package ${(selectionSummary.packageAmount ?? selectionSummary.totalAmount).toFixed(2)}
+            Package {contractMoney(selectionSummary.packageAmount ?? selectionSummary.totalAmount)}
           </p>
           {(selectionSummary.discountAmount ?? 0) > 0 && (
             <p className="text-muted-foreground">
-              Discount −${selectionSummary.discountAmount!.toFixed(2)}
+              Discount −{contractMoney(selectionSummary.discountAmount!)}
             </p>
           )}
           {selectionSummary.taxApplied && (selectionSummary.taxAmount ?? 0) > 0 && (
             <p className="text-muted-foreground">
               Tax{selectionSummary.taxRatePercent != null ? ` (${selectionSummary.taxRatePercent}%)` : ""}{" "}
-              ${selectionSummary.taxAmount!.toFixed(2)}
+              {contractMoney(selectionSummary.taxAmount!)}
             </p>
           )}
-          <p className="text-heading font-medium">Agreed total ${selectionSummary.totalAmount.toFixed(2)}</p>
+          <p className="text-heading font-medium">Agreed total {contractMoney(selectionSummary.totalAmount)}</p>
           <p className="text-xs text-muted-foreground mt-1">
             {selectionSummary.depositAmount > 0
-              ? `Deposit allocation $${selectionSummary.depositAmount.toFixed(2)}. These terms fill Smart Fields on preview and send.`
+              ? `Deposit allocation ${contractMoney(selectionSummary.depositAmount)}. These terms fill Smart Fields on preview and send.`
               : "These terms fill Smart Fields on preview and send."}
           </p>
         </div>

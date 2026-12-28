@@ -69,7 +69,21 @@ export type MergeContext = {
   /** Agreed rehearsal dinner date (YYYY-MM-DD); empty omits starter section. */
   rehearsalDate?: string | null;
   balanceRemaining?: string | null;
+  /** IANA venue timezone. Agreement date uses this clock, not the server clock. */
+  venueTimezone?: string | null;
+  /** Test clock. Production callers leave this unset. */
+  now?: Date;
 };
+
+/** Customer-facing agreement date in the venue's timezone. */
+export function formatAgreementToday(timezone: string | null | undefined, now: Date = new Date()): string {
+  return now.toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: timezone || "America/New_York",
+  });
+}
 
 function setIfPresent(data: MergeData, key: string, value: string | null | undefined) {
   if (value != null && value !== "") data[key] = value;
@@ -77,9 +91,7 @@ function setIfPresent(data: MergeData, key: string, value: string | null | undef
 
 /** Build the MergeData map. Legacy operational keys always receive a value. */
 export function buildMergeData(ctx: MergeContext): MergeData {
-  const today = new Date().toLocaleDateString("en-US", {
-    month: "long", day: "numeric", year: "numeric",
-  });
+  const today = formatAgreementToday(ctx.venueTimezone, ctx.now);
 
   const primaryName = `${ctx.clientFirstName} ${ctx.clientLastName}`.trim();
   const partyFromSigners = ctx.requiredClientSignerNames

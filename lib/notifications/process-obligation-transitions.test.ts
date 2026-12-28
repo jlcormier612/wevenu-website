@@ -7,6 +7,7 @@ type Row = Record<string, unknown>;
 type Filter =
   | { op: "eq"; col: string; val: unknown }
   | { op: "in"; col: string; val: unknown[] }
+  | { op: "gt"; col: string; val: number }
   | { op: "lt"; col: string; val: string }
   | { op: "lte"; col: string; val: string };
 
@@ -30,6 +31,7 @@ function createTransitionStub(
     return filters.every((filter) => {
       if (filter.op === "eq") return row[filter.col] === filter.val;
       if (filter.op === "in") return filter.val.includes(row[filter.col]);
+      if (filter.op === "gt") return Number(row[filter.col]) > filter.val;
       if (filter.op === "lte") return String(row[filter.col]) <= filter.val;
       return String(row[filter.col]) < filter.val;
     });
@@ -90,6 +92,7 @@ function createTransitionStub(
       update(row: Row) { op = "update"; payload = row; return builder; },
       eq(col: string, val: unknown) { filters.push({ op: "eq", col, val }); return builder; },
       in(col: string, val: unknown[]) { filters.push({ op: "in", col, val }); return builder; },
+      gt(col: string, val: number) { filters.push({ op: "gt", col, val }); return builder; },
       lt(col: string, val: string) { filters.push({ op: "lt", col, val }); return builder; },
       lte(col: string, val: string) { filters.push({ op: "lte", col, val }); return builder; },
       is() { return builder; },
@@ -180,6 +183,23 @@ describe("processObligationTransitions", () => {
     assert.equal(db.notifications.length, 1);
     assert.equal(owing.status, "partially_paid");
     assert.equal(zero.status, "partially_paid");
+  });
+
+  it("leaves a paid invoice alone and names only what is still owed", async () => {
+    const base = {
+      venue_id: "venue-fancy", schedule_id: "schedule-1", label: "Deposit",
+      amount: 10, paid_amount: 6, refunded_amount: 0, due_date: "2020-01-01", status: "partially_paid",
+    };
+    const db = createTransitionStub([
+      { ...base, id: "settled", payment_schedules: { event_id: "event-1", invoices: { status: "paid", balance_due: 0 } } },
+      { ...base, id: "settled-pending", status: "pending", paid_amount: 0, payment_schedules: { event_id: "event-1", invoices: { status: "paid", balance_due: 0 } } },
+      { ...base, id: "owing", payment_schedules: { event_id: "event-1", invoices: { status: "partially_paid", balance_due: 4 } } },
+    ]);
+    await processObligationTransitions(db.client);
+    assert.equal(db.paymentUpdates.length, 0);
+    assert.deepEqual(db.reminderInserts.map((row) => row.payment_line_item_id), ["owing"]);
+    assert.equal(db.notifications.length, 1);
+    assert.match(String(db.notifications[0]?.p_body), /Deposit \(\$4\.00\)/);
   });
 
   it("evaluates payment overdue against the venue timezone, not midnight UTC", async () => {

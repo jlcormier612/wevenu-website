@@ -104,6 +104,19 @@ export function planIssuedRevisionAlignment(input: {
   return { closePartialIds, amountUpdates, addAmount: null };
 }
 
+/**
+ * When a refund reopens a balance and nothing else is open, it is due when the
+ * refunded installment was due. Money paid early must not become due sooner.
+ */
+export function remainingBalanceDueDate(
+  lines: readonly Pick<RevisionPlanLine, "status" | "dueDate">[],
+  today: string,
+): string {
+  return lines
+    .filter((line) => line.status === "refunded" || line.status === "partially_refunded")
+    .reduce((latest, line) => (line.dueDate && line.dueDate > latest ? line.dueDate : latest), today);
+}
+
 export type OverpaymentActivity = {
   type: string;
   title?: string | null;

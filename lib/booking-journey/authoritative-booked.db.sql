@@ -48,10 +48,10 @@ begin
   values (v_venue, v_owner, 'Booked Auth Venue', 'UTC', 'single');
 
   insert into public.venue_staff (
-    venue_id, user_id, full_name, email, role, is_owner, accepted_at, is_active, invite_token
+    venue_id, user_id, full_name, email, role, is_owner, access_title, title_basis, accepted_at, is_active, invite_token
   ) values (
     v_venue, v_owner, 'Owner', 'booked-auth-' || v_owner::text || '@example.test',
-    'owner', true, now(), true, null
+    'owner', true, 'administrator', 'administrator', now(), true, null
   );
 
   insert into public.venue_customer_relationships (venue_id, email, first_name, last_name)

@@ -16,6 +16,7 @@ import {
 } from "@/lib/portal/ensure-couple-insurance-venue-document";
 import { mergeSharedEventOrderIntoCoupleDocuments } from "@/lib/portal/couple-documents-event-order";
 import { mergeFinalizedInventoryIntoCoupleDocuments } from "@/lib/portal/couple-documents-inventory";
+import { getVenueTimezone } from "@/lib/venue/timezone";
 
 type PortalDoc = {
   id?: string;
@@ -178,7 +179,8 @@ export async function GET(request: Request) {
   );
 
   const filled = await withFilledSignedContractContent(withInventory);
-  return NextResponse.json({ ...payload, documents: filled });
+  const venueTimezone = ids?.venue_id ? await getVenueTimezone(admin, ids.venue_id) : null;
+  return NextResponse.json({ ...payload, documents: filled, venueTimezone });
 }
 
 export async function POST(request: Request) {

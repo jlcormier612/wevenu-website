@@ -19,7 +19,7 @@ describe("Phase 5 product integration seams", () => {
   it("settings copy does not claim capacity is an advisory warning", () => {
     assert.doesNotMatch(settingsPage, /warn when these thresholds are approached/);
     assert.match(settingsPage, /enforced when booking/);
-    assert.match(capacity, /requires Event Spaces for overlapping events/);
+    assert.match(capacity, /requires Event Spaces for overlapping staff bookings/);
     assert.match(capacity, /Enforced when a tour is booked/);
     assert.match(capacity, /Enforced when an event is booked/);
     assert.doesNotMatch(capacity, /Not applied to booking yet/);

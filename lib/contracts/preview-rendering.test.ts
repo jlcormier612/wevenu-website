@@ -81,8 +81,8 @@ describe("operational token resolution (advertised + legacy)", () => {
       balanceRemaining: formatBalanceRemaining(20000),
     });
 
-    assert.equal(data.contract_total, "$25,000.00");
-    assert.equal(data.balance_remaining, "$20,000.00");
+    assert.equal(data.contract_total, "$25,000");
+    assert.equal(data.balance_remaining, "$20,000");
     assert.match(data.venue_access_hours!, /Setup/);
     assert.match(data.ceremony_summary!, /Garden Terrace/);
     assert.match(data.reception_summary!, /The Barn/);
@@ -92,8 +92,8 @@ describe("operational token resolution (advertised + legacy)", () => {
       data,
     );
     assert.doesNotMatch(body, /\{\{/);
-    assert.match(body, /\$25,000\.00/);
-    assert.match(body, /\$20,000\.00/);
+    assert.match(body, /\$25,000\b/);
+    assert.match(body, /\$20,000\b/);
   });
 
   it("never leaves raw tokens when source data is missing", () => {
@@ -154,7 +154,7 @@ describe("operational token resolution (advertised + legacy)", () => {
       "Spaces {{event_spaces}} / {{event_spaces}}. Total {{contract_total}} / {{contract_total}}. Balance {{balance_remaining}} / {{balance_remaining}}.",
       data,
     );
-    assert.equal(body, "Spaces Garden Lawn / Garden Lawn. Total $15,000.00 / $15,000.00. Balance $11,250.00 / $11,250.00.");
+    assert.equal(body, "Spaces Garden Lawn / Garden Lawn. Total $15,000 / $15,000. Balance $11,250 / $11,250.");
   });
 });
 

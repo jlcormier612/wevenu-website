@@ -121,15 +121,16 @@ describe("assistance terminology in UI", () => {
     assert.match(day, /Assist with Seating/);
     assert.doesNotMatch(day, /Manage Seating/);
     assert.match(editor, /Assisting with seating/);
-    assert.match(portal, /Ask Venue to Assist/);
+    assert.match(portal, /Ask your venue for help/);
     assert.match(portal, /End Venue Assistance/);
-    assert.match(portal, /Resubmit Seating/);
+    assert.match(portal, /Resubmit seating plan/);
   });
 
-  it("mobile seating offers non-drag confirm flow", () => {
+  it("guests can be seated without dragging, including on a phone", () => {
     const portal = readFileSync(resolve("components/portal/seating-section.tsx"), "utf8");
-    assert.match(portal, /Confirm seat/);
-    assert.match(portal, /no drag required/i);
+    assert.match(portal, /Add guests to this table/);
+    assert.match(portal, /<QuickAddList pool=\{pool\}[^>]*onAssign=\{onAssign\}/);
+    assert.match(portal, /isNarrow && selectedTable \? "fixed inset-x-0 bottom-0/);
     assert.match(portal, /max-width: 767px/);
   });
 });

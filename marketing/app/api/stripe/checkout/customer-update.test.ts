@@ -49,9 +49,9 @@ describe("checkout session — CRM auth + customer_update", () => {
   });
 
   it("CRM lifecycle Send Subscription Link sends Authorization Bearer", () => {
-    const sendIdx = lifecycleSrc.indexOf('case "send_subscription_link"');
-    assert.ok(sendIdx > 0, "send_subscription_link missing");
-    const block = lifecycleSrc.slice(sendIdx, sendIdx + 2500);
+    const sendIdx = lifecycleSrc.indexOf("/api/stripe/checkout`");
+    assert.ok(sendIdx > 0, "subscription link checkout call missing");
+    const block = lifecycleSrc.slice(sendIdx - 700, sendIdx + 2500);
     assert.match(block, /PRODUCT_SYNC_API_KEY/);
     assert.match(block, /Authorization:\s*`Bearer \$\{syncKey\}`/);
     assert.match(block, /stripe_customer_id:\s*relationship\.stripeCustomerId/);

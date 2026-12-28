@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import { initialPortalInviteEmail } from "@/lib/client-auth/initial-portal-invite-email";
+import { readPage } from "@/lib/test/read-page";
 
 function source(path: string) {
   return readFileSync(resolve(process.cwd(), path), "utf8");
@@ -43,7 +44,7 @@ describe("Client Portal invitation field binding", () => {
     assert.doesNotMatch(widget, /couple@example\.com/);
     assert.match(panel, /primaryEmail=\{clientEmail\}/);
     assert.match(detail, /clientEmail=\{coupleEmail\}/);
-    const page = source("app/(app)/clients/[id]/page.tsx");
+    const page = readPage("app/(app)/clients/[id]/page.tsx");
     assert.match(page, /const coupleEmail = client\.email \?\? null/);
   });
 

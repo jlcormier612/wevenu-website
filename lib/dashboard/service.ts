@@ -233,6 +233,7 @@ export async function loadFocusPopulationLeads(
       .from("leads")
       .select(LEAD_FOCUS_SELECT)
       .eq("venue_id", venueId)
+      .is("merged_into_lead_id", null)
       .not("sales_stage", "in", TERMINAL_IN)
       .or(followUpOr),
     supabase
@@ -428,6 +429,7 @@ export const getDashboardFocusCore = cache(async function getDashboardFocusCore(
           .select("id, schedule_id, label, amount, due_date, status, payment_schedules(title, client_id, clients(first_name, last_name))")
           .eq("venue_id", venue.id)
           .in("status", ["pending", "overdue"])
+          .gt("amount", 0)
           .not("due_date", "is", null)
           .order("due_date", { ascending: true })
           .limit(15),

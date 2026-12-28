@@ -240,7 +240,7 @@ function HomeEditor({ content, onSave, onCancel, token, suggestions, lastSyncedA
         <div className="relative rounded-xl overflow-hidden h-24 bg-muted group">
           <img src={coverUrl} alt="Cover photo" className="w-full h-full object-cover" />
           <button type="button" onClick={() => setCoverUrl("")}
-            className="absolute top-2 right-2 h-6 w-6 rounded-full bg-black/60 items-center justify-center text-white hidden group-hover:flex">
+            className="absolute top-2 right-2 h-6 w-6 rounded-full bg-black/60 items-center justify-center text-white flex">
             <X className="h-3 w-3" />
           </button>
         </div>
@@ -345,7 +345,7 @@ function StoryEditor({ content, onSave, onCancel, token, suggestions, lastSynced
           <div className="relative rounded-xl overflow-hidden h-24 bg-muted group">
             <img src={imageUrl} alt="Story photo" className="w-full h-full object-cover" />
             <button type="button" onClick={() => setImageUrl("")}
-              className="absolute top-2 right-2 h-6 w-6 rounded-full bg-black/60 items-center justify-center text-white hidden group-hover:flex">
+              className="absolute top-2 right-2 h-6 w-6 rounded-full bg-black/60 items-center justify-center text-white flex">
               <X className="h-3 w-3" />
             </button>
           </div>

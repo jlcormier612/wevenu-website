@@ -60,13 +60,83 @@ export function selectCanonicalPaymentSchedules<T extends PortalPaymentScheduleL
   });
 }
 
+/** The invoice figures a plan is measured against, when the plan has an invoice. */
+export type PortalInvoiceBalanceRef = {
+  id: string;
+  total?: number | null;
+  balanceDue?: number | null;
+};
+
+/**
+ * True when the client still has this installment to pay. Money refunded from an
+ * installment is owed again on another one, so the refunded installment is not
+ * payable itself, and neither is one a credit has brought down to $0.
+ */
+export function isInstallmentStillOwed(line: { status: string; amount: number }): boolean {
+  if (
+    line.status === "paid"
+    || line.status === "cancelled"
+    || line.status === "refunded"
+    || line.status === "partially_refunded"
+  ) {
+    return false;
+  }
+  return line.amount > 0;
+}
+
+/**
+ * Once an invoice is paid in full, no installment on its plan is still owed.
+ * A partly paid installment reads as paid for what was received, and an unpaid
+ * one reads as $0, the same way a credit that settles an invoice closes them.
+ */
+export function closeSettledPlanLines<T extends PortalPaymentScheduleLike>(
+  schedules: T[],
+  invoices: readonly (PortalInvoiceBalanceRef & { status?: string | null })[],
+): T[] {
+  return schedules.map((schedule) => {
+    const invoice = schedule.invoiceId ? invoices.find((row) => row.id === schedule.invoiceId) : undefined;
+    if (!invoice || invoice.balanceDue == null || Number(invoice.balanceDue) > 0.009) return schedule;
+    if (invoice.status === "draft" || invoice.status === "void") return schedule;
+    return {
+      ...schedule,
+      lineItems: (schedule.lineItems ?? []).map((line) => {
+        if (line.status === "partially_paid") {
+          return { ...line, status: "paid", amount: Number(line.paidAmount ?? 0) };
+        }
+        if (line.status === "pending" || line.status === "overdue") {
+          return { ...line, status: "pending", amount: 0 };
+        }
+        return line;
+      }),
+    };
+  });
+}
+
+/**
+ * Plan total and remaining across canonical schedules. The invoice is the
+ * record of what is owed; installments are only summed when there is none.
+ */
+export function planTotalsFromSchedules(
+  schedules: PortalPaymentScheduleLike[],
+  invoices: readonly PortalInvoiceBalanceRef[] = [],
+): { total: number; remaining: number } {
+  let total = 0;
+  let remaining = 0;
+  for (const schedule of selectCanonicalPaymentSchedules(schedules)) {
+    const lines = computePortalScheduleTotals(schedule.lineItems);
+    const invoice = schedule.invoiceId
+      ? invoices.find((row) => row.id === schedule.invoiceId)
+      : undefined;
+    total += invoice?.total ?? lines.planTotal;
+    remaining += invoice?.balanceDue ?? lines.remaining;
+  }
+  return { total: Math.round(total * 100) / 100, remaining: Math.round(remaining * 100) / 100 };
+}
+
 /** Unpaid remaining across canonical schedules — refund-net, cancelled excluded. */
 export function remainingBalanceFromSchedules(
   schedules: PortalPaymentScheduleLike[],
+  invoices: readonly PortalInvoiceBalanceRef[] = [],
 ): number {
-  const canonical = selectCanonicalPaymentSchedules(schedules);
-  return canonical.reduce(
-    (sum, s) => sum + computePortalScheduleTotals(s.lineItems).remaining,
-    0,
-  );
+  return planTotalsFromSchedules(schedules, invoices).remaining;
 }

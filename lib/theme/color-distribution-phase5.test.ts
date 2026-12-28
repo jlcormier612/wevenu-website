@@ -56,9 +56,9 @@ describe("Color Distribution Phase 5 — Tasks plate-clear + Availability guidan
     assert.match(availability, /htc-availability-settings-guidance-intro/);
     assert.match(availability, /htc-availability-settings-guidance-body/);
     assert.match(availability, /How date availability works/);
-    assert.match(availability, /You control when a date is protected/);
-    assert.match(availability, /A preferred date from an inquiry does not reserve the date/);
-    assert.match(availability, /Public Available \/ Not available/);
+    assert.match(availability, /You control when a\s+date is protected/);
+    assert.match(availability, /A preferred date from an inquiry does not\s+reserve the date/);
+    assert.match(availability, /Public Available\s+\/\s+Not available/);
     assert.match(availability, /When to block an entire day/);
     assert.match(availability, /Booked events and public availability/);
     assert.match(availability, /Your responsibility/);
@@ -70,7 +70,7 @@ describe("Color Distribution Phase 5 — Tasks plate-clear + Availability guidan
       availability.indexOf("htc-availability-settings-guidance-body"),
     );
     assert.match(intro, /How date availability works/);
-    assert.match(intro, /You control when a date is protected/);
+    assert.match(intro, /You control when a\s+date is protected/);
     assert.doesNotMatch(intro, /preferred date from an inquiry/);
   });
 

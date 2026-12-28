@@ -13,6 +13,7 @@ import {
   ensureMigrationRecordsEntityCheckMonotonic,
 } from "@/lib/test/apply-local-migrations";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
 
 const LOCAL_DB = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -64,7 +65,7 @@ describe("migration_records entity-check isolation", () => {
       psql(`
         delete from public.migration_records where session_id = '${sessionId}';
         delete from public.migration_sessions where id = '${sessionId}';
-        delete from public.venues where id = '${venueId}';
+        ${removeTestVenueSql(venueId)}
         delete from auth.users where id = '${ownerId}';
       `);
 
@@ -143,7 +144,7 @@ describe("migration_records entity-check isolation", () => {
       psql(`
         delete from public.migration_records where session_id = '${sessionId}';
         delete from public.migration_sessions where id = '${sessionId}';
-        delete from public.venues where id = '${venueId}';
+        ${removeTestVenueSql(venueId)}
         delete from auth.users where id = '${ownerId}';
       `);
     });

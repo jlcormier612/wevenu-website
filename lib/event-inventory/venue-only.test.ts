@@ -92,7 +92,7 @@ describe("venue-only — handoff and invoice eligibility", () => {
   });
 
   it("addToEventOrder only creates lines from the filtered pending list", () => {
-    assert.match(service, /const pending = eventInventoryItemsPendingForEventOrder\(inv\.items\);/);
+    assert.match(service, /let pending = eventInventoryItemsPendingForEventOrder\(inv\.items\);/);
     assert.match(service, /for \(const item of pending\)/);
     assert.match(service, /Only venue-only items remain — they stay off the Event Order\./);
   });

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
-const clientPage = readFileSync(resolve("app/(app)/clients/[id]/page.tsx"), "utf8");
+const clientPage = readFileSync(resolve("app/(app)/clients/[id]/booked-workspace-detail.tsx"), "utf8");
 const widget = readFileSync(resolve("components/portal/portal-link-widget.tsx"), "utf8");
 const actions = readFileSync(resolve("app/(app)/clients/[id]/portal-actions.ts"), "utf8");
 

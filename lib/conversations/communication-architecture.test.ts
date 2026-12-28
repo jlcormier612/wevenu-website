@@ -36,7 +36,8 @@ describe("communication architecture locks", () => {
     assert.match(inboundSmsRoute, /exitActiveEnrollmentsForRelationship/);
     const smsStatus = readFileSync(resolve("app/api/messaging/sms-status/route.ts"), "utf8");
     assert.match(smsStatus, /upsertCommunicationPermission/);
-    const emailWebhook = readFileSync(resolve("app/api/messaging/webhook/route.ts"), "utf8");
+    const emailWebhook = readFileSync(resolve("app/api/messaging/webhook/route.ts"), "utf8")
+    + readFileSync(resolve("lib/messaging/apply-resend-delivery.ts"), "utf8");
     assert.match(emailWebhook, /email\.bounced|email\.complained|email\.unsubscribed/);
     assert.match(emailWebhook, /upsertCommunicationPermission/);
     const sendSmsSrc = readFileSync(resolve("lib/sms/send.ts"), "utf8");

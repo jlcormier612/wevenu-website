@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 
 import { eventTypeLabel, normalizeEventType } from "@/lib/event-types/canonical";
 import { isInternalVerificationIdentity } from "@/lib/reporting/internal-verification";
+import { readPage } from "@/lib/test/read-page";
 
 describe("internal verification classification", () => {
   it("classifies known E2E / release fixtures and never Colby Yagnesak or Ellie Yagnesak", () => {
@@ -69,7 +70,7 @@ describe("customer-facing reporting copy", () => {
   const overview = readFileSync(resolve("app/(app)/reporting/page.tsx"), "utf8");
   const revenue = readFileSync(resolve("app/(app)/reporting/revenue/page.tsx"), "utf8");
   const bookings = readFileSync(resolve("app/(app)/reporting/bookings/page.tsx"), "utf8");
-  const dashboard = readFileSync(resolve("app/(app)/dashboard/page.tsx"), "utf8");
+  const dashboard = readPage("app/(app)/dashboard/page.tsx");
   const migration = readFileSync(resolve("supabase/migrations/20261397000000_reporting_business_record_boundary.sql"), "utf8");
 
   it("does not expose Eventually Booked, UTM, or top-of-funnel clues", () => {
@@ -123,6 +124,6 @@ describe("customer-facing reporting copy", () => {
   it("Luv observations exclude verification records at the query", () => {
     const observations = readFileSync(resolve("lib/luv/observations.ts"), "utf8");
     assert.match(observations, /onlyBusinessReporting/);
-    assert.match(observations, /eq\("sales_stage", "new_inquiry"\)/);
+    assert.match(observations, /onlyReportableLeads/);
   });
 });

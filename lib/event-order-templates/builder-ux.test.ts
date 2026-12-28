@@ -29,10 +29,10 @@ describe("EO template builder — guided setup UX seams", () => {
       join(root, "app/(app)/library/event-order-templates/page.tsx"),
       "utf8",
     );
-    assert.match(page, /Create and manage reusable client selection experiences/);
+    assert.match(page, /Prepare reusable lists of what's included in an event and the additional choices clients can make/);
     assert.match(page, /eo-templates-landing-example/);
     assert.match(page, /Offerings Catalog/);
-    assert.match(page, /Preview shows[\s\S]*the client experience without sending/i);
+    assert.match(page, /customize the Event Order for each booking before\s+sharing it with clients/);
     assert.doesNotMatch(page, /commercial build sheets/i);
     assert.doesNotMatch(page, /follow-ups under each answer/i);
   });

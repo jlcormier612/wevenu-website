@@ -4,12 +4,13 @@ import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
 import { selectLuvDashboardEntry } from "@/lib/dashboard-system/luv-entry";
+import { readPage } from "@/lib/test/read-page";
 
 const observations = readFileSync(resolve("lib/luv/observations.ts"), "utf8");
 const communication = readFileSync(resolve("lib/luv/communication-observations.ts"), "utf8");
 const draftRoute = readFileSync(resolve("app/api/luv/draft/route.ts"), "utf8");
 const settingsSave = readFileSync(resolve("lib/luv/settings.ts"), "utf8");
-const dashboardPage = readFileSync(resolve("app/(app)/dashboard/page.tsx"), "utf8");
+const dashboardPage = readPage("app/(app)/dashboard/page.tsx");
 const dashboardFocusIsland = readFileSync(
   resolve("components/dashboard/dashboard-focus-island.tsx"),
   "utf8",
@@ -67,11 +68,10 @@ describe("Luv settings honesty for launch", () => {
     // NAV-PERF streaming: page mounts Focus island; island (not page.tsx)
     // reads the flag and mounts DashboardLuvEntryCard.
     assert.match(dashboardPage, /DashboardFocusIsland/);
-    assert.match(dashboardFocusIsland, /data\.luvObservationsEnabled/);
     assert.match(dashboardFocusIsland, /DashboardLuvEntryCard/);
     assert.match(
       dashboardFocusIsland,
-      /const luvEntry = data\.luvObservationsEnabled\s*\?[\s\S]*selectLuvDashboardEntry/,
+      /if \(!data\?\.luvObservationsEnabled\) \{[\s\S]*?return null;[\s\S]*selectLuvDashboardEntry/,
     );
   });
 

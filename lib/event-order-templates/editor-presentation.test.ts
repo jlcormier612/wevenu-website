@@ -335,11 +335,11 @@ describe("Event Order editor presentation helpers", () => {
   it("library Delivery uses equal Event Order Templates and Offerings Catalog destinations", () => {
     const hub = readFileSync(join(process.cwd(), "app/(app)/library/page.tsx"), "utf8");
     assert.match(hub, /title="Event Order Templates"/);
-    assert.match(hub, /Create and manage reusable client selection experiences\./);
+    assert.match(hub, /Choose what clients receive and which additional selections they can make\./);
     assert.match(hub, /title="Offerings Catalog"/);
     assert.match(
       hub,
-      /Manage the services, packages, upgrades, and choices available for clients to select\./,
+      /What clients can choose — options, services, and optional extras\./,
     );
     assert.match(hub, /href="\/library\/event-order-templates"/);
     assert.match(hub, /href="\/library\/offerings"/);

@@ -15,7 +15,7 @@ describe("Clients empty-state discoverability", () => {
     assert.match(list, /Add your first client/);
     assert.match(list, /href="\/clients\/new"/);
     assert.match(list, /Import Clients/);
-    assert.match(list, /href="\/settings\/import\?type=couples"/);
+    assert.match(list, /href="\/setup-hub\/bring-your-business\?stage=clients"/);
     assert.match(list, /Add your first client or import an existing client list/);
   });
 

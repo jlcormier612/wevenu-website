@@ -135,7 +135,7 @@ describe("Invoice & Payment Plan access — financial token only", () => {
     assert.match(shellSrc, /Invoice &amp; Payment Plan/);
     assert.match(shellSrc, /data-testid="invoice-payment-plan-header"/);
     assert.match(shellSrc, /data-testid="invoice-schedule-line"/);
-    assert.match(shellSrc, /Pay \$\{formatCurrency\(payableLine\.amount\)\} Now/);
+    assert.match(shellSrc, /Pay \$\{formatCurrency\(payableAmount\)\} Now/);
     assert.match(shellSrc, /\/api\/portal\/checkout/);
     assert.match(shellSrc, /itemId: payableLine\.id/);
     assert.match(shellSrc, /resolveAmountDueNow/);

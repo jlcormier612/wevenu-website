@@ -2069,7 +2069,7 @@ export function Hero({ site, tc, editMode = false, onSectionClick }: {
       >
         {editMode && (
           <button type="button" onClick={() => onSectionClick?.("home")}
-            className="absolute top-3 right-3 z-20 text-xs font-semibold px-2.5 py-1.5 rounded-xl text-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+            className="absolute top-3 right-3 z-20 text-xs font-semibold px-2.5 py-1.5 rounded-xl text-white shadow-lg"
             style={{ background: `${color}CC` }}>
             ✏ Edit home
           </button>
@@ -2266,7 +2266,7 @@ export function Hero({ site, tc, editMode = false, onSectionClick }: {
       >
         {editMode && (
           <button type="button" onClick={() => onSectionClick?.("home")}
-            className="absolute top-3 right-3 z-20 text-xs font-semibold px-2.5 py-1.5 rounded-xl text-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+            className="absolute top-3 right-3 z-20 text-xs font-semibold px-2.5 py-1.5 rounded-xl text-white shadow-lg"
             style={{ background: `${color}CC` }}>
             ✏ Edit home
           </button>
@@ -2328,7 +2328,7 @@ export function Hero({ site, tc, editMode = false, onSectionClick }: {
 
     {editMode && (
       <button type="button" onClick={() => onSectionClick?.("home")}
-        className="absolute top-3 right-3 z-20 text-xs font-semibold px-2.5 py-1.5 rounded-xl text-white shadow-lg opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute top-3 right-3 z-20 text-xs font-semibold px-2.5 py-1.5 rounded-xl text-white shadow-lg"
         style={{ background: `${color}CC` }}>
         ✏ Edit home
       </button>
@@ -2398,7 +2398,7 @@ export function createSectionRenderer(ctx: SectionRenderContext) {
           className={`absolute inset-0 rounded-2xl pointer-events-none border-2 transition-all ${isActive ? "" : "opacity-0 group-hover:opacity-100"}`}
           style={{ borderColor: isActive ? `${color}90` : `${color}45`, background: `${color}06` }}
         />
-        <div className={`absolute top-3 right-3 transition-all ${isActive ? "" : "opacity-0 group-hover:opacity-100"}`}>
+        <div className="absolute top-3 right-3">
           <span className="text-xs font-semibold px-2.5 py-1.5 rounded-xl text-white shadow-lg"
             style={{ background: color }}>
             ✏ Edit

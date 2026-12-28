@@ -4,6 +4,7 @@
  */
 import type Stripe from "stripe";
 
+import { onlinePaymentMethods } from "@/lib/stripe/online-payment-methods";
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { normalizeCommercialBookingPrefs } from "@/lib/booking-journey/venue-prefs";
 import {
@@ -37,7 +38,11 @@ type EnrollmentRow = {
   accepted_card_fee_percent: number | null;
   accepted_line_amounts: Record<string, number> | null;
   status: "active" | "needs_acceptance" | "disabled" | "failed";
+  pending_replace_setup_intent_id?: string | null;
 };
+
+const ENROLLMENT_COLUMNS =
+  "id, venue_id, client_id, schedule_id, stripe_customer_id, stripe_payment_method_id, payment_method_type, card_funding, accepted_card_fee_percent, accepted_line_amounts, status, pending_replace_setup_intent_id";
 
 type LineRow = {
   id: string;
@@ -70,12 +75,13 @@ function fundingFrom(method: Stripe.PaymentMethod): AutopayCardFunding | null {
 async function loadVenueStripe(admin: Admin, venueId: string) {
   const { data } = await admin
     .from("venues")
-    .select("stripe_account_id, stripe_onboarding_status, stripe_charges_enabled, timezone, commercial_booking_prefs")
+    .select("stripe_account_id, stripe_onboarding_status, stripe_charges_enabled, stripe_accepted_payment_methods, timezone, commercial_booking_prefs")
     .eq("id", venueId)
     .maybeSingle<{
       stripe_account_id: string | null;
       stripe_onboarding_status: string | null;
       stripe_charges_enabled: boolean | null;
+      stripe_accepted_payment_methods: string[] | null;
       timezone: string | null;
       commercial_booking_prefs: unknown;
     }>();
@@ -121,6 +127,7 @@ export async function listPortalAutopay(
   venueId: string,
   clientId: string,
 ): Promise<Array<{ scheduleId: string; status: EnrollmentRow["status"]; methodType: EnrollmentRow["payment_method_type"] }>> {
+  await completePendingAutopayReplace(venueId, clientId);
   const admin = createAdminClient();
   const { data } = await admin
     .from("payment_autopay_enrollments")
@@ -163,6 +170,7 @@ async function upsertEnrollment(admin: Admin, row: {
   cardFunding: AutopayCardFunding | null;
   acceptedCardFeePercent: number | null;
   acceptedLineAmounts: Record<string, number>;
+  status?: "active" | "needs_acceptance";
 }): Promise<void> {
   const { error } = await admin.from("payment_autopay_enrollments").upsert({
     venue_id: row.venueId,
@@ -174,7 +182,7 @@ async function upsertEnrollment(admin: Admin, row: {
     card_funding: row.cardFunding,
     accepted_card_fee_percent: row.acceptedCardFeePercent,
     accepted_line_amounts: row.acceptedLineAmounts,
-    status: "active",
+    status: row.status ?? "active",
     disabled_at: null,
     disabled_by: null,
     enrolled_at: new Date().toISOString(),
@@ -240,36 +248,78 @@ export async function enrollAutopayFromSucceededPayment(input: {
   });
 }
 
-export async function replaceAutopayMethodFromSetup(session: Stripe.Checkout.Session): Promise<boolean> {
+export async function replaceAutopayMethodFromSetup(
+  session: Stripe.Checkout.Session,
+): Promise<{ handled: boolean; ok: boolean; pendingVerification?: boolean; message?: string }> {
   const meta = session.metadata ?? {};
-  if (meta.htc_kind !== "autopay_replace") return false;
+  if (meta.htc_kind !== "autopay_replace") return { handled: false, ok: false };
   const venueId = meta.htc_venue_id;
   const scheduleId = meta.htc_schedule_id;
   const clientId = meta.htc_client_id;
-  if (!venueId || !scheduleId || !clientId) return true;
-  if (!isStripeConfigured()) return true;
+  if (!venueId || !scheduleId || !clientId) {
+    return { handled: true, ok: false, message: "The saved method could not be updated." };
+  }
+  if (!isStripeConfigured()) {
+    return { handled: true, ok: false, message: "Online payments aren't configured." };
+  }
 
   const admin = createAdminClient();
   const venue = await loadVenueStripe(admin, venueId);
-  if (!venue?.stripe_account_id) return true;
+  if (!venue?.stripe_account_id) {
+    return { handled: true, ok: false, message: "Your venue's payment account isn't ready." };
+  }
   const stripe = getStripeClient();
   const setupId = typeof session.setup_intent === "string" ? session.setup_intent : session.setup_intent?.id;
-  if (!setupId) return true;
+  if (!setupId) return { handled: true, ok: false, message: "The saved method could not be updated." };
   const setup = await stripe.setupIntents.retrieve(setupId, {}, { stripeAccount: venue.stripe_account_id });
+  if (setup.status !== "succeeded") {
+    await admin
+      .from("payment_autopay_enrollments")
+      .update({
+        pending_replace_setup_intent_id: setup.id,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("venue_id", venueId)
+      .eq("schedule_id", scheduleId)
+      .eq("client_id", clientId);
+    return {
+      handled: true,
+      ok: false,
+      pendingVerification: true,
+      message: "This bank account still needs verification. Your previous payment method is unchanged.",
+    };
+  }
   const pmId = typeof setup.payment_method === "string" ? setup.payment_method : setup.payment_method?.id;
   const customerId = typeof session.customer === "string" ? session.customer : session.customer?.id;
-  if (!pmId || !customerId) return true;
+  if (!pmId || !customerId) {
+    return { handled: true, ok: false, message: "The saved method could not be updated." };
+  }
 
   const method = await stripe.paymentMethods.retrieve(pmId, {}, { stripeAccount: venue.stripe_account_id });
-  if (method.type !== "card" && method.type !== "us_bank_account") return true;
+  if (method.type !== "card" && method.type !== "us_bank_account") {
+    return { handled: true, ok: false, message: "That payment method cannot be used for autopay." };
+  }
   const prefs = normalizeCommercialBookingPrefs(venue.commercial_booking_prefs ?? null);
   const cardFunding = fundingFrom(method);
   const { data: prior } = await admin
     .from("payment_autopay_enrollments")
-    .select("accepted_card_fee_percent")
+    .select("status, accepted_card_fee_percent, accepted_line_amounts")
     .eq("venue_id", venueId)
     .eq("schedule_id", scheduleId)
-    .maybeSingle<{ accepted_card_fee_percent: number | null }>();
+    .maybeSingle<{
+      status: EnrollmentRow["status"];
+      accepted_card_fee_percent: number | null;
+      accepted_line_amounts: Record<string, number> | null;
+    }>();
+  // Bank verification can take days. Autopay turned off in the meantime stays off.
+  if (!prior || prior.status === "disabled") {
+    await admin
+      .from("payment_autopay_enrollments")
+      .update({ pending_replace_setup_intent_id: null, updated_at: new Date().toISOString() })
+      .eq("venue_id", venueId)
+      .eq("schedule_id", scheduleId);
+    return { handled: true, ok: false, message: "Autopay is off for this payment plan, so the new method was not saved." };
+  }
   const acceptedCardFeePercent =
     method.type === "card"
     && cardFunding === "credit"
@@ -287,13 +337,97 @@ export async function replaceAutopayMethodFromSetup(session: Stripe.Checkout.Ses
     methodType: method.type,
     cardFunding,
     acceptedCardFeePercent,
-    acceptedLineAmounts: snapshotLineAmounts(lines.map((line) => ({
-      id: line.id,
-      amount: line.amount,
-      status: line.status,
-    }))),
+    // Changing the method does not accept amounts that changed since the client agreed.
+    acceptedLineAmounts: prior.status === "failed"
+      ? snapshotLineAmounts(lines.map((line) => ({
+          id: line.id,
+          amount: line.amount,
+          status: line.status,
+        })))
+      : asAmounts(prior.accepted_line_amounts),
+    status: prior.status === "needs_acceptance" ? "needs_acceptance" : "active",
   });
-  return true;
+  await admin
+    .from("payment_autopay_enrollments")
+    .update({ pending_replace_setup_intent_id: null, updated_at: new Date().toISOString() })
+    .eq("venue_id", venueId)
+    .eq("schedule_id", scheduleId);
+  return { handled: true, ok: true };
+}
+
+/** Finish a bank replace after Stripe verification succeeds. Leaves the saved method unchanged until then. */
+export async function completePendingAutopayReplace(venueId: string, clientId: string): Promise<void> {
+  if (!isStripeConfigured()) return;
+  const admin = createAdminClient();
+  const venue = await loadVenueStripe(admin, venueId);
+  if (!venue?.stripe_account_id) return;
+  const { data } = await admin
+    .from("payment_autopay_enrollments")
+    .select("schedule_id, client_id, pending_replace_setup_intent_id, stripe_customer_id")
+    .eq("venue_id", venueId)
+    .eq("client_id", clientId)
+    .not("pending_replace_setup_intent_id", "is", null);
+  const stripe = getStripeClient();
+  for (const row of (data ?? []) as Array<{
+    schedule_id: string;
+    client_id: string;
+    pending_replace_setup_intent_id: string | null;
+    stripe_customer_id: string;
+  }>) {
+    if (!row.pending_replace_setup_intent_id) continue;
+    const setup = await stripe.setupIntents.retrieve(
+      row.pending_replace_setup_intent_id,
+      {},
+      { stripeAccount: venue.stripe_account_id },
+    );
+    if (setup.status !== "succeeded") continue;
+    await replaceAutopayMethodFromSetup({
+      metadata: {
+        htc_kind: "autopay_replace",
+        htc_venue_id: venueId,
+        htc_client_id: row.client_id,
+        htc_schedule_id: row.schedule_id,
+      },
+      setup_intent: setup.id,
+      customer: row.stripe_customer_id,
+    } as unknown as Stripe.Checkout.Session);
+  }
+}
+
+export async function completeAutopayReplaceFromReturn(input: {
+  token: string;
+  sessionId: string;
+}): Promise<{ ok: true } | { ok: false; message: string }> {
+  const session = await resolvePortalPaymentSession(input.token);
+  if (!session) return { ok: false, message: "This link has expired." };
+  if (!isStripeConfigured()) return { ok: false, message: "Online payments aren't configured." };
+
+  const admin = createAdminClient();
+  const venue = await loadVenueStripe(admin, session.venueId);
+  if (!venue?.stripe_account_id) return { ok: false, message: "Your venue's payment account isn't ready." };
+
+  const stripe = getStripeClient();
+  const checkout = await stripe.checkout.sessions.retrieve(
+    input.sessionId,
+    {},
+    { stripeAccount: venue.stripe_account_id },
+  );
+  const meta = checkout.metadata ?? {};
+  if (
+    meta.htc_kind !== "autopay_replace"
+    || meta.htc_venue_id !== session.venueId
+    || meta.htc_client_id !== session.clientId
+  ) {
+    return { ok: false, message: "The saved method could not be updated." };
+  }
+  if (checkout.status !== "complete") {
+    return { ok: false, message: "The new payment method was not saved. Your previous method is unchanged." };
+  }
+  const result = await replaceAutopayMethodFromSetup(checkout);
+  if (!result.ok) {
+    return { ok: false, message: result.message ?? "The saved method could not be updated. Your previous method is unchanged." };
+  }
+  return { ok: true };
 }
 
 export async function disableAutopay(input: {
@@ -309,6 +443,7 @@ export async function disableAutopay(input: {
       status: "disabled",
       disabled_at: new Date().toISOString(),
       disabled_by: input.by,
+      pending_replace_setup_intent_id: null,
       updated_at: new Date().toISOString(),
     })
     .eq("venue_id", input.venueId)
@@ -380,9 +515,19 @@ export async function holdAutopayAfterInvoiceRevision(venueId: string, invoiceId
   }>) {
     const accepted = asAmounts(enrollment.accepted_line_amounts);
     const lines = await scheduleLines(admin, venueId, enrollment.schedule_id);
+    const { data: invoice } = await admin
+      .from("invoices")
+      .select("balance_due")
+      .eq("id", invoiceId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{ balance_due: number | null }>();
+    const balanceDue = invoice?.balance_due == null ? null : Number(invoice.balance_due);
     const changed = lines.some((line) => {
       if (!PAYABLE.has(line.status)) return false;
-      return !lineAmountAccepted(accepted, line.id, line.amount);
+      if (!lineAmountAccepted(accepted, line.id, line.amount)) return true;
+      if (balanceDue == null) return false;
+      const remaining = installmentRemaining(line.amount, line.paid_amount);
+      return remaining > balanceDue + 0.009;
     });
     if (!changed) continue;
     await admin
@@ -437,14 +582,22 @@ export async function createAutopayReplaceCheckout(input: {
     {
       mode: "setup",
       customer: customerId,
-      payment_method_types: ["card", "us_bank_account"],
+      payment_method_types: onlinePaymentMethods(venue.stripe_accepted_payment_methods),
       metadata: {
         htc_kind: "autopay_replace",
         htc_venue_id: session.venueId,
         htc_client_id: session.clientId,
         htc_schedule_id: input.scheduleId,
       },
-      success_url: `${appUrl}/p/${input.token}?payment=success#payments`,
+      setup_intent_data: {
+        metadata: {
+          htc_kind: "autopay_replace",
+          htc_venue_id: session.venueId,
+          htc_client_id: session.clientId,
+          htc_schedule_id: input.scheduleId,
+        },
+      },
+      success_url: `${appUrl}/p/${input.token}?autopay_replace=1&session_id={CHECKOUT_SESSION_ID}#payments`,
       cancel_url: `${appUrl}/p/${input.token}?payment=cancelled#payments`,
     },
     { stripeAccount: venue.stripe_account_id },
@@ -492,7 +645,7 @@ async function failAutopayAttempt(input: {
     .eq("venue_id", input.venueId);
 
   await paymentsRepo.revertItemToPending(input.admin as never, input.venueId, input.lineId);
-  await postPaymentFailedMessage(input.admin, input.venueId, input.clientId, input.label, input.reason);
+  await postPaymentFailedMessage(input.admin, input.venueId, input.clientId, input.label, input.reason, input.lineId);
 }
 
 export async function failAutopayFromWebhook(pi: Stripe.PaymentIntent): Promise<boolean> {
@@ -575,7 +728,52 @@ async function chargeOneLine(input: {
       : Number(input.enrollment.accepted_card_fee_percent),
   });
   if (!(plan.installmentAmount > 0)) return "skipped";
-  if (plan.installmentAmount + 0.001 < remaining) return "skipped";
+  const { data: scheduleInvoice } = await input.admin
+    .from("payment_schedules")
+    .select("invoice_id")
+    .eq("id", input.enrollment.schedule_id)
+    .eq("venue_id", input.enrollment.venue_id)
+    .maybeSingle<{ invoice_id: string | null }>();
+  const { data: venuePrefsRow } = await input.admin
+    .from("venues")
+    .select("commercial_booking_prefs")
+    .eq("id", input.enrollment.venue_id)
+    .maybeSingle<{ commercial_booking_prefs: unknown }>();
+  const feePrefs = normalizeCommercialBookingPrefs(venuePrefsRow?.commercial_booking_prefs ?? null).paymentFees;
+  const { loadInvoicePercentTaxRate } = await import("@/lib/payments/fee-tax");
+  const { methodFeeTaxAmount } = await import("@/lib/payments/method-fees");
+  const feeTax = methodFeeTaxAmount(
+    plan.feeAmount,
+    feePrefs.feeTaxable ? await loadInvoicePercentTaxRate(input.admin, input.enrollment.venue_id, scheduleInvoice?.invoice_id) : null,
+    feePrefs.feeTaxable,
+  );
+  const chargeTotal = Math.round((plan.chargeTotal + feeTax) * 100) / 100;
+  if (plan.installmentAmount + 0.001 < remaining) {
+    await input.admin
+      .from("payment_autopay_enrollments")
+      .update({ status: "needs_acceptance", updated_at: new Date().toISOString() })
+      .eq("id", input.enrollment.id)
+      .eq("venue_id", input.enrollment.venue_id);
+    return "held";
+  }
+
+  // The client may already be paying this installment by hand. If a bank payment
+  // is waiting for verification, or Stripe can't tell us, don't charge it too.
+  try {
+    const { data: current, error } = await input.admin
+      .from("payment_line_items")
+      .select("stripe_checkout_session_id")
+      .eq("id", input.line.id)
+      .eq("venue_id", input.enrollment.venue_id)
+      .maybeSingle<{ stripe_checkout_session_id: string | null }>();
+    if (error) return "skipped";
+    const { closePreviousCheckout } = await import("@/lib/stripe/pending-checkout");
+    const previous = await closePreviousCheckout(input.stripeAccountId, current?.stripe_checkout_session_id);
+    if (previous.state !== "clear") return "skipped";
+  } catch (err) {
+    console.error("[autopay] previous checkout check failed", input.line.id, err instanceof Error ? err.message : err);
+    return "skipped";
+  }
 
   const { data: existing } = await input.admin
     .from("payment_autopay_attempts")
@@ -600,14 +798,14 @@ async function chargeOneLine(input: {
     input.enrollment.venue_id,
     input.line.id,
     existing?.stripe_payment_intent_id ?? `autopay:${input.line.id}`,
-    { amount: plan.feeAmount, kind: plan.feeKind },
+    { amount: plan.feeAmount, kind: plan.feeKind, taxAmount: feeTax },
   );
 
   const stripe = getStripeClient();
   try {
     const intent = await stripe.paymentIntents.create(
       {
-        amount: Math.round(plan.chargeTotal * 100),
+        amount: Math.round(chargeTotal * 100),
         currency: "usd",
         customer: input.enrollment.stripe_customer_id,
         payment_method: input.enrollment.stripe_payment_method_id,
@@ -622,6 +820,7 @@ async function chargeOneLine(input: {
           htc_schedule_id: input.enrollment.schedule_id,
           htc_method_fee_amount: String(plan.feeAmount),
           htc_method_fee_kind: plan.feeKind ?? "",
+          htc_method_fee_tax_amount: String(feeTax),
         },
       },
       {
@@ -687,10 +886,10 @@ export async function processDueAutopay(): Promise<{
   const admin = createAdminClient();
   const { data: enrollments } = await admin
     .from("payment_autopay_enrollments")
-    .select("id, venue_id, client_id, schedule_id, stripe_customer_id, stripe_payment_method_id, payment_method_type, card_funding, accepted_card_fee_percent, accepted_line_amounts, status")
+    .select(ENROLLMENT_COLUMNS)
     .eq("status", "active");
 
-  for (const enrollment of (enrollments ?? []) as EnrollmentRow[]) {
+  for (let enrollment of (enrollments ?? []) as EnrollmentRow[]) {
     const venue = await loadVenueStripe(admin, enrollment.venue_id);
     const prefs = normalizeCommercialBookingPrefs(venue?.commercial_booking_prefs ?? null);
     if (!autopayOffered(prefs.autopay)) {
@@ -721,11 +920,11 @@ export async function processDueAutopay(): Promise<{
     if (schedule.invoice_id) {
       const { data: invoice } = await admin
         .from("invoices")
-        .select("status, balance_due")
+        .select("status, balance_due, is_couple_visible")
         .eq("id", schedule.invoice_id)
         .eq("venue_id", enrollment.venue_id)
-        .maybeSingle<{ status: string; balance_due: number | null }>();
-      if (!invoiceVisibleToCouple(invoice?.status)) {
+        .maybeSingle<{ status: string; balance_due: number | null; is_couple_visible: boolean | null }>();
+      if (!invoiceVisibleToCouple(invoice?.status, invoice?.is_couple_visible)) {
         result.skipped += 1;
         continue;
       }
@@ -737,6 +936,28 @@ export async function processDueAutopay(): Promise<{
     const due = lines
       .filter((line) => PAYABLE.has(line.status) && dueOnOrBefore(line.due_date, today))
       .sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
+
+    // A replacement bank account may have been verified since the client's last visit.
+    if (due.length > 0 && enrollment.pending_replace_setup_intent_id) {
+      try {
+        await completePendingAutopayReplace(enrollment.venue_id, enrollment.client_id);
+        const { data: fresh, error } = await admin
+          .from("payment_autopay_enrollments")
+          .select(ENROLLMENT_COLUMNS)
+          .eq("id", enrollment.id)
+          .eq("status", "active")
+          .maybeSingle<EnrollmentRow>();
+        if (error || !fresh) {
+          result.skipped += 1;
+          continue;
+        }
+        enrollment = fresh;
+      } catch (err) {
+        console.error("[autopay] replacement check failed", enrollment.id, err instanceof Error ? err.message : err);
+        result.skipped += 1;
+        continue;
+      }
+    }
 
     for (const line of due) {
       const outcome = await chargeOneLine({

@@ -18,6 +18,10 @@ import { paymentMilestoneDescription } from "@/lib/payments/starters";
 import type { PaymentObligationKind } from "@/lib/payments/types";
 import { resolvePrintBrandInk } from "@/lib/collateral/print-brand";
 import type { Venue } from "@/lib/venue/types";
+import {
+  paymentInstructionsForCheckoutState,
+  venueOnlinePaymentsReady,
+} from "@/lib/invoices/online-payment-instructions";
 
 export type InvoicePrintMilestone = {
   label: string;
@@ -110,13 +114,16 @@ export function InvoicePrintDocument({
   // Guided setup writes `${package} — booking commitment` into invoice.notes for
   // internal recovery — that is system metadata, not payment instructions or a
   // venue-authored customer note. Never present it twice (or at all) as either.
-  const resolvedPaymentInstructions = customerFacingPaymentInstructions({
-    scheduleNotes: isSystemBookingCommitmentNote(paymentInstructions)
-      ? null
-      : paymentInstructions,
-    invoiceNotes: invoice.notes,
-    venuePaymentInstructions,
-  });
+  const resolvedPaymentInstructions = paymentInstructionsForCheckoutState(
+    customerFacingPaymentInstructions({
+      scheduleNotes: isSystemBookingCommitmentNote(paymentInstructions)
+        ? null
+        : paymentInstructions,
+      invoiceNotes: invoice.notes,
+      venuePaymentInstructions,
+    }),
+    venueOnlinePaymentsReady(venue),
+  );
   const venueAuthoredNote = customerFacingVenueNote({
     invoiceNotes: invoice.notes,
     paymentInstructions: resolvedPaymentInstructions,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { PageHeader } from "@/components/shell/module-placeholder";
+import { ReportHeader } from "@/components/reporting/report-header";
 import { SavedReportList } from "@/components/reporting/saved-report-list";
 import { getSavedReports } from "@/lib/saved-reports/service";
 
@@ -12,9 +12,9 @@ export default async function SavedReportsPage() {
   const reports = await getSavedReports();
   return (
     <div className="htc-hospitality-page space-y-6">
-      <PageHeader
-        title="Saved Reports"
-        description="Reports you've saved so you can quickly return to them, or have them delivered to you. Hello to Cheers starters point at Sales, Bookings, Revenue, and Events."
+      <ReportHeader
+        title="Saved"
+        description="Reports you've saved so you can reopen them quickly or have them delivered. Starters for Sales, Bookings, Revenue, and Events are ready to open."
       />
       <SavedReportList reports={reports} />
     </div>

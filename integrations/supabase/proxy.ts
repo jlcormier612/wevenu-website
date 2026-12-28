@@ -86,6 +86,7 @@ export const PUBLIC_PATHS = [
   "/api/communication/scheduled",    // Scheduled Sends cron (vercel.json) - CRON_SECRET-guarded, not session-guarded
   "/api/automation/process",         // Automation engine cron (vercel.json) - CRON_SECRET-guarded, not session-guarded
   "/api/quickbooks/sync/process",    // QuickBooks sync queue cron (vercel.json) - CRON_SECRET-guarded, not session-guarded
+  "/api/internal/payments/autopay/process", // Phase 3 due-date autopay cron - CRON_SECRET-guarded, not session-guarded
   "/api/quickbooks/callback",        // Intuit OAuth redirect — must return 302 from the route (not middleware HTML login). Session still verified inside the handler.
   "/api/google-calendar/sync/process", // Google Calendar Wave A sync queue cron - CRON_SECRET-guarded
   "/api/google-calendar/callback",     // Google OAuth redirect — 302; session verified inside handler.

@@ -45,10 +45,10 @@ describe("Event Order client agreement", () => {
     const view = read("components/portal/event-order-view.tsx");
     assert.match(view, /event-order-accept-panel/);
     assert.match(view, /Accept Event Order/);
-    assert.match(view, /Sharing means your venue sent this for review/);
+    assert.match(view, /Sharing means your venue sent this delivery list for review/);
   });
 
-  it("commercial checklist treats clientAgreedAt as Agreed, not finalize/share alone", () => {
+  it("commercial checklist treats clientAgreedAt as Confirmed, not finalize/share alone", () => {
     const sharedOnly = buildCommercialProgressSteps({
       showInventory: true,
       eventInventory: null,
@@ -59,7 +59,7 @@ describe("Event Order client agreement", () => {
       linkedScheduleId: null,
     });
     assert.equal(sharedOnly.find((s) => s.id === "order_agreed")?.state, "current");
-    assert.equal(sharedOnly.find((s) => s.id === "order_agreed")?.label, "Agreed");
+    assert.equal(sharedOnly.find((s) => s.id === "order_agreed")?.label, "Confirmed");
 
     const agreed = buildCommercialProgressSteps({
       showInventory: true,

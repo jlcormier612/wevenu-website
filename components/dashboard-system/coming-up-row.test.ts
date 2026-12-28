@@ -6,9 +6,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
+import { readPage } from "@/lib/test/read-page";
 
 const row = readFileSync(resolve("components/dashboard-system/coming-up-row.tsx"), "utf8");
-const page = readFileSync(resolve("app/(app)/dashboard/page.tsx"), "utf8");
+const page = readPage("app/(app)/dashboard/page.tsx");
 const focus = readFileSync(resolve("components/dashboard-system/focus-attention-row.tsx"), "utf8");
 
 describe("ComingUpRow interaction affordances", () => {

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { FEATURES_SHOWROOM } from "@/lib/marketing/features-showroom";
 import { PRODUCT_PAGE } from "@/lib/marketing/product-page";
 import { GETTING_STARTED_PAGE } from "@/lib/marketing/getting-started-page";
@@ -33,7 +32,7 @@ describe("private conversation marketing copy (gated tip)", () => {
       "Everyone stays informed, while personal conversations stay personal.",
     );
     const opening = readFileSync(
-      resolve("components/marketing/product-opening.tsx"),
+      new URL("../../components/marketing/product-opening.tsx", import.meta.url),
       "utf8",
     );
     assert.match(opening, /p\.communications\.headline/);

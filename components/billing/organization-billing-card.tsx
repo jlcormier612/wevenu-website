@@ -190,9 +190,7 @@ export function OrganizationBillingCard() {
 
         {data.pendingAdjustments && data.pendingAdjustments.length > 0 ? (
           <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            {data.pendingAdjustments.length} pending billing adjustment
-            {data.pendingAdjustments.length === 1 ? "" : "s"} for the next
-            renewal — no mid-cycle charge.
+            {`${data.pendingAdjustments.length} pending billing adjustment${data.pendingAdjustments.length === 1 ? "" : "s"} for the next renewal — no mid-cycle charge.`}
           </div>
         ) : null}
 

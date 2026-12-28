@@ -36,7 +36,7 @@ describe("Color Distribution Phase 9 — Setup Hub + Settings directory", () => 
     assert.match(settings, /htc-settings-directory-icon/);
     assert.match(settings, /htc-settings-directory-card/);
     assert.match(settings, /htc-record-link text-sm font-medium/);
-    assert.equal((settings.match(/href:\s*"\/settings\//g) ?? []).length, 6);
+    assert.equal((settings.match(/href:\s*"\/settings\//g) ?? []).length, 8);
     assert.match(settings, /htc-hospitality-heading htc-hospitality-intro-accent/);
     assert.doesNotMatch(settings, /className="htc-hospitality-intro"/);
     assert.doesNotMatch(settings, /F3F0E9/);

@@ -109,8 +109,7 @@ export function FloorPlanSetupPackagePanel({
       {!open ? (
         setups.length > 0 ? (
           <p className="text-xs text-muted-foreground" data-testid="floor-plan-setup-package-summary">
-            {setups.length} required setup{setups.length === 1 ? "" : "s"} configured. Open the organizer to
-            review or edit.
+            {`${setups.length} required setup${setups.length === 1 ? "" : "s"} configured. Open the organizer to review or edit.`}
           </p>
         ) : null
       ) : (

@@ -17,7 +17,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { claimRecord, claimUnresolvedRecord, countInFlightClaims, releaseClaim, releaseStaleClaims } from "@/lib/migration/repository";
+import { claimRecord, claimUnresolvedRecord, countInFlightClaims, inFileOrder, releaseClaim, releaseStaleClaims } from "@/lib/migration/repository";
 
 type FakeRow = Record<string, unknown> & { id: string };
 
@@ -244,5 +244,21 @@ describe("claimUnresolvedRecord — retry of durable needs_review / conflict", (
     const rows = [makeRow({ id: "rec-1", status: "needs_review", claimed_at: new Date().toISOString(), claimed_by: "user-A" })];
     const client = mockClientFor(rows);
     assert.equal(await claimUnresolvedRecord(client, "rec-1", "user-B"), null);
+  });
+});
+
+describe("inFileOrder", () => {
+  it("puts rows from one upload back in the order they were in the file", () => {
+    const at = "2026-12-27T00:00:00Z";
+    const rows = ["row 10", "row 2", null, "row 1"].map((sourceRowRef) => ({ createdAt: at, sourceRowRef }));
+    assert.deepEqual(inFileOrder(rows).map((r) => r.sourceRowRef), ["row 1", "row 2", "row 10", null]);
+  });
+
+  it("keeps an earlier upload ahead of a later one", () => {
+    const rows = [
+      { createdAt: "2026-12-27T00:05:00Z", sourceRowRef: "row 1" },
+      { createdAt: "2026-12-27T00:00:00Z", sourceRowRef: "row 9" },
+    ];
+    assert.deepEqual(inFileOrder(rows).map((r) => r.sourceRowRef), ["row 9", "row 1"]);
   });
 });

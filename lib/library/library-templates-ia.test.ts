@@ -54,7 +54,8 @@ describe("Library dependency guidance — source + direct links + how used", () 
   });
 
   it("Event Order Templates link Offerings Catalog and explain selection", () => {
-    const src = readFileSync(resolve("app/(app)/library/event-order-templates/page.tsx"), "utf8");
+    const src = readFileSync(resolve("app/(app)/library/event-order-templates/page.tsx"), "utf8")
+    + readFileSync(resolve("components/event-order-templates/event-order-template-list.tsx"), "utf8");
     assert.match(src, /LibraryDependencyNote/);
     assert.match(src, /href: "\/library\/offerings"/);
     assert.match(src, /Open Offerings Catalog/);
@@ -87,8 +88,7 @@ describe("Library dependency guidance — source + direct links + how used", () 
 
   it("Floor Plan Templates link Available Inventory and Availability spaces", () => {
     const src = readFileSync(resolve("app/(app)/library/floor-plan-templates/page.tsx"), "utf8");
-    assert.match(src, /href: "\/library\/inventory"/);
-    assert.match(src, /Manage Available Inventory/);
+    assert.match(src, /href: "\/library\/inventory", label: "Available Inventory"/);
     assert.match(src, /href: "\/settings\/availability"/);
     assert.match(src, /Manage Spaces/);
   });
@@ -105,11 +105,11 @@ describe("Library dependency guidance — source + direct links + how used", () 
 
   it("Offerings and Inventory catalogs reverse-link consumers without Use Template", () => {
     const offerings = readFileSync(resolve("components/offerings/offerings-page-client.tsx"), "utf8");
-    assert.match(offerings, /Open Event Order Templates/);
+    assert.match(offerings, /label: "Event Order Templates"/);
     assert.doesNotMatch(offerings, /Open Choices Templates/);
     assert.doesNotMatch(offerings, /Use Template/);
     const inventory = readFileSync(resolve("app/(app)/library/inventory/page.tsx"), "utf8");
-    assert.match(inventory, /Open Floor Plan Templates/);
+    assert.match(inventory, /label: "Floor Plan Templates"/);
     assert.match(inventory, /Saved starting lists/);
     assert.doesNotMatch(inventory, /Use Template/);
     const inventorySection = readFileSync(resolve("components/inventory/inventory-library-section.tsx"), "utf8");
@@ -118,14 +118,14 @@ describe("Library dependency guidance — source + direct links + how used", () 
 
   it("Contract / Planning / Message / Packages do not invent false catalog links", () => {
     const contracts = readFileSync(resolve("app/(app)/library/contracts/page.tsx"), "utf8");
-    assert.match(contracts, /no separate catalog/);
+    assert.doesNotMatch(contracts, /LibraryDependencyNote/);
     assert.doesNotMatch(contracts, /Manage Offerings/);
     const playbooks = readFileSync(resolve("app/(app)/library/playbooks/page.tsx"), "utf8");
     assert.match(playbooks, /no separate catalog/);
     const messages = readFileSync(resolve("app/(app)/communication/templates/page.tsx"), "utf8");
-    assert.match(messages, /no separate catalog/);
+    assert.doesNotMatch(messages, /LibraryDependencyNote/);
     const packages = readFileSync(resolve("app/(app)/packages/page.tsx"), "utf8");
-    assert.match(packages, /not selected from the choices catalog/);
+    assert.doesNotMatch(packages, /LibraryDependencyNote/);
   });
 
   it("LibraryDependencyNote supports action + detail", () => {

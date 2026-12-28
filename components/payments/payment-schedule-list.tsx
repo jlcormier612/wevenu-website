@@ -142,7 +142,7 @@ export function PaymentScheduleList({
                     <p className="text-xs text-muted-foreground">
                       {paymentScheduleListSecondaryLine(s)}
                     </p>
-                    {paymentAttentionReasons(s)
+                    {s.scheduleStatus !== "voided" && paymentAttentionReasons(s)
                       .filter((reason) => !reason.includes("overdue"))
                       .map((reason) => (
                       <p key={reason} className="text-xs font-medium text-destructive mt-0.5">
@@ -153,9 +153,15 @@ export function PaymentScheduleList({
                   <TableCell className="text-sm font-medium">{formatMoney(s.totalAmount)}</TableCell>
                   <TableCell className="text-sm text-success font-medium">{formatMoney(s.totalPaid)}</TableCell>
                   <TableCell className={`text-sm font-medium ${s.balance > 0 ? "text-foreground" : "text-success"}`}>
-                    {s.balance > 0 ? formatMoney(s.balance) : "—"}
+                    {s.overpaid > 0.009
+                      ? `Overpaid ${formatMoney(s.overpaid)}`
+                      : s.balance > 0 ? formatMoney(s.balance) : "—"}
                   </TableCell>
-                  <TableCell><ScheduleStatusBadge status={s.scheduleStatus} /></TableCell>
+                  <TableCell>
+                    {s.overpaid > 0.009
+                      ? <span className="text-sm font-medium text-heading">Overpaid</span>
+                      : <ScheduleStatusBadge status={s.scheduleStatus} />}
+                  </TableCell>
                   <TableCell>
                     <Button variant="ghost" size="sm" render={<Link href={`/payments/${s.id}`} />}>View →</Button>
                   </TableCell>
