@@ -103,6 +103,7 @@ describe("contract prices use thousands separators", () => {
     assert.doesNotMatch(text, /\$\d{4,}/);
     const builder = readFileSync(resolve("components/contracts/contract-builder.tsx"), "utf8");
     assert.match(builder, /Agreed total \{contractMoney\(selectionSummary\.totalAmount\)\}/);
-    assert.doesNotMatch(builder, /selectionSummary\.\w+!?\.toFixed/);
+    assert.match(builder, /Package \{contractMoney\(selectionSummary\.packageAmount \?\? selectionSummary\.totalAmount\)\}/);
+    assert.doesNotMatch(builder, /toFixed\(2\)/);
   });
 });
