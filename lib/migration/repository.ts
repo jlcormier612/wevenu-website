@@ -129,7 +129,7 @@ export async function listRecords(
 ): Promise<MigrationRecord[]> {
   // Page through the full session — a single .limit(5000) previously dropped
   // trailing rows and could leave dedupe/commit/accounting incomplete.
-  return fetchAllPages(async (from, to) => {
+  const records = await fetchAllPages(async (from, to) => {
     let q = client.from("migration_records").select("*").eq("session_id", sessionId);
     if (status) q = q.eq("status", status);
     const { data, error } = await q
@@ -138,6 +138,21 @@ export async function listRecords(
       .range(from, to);
     if (error) throw error;
     return ((data ?? []) as Record<string, unknown>[]).map(mapRecord);
+  });
+  return inFileOrder(records);
+}
+
+/**
+ * Rows from one upload share a created_at, so the database returns them in no
+ * particular order. The first row in the file has to come first: it is the one
+ * kept when two rows match, and the one that gets a contested tour time.
+ */
+export function inFileOrder<T extends Pick<MigrationRecord, "createdAt" | "sourceRowRef">>(records: T[]): T[] {
+  const row = (r: T) => Number(r.sourceRowRef?.match(/\d+/)?.[0] ?? Infinity);
+  return [...records].sort((a, b) => {
+    if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+    const [ra, rb] = [row(a), row(b)];
+    return ra === rb ? 0 : ra - rb;
   });
 }
 

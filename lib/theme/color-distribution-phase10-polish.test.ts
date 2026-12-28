@@ -38,7 +38,10 @@ describe("Phase 10 polish — Documents mobile rows", () => {
   });
 
   it("does not invent tinted row backgrounds or new accent colors", () => {
-    assert.doesNotMatch(card, /htc-eucalyptus|htc-linen|bg-\[#|from-purple|blush/);
+    const row = card.slice(card.indexOf("className=\"group flex"), card.indexOf("data-htc-doc-row=\"workspace\""));
+    assert.match(row, /bg-card/);
+    assert.doesNotMatch(row, /htc-eucalyptus|htc-linen/);
+    assert.doesNotMatch(card, /htc-linen|bg-\[#|from-purple|blush/);
   });
 });
 

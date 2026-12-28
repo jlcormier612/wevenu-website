@@ -136,6 +136,6 @@ describe("lead workspace polish", () => {
     assert.match(staff, /__unassigned__/);
     assert.match(staff, /onSave\(next\.trim\(\) \|\| null\)/);
     assert.match(staff, /assignmentActionLabel/);
-    assert.match(actionLabel, /Edit\/Save Assignment/);
+    assert.match(actionLabel, /return "Save Assignment"/);
   });
 });

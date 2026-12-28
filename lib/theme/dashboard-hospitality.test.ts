@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
+import { readPage } from "@/lib/test/read-page";
 
 function read(rel: string) {
   return readFileSync(resolve(rel), "utf8");
@@ -13,7 +14,7 @@ function read(rel: string) {
 
 describe("Dashboard hospitality light mode", () => {
   const css = read("app/globals.css");
-  const page = read("app/(app)/dashboard/page.tsx");
+  const page = readPage("app/(app)/dashboard/page.tsx");
   const shell = read("components/dashboard-system/dashboard-card-shell.tsx");
   const attention = read("components/dashboard-system/attention-list.tsx");
   const focusRow = read("components/dashboard-system/focus-attention-row.tsx");

@@ -97,23 +97,23 @@ describe("facebook card renders from the derived state", () => {
     assert.equal(greens.length, 1, "success is the only green badge and belongs to isDelivering");
   });
 
-  it("shows Action needed instead of green when a Page is bound with zero enabled forms", () => {
-    assert.match(source, /\{needsForms && <Badge variant="warning">Action needed<\/Badge>\}/);
+  it("shows Setup incomplete instead of green when a Page is bound with zero enabled forms", () => {
+    assert.match(source, /\{needsForms && <Badge variant="warning">Setup incomplete<\/Badge>\}/);
     assert.match(source, /const needsForms = uiState === "needs_forms"/);
   });
 
   it("states plainly that leads will not arrive until a form is chosen", () => {
-    assert.match(source, /no Lead Ads forms are connected yet/);
-    assert.match(source, /Leads will not arrive until you choose at least one form/);
+    assert.match(source, /One more step!/);
+    assert.match(source, /needsForms \|\| needsPageSelection\s*\? "Choose the lead forms you'd like to connect so new inquiries can start arriving/);
   });
 
-  it("gives the venue a direct control from Action needed into form selection", () => {
+  it("gives the venue a direct control from Setup incomplete into form selection", () => {
     assert.match(source, /onClick=\{\(\) => setShowPicker\(true\)\}>\s*Choose Lead Ads forms/);
     assert.match(source, /initialStep=\{connection\?\.pageId \? "form" : "page"\}/);
   });
 
   it("explains the zero-forms-on-Page case rather than implying setup is done", () => {
-    assert.match(source, /No Lead Ads forms were found for this Page yet/);
+    assert.match(source, /Don&apos;t have any lead forms yet\?/);
   });
 
   it("does not offer a separate Instagram connection", () => {

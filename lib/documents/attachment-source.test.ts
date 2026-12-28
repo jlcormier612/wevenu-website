@@ -142,8 +142,8 @@ describe("inline attachment fields — documents lead", () => {
       it("keeps its existing upload and registration behavior", () => {
         assert.match(src, /fileRef\.current\?\.click\(\)/);
         assert.match(src, /type="file" accept=\{ACCEPT\}/);
-        assert.match(src, /storage\.from\("documents"\)/);
-        assert.match(src, /remove\(\[storagePath\]\)/);
+        assert.match(src, /uploadFileToStorage\(\{\s*bucket: "documents"/);
+        assert.match(src, /removeStoragePaths\("documents", \[storagePath\]\)/);
       });
 
       it("still selects an existing document without re-uploading it", () => {

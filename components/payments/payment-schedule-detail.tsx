@@ -369,8 +369,7 @@ function RefundForm({
       </div>
       {valid && feeBack > 0 && (
         <p className="text-xs text-foreground" data-testid="refund-fee-note">
-          The client also gets back {formatMoney(feeBack)} of the {item.methodFeeKind === "venmo_zelle" ? "Venmo / Zelle" : "card"} fee
-          {returned.feeTax > 0 ? " and its tax" : ""}, for {formatMoney(parsed + feeBack)} in total.
+          {`The client also gets back ${formatMoney(feeBack)} of the ${item.methodFeeKind === "venmo_zelle" ? "Venmo / Zelle" : "card"} fee${returned.feeTax > 0 ? " and its tax" : ""}, for ${formatMoney(parsed + feeBack)} in total.`}
         </p>
       )}
       <div className="flex items-center justify-end gap-2">

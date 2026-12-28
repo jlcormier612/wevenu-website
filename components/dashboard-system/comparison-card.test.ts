@@ -8,7 +8,7 @@ describe("ComparisonCard equal KPI dimensions", () => {
     const src = readFileSync(resolve("components/dashboard-system/comparison-card.tsx"), "utf8");
     assert.match(src, /auto-rows-fr/);
     assert.match(src, /items-stretch/);
-    assert.match(src, /className="h-full/);
+    assert.match(src, /htc-report-kpi sm:h-full/);
     assert.match(src, /mt-auto/);
   });
 });

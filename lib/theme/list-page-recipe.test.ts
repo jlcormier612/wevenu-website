@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
+import { readPage } from "@/lib/test/read-page";
+
 const read = (rel: string) => readFileSync(resolve(rel), "utf8");
 
 describe("List-page recipe — shared primitives", () => {
@@ -79,7 +81,7 @@ describe("List-page recipe — priority pages", () => {
       "components/public-forms/public-forms-page-client.tsx",
       "components/qr-campaigns/qr-campaigns-page-client.tsx",
     ]) {
-      const src = read(page);
+      const src = readPage(page);
       assert.match(src, /htc-hospitality-heading htc-hospitality-intro-accent/, page);
     }
   });
@@ -304,7 +306,7 @@ describe("List-page recipe — priority pages", () => {
     assert.match(spacePrefs, /htc-surface-summary/);
     assert.doesNotMatch(spacePrefs, /htc-surface-operational/);
     assert.match(eventBadge, /htc-badge-active/);
-    assert.match(leadBadge, /status === "booked" \? "htc-badge-active"/);
+    assert.match(leadBadge, /EUCALYPTUS_STATUSES = new Set<LeadStatus>\(\[[^\]]*"booked"[\s\S]*EUCALYPTUS_STATUSES\.has\(status\) \? "htc-badge-active"/);
     assert.match(read("components/ui/tabs.tsx"), /bg-card/);
   });
 });

@@ -1347,6 +1347,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
               initialTasks={lead.tasks}
               staffOptions={staffOptions}
               defaultAssigneeId={currentStaffId}
+              venueTimezone={venueTimezone}
             />
           </RelationshipTabShell>
         </TabsContent>

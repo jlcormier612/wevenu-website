@@ -66,11 +66,11 @@ describe("event setup state", () => {
     assert.match(panel, /overviewSetupSteps/);
     const detail = readFileSync(resolve("components/events/event-detail.tsx"), "utf8");
     const vendors = detail.indexOf('value="vendors"');
-    const inventory = detail.indexOf('value="inventory"');
-    const eventOrder = detail.indexOf('value="event-order"');
-    const questionnaires = detail.indexOf('value="questionnaires"');
     const documents = detail.indexOf('value="documents"');
-    assert.ok(vendors < inventory && inventory < eventOrder && eventOrder < questionnaires && questionnaires < documents);
+    assert.ok(vendors > 0 && vendors < documents);
+    for (const section of ["inventory", "event-order", "questionnaires"]) {
+      assert.match(detail, new RegExp(`openWorkspaceSection\\("${section}"\\)`), `${section} opens from its Overview card`);
+    }
   });
 
   it("set up and skip are explicit and do not invent module records", () => {

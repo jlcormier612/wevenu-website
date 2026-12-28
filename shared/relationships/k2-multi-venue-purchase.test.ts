@@ -432,7 +432,8 @@ describe("K2 provisioning, activation, webhook, and schema", () => {
 
   it("P success lookup is session-specific", () => {
     assert.match(bySession, /\.eq\("stripe_checkout_session_id", sessionId\)/);
-    assert.doesNotMatch(bySession, /owner_email/);
+    // The email only pre-fills the login that follows; it never picks the purchase.
+    assert.doesNotMatch(bySession, /\.eq\("owner_email"/);
     assert.doesNotMatch(bySession, /customerEmail/);
   });
 

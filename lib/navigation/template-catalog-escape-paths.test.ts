@@ -38,19 +38,19 @@ describe("ContractBuilder create-mode render stability", () => {
 
 describe("Template/catalog collection escape paths", () => {
   it("provides CollectionBackLink for Available Inventory editors", () => {
-    const src = readFileSync(resolve("components/inventory/inventory-item-form.tsx"), "utf8");
-    assert.match(src, /CollectionBackLink/);
-    assert.match(src, /href="\/library\/inventory"/);
-    assert.match(src, /label="Available Inventory"/);
-    assert.match(src, /confirmLeave/);
+    for (const page of ["new/page.tsx", "[id]/edit/page.tsx"]) {
+      const src = readFileSync(resolve("app/(app)/library/inventory", page), "utf8");
+      assert.match(src, /<CollectionBackLink href="\/library\/inventory" label="Inventory" \/>/, page);
+    }
+    assert.match(readFileSync(resolve("components/inventory/inventory-item-form.tsx"), "utf8"), /confirmLeave/);
   });
 
   it("provides CollectionBackLink for Packages editors", () => {
-    const src = readFileSync(resolve("components/packages/package-form.tsx"), "utf8");
-    assert.match(src, /CollectionBackLink/);
-    assert.match(src, /href="\/packages"/);
-    assert.match(src, /label="Packages"/);
-    assert.match(src, /confirmLeave/);
+    for (const page of ["new/page.tsx", "[id]/page.tsx"]) {
+      const src = readFileSync(resolve("app/(app)/packages", page), "utf8");
+      assert.match(src, /<CollectionBackLink href="\/packages" label="Packages" \/>/, page);
+    }
+    assert.match(readFileSync(resolve("components/packages/package-form.tsx"), "utf8"), /confirmLeave/);
   });
 
   it("keeps Event Order Template detail back to its collection", () => {
@@ -67,8 +67,7 @@ describe("Template/catalog collection escape paths", () => {
       resolve("components/event-inventory/inventory-template-detail.tsx"),
       "utf8",
     );
-    assert.match(src, /backHref="\/library\/inventory-templates"/);
-    assert.match(src, /backLabel="Inventory Templates"/);
+    assert.match(src, /<CollectionBackLink href="\/library\/inventory-templates" label="Inventory Templates" \/>/);
   });
 
   it("names Offerings escape inside the offering editor sheet", () => {

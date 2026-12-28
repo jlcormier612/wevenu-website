@@ -54,12 +54,12 @@ begin
     (v_venue_b, v_other, 'Spaces Other Venue', 'UTC', 'single');
 
   insert into public.venue_staff (
-    venue_id, user_id, full_name, email, role, is_owner, accepted_at, is_active, invite_token
+    venue_id, user_id, full_name, email, role, is_owner, access_title, title_basis, accepted_at, is_active, invite_token
   ) values
     (v_venue, v_owner, 'Owner', 'spaces-owner-' || v_owner::text || '@example.test',
-     'owner', true, now(), true, null),
+     'owner', true, 'administrator', 'administrator', now(), true, null),
     (v_venue_b, v_other, 'Other', 'spaces-other-' || v_other::text || '@example.test',
-     'owner', true, now(), true, null);
+     'owner', true, 'administrator', 'administrator', now(), true, null);
 
   insert into public.venue_spaces (id, venue_id, name, is_active, permitted_uses, sort_order)
   values

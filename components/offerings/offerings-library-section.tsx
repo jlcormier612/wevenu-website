@@ -359,7 +359,7 @@ export const OfferingsLibrarySection = React.forwardRef<
                               <Badge className="htc-badge-active">Option group</Badge>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                              Option group under {parentName} · {memberCount} item{memberCount === 1 ? "" : "s"} the couple can pick from
+                              {`Option group under ${parentName} · ${memberCount} item${memberCount === 1 ? "" : "s"} the couple can pick from`}
                             </p>
                           </div>
                           <div className="flex flex-wrap gap-2">

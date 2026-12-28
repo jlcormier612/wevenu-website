@@ -1,5 +1,6 @@
 /**
- * Booked-event: Booking card stretches to match combined staffing column height.
+ * Booked-event: the Booking card and the staffing column sit side by side, each
+ * only as tall as its own content.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -8,25 +9,23 @@ import { describe, it } from "node:test";
 
 const detail = readFileSync(resolve("components/events/event-detail.tsx"), "utf8");
 
-describe("booking + staffing column equal height", () => {
-  it("parent grid uses stretch alignment at desktop widths", () => {
+describe("booking + staffing column layout", () => {
+  it("the two columns line up at the top at desktop widths", () => {
     const region = detail.slice(
       detail.indexOf('data-testid="client-booking-staff-region"'),
       detail.indexOf("{/* ── Tabs"),
     );
-    assert.match(region, /items-stretch/);
-    assert.doesNotMatch(region, /items-start/);
+    assert.match(region, /className="grid items-start gap-3/);
     assert.match(region, /lg:grid-cols-\[minmax\(0,1\.45fr\)_minmax\(0,1fr\)\]/);
     assert.match(region, /data-testid="client-staffing-column"/);
   });
 
-  it("booking card stretches to fill the shared row height", () => {
+  it("booking card is as tall as its content, with no fixed height", () => {
     const start = detail.indexOf("function EventHeroCard");
     const end = detail.indexOf("// ---- Coming Soon", start);
     const hero = detail.slice(start, end);
     assert.match(hero, /data-testid="event-booking-summary"/);
-    assert.match(hero, /h-full/);
-    assert.match(hero, /flex h-full flex-col/);
+    assert.match(hero, /self-start/);
     // No JS measurement / hardcoded pixel heights.
     assert.doesNotMatch(hero, /offsetHeight|getBoundingClientRect|style=\{\{[^}]*height/);
     assert.doesNotMatch(hero, /min-h-\[|h-\[\d/);
@@ -56,10 +55,10 @@ describe("booking + staffing column equal height", () => {
     const end = detail.indexOf("// ---- Coming Soon", start);
     const hero = detail.slice(start, end);
     assert.match(hero, /formatEventDateRange/);
-    assert.match(hero, /EventStatusBadge/);
     assert.match(hero, /multiDay \? "Overall booking window" : "Time"/);
-    assert.match(hero, /<dt[^>]*>Guests<\/dt>/);
-    assert.match(hero, /<dt[^>]*>Spaces<\/dt>/);
+    assert.match(hero, /<dt[^>]*>Estimated guests<\/dt>/);
+    assert.match(hero, /<dt[^>]*>Final guest count<\/dt>/);
+    assert.match(hero, /<h3[^>]*>Spaces<\/h3>/);
     assert.match(detail, /StaffAssignmentField/);
     assert.match(detail, /label="Event owner"/);
     assert.doesNotMatch(detail, /EventTeamSection/);

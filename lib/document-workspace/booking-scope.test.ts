@@ -12,6 +12,7 @@ import {
   applyQuestionnaireWorkspaceNames,
   questionnaireWorkspaceDocumentName,
 } from "@/lib/document-workspace/questionnaire-names";
+import { readPage } from "@/lib/test/read-page";
 
 const root = process.cwd();
 const bookingMigration = readFileSync(
@@ -22,7 +23,7 @@ const couplePortalMigration = readFileSync(
   join(root, "supabase/migrations/20261407500000_invoice_display_name_portal.sql"),
   "utf8",
 );
-const clientPage = readFileSync(join(root, "app/(app)/clients/[id]/page.tsx"), "utf8");
+const clientPage = readPage("app/(app)/clients/[id]/page.tsx");
 const documentsPage = readFileSync(join(root, "app/(app)/documents/page.tsx"), "utf8");
 const leadsPage = readFileSync(join(root, "app/(app)/leads/[id]/page.tsx"), "utf8");
 const vendorsPage = readFileSync(join(root, "app/(app)/vendors/[id]/page.tsx"), "utf8");

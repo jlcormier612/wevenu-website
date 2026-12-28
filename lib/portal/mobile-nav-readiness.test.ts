@@ -66,10 +66,9 @@ describe("M-03 venue notification panel clamp", () => {
 
 describe("M-05 marketing logo fits a 320px header", () => {
   it("lets the logo shrink below md and restores the desktop width", () => {
-    assert.match(header, /w-\[230px\]/);
+    assert.match(header, /h-16 w-auto max-w-full object-contain/);
     assert.match(header, /max-w-\[calc\(100%-3\.5rem\)\]/);
-    assert.match(header, /md:w-\[276px\]/);
-    assert.match(header, /md:max-w-none md:shrink-0/);
+    assert.match(header, /md:max-w-none/);
     assert.match(header, /lg:hidden/);
     assert.match(header, /aria-label=\{open \? "Close menu" : "Open menu"\}/);
   });

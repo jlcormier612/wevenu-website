@@ -51,7 +51,7 @@ describe("Color Distribution Phase 10 — Reporting + Documents hospitality", ()
   it("DateRangeControl uses linen filter toolbar; Saved Reports page does not mount it", () => {
     assert.match(dateRange, /htc-hospitality-filter/);
     assert.match(dateRange, /data-htc-phase10="reporting-date-toolbar"/);
-    assert.match(dateRange, /Showing \{label\}/);
+    assert.match(dateRange, /Showing \{activeLabel\}/);
     assert.match(dateRange, /SaveReportButton/);
     assert.doesNotMatch(savedPage, /DateRangeControl/);
   });

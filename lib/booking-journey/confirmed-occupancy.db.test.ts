@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { describe, it, type TestContext } from "node:test";
 
 import { withLocalDbSchemaLockSync } from "@/lib/test/local-db-schema-lock";
+import { localMigrationApplied } from "@/lib/test/apply-local-migrations";
 
 const LOCAL_URL = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -32,7 +33,9 @@ describe("confirmed booking occupancy live writes", () => {
       return;
     }
     withLocalDbSchemaLockSync(() => {
-      const applied = psql(["-f", MIGRATION]);
+      const applied = localMigrationApplied(MIGRATION, LOCAL_URL)
+        ? { status: 0, stdout: "", stderr: "" }
+        : psql(["-f", MIGRATION]);
       assert.equal(applied.status, 0, applied.stderr || applied.stdout);
       const cases = readFileSync(CASES, "utf8");
       const run = psql(["-c", `begin; ${cases}; rollback;`]);

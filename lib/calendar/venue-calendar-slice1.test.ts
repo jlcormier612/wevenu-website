@@ -211,7 +211,7 @@ describe("Calendar Slice 1 — perspectives retired, copy, filters, help", () =>
     }
     assert.equal(off.filter((l) => l === "Hold").length, 1, "Hold appears once");
     assert.doesNotMatch(calendarViewSrc, /Object\.entries\(TYPE_META\)\s*as/);
-    assert.match(calendarViewSrc, /venueCalendarLegendEntries\(\{ tastingEnabled \}\)/);
+    assert.match(sharedSrc, /const legend = venueCalendarLegendEntries\(\)/);
     assert.match(sharedSrc, /Locked taxonomy/);
     assert.match(sharedSrc, /date_hold:\s*\{\s*label:\s*"Hold"/);
   });

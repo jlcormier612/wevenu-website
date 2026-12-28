@@ -16,13 +16,13 @@ const NATURAL_CREAM = "#f7f5f1";
 const BLACK = "#000000";
 
 describe("vendor-selection button contrast", () => {
-  it("shared Button outline/ghost variants set resting text-foreground (no white-on-light inherit)", () => {
+  it("shared Button outline/ghost variants set their own resting text color (no white-on-light inherit)", () => {
     const button = readFileSync(join(ROOT, "components/ui/button.tsx"), "utf8");
     assert.match(
       button,
-      /outline:\s*\n\s*"border-border bg-background text-foreground/,
+      /outline:\s*\n\s*"border-primary\/40 bg-card text-primary [^"]*dark:text-foreground/,
     );
-    assert.match(button, /ghost:\s*\n\s*"text-foreground hover:bg-muted/);
+    assert.match(button, /ghost:\s*\n\s*"text-primary hover:bg-selected [^"]*dark:text-foreground/);
   });
 
   it("SubmitBar uses secondary Back + primary Submit with non-opacity disabled ink", () => {

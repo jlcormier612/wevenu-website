@@ -158,12 +158,11 @@ describe("booked-event summary after the booking transition", () => {
     assert.match(hero, /text-2xl/);
     assert.doesNotMatch(hero, /text-5xl/);
     assert.doesNotMatch(hero, /text-center/);
-    assert.match(hero, /EventStatusBadge/);
     assert.match(hero, /multiDay \? "Overall booking window" : "Time"/);
-    assert.match(hero, /<dt[^>]*>Guests<\/dt>/);
-    assert.match(hero, /<dt[^>]*>Spaces<\/dt>/);
-    assert.match(hero, /sm:grid-cols-2/);
-    assert.match(hero, /lg:grid-cols-3/);
+    assert.match(hero, /<dt[^>]*>Estimated guests<\/dt>/);
+    assert.match(hero, /<dt[^>]*>Final guest count<\/dt>/);
+    assert.match(hero, /<h3[^>]*>Spaces<\/h3>/);
+    assert.match(hero, /sm:grid-cols-3/);
     assert.match(hero, /spaceLine/);
     assert.match(hero, /weekday: "long"/);
     const uses = readFileSync(resolve("lib/venue-spaces/uses.ts"), "utf8");

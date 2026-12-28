@@ -420,7 +420,7 @@ describe("schedule → timeline sync", () => {
 
     const edit = readFileSync(resolve("components/events/event-edit-form.tsx"), "utf8");
     assert.match(edit, /if \(result\.timelineWarning\) toast\.warning\(result\.timelineWarning\)/);
-    assert.match(edit, /if \(!result\.timelineWarning\) toast\.success\("Event updated\."\)/);
+    assert.match(edit, /if \(!result\.timelineWarning && !result\.headcountNotice\) toast\.success\("Event updated\."\)/);
     const create = readFileSync(resolve("components/events/event-form.tsx"), "utf8");
     assert.match(create, /result\.timelineWarning\) toast\.warning\(result\.timelineWarning\)/);
     assert.match(create, /else if \(result\.timelineWarning\)/);

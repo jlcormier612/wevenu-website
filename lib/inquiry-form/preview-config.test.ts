@@ -200,7 +200,7 @@ describe("inquiry form builder preview", () => {
   it("Existing saved public Direct Link and public form path remain unchanged", () => {
     const website = readFileSync(resolve("components/settings/website-forms-section.tsx"), "utf8");
     const publicPage = readFileSync(resolve("app/form/[key]/page.tsx"), "utf8");
-    assert.match(website, /Direct link/);
+    assert.match(website, /Share your inquiry form/);
     assert.match(website, /\$\{appUrl\}\/form\/\$\{embedKey\}/);
     assert.match(publicPage, /getPublicInquiryFormConfig\(key\)/);
     assert.match(publicPage, /<InquiryForm/);

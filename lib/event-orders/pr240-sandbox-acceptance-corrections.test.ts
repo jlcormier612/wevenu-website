@@ -120,7 +120,7 @@ describe("PR #240 sandbox acceptance corrections", () => {
   it("F03: Quick inventory counts only actual changes", () => {
     const ui = read("components/inventory/quick-inventory-setup.tsx");
     assert.match(ui, /quick-inv-review-count/);
-    assert.match(ui, /item\{changed === 1 \? "" : "s"\} updated/);
+    assert.match(ui, /`\$\{changed\} item\$\{changed === 1 \? "" : "s"\} updated`/);
     assert.match(ui, /Your inventory quantities have been saved/);
     assert.match(ui, /changedOnly/);
     const action = read("app/(app)/library/inventory/quick-setup/actions.ts");

@@ -386,7 +386,7 @@ describe("option group terminology", () => {
     assert.match(editor, /placeholder="Option group name"/);
     assert.match(editor, /Enter an option group name/);
     assert.match(library, /Option groups\{managingGroupsFor/);
-    assert.match(library, /Option group under \{parentName\}/);
+    assert.match(library, /`Option group under \$\{parentName\} · /);
     assert.match(library, /No option groups under the selected parents yet/);
     assert.match(panel, /Enter an option group name/);
     assert.match(panel, /The couple picks between these top choices/);

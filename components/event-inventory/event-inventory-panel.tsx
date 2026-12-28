@@ -425,8 +425,7 @@ export function EventInventoryPanel({
           </p>
           {canShare && selectableCount > 0 ? (
             <p className="text-foreground/80" data-testid="inventory-share-selection-ready">
-              {selectableCount} Additional item{selectableCount === 1 ? "" : "s"} marked for couple
-              selection — Share inventory will ask them to choose and submit.
+              {`${selectableCount} Additional item${selectableCount === 1 ? "" : "s"} marked for couple selection — Share inventory will ask them to choose and submit.`}
             </p>
           ) : canShare ? (
             <p data-testid="inventory-share-review-only-hint">

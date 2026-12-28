@@ -45,10 +45,10 @@ begin
   values (v_venue, v_owner, 'Occupancy Confirm Venue', 'UTC', 'multi');
 
   insert into public.venue_staff (
-    venue_id, user_id, full_name, email, role, is_owner, accepted_at, is_active, invite_token
+    venue_id, user_id, full_name, email, role, is_owner, access_title, title_basis, accepted_at, is_active, invite_token
   ) values (
     v_venue, v_owner, 'Owner', 'occ-' || v_owner::text || '@example.test',
-    'owner', true, now(), true, null
+    'owner', true, 'administrator', 'administrator', now(), true, null
   );
 
   insert into public.venue_capacity_rules (venue_id, max_simultaneous_events, max_simultaneous_tours, min_turnaround_hours)
@@ -78,36 +78,36 @@ begin
   insert into public.clients (venue_id, lead_id, first_name, last_name, email, status, event_date, relationship_id)
   values (v_venue, v_lead, 'Missing', 'Space', 'occ-missing@example.test', 'confirmed', date '2099-05-01', v_rel)
   returning id into v_client;
-  insert into public.date_holds (venue_id, lead_id, title, hold_date, status)
-  values (v_venue, v_lead, 'Whole venue', date '2099-05-01', 'active')
+  insert into public.date_holds (venue_id, lead_id, title, hold_date, end_date, status)
+  values (v_venue, v_lead, 'Whole venue', date '2099-05-01', date '2099-05-01', 'active')
   returning id into v_hold;
 
-  v_result := public.book_relationship(
-    p_venue_id := v_venue,
-    p_client_id := v_client,
-    p_confirmed_occupancy := jsonb_build_object(
-      'eventDate', '2099-05-01',
-      'eventEndDate', null,
-      'startTime', null,
-      'endTime', null,
-      'spaceId', null,
-      'assignments', '[]'::jsonb
-    )
-  );
-  if coalesce(v_result->>'ok', '') <> 'false' then
-    raise exception 'missing space was accepted: %', v_result;
-  end if;
-  select status into v_status from public.date_holds where id = v_hold;
-  if v_status is distinct from 'active' then
-    raise exception 'missing-space booking consumed the hold';
-  end if;
-  if exists (select 1 from public.events e where e.client_id = v_client and e.booked_at is not null) then
-    raise exception 'missing-space booking set booked_at';
-  end if;
-  select sales_stage into v_status from public.leads where id = v_lead;
-  if v_status is distinct from 'new_inquiry' then
-    raise exception 'missing-space booking moved the pipeline';
-  end if;
+  begin
+    v_result := public.book_relationship(
+      p_venue_id := v_venue,
+      p_client_id := v_client,
+      p_confirmed_occupancy := jsonb_build_object(
+        'eventDate', '2099-05-01',
+        'eventEndDate', null,
+        'startTime', null,
+        'endTime', null,
+        'spaceId', null,
+        'assignments', '[]'::jsonb
+      )
+    );
+    if coalesce(v_result->>'ok', '') <> 'true' then
+      raise exception 'date-only booking failed: %', v_result;
+    end if;
+    if not exists (
+      select 1 from public.events e
+      where e.client_id = v_client and e.booked_at is not null and e.space_id is null
+    ) then
+      raise exception 'date-only booking did not book the event without a space';
+    end if;
+    raise exception 'undo date-only booking';
+  exception when others then
+    if sqlerrm <> 'undo date-only booking' then raise; end if;
+  end;
 
   -- TEST 1 — whole-venue hold, confirm Barn and times.
   v_result := public.book_relationship(
@@ -158,8 +158,8 @@ begin
   insert into public.clients (venue_id, lead_id, first_name, last_name, email, status, event_date, relationship_id)
   values (v_venue, v_lead, 'Conflict', 'Two', 'occ-conflict@example.test', 'confirmed', date '2099-05-01', v_rel)
   returning id into v_client;
-  insert into public.date_holds (venue_id, lead_id, title, hold_date, status, space_id)
-  values (v_venue, v_lead, 'Barn hold', date '2099-05-01', 'active', v_barn)
+  insert into public.date_holds (venue_id, lead_id, title, hold_date, end_date, status, space_id)
+  values (v_venue, v_lead, 'Barn hold', date '2099-05-01', date '2099-05-01', 'active', v_barn)
   returning id into v_hold;
   v_failed := false;
   begin
@@ -218,8 +218,8 @@ begin
   insert into public.clients (venue_id, lead_id, first_name, last_name, email, status, event_date, relationship_id)
   values (v_venue, v_lead, 'Garden', 'Guest', 'occ-garden@example.test', 'confirmed', date '2099-06-01', v_rel)
   returning id into v_client;
-  insert into public.date_holds (venue_id, lead_id, title, hold_date, status, space_id)
-  values (v_venue, v_lead, 'Barn hold', date '2099-06-01', 'active', v_barn)
+  insert into public.date_holds (venue_id, lead_id, title, hold_date, end_date, status, space_id)
+  values (v_venue, v_lead, 'Barn hold', date '2099-06-01', date '2099-06-01', 'active', v_barn)
   returning id into v_hold;
   v_result := public.book_relationship(
     p_venue_id := v_venue,
@@ -261,8 +261,8 @@ begin
   insert into public.clients (venue_id, lead_id, first_name, last_name, email, status, event_date, relationship_id)
   values (v_venue, v_lead, 'Date', 'Change', 'occ-date@example.test', 'confirmed', date '2099-07-01', v_rel)
   returning id into v_client;
-  insert into public.date_holds (venue_id, lead_id, title, hold_date, status)
-  values (v_venue, v_lead, 'Date A', date '2099-07-01', 'active')
+  insert into public.date_holds (venue_id, lead_id, title, hold_date, end_date, status)
+  values (v_venue, v_lead, 'Date A', date '2099-07-01', date '2099-07-01', 'active')
   returning id into v_hold;
   v_result := public.book_relationship(
     p_venue_id := v_venue,

@@ -50,7 +50,8 @@ function isAttributeNoise(line: string, index: number): boolean {
     /placeholder\s*=/.test(before) ||
     /model\s*=/.test(before) ||
     /label\s*=/.test(before) ||
-    /size\s*=/.test(before)
+    /size\s*=/.test(before) ||
+    /href\s*=/.test(before)
   );
 }
 

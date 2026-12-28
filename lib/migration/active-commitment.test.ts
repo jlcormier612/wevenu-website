@@ -129,6 +129,6 @@ describe("active commitment CSV + Smart Import row bridge", () => {
   it("still refuses orphan payment-only rows", () => {
     const result = genericCsvAdapter.normalizeRow({ amount: "5000" }, "payment");
     assert.equal(result.ok, false);
-    if (!result.ok) assert.match(result.error, /Active commitment/i);
+    if (!result.ok) assert.match(result.error, /Use Booked-event finances/);
   });
 });

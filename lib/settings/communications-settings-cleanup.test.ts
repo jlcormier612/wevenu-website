@@ -135,7 +135,7 @@ describe("Reply / contact copy", () => {
       identitySection,
       /Replies to your messages are routed to your Inbox automatically\./,
     );
-    assert.match(identitySection, /Contact: \{venueEmail\}/);
+    assert.match(identitySection, /Stored contact: \{venueEmail\}/);
     assert.doesNotMatch(identitySection, /when inbound is configured/);
     assert.doesNotMatch(identitySection, /thread matching/);
     assert.doesNotMatch(identitySection, /contact shown as/);

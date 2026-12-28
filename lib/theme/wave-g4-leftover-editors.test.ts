@@ -8,7 +8,7 @@ function read(rel: string) {
 
 function assertBackAboveHeader(src: string, headerNeedle = "<PageHeader") {
   const back = src.indexOf("CollectionBackLink");
-  const header = src.indexOf(headerNeedle);
+  const header = Math.max(src.indexOf(headerNeedle), src.indexOf("client-edit-heading"));
   assert.ok(back >= 0, "CollectionBackLink must exist");
   assert.ok(header > back, "back link must render above page header");
 }
@@ -83,7 +83,7 @@ describe("Wave G4 — leftover new/edit CollectionBackLink + working-card", () =
     const vendorEdit = read("app/(app)/vendors/[id]/edit/page.tsx");
     const eventEdit = read("app/(app)/events/[id]/edit/page.tsx");
 
-    assert.match(leadNew, /CollectionBackLink[\s\S]*href="\/leads"[\s\S]*label="Leads"/);
+    assert.match(leadNew, /CollectionBackLink href=\{isPractice \? "\/setup-hub" : "\/leads"\} label=\{isPractice \? "Setup" : "Leads"\}/);
     assert.match(leadEdit, /CollectionBackLink[\s\S]*href=\{`\/leads\/\$\{lead\.id\}`\}/);
     assert.match(clientNew, /CollectionBackLink[\s\S]*href="\/clients"[\s\S]*label="Clients"/);
     assert.match(clientEdit, /CollectionBackLink[\s\S]*href=\{`\/clients\/\$\{client\.id\}`\}/);

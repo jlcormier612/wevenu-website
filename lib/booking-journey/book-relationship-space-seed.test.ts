@@ -25,7 +25,8 @@ describe("Booking-E1 space preference seeding", () => {
     const seedAt = fn.indexOf("Seed booked-event space authority");
     const returnAt = fn.lastIndexOf("return jsonb_build_object");
     assert.ok(seedAt > 0 && returnAt > seedAt, "seed must run before the function returns");
-    assert.doesNotMatch(book, /lead_event_space_preferences/);
+    // It reads one preference afterwards, for the rehearsal date. It never writes one.
+    assert.deepEqual(book.match(/lead_event_space_preferences"\)\s*\.\w+/g)?.map((m) => m.split(".").pop()), ["select"]);
     assert.doesNotMatch(book, /replaceEventSpaceAssignments/);
   });
 
@@ -60,7 +61,6 @@ describe("Booking-E1 space preference seeding", () => {
 
   it("bookClient remains one RPC", () => {
     const book = read("lib/booking-journey/book-client.ts");
-    assert.doesNotMatch(book, /from\("lead_event_space_preferences"\)/);
     assert.doesNotMatch(book, /from\("event_space_assignments"\)/);
   });
 });

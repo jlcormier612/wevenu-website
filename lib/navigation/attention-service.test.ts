@@ -99,7 +99,7 @@ describe("attention-service fetch shape", () => {
   });
 
   it("does not select contract content for badge rollup", () => {
-    assert.match(src, /id, status, expires_at, created_at, amends_contract_id, title/);
+    assert.match(src, /id, status, expires_at, created_at, amends_contract_id, events\(event_date\)/);
     assert.doesNotMatch(src, /select\("\*"\)/);
     assert.doesNotMatch(src, /content,/);
   });

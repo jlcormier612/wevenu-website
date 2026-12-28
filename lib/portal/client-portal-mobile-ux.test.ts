@@ -123,11 +123,11 @@ describe("8 — HTC logo on dark backgrounds", () => {
   });
 });
 
-describe("9 — Edit/Save Assignment label", () => {
-  it("uses Edit/Save Assignment or Edit/Save compact fallback", () => {
-    assert.equal(assignmentActionLabel("staff"), "Edit/Save Assignment");
-    assert.equal(assignmentActionLabel(null), "Edit/Save Assignment");
-    assert.equal(assignmentActionLabel("staff", { compact: true }), "Edit/Save");
+describe("9 — Save Assignment label", () => {
+  it("uses Save Assignment, or Save where space is tight", () => {
+    assert.equal(assignmentActionLabel("staff"), "Save Assignment");
+    assert.equal(assignmentActionLabel(null), "Save Assignment");
+    assert.equal(assignmentActionLabel("staff", { compact: true }), "Save");
   });
   it("StaffAssignmentField keeps explicit save and nowrap label", () => {
     const field = read("components/team/staff-assignment-field.tsx");

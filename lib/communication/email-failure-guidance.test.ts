@@ -228,7 +228,8 @@ describe("email failure guidance — persistence and display", () => {
     });
     assert.match(reason, /general bounce|temporarily/i);
 
-    const webhook = readFileSync("app/api/messaging/webhook/route.ts", "utf8");
+    const webhook = readFileSync("app/api/messaging/webhook/route.ts", "utf8")
+    + readFileSync("lib/messaging/apply-resend-delivery.ts", "utf8");
     assert.match(webhook, /translateEmailBounceFailure/);
     assert.doesNotMatch(webhook, /Bounced at \$\{/);
 

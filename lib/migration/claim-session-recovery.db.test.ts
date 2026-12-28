@@ -24,14 +24,13 @@ import { describe, it, type TestContext } from "node:test";
 import { addRows, commitSession, runDedupe } from "@/lib/migration/service";
 import * as repo from "@/lib/migration/repository";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { LOCAL_SUPABASE_SERVICE_KEY, localSupabaseUrl } from "@/lib/test/local-supabase";
 
 const LOCAL_DB = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const LOCAL_API = process.env.NEXT_PUBLIC_SUPABASE_URL
-  ?? process.env.SUPABASE_URL
-  ?? "http://127.0.0.1:54321";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-  ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+const LOCAL_API = localSupabaseUrl();
+const SERVICE_KEY = LOCAL_SUPABASE_SERVICE_KEY;
 
 function psql(sql: string): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync("psql", [LOCAL_DB, "-v", "ON_ERROR_STOP=1", "-c", sql], {
@@ -57,7 +56,7 @@ async function seedVenue(
   email: string,
   venueName: string,
 ): Promise<void> {
-  psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+  psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
   const setup = psql(`
     insert into auth.users (
       instance_id, id, aud, role, email, encrypted_password,
@@ -82,7 +81,7 @@ async function seedVenue(
 }
 
 function cleanupVenue(venueId: string, ownerId: string): void {
-  psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+  psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
 }
 
 async function forceStaleClaim(

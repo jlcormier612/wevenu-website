@@ -16,7 +16,8 @@ const eoService = readFileSync(resolve("lib/event-orders/service.ts"), "utf8");
 const invRepo = readFileSync(resolve("lib/event-inventory/repository.ts"), "utf8");
 const eoRepo = readFileSync(resolve("lib/event-orders/repository.ts"), "utf8");
 const prepare = readFileSync(resolve("lib/event-setup/prepare-release.ts"), "utf8");
-const detail = readFileSync(resolve("components/events/event-detail.tsx"), "utf8");
+const detail = readFileSync(resolve("components/events/event-detail.tsx"), "utf8")
+    + readFileSync(resolve("components/event-orders/event-commercial-workflow.tsx"), "utf8");
 
 describe("Inventory + Event Order removed from Setup destinations", () => {
   it("SETUP_EDITOR_STEPS is planning-only (no inventory / event_order)", () => {

@@ -24,19 +24,19 @@ describe("library collection header consistency", () => {
     assert.doesNotMatch(list, /\+ New questionnaire/);
   });
 
-  it("Available Inventory: ← Templates, one New Inventory Item in header, Import secondary, no lower create", () => {
+  it("Available Inventory: ← Library, one Add item in header, Import secondary, no lower create", () => {
     const page = read("app/(app)/library/inventory/page.tsx");
-    assert.match(page, /CollectionBackLink[\s\S]*label="Templates"/);
-    assert.match(page, /PageHeader[\s\S]*\+ New Inventory Item[\s\S]*Import Inventory/);
+    assert.match(page, /CollectionBackLink href="\/library" label="Library"/);
+    assert.match(page, /PageHeader[\s\S]*\+ Add item[\s\S]*Import Inventory/);
     assert.doesNotMatch(page, /Add inventory item/);
     const section = read("components/inventory/inventory-library-section.tsx");
     assert.doesNotMatch(section, /\+ New Inventory Item/);
   });
 
-  it("Offerings / Packages / Brochures / Public Forms / QR: ← Templates + header primary create", () => {
+  it("Offerings / Packages / Brochures / Public Forms / QR: back to the Library + header primary create", () => {
     for (const [pagePath, createLabel] of [
       ["app/(app)/library/offerings/page.tsx", "OfferingsPageClient"],
-      ["app/(app)/packages/page.tsx", "+ New Package"],
+      ["app/(app)/packages/page.tsx", "/packages/new"],
       ["app/(app)/library/brochures/page.tsx", "NewBrochureSheet"],
       ["app/(app)/library/public-forms/page.tsx", "PublicFormsPageClient"],
       ["app/(app)/library/qr-campaigns/page.tsx", "QrCampaignsPageClient"],
@@ -45,14 +45,17 @@ describe("library collection header consistency", () => {
       if (pagePath.includes("offerings") || pagePath.includes("public-forms") || pagePath.includes("qr-campaigns")) {
         assert.match(page, new RegExp(createLabel));
       } else {
-        assert.match(page, /CollectionBackLink[\s\S]*label="Templates"/);
+        const label = pagePath.includes("packages") ? "Library" : "Templates";
+        assert.match(page, new RegExp(`CollectionBackLink href="/library" label="${label}"`));
         assert.match(page, new RegExp(createLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
       }
     }
     const offeringsClient = read("components/offerings/offerings-page-client.tsx");
-    assert.match(offeringsClient, /CollectionBackLink[\s\S]*label="Templates"/);
+    assert.match(offeringsClient, /CollectionBackLink href="\/library" label="Library"/);
     assert.match(offeringsClient, /\+ New Offering/);
-    assert.match(offeringsClient, /headerCreate=\{false\}/);
+    // Inside the page's own header the list supplies the button; otherwise the header does.
+    assert.match(offeringsClient, /embedInStreamingShell = false/);
+    assert.match(offeringsClient, /headerCreate=\{embedInStreamingShell\}/);
 
     const formsClient = read("components/public-forms/public-forms-page-client.tsx");
     assert.match(formsClient, /CollectionBackLink[\s\S]*label="Templates"/);

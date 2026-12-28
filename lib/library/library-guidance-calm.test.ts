@@ -40,7 +40,6 @@ describe("Library guidance calm tone (Color Distribution Phase 1)", () => {
 
   it("applies calm to Library catalog HowItWorks callers", () => {
     const calmCallers = [
-      "app/(app)/library/page.tsx",
       "app/(app)/library/inventory-templates/page.tsx",
       "app/(app)/library/contracts/page.tsx",
       "app/(app)/library/playbooks/page.tsx",

@@ -136,9 +136,9 @@ describe("floor plan Phase 2 wiring seams", () => {
 
   it("client upload stores originals in the documents bucket and PDF derivatives in floor-plans only", () => {
     const src = readFileSync(join(root, "lib/floor-plans/client-background-upload.ts"), "utf8");
-    assert.match(src, /\.from\("documents"\)/);
+    assert.match(src, /bucket: "documents"/);
     assert.match(src, /background-preview\.png/);
-    assert.match(src, /\.from\("floor-plans"\)/);
+    assert.match(src, /bucket: "floor-plans",[\s\S]*?background-preview\.png/);
     assert.match(src, /rasterizePdfPage1/);
     assert.match(src, /pdf\.worker\.min\.mjs/);
     // Derivative must not create a second Document

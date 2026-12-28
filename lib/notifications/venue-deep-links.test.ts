@@ -161,8 +161,8 @@ describe("notification / conversation UX seams", () => {
 
   it("ConversationThread sticks to newest without yanking history readers", () => {
     const src = readFileSync(resolve("components/conversations/conversation-thread.tsx"), "utf8");
-    assert.match(src, /stickToBottomRef/);
-    assert.match(src, /scrollMessagesToBottom/);
+    assert.match(src, /stickToNewestRef/);
+    assert.match(src, /scrollMessagesToNewest/);
     assert.match(src, /useLayoutEffect/);
     assert.doesNotMatch(src, /scrollIntoView\(\{ behavior: "smooth" \}\);\n  \}, \[messages\?\.length\]/);
   });

@@ -21,7 +21,7 @@ describe("staff typography scale", () => {
     const pattern = new RegExp(
       `html:has\\(\\.htc-staff\\) \\[data-slot="${slot}"\\] \\{[^}]*\\}`,
     );
-    const match = globals.match(pattern)?.[0];
+    const match = [...globals.matchAll(new RegExp(pattern, "g"))].map((m) => m[0]).find((rule) => rule.includes("font-size"));
     assert.ok(match, `expected a staff rule for [data-slot="${slot}"]`);
     return match;
   }

@@ -33,9 +33,9 @@ describe("Sales & availability polish 2A", () => {
     // Matches Schedule Tour / relationship Edit (size=sm + h-8 ≈ 34px), not oversized h-11.
     assert.match(staff, /compact \? "h-8 w-\[9\.5rem\]/);
     assert.match(staff, /compact \? "h-8 shrink-0 whitespace-nowrap"/);
-    assert.match(holds, /flex h-8 w-fit/);
+    assert.match(holds, /flex min-h-8 [^"]*sm:w-fit/);
     assert.match(holds, /sm:flex-nowrap/);
-    assert.match(holds, /className="h-8 shrink-0 whitespace-nowrap"/);
+    assert.match(holds, /className="h-8 w-full shrink-0 whitespace-nowrap sm:w-auto"/);
   });
 
   it("expanded hold form spans the Sales & availability row via contents + basis-full", () => {
@@ -62,7 +62,7 @@ describe("Sales & availability polish 2A", () => {
     const placeBlock = holds.slice(placeStart - 220, placeStart + 80);
     assert.match(placeBlock, /data-testid="date-hold-place"/);
     assert.doesNotMatch(placeBlock, /variant="outline"/);
-    assert.match(placeBlock, /h-8 shrink-0 whitespace-nowrap/);
+    assert.match(placeBlock, /h-8 w-full shrink-0 whitespace-nowrap/);
     // Default Button = primary fill (same as StaffAssignmentField save).
     assert.match(staff, /data-testid=\{`\$\{testId\}-save`\}/);
     assert.doesNotMatch(

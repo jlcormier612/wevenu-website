@@ -55,7 +55,7 @@ describe("booking-to-portal simplification", () => {
     assert.match(panel, /inviteLabel="Invite client"/);
     assert.match(
       panel,
-      /Questionnaires use authorized send when staff choose — scheduled or immediate\. Inventory selection and Event Orders are separate workflows found on the Inventory &amp; Event Order card — not part of Setup\./,
+      /Questionnaires use authorized send when staff choose — scheduled or immediate\. Items for this event and Event Orders are separate commercial workflows on the Celebration summary card — not part of Setup\./,
     );
     assert.doesNotMatch(panel, /not an automated schedule/);
     assert.doesNotMatch(panel, /Event Order are commercial workflows on the Inventory/);

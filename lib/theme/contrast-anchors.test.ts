@@ -15,16 +15,12 @@ function read(rel: string) {
 }
 
 describe("theme contrast anchors", () => {
-  it("keeps muted-foreground in the soft 80–86% HTC secondary band (not near-solid)", () => {
+  it("keeps muted-foreground in the soft 82–86% HTC secondary band (not near-solid)", () => {
     const css = read("app/globals.css");
     // Recovery: restore softer secondary copy; spot-fix failing pairs elsewhere.
     assert.match(
       css,
       /--muted-foreground:\s*color-mix\(in oklch, var\(--forest-sage\) 82%, transparent\)/,
-    );
-    assert.match(
-      css,
-      /--muted-foreground:\s*color-mix\(in oklch, var\(--forest-sage\) 80%, transparent\)/,
     );
     assert.match(
       css,
@@ -67,10 +63,11 @@ describe("theme contrast anchors", () => {
     assert.match(frame, /data-auth-brand-frame/);
   });
 
-  it("workspace dark mode remaps warm-gray but defines ws-control dark ink", () => {
+  it("workspace stays light even if a dark class is left behind", () => {
     const css = read("workspace/app/globals.css");
-    assert.match(css, /\.dark\s*\{[\s\S]*--warm-gray:\s*var\(--forest-sage\)/);
-    assert.match(css, /\.dark \.ws-control/);
+    assert.match(css, /\n\.dark \{[^}]*--warm-gray: var\(--htc-canvas\)/);
+    assert.match(css, /\.ws-control \{[^}]*color: var\(--htc-text\)/);
+    assert.doesNotMatch(css, /\.dark \.ws-control/);
     assert.match(css, /\[data-theme-lock="light"\] input/);
   });
 });

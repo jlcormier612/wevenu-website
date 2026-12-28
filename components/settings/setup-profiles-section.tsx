@@ -780,8 +780,7 @@ function CapabilityDefaults({
           <p className="text-sm text-muted-foreground">No vendors in the library yet.</p>
         ) : (
           <p className="text-xs text-muted-foreground">
-            {vendors.length} vendor{vendors.length === 1 ? "" : "s"} in your network are available
-            according to their existing classifications.
+            {`${vendors.length} vendor${vendors.length === 1 ? " in your network is" : "s in your network are"} available according to their existing classifications.`}
           </p>
         )}
       </div>

@@ -36,7 +36,7 @@ describe("Contract full-screen review", () => {
   it("Contract Detail back nav returns to Client Workspace when clientId exists", () => {
     assert.match(
       detail,
-      /backHref=\{contract\.clientId \? `\/clients\/\$\{contract\.clientId\}` : "\/contracts"\}/,
+      /resolveContractBackNavigation\(\{[\s\S]*?clientId: contract\.clientId[\s\S]*?backHref=\{backNav\.href\}/,
     );
     assert.match(detail, /contract\.clientName/);
     assert.doesNotMatch(detail, /backHref="\/contracts"/);

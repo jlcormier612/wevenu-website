@@ -48,11 +48,10 @@ describe("I8 relationship-anchored ConversationThread wiring", () => {
     const event = readFileSync(resolve("components/events/event-detail.tsx"), "utf8");
     assert.match(event, /leadId=\{originatingLeadId\}/);
     assert.match(event, /clientId=\{event\.clientId\}/);
-    // Unambiguous event for Documents comes from relationship context (eventCount === 1),
-    // not an invented earliest-event id from the open booking page.
-    assert.doesNotMatch(
+    // The conversation belongs to the event being viewed, never a guessed one.
+    assert.match(
       event,
-      /RelationshipConversationTab[\s\S]{0,200}eventId=\{event\.id\}/,
+      /<RelationshipConversationTab[\s\S]{0,200}eventId=\{event\.id\}/,
     );
   });
 

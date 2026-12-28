@@ -20,15 +20,16 @@ import { shareExternallyExecutedAgreementWithCouple } from "@/lib/contracts/exte
 import { extractTextFromCommitmentFile } from "@/lib/migration/smart-extract";
 import { applyLocalMigrationFiles } from "@/lib/test/apply-local-migrations";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { LOCAL_SUPABASE_SERVICE_KEY, localSupabaseUrl } from "@/lib/test/local-supabase";
 
 const LOCAL_DB = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const LOCAL_API = process.env.NEXT_PUBLIC_SUPABASE_URL
-  ?? process.env.SUPABASE_URL
-  ?? "http://127.0.0.1:54321";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-  // Local `supabase start` demo service-role JWT (safe; not a cloud secret).
-  ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+const LOCAL_API = localSupabaseUrl();
+const SERVICE_KEY = LOCAL_SUPABASE_SERVICE_KEY;
+// Saving a commitment uses the app's own admin connection. Keep it local too.
+process.env.NEXT_PUBLIC_SUPABASE_URL = localSupabaseUrl();
+process.env.SUPABASE_SERVICE_ROLE_KEY = LOCAL_SUPABASE_SERVICE_KEY;
 
 const MIGRATION_PORTAL = resolve("supabase/migrations/20261325000000_active_commitment_portal_share.sql");
 const MIGRATION = resolve("supabase/migrations/20261324000000_active_financial_cutover.sql");
@@ -117,7 +118,7 @@ describe("Smith Wedding full-stack commit + portal acceptance", () => {
     const venueId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeea1";
     const ownerId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeea2";
     const cleanup = psql(`
-      delete from public.venues where id = '${venueId}';
+      ${removeTestVenueSql(venueId)}
       delete from auth.users where id = '${ownerId}';
     `);
     assert.equal(cleanup.status, 0, cleanup.stderr);
@@ -381,7 +382,7 @@ describe("Smith Wedding full-stack commit + portal acceptance", () => {
     assert.equal(docCount, 1);
 
     // Cleanup fixture venue
-    psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+    psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
     });
   });
 });

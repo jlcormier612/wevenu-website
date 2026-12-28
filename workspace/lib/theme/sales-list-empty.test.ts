@@ -31,7 +31,7 @@ describe("Sales List empty-table headers", () => {
     assert.match(sales, /"Owner"/);
     assert.match(sales, /"Next Action"/);
     assert.match(sales, /"Updated"/);
-    assert.match(sales, /emptyMessage="No relationships yet"/);
+    assert.match(sales, /emptyMessage=\{archivedView \? "No archived prospects" : "No relationships yet"\}/);
     assert.match(
       sales,
       /Rows appear when the first inquiry arrives\. Columns stay ready\./,

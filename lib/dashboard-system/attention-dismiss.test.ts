@@ -13,6 +13,7 @@ import {
 } from "@/lib/dashboard-system/attention-identity";
 import { classifyBriefingItems } from "@/lib/dashboard-system/decision-engine";
 import type { DashboardData } from "@/lib/dashboard/types";
+import { readPage } from "@/lib/test/read-page";
 
 function dashboard(overrides: Partial<DashboardData> = {}): DashboardData {
   return {
@@ -142,7 +143,7 @@ describe("Dashboard Focus dismissal architecture (source)", () => {
   const sql = readFileSync(resolve("supabase/migrations/20261412300000_dashboard_attention_dismissals.sql"), "utf8");
   const actions = readFileSync(resolve("app/(app)/dashboard/actions.ts"), "utf8");
   const dismiss = readFileSync(resolve("lib/dashboard-system/attention-dismiss.ts"), "utf8");
-  const page = readFileSync(resolve("app/(app)/dashboard/page.tsx"), "utf8");
+  const page = readPage("app/(app)/dashboard/page.tsx");
   const row = readFileSync(resolve("components/dashboard-system/focus-attention-row.tsx"), "utf8");
   const drafts = readFileSync(resolve("lib/luv/drafts.ts"), "utf8");
   const evidence = readFileSync(resolve("lib/luv/pipeline-stage-evidence.ts"), "utf8");
@@ -193,7 +194,7 @@ describe("Dashboard Focus dismissal architecture (source)", () => {
   it("keeps automatic resolution: classifiers still read authoritative feeds", () => {
     assert.match(engine, /data\.needsAttention/);
     assert.match(engine, /data\.briefing\.needsAttentionNow/);
-    assert.match(engine, /isOverdue\(task\.dueDate\)/);
+    assert.match(engine, /isOverdue\(task\.dueDate, today\)/);
   });
 
   it("Luv factuality does not read Focus dismissals", () => {

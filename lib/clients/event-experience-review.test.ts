@@ -130,7 +130,7 @@ describe("Phase 6 Event Experience review seams", () => {
       release.indexOf("export async function releasePlaybookApplication"),
       release.indexOf("export async function updateEventTaskDaysOffset"),
     );
-    assert.match(fn, /inviteClient\(/);
+    assert.doesNotMatch(fn, /inviteClient\(/);
     assert.doesNotMatch(fn, /buildEventExperienceReview/);
     const convert = readFileSync(resolve("lib/clients/service.ts"), "utf8");
     const convertFn = convert.slice(

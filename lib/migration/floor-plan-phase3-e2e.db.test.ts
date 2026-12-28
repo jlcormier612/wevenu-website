@@ -9,7 +9,6 @@
  */
 import assert from "node:assert/strict";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { describe, it, type TestContext } from "node:test";
@@ -29,18 +28,17 @@ import {
   runDedupe,
 } from "@/lib/migration/service";
 import { formatSessionOutcomeSentence } from "@/lib/migration/session-accounting";
+import { floorPlanPdf, floorPlanPng, floorPlansZip } from "@/lib/test/floor-plan-files";
 import { applyLocalMigrationFiles } from "@/lib/test/apply-local-migrations";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { LOCAL_SUPABASE_SERVICE_KEY, localSupabaseUrl } from "@/lib/test/local-supabase";
 
 const LOCAL_DB = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const LOCAL_API = process.env.NEXT_PUBLIC_SUPABASE_URL
-  ?? process.env.SUPABASE_URL
-  ?? "http://127.0.0.1:54321";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-  ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+const LOCAL_API = localSupabaseUrl();
+const SERVICE_KEY = LOCAL_SUPABASE_SERVICE_KEY;
 
-const FIXTURES = "/tmp/fp-phase3-fixtures";
 const MIGRATION_ENTITY = resolve("supabase/migrations/20261336000000_floor_plan_migration_entity.sql");
 const MIGRATION_BG_DOC = resolve("supabase/migrations/20261334000000_floor_plan_background_document.sql");
 
@@ -121,7 +119,7 @@ describe("Floor Plan Phase 3 live E2E (local Supabase)", () => {
         delete from public.events where venue_id = '${venueId}';
         delete from public.clients where venue_id = '${venueId}';
         delete from public.venue_spaces where venue_id = '${venueId}';
-        delete from public.venues where id = '${venueId}';
+        ${removeTestVenueSql(venueId)}
         delete from auth.users where id = '${ownerId}';
       `);
 
@@ -152,7 +150,7 @@ describe("Floor Plan Phase 3 live E2E (local Supabase)", () => {
       assert.equal(setup.status, 0, setup.stderr || setup.stdout);
 
       // --- ZIP expand (client path) ---
-      const zipBytes = readFileSync(`${FIXTURES}/floor-plans-batch.zip`);
+      const zipBytes = floorPlansZip();
       const zipFile = new File([zipBytes], "floor-plans-batch.zip", { type: "application/zip" });
       const zipResult = await collectFloorPlanUploadFiles([zipFile]);
       assert.equal(zipResult.files.length, 4, "ZIP should yield 4 floor-plan files");
@@ -235,12 +233,12 @@ describe("Floor Plan Phase 3 live E2E (local Supabase)", () => {
       assert.equal(ambMatch.matchedEntityId, null);
 
       // --- Upload real fixtures + full migration session ---
-      const png = readFileSync(`${FIXTURES}/Barn-master-floorplan.png`);
-      const pdf = readFileSync(`${FIXTURES}/Barn-master.pdf`);
-      const eventPng = readFileSync(`${FIXTURES}/Emma-Jordan-2026-10-17-reception.png`);
-      const refPng = readFileSync(`${FIXTURES}/general-reference-sketch.png`);
-      const ambPng = readFileSync(`${FIXTURES}/ambiguous-hall-layout.png`);
-      const bridgePng = readFileSync(`${FIXTURES}/Covered-Bridge-layout.png`);
+      const png = floorPlanPng();
+      const pdf = floorPlanPdf();
+      const eventPng = floorPlanPng();
+      const refPng = floorPlanPng();
+      const ambPng = floorPlanPng();
+      const bridgePng = floorPlanPng();
 
       const barnUp = await uploadOriginal(supabase, venueId, "Barn-master-floorplan.png", png, "image/png");
       const pdfUp = await uploadOriginal(supabase, venueId, "Barn-master.pdf", pdf, "application/pdf");

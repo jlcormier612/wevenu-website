@@ -55,7 +55,9 @@ describe("person / venue representation model", () => {
     assert.match(intakeForm, /Venue phone/);
     assert.doesNotMatch(intakePage, /owner_first_name|owner_email/);
     assert.doesNotMatch(intakePage, /primaryContactName|contactEmail:/);
-    assert.doesNotMatch(whiteGlovePage, /primaryContactName|contactEmail:/);
+    // White glove only passes back what an earlier version of the form saved.
+    assert.match(whiteGlovePage, /primaryContactName: existingIntake\?\.primaryContactName \?\? undefined/);
+    assert.match(whiteGlovePage, /contactEmail: existingIntake\?\.contactEmail \?\? undefined/);
   });
 
   it("does not overwrite venues.email from empty intake contact email", () => {

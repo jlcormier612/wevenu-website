@@ -53,7 +53,7 @@ function draft(id: string): LuvDraft {
 }
 
 function ctaBlock(): string {
-  const start = panel.indexOf("{followUpDraftEligible && (");
+  const start = panel.indexOf("{followUpDraftEligible && !redundancyBlocksGenerate && (");
   const end = panel.indexOf("{/* Pending drafts */}");
   assert.ok(start > 0 && end > start);
   return panel.slice(start, end);
@@ -157,8 +157,8 @@ describe("Luv silence copy alignment", () => {
     const before = [draft("stale")];
     assert.deepEqual(pendingReviewDrafts(before).map((d) => d.id), ["stale"]);
     const pendingIdx = panel.indexOf("{/* Pending drafts */}");
-    const ctaIdx = panel.indexOf("{followUpDraftEligible && (");
-    assert.ok(pendingIdx > ctaIdx);
+    const ctaIdx = panel.indexOf("{followUpDraftEligible && !redundancyBlocksGenerate && (");
+    assert.ok(ctaIdx > 0 && pendingIdx > ctaIdx);
     assert.match(panel.slice(pendingIdx), /pendingDrafts\.map/);
 
     const after = withoutDraft(before, "stale");
@@ -266,6 +266,7 @@ describe("Luv silence copy alignment", () => {
       nextActionText: null,
     });
     assert.equal(gate.draftCapable, true);
-    assert.match(panel, /Draft another/);
+    // With no draft waiting and nothing sent recently, the button comes back.
+    assert.match(ctaBlock(), /onClick=\{handleGenerate\}/);
   });
 });

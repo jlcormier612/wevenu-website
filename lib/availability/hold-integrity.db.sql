@@ -46,10 +46,10 @@ begin
   values (v_venue, v_owner, 'Hold Integrity Venue', 'UTC', 'multi');
 
   insert into public.venue_staff (
-    venue_id, user_id, full_name, email, role, is_owner, accepted_at, is_active, invite_token
+    venue_id, user_id, full_name, email, role, is_owner, access_title, title_basis, accepted_at, is_active, invite_token
   ) values (
     v_venue, v_owner, 'Owner', 'hold-' || v_owner::text || '@example.test',
-    'owner', true, now(), true, null
+    'owner', true, 'administrator', 'administrator', now(), true, null
   );
 
   insert into public.venue_capacity_rules (venue_id, max_simultaneous_events, max_simultaneous_tours, min_turnaround_hours)
@@ -85,22 +85,22 @@ begin
   values (v_venue, 'Other', 'Lead', 'hold-other@example.test', 'new', 'new_inquiry', v_rel)
   returning id into v_other_lead;
 
-  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, status)
-  values (v_venue, v_lead, v_barn, 'Protecting', date '2099-09-01', 'active')
+  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, end_date, status)
+  values (v_venue, v_lead, v_barn, 'Protecting', date '2099-09-01', date '2099-09-01', 'active')
   returning id into v_hold;
   insert into public.date_hold_spaces (venue_id, hold_id, space_id)
   values (v_venue, v_hold, v_barn);
 
-  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, status)
-  values (v_venue, v_other_lead, v_barn, 'Other lead', date '2099-09-01', 'active')
+  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, end_date, status)
+  values (v_venue, v_other_lead, v_barn, 'Other lead', date '2099-09-01', date '2099-09-01', 'active')
   returning id into v_other_hold;
 
-  insert into public.date_holds (venue_id, lead_id, title, hold_date, status)
-  values (v_venue, v_lead, 'Already converted', date '2099-09-02', 'converted')
+  insert into public.date_holds (venue_id, lead_id, title, hold_date, end_date, status)
+  values (v_venue, v_lead, 'Already converted', date '2099-09-02', date '2099-09-02', 'converted')
   returning id into v_converted;
 
-  insert into public.date_holds (venue_id, lead_id, title, hold_date, status, expires_at)
-  values (v_venue, v_lead, 'Already elapsed', date '2099-09-03', 'active', now() - interval '2 days')
+  insert into public.date_holds (venue_id, lead_id, title, hold_date, end_date, status, expires_at)
+  values (v_venue, v_lead, 'Already elapsed', date '2099-09-03', date '2099-09-03', 'active', now() - interval '2 days')
   returning id into v_elapsed;
 
   update public.leads
@@ -125,20 +125,20 @@ begin
   end if;
 
   -- New hold can be inserted on the released date.
-  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, status)
-  values (v_venue, v_other_lead, v_garden, 'After lost', date '2099-09-01', 'active');
+  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, end_date, status)
+  values (v_venue, v_other_lead, v_garden, 'After lost', date '2099-09-01', date '2099-09-01', 'active');
 
   -- Elapsed active hold becomes expired and does not block a new row.
-  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, status, expires_at)
-  values (v_venue, v_other_lead, v_barn, 'Elapsed blocker', date '2099-09-10', 'active', now() - interval '1 hour')
+  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, end_date, status, expires_at)
+  values (v_venue, v_other_lead, v_barn, 'Elapsed blocker', date '2099-09-10', date '2099-09-10', 'active', now() - interval '1 hour')
   returning id into v_elapsed;
   perform public.expire_elapsed_date_holds(v_venue);
   select status into v_status from public.date_holds where id = v_elapsed;
   if v_status is distinct from 'expired' then
     raise exception 'expire_elapsed left status %', v_status;
   end if;
-  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, status)
-  values (v_venue, v_other_lead, v_barn, 'After expire', date '2099-09-10', 'active');
+  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, end_date, status)
+  values (v_venue, v_other_lead, v_barn, 'After expire', date '2099-09-10', date '2099-09-10', 'active');
 
   -- Cancelled booked relationship releases a leftover active hold.
   insert into public.venue_customer_relationships (venue_id, email, first_name, last_name)
@@ -172,8 +172,8 @@ begin
   where e.client_id = v_client and e.booked_at is not null
   limit 1;
 
-  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, status)
-  values (v_venue, v_lead, v_patio, 'Leftover', date '2099-08-20', 'active')
+  insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, end_date, status)
+  values (v_venue, v_lead, v_patio, 'Leftover', date '2099-08-20', date '2099-08-20', 'active')
   returning id into v_hold;
 
   v_result := public.cancel_booked_event_relationship(v_venue, v_event);

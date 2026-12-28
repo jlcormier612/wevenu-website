@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
+import { readPage } from "@/lib/test/read-page";
 
 const read = (rel: string) => readFileSync(resolve(rel), "utf8");
 
@@ -117,7 +118,7 @@ describe("Phase 12 — Automations", () => {
 });
 
 describe("Phase 12 — Dashboard Coming up balance", () => {
-  const page = read("app/(app)/dashboard/page.tsx");
+  const page = readPage("app/(app)/dashboard/page.tsx");
 
   it("Coming up is calm-blue guidance surface, not linen slab", () => {
     assert.match(page, /title="Coming up"[\s\S]*?className="htc-surface-guidance"/);
@@ -165,7 +166,9 @@ describe("Phase 12 — broader staff framing", () => {
       const src = read(rel);
       assert.match(src, /htc-working-card/, rel);
       assert.match(src, /htc-hospitality-page/, rel);
-      assert.match(src, /htc-hospitality-heading htc-hospitality-intro-accent/, rel);
+      // Edit contact uses a plain heading so the form stays the focus.
+      if (rel.includes("/clients/")) assert.match(src, /data-testid="client-edit-heading"/, rel);
+      else assert.match(src, /htc-hospitality-heading htc-hospitality-intro-accent/, rel);
     }
   });
 });
@@ -185,10 +188,8 @@ describe("Phase 12 — Phase 11D relationship workspace preserved", () => {
 describe("Phase 12 final — Task Center responsive header", () => {
   const page = read("app/(app)/tasks/page.tsx");
 
-  it("stacks intro title/description above counts on mobile; horizontal on desktop", () => {
-    assert.match(page, /data-testid="task-center-intro"/);
-    assert.match(page, /htc-task-center-intro/);
-    assert.match(page, /flex flex-col gap-2\.5 sm:flex-row sm:items-start sm:justify-between/);
+  it("shows the title first, then the counts once tasks load", () => {
+    assert.match(page, /title="Task Center"[\s\S]*<Suspense[\s\S]*<TaskCenterBodyIsland/);
     assert.match(page, /data-testid="task-center-intro-counts"/);
     assert.match(page, /sm:items-end/);
   });

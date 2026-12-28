@@ -27,8 +27,13 @@ import { after, before, describe, it } from "node:test";
 
 import { NextRequest } from "next/server";
 
-import { isSupabaseConfigured } from "../../lib/env.ts";
-import { updateSession } from "./proxy.ts";
+// Loaded after the settings above; static imports would run before them.
+let isSupabaseConfigured: boolean;
+let updateSession: typeof import("./proxy.ts").updateSession;
+before(async () => {
+  ({ isSupabaseConfigured } = await import("../../lib/env.ts"));
+  ({ updateSession } = await import("./proxy.ts"));
+});
 
 const JARS = {
   venue: `sb-${REF}-auth-token`,

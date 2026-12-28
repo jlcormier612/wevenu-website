@@ -200,6 +200,10 @@ begin
 
   -- Test cleanup only: builtin schedule-item seed rows otherwise block venue delete.
   alter table public.venue_schedule_item_types disable trigger venue_schedule_item_types_no_builtin_delete;
+  -- Built-in schedule types can't be deleted while their guard is on.
+  execute 'set local session_replication_role = replica';
+  delete from public.venue_schedule_item_types where venue_id = v_venue;
+  execute 'set local session_replication_role = origin';
   delete from public.venues where id = v_venue;
   alter table public.venue_schedule_item_types enable trigger venue_schedule_item_types_no_builtin_delete;
   delete from auth.users where id = v_owner;

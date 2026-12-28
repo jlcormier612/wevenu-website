@@ -57,7 +57,7 @@ describe("Phase 11A — record lists adopt shared link class", () => {
   const tours = read("components/tours/tour-list.tsx");
 
   it("Clients record names use htc-record-link and keep attention + View actions", () => {
-    assert.match(clients, /href=\{`\/clients\/\$\{client\.id\}`\} className="htc-record-link"/);
+    assert.match(clients, /href=\{openHref\}\s+prefetch=\{false\}\s+className="htc-record-link"/);
     assert.doesNotMatch(clients, /href=\{`\/clients\/\$\{client\.id\}`\}[^>]*hover:text-primary/);
     assert.match(clients, /data-attention=\{!portalMode && needsAttention \? "true" : undefined\}/);
     assert.match(clients, /View →/);
@@ -65,7 +65,7 @@ describe("Phase 11A — record lists adopt shared link class", () => {
   });
 
   it("Leads record names use htc-record-link without botanical hover", () => {
-    assert.match(leads, /href=\{`\/leads\/\$\{lead\.id\}`\} className="htc-record-link truncate"/);
+    assert.match(leads, /href=\{`\/leads\/\$\{lead\.id\}`\}\s+prefetch=\{false\}\s+className="htc-record-link truncate"/);
     assert.doesNotMatch(leads, /href=\{`\/leads\/\$\{lead\.id\}`\}[^>]*hover:text-primary/);
     assert.match(leads, /View →/);
     assert.doesNotMatch(leads, /onClick=\{[^}]*router\.push\(`\/leads/);
@@ -81,7 +81,7 @@ describe("Phase 11A — record lists adopt shared link class", () => {
   it("Vendors, Payments, and Events record names use htc-record-link", () => {
     assert.match(vendors, /href=\{`\/vendors\/\$\{vendor\.id\}`\} className="htc-record-link"/);
     assert.match(payments, /href=\{`\/payments\/\$\{s\.id\}`\} className="htc-record-link"/);
-    assert.match(events, /href=\{`\/events\/\$\{ev\.id\}`\} className="htc-record-link"/);
+    assert.match(events, /href=\{`\/events\/\$\{ev\.id\}`\} prefetch=\{false\} className="htc-record-link"/);
     assert.doesNotMatch(vendors, /hover:text-primary/);
     assert.doesNotMatch(payments, /hover:text-primary/);
     assert.doesNotMatch(events, /hover:text-primary/);
@@ -92,8 +92,8 @@ describe("Phase 11A — record lists adopt shared link class", () => {
     assert.match(eventsPage, /redirect\("\/clients"\)/);
     assert.match(eventsPage, /standalone Events list is retired/);
     assert.match(events, /export function EventList/);
-    assert.match(events, /href=\{`\/events\/\$\{ev\.id\}`\} className="htc-record-link"/);
-    assert.match(events, /render=\{<Link href=\{`\/events\/\$\{ev\.id\}`\} \/>\}/);
+    assert.match(events, /href=\{`\/events\/\$\{ev\.id\}`\} prefetch=\{false\} className="htc-record-link"/);
+    assert.match(events, /render=\{<Link href=\{`\/events\/\$\{ev\.id\}`\} prefetch=\{false\} \/>\}/);
     assert.match(events, /View →/);
     assert.doesNotMatch(events, /<TableRow[^>]*onClick=/);
     assert.doesNotMatch(events, /hover:text-primary/);

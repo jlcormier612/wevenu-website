@@ -131,8 +131,8 @@ describe("the invariants D must not break", () => {
     assert.match(service, /registerMessageAttachmentAsDocument/);
   });
 
-  it("copies into the public delivery bucket instead of linking the private one", () => {
-    assert.match(route, /const DELIVERY_BUCKET = "couple-messages"/);
+  it("copies into a delivery bucket, private for private threads, instead of linking the Library file", () => {
+    assert.match(route, /\? PRIVATE_CONVERSATION_ATTACHMENT_BUCKET\s*: PUBLIC_CONVERSATION_ATTACHMENT_BUCKET;/);
     assert.match(route, /const DOCUMENTS_BUCKET = "documents"/);
     assert.match(route, /getPublicUrl/);
   });
