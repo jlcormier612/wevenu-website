@@ -6,28 +6,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-function loadLocalEnv() {
-  const values = Object.fromEntries(
-    readFileSync(".env.local", "utf8")
-      .split("\n")
-      .filter((line) => line.includes("="))
-      .map((line) => {
-        const index = line.indexOf("=");
-        return [line.slice(0, index), line.slice(index + 1)];
-      }),
-  );
-  return values;
-}
+import { applyLocalMigrationFiles } from "@/lib/test/apply-local-migrations";
+import { LOCAL_SUPABASE_ANON_KEY, LOCAL_SUPABASE_SERVICE_KEY, localSupabaseUrl } from "@/lib/test/local-supabase";
 
-const env = loadLocalEnv();
-const url = env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const url = localSupabaseUrl();
 const DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const local = url.includes("127.0.0.1") || url.includes("localhost");
+const local = spawnSync("psql", [DATABASE_URL, "-c", "select 1"], { timeout: 3000 }).status === 0;
 
 function psql(sql: string): string {
   const result = spawnSync(
@@ -42,7 +30,7 @@ function psql(sql: string): string {
 }
 
 function adminClient() {
-  return createClient(url, env.SUPABASE_SERVICE_ROLE_KEY, {
+  return createClient(url, LOCAL_SUPABASE_SERVICE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
@@ -58,7 +46,7 @@ async function createUser(admin: SupabaseClient, email: string) {
 }
 
 async function clientFor(email: string) {
-  const client = createClient(url, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+  const client = createClient(url, LOCAL_SUPABASE_ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { error } = await client.auth.signInWithPassword({
@@ -101,7 +89,7 @@ describe("HQ operator security database regression", { skip: !local }, () => {
       .single();
     if (enrollmentError) throw enrollmentError;
 
-    const anon = createClient(url, env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+    const anon = createClient(url, LOCAL_SUPABASE_ANON_KEY, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const anonProvision = await anon.rpc("provision_enrollment_venue", {
@@ -464,6 +452,7 @@ describe("HQ operator security database regression", { skip: !local }, () => {
 
     const activeSet = await ownerClient.rpc("set_active_venue", { p_venue_id: venueId });
     assert.equal(activeSet.error, null);
+    applyLocalMigrationFiles(["supabase/migrations/20270504010000_ownership_transfer_order.sql"]);
     const customerTransfer = await ownerClient.rpc("transfer_venue_ownership", {
       p_from_staff_id: ownerStaff.id,
       p_to_staff_id: successorStaff.id,
