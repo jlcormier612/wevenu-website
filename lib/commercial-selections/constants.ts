@@ -31,6 +31,14 @@ export function remainingAmount(totalAmount: number, depositAmount: number): num
   return roundMoney(Math.max(0, totalAmount - depositAmount));
 }
 
+/** Contract package amounts: thousands separators, always with cents ($34,500.00). */
+export function contractMoney(amount: number): string {
+  return `$${Number(amount).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export type PackageSectionFinancialOpts = {
   depositAmount?: number;
   packageAmount?: number;
@@ -75,38 +83,38 @@ export function formatPackageSection(
       const unit = item.unit ? ` ${item.unit}` : "";
       const price =
         item.lineTotal != null
-          ? ` — $${Number(item.lineTotal).toFixed(2)}`
+          ? ` — ${contractMoney(item.lineTotal)}`
           : item.unitPrice != null
-            ? ` — $${Number(item.unitPrice).toFixed(2)}`
+            ? ` — ${contractMoney(item.unitPrice)}`
             : "";
       lines.push(`• ${item.description}${qty}${unit}${price}`);
     }
   }
   lines.push("");
-  lines.push(`Package price: $${packageAmount.toFixed(2)}`);
+  lines.push(`Package price: ${contractMoney(packageAmount)}`);
   if (discountAmount > 0) {
     const discLabel =
       opts?.discountType === "percent" && opts.discountValue != null
-        ? `Discount (${opts.discountValue}%): −$${discountAmount.toFixed(2)}`
-        : `Discount: −$${discountAmount.toFixed(2)}`;
+        ? `Discount (${opts.discountValue}%): −${contractMoney(discountAmount)}`
+        : `Discount: −${contractMoney(discountAmount)}`;
     lines.push(discLabel);
   }
   if (taxApplied && opts?.taxRatePercent != null) {
-    lines.push(`Tax (${opts.taxRatePercent}%): $${taxAmount.toFixed(2)}`);
+    lines.push(`Tax (${opts.taxRatePercent}%): ${contractMoney(taxAmount)}`);
   } else if (taxAmount > 0) {
-    lines.push(`Tax: $${taxAmount.toFixed(2)}`);
+    lines.push(`Tax: ${contractMoney(taxAmount)}`);
   }
-  lines.push(`Agreed total: $${finalTotal.toFixed(2)}`);
+  lines.push(`Agreed total: ${contractMoney(finalTotal)}`);
   const deposit = opts?.depositAmount ?? 0;
   if (deposit > 0) {
     const appliesToBalance = opts?.initialPaymentAppliesToBalance !== false;
     if (appliesToBalance) {
-      lines.push(`Deposit (payment allocation): $${deposit.toFixed(2)}`);
-      lines.push(`Remaining after deposit: $${remainingAmount(finalTotal, deposit).toFixed(2)}`);
+      lines.push(`Deposit (payment allocation): ${contractMoney(deposit)}`);
+      lines.push(`Remaining after deposit: ${contractMoney(remainingAmount(finalTotal, deposit))}`);
     } else {
       // Booking retainer — owed separately; must never invent "remaining after deposit".
       lines.push(
-        `Booking retainer: $${deposit.toFixed(2)} (does not apply toward venue rental)`,
+        `Booking retainer: ${contractMoney(deposit)} (does not apply toward venue rental)`,
       );
       const copy = opts?.initialPaymentCopy?.trim();
       if (copy) lines.push(copy);

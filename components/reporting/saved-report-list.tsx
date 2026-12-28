@@ -55,7 +55,7 @@ export function SavedReportList({ reports }: { reports: SavedReport[] }) {
 
   if (reports.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-sm border border-dashed border-border bg-card/40 py-12 text-center">
+      <div className="htc-surface-guidance flex flex-col items-center justify-center rounded-sm border-dashed py-12 text-center">
         <p className="font-heading text-lg font-medium text-heading">No saved reports yet</p>
         <p className="mt-1 max-w-md text-sm text-muted-foreground">
           Open any report in Reporting and click &quot;Save Report&quot; to keep a view you come back to often.
@@ -82,7 +82,7 @@ export function SavedReportList({ reports }: { reports: SavedReport[] }) {
             <div className="min-w-0 space-y-0.5">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="truncate font-medium text-heading">{r.name}</p>
-                <Badge variant="outline" className="text-[10px]">
+                <Badge variant="outline" className="htc-badge-active text-[10px]">
                   {SAVED_REPORT_PATH_LABEL[r.reportPath]}
                 </Badge>
                 {r.sourceMasterKey ? (

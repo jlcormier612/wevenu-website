@@ -37,10 +37,10 @@ describe("balance / package Remaining consistency", () => {
       depositAmount: deposit,
       finalTotal: total,
     });
-    assert.match(packageSection, /Package price: \$15000\.00/);
-    assert.match(packageSection, /Agreed total: \$15000\.00/);
-    assert.match(packageSection, /Deposit \(payment allocation\): \$3750\.00/);
-    assert.match(packageSection, /Remaining after deposit: \$11250\.00/);
+    assert.match(packageSection, /Package price: \$15,000\.00/);
+    assert.match(packageSection, /Agreed total: \$15,000\.00/);
+    assert.match(packageSection, /Deposit \(payment allocation\): \$3,750\.00/);
+    assert.match(packageSection, /Remaining after deposit: \$11,250\.00/);
 
     // Document balance remaining must not treat the configured deposit as received.
     const balance = formatBalanceRemaining(
@@ -71,7 +71,7 @@ describe("balance / package Remaining consistency", () => {
       "{{package_section}}\n\nBALANCE\n{{balance_remaining}}\n\n{{payment_schedule_summary}}",
       data,
     );
-    assert.match(body, /Remaining after deposit: \$11250\.00/);
+    assert.match(body, /Remaining after deposit: \$11,250\.00/);
     assert.match(body, /BALANCE\n\$15,000/);
     assert.doesNotMatch(body, /Balance remaining is not listed yet/);
     assert.doesNotMatch(body, /\{\{/);
