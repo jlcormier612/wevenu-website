@@ -174,6 +174,11 @@ export async function createPortalCheckoutSession(
       mode: "payment",
       customer: customerId,
       payment_method_types: paymentMethodTypes,
+      // "card" alone still lets Stripe's Link add Bank and Klarna. The card fee
+      // is already on this page, so only cards may pay it.
+      ...(cardChoice === "credit_card"
+        ? { wallet_options: { link: { display: "never" as const } } }
+        : {}),
       line_items: lineItems,
       metadata: {
         htc_payment_line_item_id: ctx.itemId,
