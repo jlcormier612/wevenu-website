@@ -4,6 +4,7 @@
  */
 import type Stripe from "stripe";
 
+import { onlinePaymentMethods } from "@/lib/stripe/online-payment-methods";
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { normalizeCommercialBookingPrefs } from "@/lib/booking-journey/venue-prefs";
 import {
@@ -74,12 +75,13 @@ function fundingFrom(method: Stripe.PaymentMethod): AutopayCardFunding | null {
 async function loadVenueStripe(admin: Admin, venueId: string) {
   const { data } = await admin
     .from("venues")
-    .select("stripe_account_id, stripe_onboarding_status, stripe_charges_enabled, timezone, commercial_booking_prefs")
+    .select("stripe_account_id, stripe_onboarding_status, stripe_charges_enabled, stripe_accepted_payment_methods, timezone, commercial_booking_prefs")
     .eq("id", venueId)
     .maybeSingle<{
       stripe_account_id: string | null;
       stripe_onboarding_status: string | null;
       stripe_charges_enabled: boolean | null;
+      stripe_accepted_payment_methods: string[] | null;
       timezone: string | null;
       commercial_booking_prefs: unknown;
     }>();
@@ -580,7 +582,7 @@ export async function createAutopayReplaceCheckout(input: {
     {
       mode: "setup",
       customer: customerId,
-      payment_method_types: ["card", "us_bank_account"],
+      payment_method_types: onlinePaymentMethods(venue.stripe_accepted_payment_methods),
       metadata: {
         htc_kind: "autopay_replace",
         htc_venue_id: session.venueId,

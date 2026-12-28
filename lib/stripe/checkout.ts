@@ -29,6 +29,7 @@ import {
 import * as paymentsRepo from "@/lib/payments/repository";
 import { getStripeClient, isStripeConfigured } from "@/lib/stripe/config";
 import { ensureStripeCustomer } from "@/lib/stripe/customer";
+import { hostedCheckoutMethods } from "@/lib/stripe/online-payment-methods";
 import {
   BANK_VERIFICATION_PENDING_MESSAGE,
   cancelBankVerification,
@@ -98,10 +99,24 @@ export async function createPortalCheckoutSession(
   const prefs = normalizeCommercialBookingPrefs(venueRow?.commercial_booking_prefs ?? null);
   // Stripe's page can't check the card before charging, so with a card fee on,
   // cards are paid on our own page (lib/stripe/card-payment.ts).
-  if (cardFeeApplies(prefs.paymentFees) && (!choiceProvided || cardChoice !== "bank_transfer")) {
-    return { ok: false, message: "Refresh this page to pay by card." };
+  const paymentMethodTypes = hostedCheckoutMethods(
+    ctx.acceptedPaymentMethods,
+    cardFeeApplies(prefs.paymentFees),
+    choiceProvided ? cardChoice : null,
+  );
+  if (!paymentMethodTypes) {
+    return {
+      ok: false,
+      message: choiceProvided && cardChoice === "bank_transfer"
+        ? "Your venue doesn't accept bank transfers online. Refresh this page to pay."
+        : "Refresh this page to pay by card.",
+    };
   }
-  const feePlan = feeForOnlineCardChoice(prefs.paymentFees, Number(ctx.itemAmount), cardChoice);
+  const feePlan = feeForOnlineCardChoice(
+    prefs.paymentFees,
+    Number(ctx.itemAmount),
+    paymentMethodTypes.includes("card") ? cardChoice : "bank_transfer",
+  );
   const taxRate = prefs.paymentFees.feeTaxable
     ? await loadInvoicePercentTaxRate(admin, ctx.venueId, ctx.invoiceId)
     : null;
@@ -128,14 +143,6 @@ export async function createPortalCheckoutSession(
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const stripe = getStripeClient();
-
-  let paymentMethodTypes: Stripe.Checkout.SessionCreateParams.PaymentMethodType[] =
-    ctx.acceptedPaymentMethods.length > 0 ? ctx.acceptedPaymentMethods : ["card"];
-  if (cardChoice === "bank_transfer") {
-    paymentMethodTypes = ["us_bank_account"];
-  } else if (cardChoice === "credit_card" || cardChoice === "debit_or_prepaid") {
-    paymentMethodTypes = ["card"];
-  }
 
   // Preserve ?item= on return URLs so success cannot rebind to a different installment.
   const itemQs = ctx.itemId ? `item=${encodeURIComponent(ctx.itemId)}&` : "";

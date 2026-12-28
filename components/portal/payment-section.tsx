@@ -423,8 +423,10 @@ function PayNowButton({
             <div className="space-y-1">
               <p className="font-heading text-lg font-medium text-heading">Pay {formatMoney(installmentAmount ?? 0)}</p>
               <p className="text-sm text-muted-foreground">
-                Credit cards include a {cardFeePercent}% fee. Debit cards, prepaid cards, and bank
-                transfers do not.
+                Credit cards include a {cardFeePercent}% fee.{" "}
+                {acceptsBankTransfer
+                  ? "Debit cards, prepaid cards, and bank transfers do not."
+                  : "Debit and prepaid cards do not."}
                 {feeTaxAmount > 0 ? ` Tax on the card fee is ${formatMoney(feeTaxAmount)}.` : ""}
                 {" "}You&apos;ll see your total before you pay.
               </p>
@@ -646,6 +648,7 @@ async function fetchPortalPayments(token: string): Promise<{
     offlinePaymentMethods?: Array<{ value: string; label: string }>;
     offlinePaymentInstructions?: string | null;
     cardFee?: { enabled?: boolean; percent?: number | null };
+    acceptsBankTransfer?: boolean;
     autopayOffered?: boolean;
     autopay?: PortalAutopayRow[];
     businessToday?: string | null;
@@ -661,7 +664,7 @@ async function fetchPortalPayments(token: string): Promise<{
     offlinePaymentMethods: data.offlinePaymentMethods ?? [],
     offlinePaymentInstructions: data.offlinePaymentInstructions ?? null,
     cardFeePercent,
-    acceptsBankTransfer: (data.offlinePaymentMethods ?? []).some((m) => m.value === "ach"),
+    acceptsBankTransfer: data.acceptsBankTransfer === true,
     autopayOffered: data.autopayOffered === true,
     autopay: data.autopay ?? [],
     businessToday: data.businessToday ?? null,
