@@ -38,11 +38,9 @@ describe("applyPostPaymentCredit", () => {
     assert.doesNotMatch(body, /regeneratePaymentSchedule|syncPaymentPlanToInvoiceCommitment/);
   });
 
-  it("closes the open installments only when the credit leaves nothing owed", () => {
-    assert.match(
-      body,
-      /if \(credited && credited\.balanceDue <= 0\.009\) \{[^}]*\}[^}]*alignIssuedInvoicePaymentPlan\(c, venueId, invoiceId\)/,
-    );
+  it("takes every credit off the unpaid installments, after the credit is on the invoice", () => {
+    assert.match(body, /\n {4}await alignIssuedInvoicePaymentPlan\(c, venueId, invoiceId\);/);
+    assert.ok(body.indexOf("repo.addLineItem(") < body.indexOf("await alignIssuedInvoicePaymentPlan("));
   });
 
   it("stays available after a full refund", () => {

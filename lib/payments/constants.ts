@@ -119,10 +119,12 @@ export function deriveScheduleStatus(
   if (items.length === 0) return "no_payments";
   const active = items.filter((i) => i.status !== "cancelled");
   if (active.length === 0) return "no_payments";
+  const processing = active.some((i) => i.status === "processing");
+  // A paid invoice has nothing left to collect, whatever its installments still say.
+  if (invoiceStatus === "paid" && !processing) return "complete";
   if (active.some((i) => isInstallmentOverdue(i, invoiceStatus, today) || i.status === "refunded" || i.status === "partially_refunded")) return "attention";
   if (active.every((i) => i.status === "paid")) return "complete";
-  if (invoiceStatus === "paid" && active.every((i) => i.status === "paid"
-    || ((i.status === "pending" || i.status === "overdue") && Number(i.amount) <= 0))) return "complete";
+  if (processing) return "processing";
   return "on_track";
 }
 

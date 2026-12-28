@@ -40,6 +40,6 @@ describe("void warning", () => {
   it("does not offer to collect or send on a voided invoice's plan", () => {
     const plan = readFileSync("components/payments/payment-schedule-detail.tsx", "utf8");
     assert.match(plan, /!invoiceVoid && \(autopayOffered \|\| autopay\)/);
-    assert.match(plan, /invoiceVoid \? "View invoice" : "Preview and send →"/);
+    assert.match(plan, /invoice\.status === "draft" \? "Preview and send →" : "View invoice"/);
   });
 });

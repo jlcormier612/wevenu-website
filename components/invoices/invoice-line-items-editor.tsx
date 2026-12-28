@@ -73,7 +73,7 @@ function LineItemRow({
     <div className="group grid grid-cols-[1fr_auto_auto_auto_auto] gap-2 items-center py-2 border-b border-border last:border-0 text-sm">
       <span className="text-foreground">
         {item.description}
-        {meta && <span className="ml-2 text-[10px] text-muted-foreground">{meta}</span>}
+        {meta && <span className="text-[10px] text-muted-foreground">{" · "}{meta}</span>}
         {isProjected && <span className="ml-2 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground align-middle">Event Order</span>}
       </span>
       <span className="text-muted-foreground text-right w-12">{item.quantity}×</span>

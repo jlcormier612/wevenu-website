@@ -610,8 +610,10 @@ function LineItemRow({
               closedByInvoice ? item.paidAmount ?? 0
               : !isPaid && !isRefunded && !isPartiallyRefunded && invoiceBalanceDue != null
                 ? stillDueOnItem
-                : item.amount,
-            )}</span>
+                : isRefunded || isPartiallyRefunded
+                  ? Math.max(0, (item.paidAmount ?? item.amount) - (item.refundedAmount ?? 0))
+                  : item.amount,
+            )}{isRefunded || isPartiallyRefunded ? " kept" : ""}</span>
             {nothingDue && (
               <><span className="text-border">·</span><span>Nothing due</span></>
             )}
@@ -802,7 +804,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           {!invoiceVoid && reviewStatus === "current" && invoice && !commitmentMismatch && schedule.scheduleStatus !== "attention" && (
             <Badge variant="success">🟢 Current</Badge>
           )}
-          <ScheduleStatusBadge status={schedule.scheduleStatus} />
+          <ScheduleStatusBadge status={schedule.scheduleStatus} partiallyPaid={totalPaid > 0.009 && balance > 0.009} />
         </>}
         lastUpdated={new Date(schedule.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
         relationship={schedule.clientName ? { name: schedule.clientName, href: `/clients/${schedule.clientId}` } : null}
@@ -841,11 +843,11 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
                 Preview
               </Button>
               <Button type="button" variant="outline" size="sm" render={<Link href={`/invoices/${invoice.id}`} />}>
-                {invoiceVoid ? "View invoice" : "Preview and send →"}
+                {invoice.status === "draft" ? "Preview and send →" : "View invoice"}
               </Button>
             </div>
           </div>
-          {!invoiceVoid && (
+          {invoice.status === "draft" && (
             <p className="mt-2 text-xs text-muted-foreground">
               After you create a plan, preview and send it from the Invoice & Payment Plan. Sending includes the initial payment when it is due now.
             </p>

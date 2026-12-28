@@ -20,6 +20,7 @@ import { venueToday } from "@/lib/venue/timezone";
 import { invoicePercentTaxRate } from "@/lib/invoices/percent-tax-rate";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import { ArtifactReviewOverlay } from "@/components/artifacts/artifact-review-overlay";
+import { pickNextOpenPaymentLine } from "@/lib/invoices/amount-due-now";
 import { AdjustPaymentPlanDialog } from "@/components/invoices/adjust-payment-plan-dialog";
 import { ApplyPostPaymentCreditDialog } from "@/components/invoices/apply-post-payment-credit-dialog";
 import { CreditOverpaymentDialog } from "@/components/invoices/credit-overpayment-dialog";
@@ -241,6 +242,10 @@ export function InvoiceDetail({
       && !l.stripePaymentIntentId
     ),
   );
+  // A bank payment already on its way is not something to ask for again.
+  const nextIsProcessing = scheduleLines
+    ? pickNextOpenPaymentLine(scheduleLines)?.status === "processing"
+    : false;
   const showRecordPayment =
     Boolean(linkedScheduleId)
     && hasOpenOfflineInstallment
@@ -655,7 +660,9 @@ export function InvoiceDetail({
                 </>
               ) : amountDueNow?.kind === "next_installment" ? (
                 <>
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Amount Due Now</p>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                    {nextIsProcessing ? "Payment processing" : "Amount Due Now"}
+                  </p>
                   <p className="text-2xl font-semibold text-heading">{formatCurrency(amountDueNow.amount)}</p>
                   {amountDueNow.label && (
                     <p className="text-xs text-muted-foreground mt-0.5">{amountDueNow.label}</p>

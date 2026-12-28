@@ -57,7 +57,7 @@ export function ApplyPostPaymentCreditDialog({
         toast.error(result.message ?? "Could not apply credit.");
         return;
       }
-      toast.success("Credit applied. Review the payment plan if totals no longer match.");
+      toast.success("Credit applied. The unpaid installments now match the balance.");
       onOpenChange(false);
       router.refresh();
     });

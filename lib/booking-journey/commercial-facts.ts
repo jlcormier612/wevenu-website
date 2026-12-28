@@ -231,7 +231,10 @@ export function paymentPlanFact(
       detail: null,
     };
   }
-  const paidInstallments = active.filter((line) => line.status === "paid").length;
+  const isSettled = (line: JourneyPaymentLine) =>
+    line.invoiceBalanceDue != null && Number(line.invoiceBalanceDue) <= 0.009;
+  const paidInstallments = active.filter((line) =>
+    line.status === "paid" || (line.status === "partially_paid" && isSettled(line))).length;
   const paidAmount = active.reduce((sum, line) => {
     if (line.status === "paid" || line.status === "partially_paid" || line.status === "partially_refunded" || line.status === "refunded") {
       const collected = line.paidAmount ?? (line.status === "paid" ? line.amount : 0);
@@ -249,7 +252,8 @@ export function paymentPlanFact(
     ? invoiceTotals.reduce((sum, line) => sum + Math.max(0, Number(line?.invoiceBalanceDue ?? 0)), 0)
     : Math.max(0, planTotal - paidAmount);
   const nextOpen = active.find(
-    (line) => line.status === "overdue" || line.status === "partially_paid" || line.status === "pending",
+    (line) => (line.status === "overdue" || line.status === "partially_paid" || line.status === "pending")
+      && line.amount > 0 && !isSettled(line),
   );
   const installmentLine = (line: JourneyPaymentLine) => {
     const when = formatInstallmentDue(line.dueDate, today);
@@ -265,6 +269,9 @@ export function paymentPlanFact(
       const retained = Math.max(0, (line.paidAmount ?? line.amount) - (line.refundedAmount ?? 0));
       return `${name} — Partially refunded (${formatCurrency(retained)} kept)`;
     }
+    const settled = isSettled(line);
+    if (line.status === "partially_paid" && settled) return `${name} — Paid (${formatCurrency(line.paidAmount ?? 0)})`;
+    if ((line.status === "pending" || line.status === "overdue") && (settled || !(line.amount > 0))) return `${name} — Nothing due`;
     const openAmount = line.invoiceBalanceDue == null
       ? line.amount
       : Math.min(line.amount, Math.max(0, Number(line.invoiceBalanceDue)));
@@ -292,7 +299,7 @@ export function paymentPlanFact(
     : active.map(installmentLine);
   const nextLine = nextOpen
     ? `Next payment — Due ${formatInstallmentDue(nextOpen.dueDate, today)}`
-    : paidInstallments === active.length
+    : paidInstallments === active.length || (hasInvoiceTotals && remainingAmount <= 0.009)
       ? "Paid in full"
       : null;
   const detail = [
