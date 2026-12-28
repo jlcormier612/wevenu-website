@@ -14,7 +14,7 @@ export default async function SavedReportsPage() {
     <div className="htc-hospitality-page space-y-6">
       <ReportHeader
         title="Saved"
-        description="Reports you've saved so you can quickly return to them, or have them delivered to you. Hello to Cheers starters point at Sales, Bookings, Revenue, and Events."
+        description="Reports you've saved so you can reopen them quickly or have them delivered. Starters for Sales, Bookings, Revenue, and Events are ready to open."
       />
       <SavedReportList reports={reports} />
     </div>
