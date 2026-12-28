@@ -105,7 +105,7 @@ describe("the repaired uploaders", () => {
       });
 
       it("still uploads to the documents bucket at that path", () => {
-        assert.match(src, /storage[\s\S]{0,40}\.from\("documents"\)\s*\n?\s*\.?upload\(storagePath, file/);
+        assert.match(src, /uploadFileToStorage\(\{\s*bucket: "documents",\s*path: storagePath/);
       });
 
       it("still registers the file as a venue-level document", () => {
@@ -114,7 +114,7 @@ describe("the repaired uploaders", () => {
       });
 
       it("still removes the stored object when the row fails to save", () => {
-        assert.match(src, /storage\.from\("documents"\)\.remove\(\[storagePath\]\)/);
+        assert.match(src, /removeStoragePaths\("documents", \[storagePath\]\)/);
       });
     });
   }
@@ -131,7 +131,7 @@ describe("the repaired uploaders", () => {
       assert.match(src, /if \(!pathResult\.ok\) \{ toast\.error\(pathResult\.message\); return; \}/);
       // Reached before the object is stored, so nothing lands anywhere on failure.
       assert.ok(
-        src.indexOf("pathResult") < src.indexOf('.upload(storagePath, file'),
+        src.indexOf("pathResult") < src.indexOf("path: storagePath"),
         "path must be resolved before the upload call",
       );
     });

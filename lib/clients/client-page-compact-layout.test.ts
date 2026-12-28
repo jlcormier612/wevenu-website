@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
+import { readPage } from "@/lib/test/read-page";
 
 const detail = readFileSync(resolve("components/events/event-detail.tsx"), "utf8");
 const staffField = readFileSync(resolve("components/team/staff-assignment-field.tsx"), "utf8");
@@ -27,7 +28,7 @@ describe("client page compact booking + staffing layout", () => {
     assert.match(detail, /data-testid="view-original-lead"/);
     assert.match(detail, /View original lead/);
     assert.match(detail, /href=\{`\/leads\/\$\{originatingLeadId\}`\}/);
-    const page = readFileSync(resolve("app/(app)/clients/[id]/page.tsx"), "utf8");
+    const page = readPage("app/(app)/clients/[id]/page.tsx");
     assert.match(page, /originatingLeadId=\{client\.leadId\}/);
     const celebration = readFileSync(resolve("components/clients/booking-celebration.tsx"), "utf8");
     assert.match(celebration, /data-testid="view-original-lead"/);
@@ -54,7 +55,7 @@ describe("client page compact booking + staffing layout", () => {
     assert.match(region, /data-testid="event-staff-assignment"/);
     assert.match(region, /data-testid="event-team-assignment-row"/);
     assert.match(region, /id="event-team-roster"/);
-    assert.match(region, /items-stretch/);
+    assert.match(region, /className="grid items-start gap-3/);
     assert.match(region, /lg:grid-cols-\[minmax\(0,1\.45fr\)_minmax\(0,1fr\)\]/);
     assert.match(region, /data-testid="client-staffing-column"/);
     assert.match(region, /StaffAssignmentField/);
@@ -80,14 +81,13 @@ describe("client page compact booking + staffing layout", () => {
     const hero = detail.slice(start, end);
     assert.match(hero, /data-testid="event-booking-summary"/);
     assert.match(hero, /formatEventDateRange/);
-    assert.match(hero, /EventStatusBadge/);
     assert.match(hero, /multiDay \? "Overall booking window" : "Time"/);
-    assert.match(hero, /<dt[^>]*>Guests<\/dt>/);
-    assert.match(hero, /<dt[^>]*>Spaces<\/dt>/);
+    assert.match(hero, /<dt[^>]*>Estimated guests<\/dt>/);
+    assert.match(hero, /<dt[^>]*>Final guest count<\/dt>/);
+    assert.match(hero, /<h3[^>]*>Spaces<\/h3>/);
     assert.match(hero, /spaceLine/);
-    assert.match(hero, /groupBookingSummaryByDate|event-booking-component-schedule/);
-    assert.match(hero, /sm:grid-cols-2/);
-    assert.match(hero, /lg:grid-cols-3/);
+    assert.match(hero, /data-testid="event-booking-spaces"[\s\S]*spaceLines\.map/);
+    assert.match(hero, /sm:grid-cols-3/);
     assert.doesNotMatch(hero, /text-5xl/);
     assert.doesNotMatch(hero, /min-h-/);
   });
@@ -97,8 +97,7 @@ describe("client page compact booking + staffing layout", () => {
     assert.match(detail, /testId="event-owner-assignment"/);
     assert.match(eventActions, /export async function setEventAssignedStaffAction/);
     assert.match(staffField, /assignmentActionLabel\(persistedId/);
-    assert.match(actionLabel, /Edit\/Save Assignment/);
-    assert.match(actionLabel, /Edit\/Save/);
+    assert.match(actionLabel, /"Save Assignment"/);
     assert.match(staffField, /__unassigned__/);
 
 

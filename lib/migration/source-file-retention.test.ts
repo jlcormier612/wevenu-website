@@ -131,8 +131,7 @@ describe("both retention callers", () => {
       });
 
       it("reads the upload error instead of discarding it", () => {
-        assert.match(src, /const \{ error: uploadError \} = await supabase\.storage/);
-        assert.match(src, /if \(uploadError\) return \{ ok: false, message: uploadError\.message \};/);
+        assert.match(src, /try \{\s*uploaded = await uploadFileToStorage\(\{[\s\S]*?\} catch [\s\S]{0,160}?return \{ ok: false, message:/);
       });
 
       it("reads the registration result too", () => {
@@ -141,11 +140,11 @@ describe("both retention callers", () => {
       });
 
       it("removes the stored object when the row fails, leaving nothing orphaned", () => {
-        assert.match(src, /storage\.from\("documents"\)\.remove\(\[(?:fullPath|path)\]\)/);
+        assert.match(src, /removeStoragePaths\("documents", \[(?:fullPath|path)\]\)/);
       });
 
       it("still registers the artifact as a venue-level document", () => {
-        assert.match(src, /storagePath: (?:fullPath|path), storageUrl: urlData\.publicUrl/);
+        assert.match(src, /storagePath: (?:fullPath|path), storageUrl: uploaded\.publicUrl/);
       });
 
       it("reports the outcome rather than swallowing the failure", () => {

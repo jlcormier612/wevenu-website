@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { QUICKBOOKS_DEFAULT_ITEM_NAME } from "@/lib/quickbooks/config";
 import { publicAppOrigin } from "@/lib/env";
+import { readPage } from "@/lib/test/read-page";
 
 const ROOT = join(import.meta.dirname, "../..");
 
@@ -63,9 +64,11 @@ describe("customer-facing brand — Hello to Cheers", () => {
     const payment = readFileSync(join(ROOT, "lib/quickbooks/sync/payment.ts"), "utf8");
     const refund = readFileSync(join(ROOT, "lib/quickbooks/sync/refund.ts"), "utf8");
     assert.match(payment, /htc:payment_line_item:/);
-    assert.match(refund, /htc:payment_refund:/);
     assert.match(payment, /PrivateNote: privateNote/);
-    assert.match(refund, /PrivateNote: privateNote/);
+    // A refund updates the payment already in QuickBooks, so its note is kept.
+    assert.match(refund, /refund-reconcile"/);
+    const reconcile = readFileSync(join(ROOT, "lib/quickbooks/sync/refund-reconcile.ts"), "utf8");
+    assert.match(reconcile, /body\.PrivateNote = payment\.PrivateNote/);
   });
 
   it("Stripe Checkout metadata uses htc_ keys for new sessions", () => {
@@ -75,7 +78,7 @@ describe("customer-facing brand — Hello to Cheers", () => {
   });
 
   it("venue-facing terminology labels match the product language decisions", () => {
-    const dashboard = readFileSync(join(ROOT, "app/(app)/dashboard/page.tsx"), "utf8");
+    const dashboard = readPage("app/(app)/dashboard/page.tsx");
     const relationshipCard = readFileSync(join(ROOT, "components/leads/relationship-card.tsx"), "utf8");
     const calendar = readFileSync(join(ROOT, "components/calendar/calendar-shared.tsx"), "utf8");
     const reportsLayout = readFileSync(join(ROOT, "app/(app)/reporting/layout.tsx"), "utf8");
@@ -86,7 +89,7 @@ describe("customer-facing brand — Hello to Cheers", () => {
     assert.match(dashboard, />View Reports</);
     assert.doesNotMatch(dashboard, /View full Reporting/);
 
-    assert.match(relationshipCard, /CardTitle[^>]*>Follow-up</);
+    assert.match(relationshipCard, /htc-lead-tour-followup-title[^>]*>\s*Tour &amp; follow-up\s*</);
     assert.doesNotMatch(relationshipCard, />Relationship</);
 
     assert.match(calendar, />\s*Convert to Lead\s*</);

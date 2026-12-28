@@ -19,14 +19,12 @@ describe("Library autosave labels — durable save certainty", () => {
     assert.match(src, /LibraryAutosaveHint/);
   });
 
-  it("EO / Inventory editors teach autosave", () => {
-    for (const file of [
-      "components/event-order-templates/event-order-template-detail.tsx",
-      "components/event-inventory/inventory-template-detail.tsx",
-    ]) {
-      const src = readFileSync(resolve(file), "utf8");
-      assert.match(src, /LibraryAutosaveHint/, file);
-      assert.match(src, /LibrarySaveStatus/, file);
-    }
+  it("the Inventory editor teaches autosave; the Event Order editor has a Save button and says so", () => {
+    const inventory = readFileSync(resolve("components/event-inventory/inventory-template-detail.tsx"), "utf8");
+    assert.match(inventory, /<LibraryAutosaveHint/);
+    assert.match(inventory, /<LibrarySaveStatus [^>]*model="autosave"/);
+    const eventOrder = readFileSync(resolve("components/event-order-templates/event-order-template-detail.tsx"), "utf8");
+    assert.match(eventOrder, /<LibrarySaveStatus [^>]*model="explicit"/);
+    assert.match(eventOrder, /useLibraryUnsavedGuard\(open && dirty\)/);
   });
 });

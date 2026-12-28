@@ -30,6 +30,10 @@ declare
   v_token text := 'smith-wedding-portal-token-e2e-0001';
   v_dup int;
 begin
+  -- Built-in schedule types can't be deleted while their guard is on.
+  execute 'set local session_replication_role = replica';
+  delete from public.venue_schedule_item_types where venue_id = v_venue;
+  execute 'set local session_replication_role = origin';
   delete from public.venues where id = v_venue;
   delete from auth.users where id = v_owner;
 

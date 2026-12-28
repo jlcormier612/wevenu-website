@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 
 import { withLocalDbSchemaLock, withLocalDbSchemaLockSync } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { localMigrationApplied } from "@/lib/test/apply-local-migrations";
 
 const LOCAL_URL = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -34,6 +36,7 @@ function localDbAvailable(): boolean {
 }
 
 function applySql(file: string): void {
+  if (localMigrationApplied(file, LOCAL_URL)) return;
   let last = { status: 1 as number | null, stdout: "", stderr: "" };
   for (let attempt = 0; attempt < 6; attempt++) {
     last = psql(["-f", file]);
@@ -86,7 +89,7 @@ describe("event write enforcement live database", () => {
     });
   });
 
-  it("Direct Add Client+Event refusal leaves no Client under authenticated JWT context", (t: TestContext) => {
+  it("Direct Add leaves no Client when the Event fails, and an overlapping Event can't be booked", (t: TestContext) => {
     if (!localDbAvailable()) {
       t.skip("local Postgres is not running");
       return;
@@ -110,7 +113,7 @@ describe("event write enforcement live database", () => {
     const venueId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee2";
     const ownerId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee3";
     const setup = psql(["-c", `
-      delete from public.venues where id = '${venueId}';
+      ${removeTestVenueSql(venueId)}
       delete from auth.users where id = '${ownerId}';
       insert into auth.users (
         instance_id, id, aud, role, email, encrypted_password,
@@ -133,7 +136,7 @@ describe("event write enforcement live database", () => {
         LOCAL_URL, "-v", "ON_ERROR_STOP=1", "-c", `
           begin;
           insert into public.events (venue_id, name, event_date, status)
-          values ('${venueId}', 'Holder', '2099-01-15', 'draft');
+          values ('${venueId}', 'Holder', '2099-01-15', 'confirmed');
           select pg_sleep(20);
           rollback;
         `,
@@ -163,7 +166,7 @@ describe("event write enforcement live database", () => {
         "-c", `
           set lock_timeout = '2s';
           insert into public.events (venue_id, name, event_date, status)
-          values ('${venueId}', 'Waiter', '2099-01-15', 'draft');
+          values ('${venueId}', 'Waiter', '2099-01-15', 'confirmed');
         `,
       ], { timeoutMs: 8000 });
 
@@ -187,7 +190,7 @@ describe("event write enforcement live database", () => {
       );
     } finally {
       psql(["-c", `
-        delete from public.venues where id = '${venueId}';
+        ${removeTestVenueSql(venueId)}
         delete from auth.users where id = '${ownerId}';
       `]);
     }
@@ -205,7 +208,7 @@ describe("event write enforcement live database", () => {
     const venueId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeee40";
     const ownerId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeee41";
     const setup = psql(["-c", `
-      delete from public.venues where id = '${venueId}';
+      ${removeTestVenueSql(venueId)}
       delete from auth.users where id = '${ownerId}';
       insert into auth.users (
         instance_id, id, aud, role, email, encrypted_password,
@@ -229,11 +232,11 @@ describe("event write enforcement live database", () => {
       const [first, second] = await Promise.all([
         runPsql(`
           insert into public.events (venue_id, name, event_date, start_time, end_time, status)
-          values ('${venueId}', 'Night', '2099-06-15', '22:00', '23:00', 'draft');
+          values ('${venueId}', 'Night', '2099-06-15', '22:00', '23:00', 'confirmed');
         `),
         runPsql(`
           insert into public.events (venue_id, name, event_date, start_time, end_time, status)
-          values ('${venueId}', 'Morning', '2099-06-16', '09:00', '10:00', 'draft');
+          values ('${venueId}', 'Morning', '2099-06-16', '09:00', '10:00', 'confirmed');
         `),
       ]);
       const okCount = [first, second].filter((r) => r.status === 0).length;
@@ -246,7 +249,7 @@ describe("event write enforcement live database", () => {
       assert.equal(Number.parseInt(count.stdout.trim(), 10), 1);
     } finally {
       psql(["-c", `
-        delete from public.venues where id = '${venueId}';
+        ${removeTestVenueSql(venueId)}
         delete from auth.users where id = '${ownerId}';
       `]);
     }

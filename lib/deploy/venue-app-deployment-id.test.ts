@@ -16,8 +16,8 @@ describe("venue-app NEXT_DEPLOYMENT_ID", () => {
   const stack = readFileSync(resolve("infra/htc-ecs-stack.json"), "utf8");
 
   it("bakes the git SHA into the venue-app image at build and at runtime", () => {
-    const builder = dockerfile.slice(0, dockerfile.indexOf("FROM node:22-alpine AS runner"));
-    const runner = dockerfile.slice(dockerfile.indexOf("FROM node:22-alpine AS runner"));
+    const builder = dockerfile.slice(0, dockerfile.indexOf("node:22-alpine AS runner"));
+    const runner = dockerfile.slice(dockerfile.indexOf("node:22-alpine AS runner"));
     assert.match(builder, /ARG NEXT_DEPLOYMENT_ID/);
     assert.match(builder, /NEXT_DEPLOYMENT_ID=\$NEXT_DEPLOYMENT_ID/);
     assert.match(builder, /test -n "\$NEXT_DEPLOYMENT_ID"/);

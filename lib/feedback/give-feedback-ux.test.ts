@@ -42,7 +42,7 @@ describe("Give feedback — navigation", () => {
     assert.equal(entries[0].title, "Help & Feedback");
   });
 
-  it("puts it last under Your Venue, after Settings, Guidance and Venue Guide", () => {
+  it("puts it last under Your Venue, after Settings, Guidance, Venue Guide and Reports", () => {
     const section = NAV_SECTIONS.find((s) => s.id === "your-venue");
     assert.ok(section);
     assert.deepEqual(section.items.map((i) => i.title), [
@@ -50,6 +50,7 @@ describe("Give feedback — navigation", () => {
       "Settings",
       "Guidance",
       "Venue Guide",
+      "Reports",
       "Help & Feedback",
     ]);
   });

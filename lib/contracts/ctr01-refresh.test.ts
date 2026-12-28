@@ -279,7 +279,10 @@ describe("CTR-01 migration 108 additional_event_spaces SQL safety", () => {
   });
 
   it("full-refresh target equals current master with additional_event_spaces", () => {
-    assert.ok(sql.includes(WEDDING_VENUE_AGREEMENT_CONTENT));
+    // The rehearsal date line was added to the starter after this migration ran.
+    const atTheTime = WEDDING_VENUE_AGREEMENT_CONTENT.replace(/\n+Rehearsal Date\n\{\{rehearsal_date\}\}/, "");
+    assert.notEqual(atTheTime, WEDDING_VENUE_AGREEMENT_CONTENT);
+    assert.ok(sql.includes(atTheTime));
     assert.match(sql, /\{\{additional_event_spaces\}\}/);
   });
 

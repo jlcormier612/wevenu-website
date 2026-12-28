@@ -28,7 +28,7 @@ describe("2D-A Tours main workspace hospitality", () => {
   });
 
   it("keeps Cancelled distinct from Archived in copy and partition helpers", () => {
-    assert.match(page, /Cancelled is not the same as Archived/);
+    assert.match(page, /Cancelled is not\s+the same as Archived/);
     assert.match(listOrder, /isCancelledTourAppointment/);
     assert.match(listOrder, /listCancelledTourAppointments/);
     assert.match(listOrder, /const cancelled = listCancelledTourAppointments\(appointments\)/);
@@ -99,7 +99,7 @@ describe("2D-A Tours main workspace hospitality", () => {
   });
 
   it("mobile confirm buttons target 48px height and allow label wrap without ellipsis", () => {
-    const mobile = css.slice(css.indexOf("/* Mobile: denser action band"));
+    const mobile = css.slice(css.indexOf("/* Mobile: denser action band")).split("\n}")[0];
     assert.match(mobile, /min-height:\s*3rem/);
     assert.match(mobile, /white-space:\s*normal/);
     assert.match(mobile, /overflow:\s*visible/);

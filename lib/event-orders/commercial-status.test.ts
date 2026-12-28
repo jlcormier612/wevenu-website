@@ -275,7 +275,7 @@ describe("C4 commercial progress checklist", () => {
     assert.equal(steps.find((s) => s.id === "draft")?.state, "complete");
     assert.equal(steps.find((s) => s.id === "engagement")?.state, "upcoming");
     assert.equal(steps.find((s) => s.id === "order_agreed")?.state, "current");
-    assert.equal(steps.find((s) => s.id === "order_agreed")?.label, "Agreed");
+    assert.equal(steps.find((s) => s.id === "order_agreed")?.label, "Confirmed");
     assert.equal(steps.find((s) => s.id === "invoiced")?.state, "upcoming");
     assert.deepEqual(
       buildCommercialNextAction({

@@ -53,9 +53,9 @@ begin
 
   if not exists (
     select 1 from public.venue_schedule_item_types
-    where venue_id = v_venue and builtin_key = 'tasting' and enabled = false and blocks_availability = true
+    where venue_id = v_venue and builtin_key = 'tasting' and enabled = false and blocks_availability = false
   ) then
-    raise exception 'tasting must seed disabled with blocks_availability true';
+    raise exception 'tasting must seed disabled with blocks_availability false';
   end if;
 
   perform public.seed_venue_schedule_item_types(v_venue);

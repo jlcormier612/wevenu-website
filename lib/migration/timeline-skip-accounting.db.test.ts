@@ -18,14 +18,13 @@ import * as repo from "@/lib/migration/repository";
 import { isTimelineNotImportedError } from "@/lib/migration/operational-timeline";
 import { applyLocalMigrationFiles } from "@/lib/test/apply-local-migrations";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { LOCAL_SUPABASE_SERVICE_KEY, localSupabaseUrl } from "@/lib/test/local-supabase";
 
 const LOCAL_DB = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const LOCAL_API = process.env.NEXT_PUBLIC_SUPABASE_URL
-  ?? process.env.SUPABASE_URL
-  ?? "http://127.0.0.1:54321";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-  ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+const LOCAL_API = localSupabaseUrl();
+const SERVICE_KEY = LOCAL_SUPABASE_SERVICE_KEY;
 
 const MIGRATIONS = [
   resolve("supabase/migrations/20261324000000_active_financial_cutover.sql"),
@@ -72,7 +71,7 @@ describe("Timeline skip accounting — durable, truthful reconciliation", () => 
       const nearEventId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeec4";
       const farEventId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeec5";
 
-      psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+      psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
       const nearDate = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
       const farDate = new Date(Date.now() + 200 * 86_400_000).toISOString().slice(0, 10);
       const setup = psql(`
@@ -195,7 +194,7 @@ describe("Timeline skip accounting — durable, truthful reconciliation", () => 
         "committed",
       );
 
-      psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+      psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
     });
   });
 });

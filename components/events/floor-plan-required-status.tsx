@@ -40,9 +40,7 @@ export function FloorPlanRequiredStatus({ eventId, floorPlans }: { eventId: stri
       </ul>
       {status.unmatchedSections.length > 0 ? (
         <p className="text-amber-900" data-testid="floor-plan-required-status-unmatched">
-          {status.unmatchedSections.map((s) => `“${s.name}”`).join(", ")} on the Event Order{" "}
-          {status.unmatchedSections.length === 1 ? "doesn't" : "don't"} match a setup and{" "}
-          {status.unmatchedSections.length === 1 ? "counts" : "count"} against every layout.{" "}
+          {`${status.unmatchedSections.map((s) => `“${s.name}”`).join(", ")} on the Event Order ${status.unmatchedSections.length === 1 ? "doesn't match a setup and counts" : "don't match a setup and count"} against every layout. `}
           <Link href={`/events/${eventId}?tab=event-order#event-order-order`} className="underline">Choose a setup</Link>.
         </p>
       ) : null}

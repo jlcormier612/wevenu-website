@@ -5,6 +5,8 @@ import { resolve } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 
 import { withLocalDbSchemaLock, withLocalDbSchemaLockSync } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { localMigrationApplied } from "@/lib/test/apply-local-migrations";
 
 const LOCAL_URL = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -37,6 +39,7 @@ function localDbAvailable(): boolean {
 }
 
 function applySql(file: string): void {
+  if (localMigrationApplied(file, LOCAL_URL)) return;
   let last = { status: 1 as number | null, stdout: "", stderr: "" };
   for (let attempt = 0; attempt < 6; attempt++) {
     last = psql(["-f", file]);
@@ -83,7 +86,7 @@ function deleteVenueFixture(venueId: string, ownerId: string): string {
   // Builtin schedule-item seed rows otherwise block venue delete.
   return `
     alter table public.venue_schedule_item_types disable trigger venue_schedule_item_types_no_builtin_delete;
-    delete from public.venues where id = '${venueId}';
+    ${removeTestVenueSql(venueId)}
     alter table public.venue_schedule_item_types enable trigger venue_schedule_item_types_no_builtin_delete;
     delete from auth.users where id = '${ownerId}';
   `;

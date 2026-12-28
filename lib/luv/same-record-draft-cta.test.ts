@@ -66,6 +66,6 @@ describe("Luv noticed same-record draft wiring", () => {
     );
     assert.match(detail, /setLuvDraftRequest/);
     assert.match(detail, /externalDraftRequest=\{luvDraftRequest\}/);
-    assert.match(detail, /if \(autoLuvDraft\) setActiveTab\("luv"\)/);
+    assert.match(detail, /if \(autoLuvDraft && luvEnabled\) setActiveTab\("luv"\)/);
   });
 });

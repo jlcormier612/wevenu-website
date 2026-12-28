@@ -40,7 +40,7 @@ begin
   end if;
 
   insert into public.events (id, venue_id, name, event_date, status)
-  values (v_event_a, v_venue, 'First Booking', '2027-06-12', 'draft');
+  values (v_event_a, v_venue, 'First Booking', '2027-06-12', 'confirmed');
 
   v_result := public.assert_event_availability(
     v_venue, '2027-06-12', null, null, '10:00', '14:00', null, null, null
@@ -71,7 +71,7 @@ begin
 
   -- Decision 3: multi-day protects the middle day with the same window
   update public.events
-     set status = 'draft',
+     set status = 'confirmed',
          event_date = '2027-06-12',
          event_end_date = '2027-06-14',
          start_time = '17:00',
@@ -132,7 +132,7 @@ begin
   end if;
 
   insert into public.events (id, venue_id, name, event_date, space_id, start_time, end_time, status)
-  values (v_event_b, v_venue, 'Smith Wedding', '2027-06-12', v_ball, '17:00', '23:00', 'draft');
+  values (v_event_b, v_venue, 'Smith Wedding', '2027-06-12', v_ball, '17:00', '23:00', 'confirmed');
 
   v_result := public.assert_event_availability(
     v_venue, '2027-06-12', null, null, '18:00', '22:00', null, v_ball, null
@@ -149,7 +149,7 @@ begin
   end if;
 
   insert into public.events (id, venue_id, name, event_date, space_id, start_time, end_time, status)
-  values (v_event_c, v_venue, 'Garden Party', '2027-06-12', v_garden, '17:00', '23:00', 'draft');
+  values (v_event_c, v_venue, 'Garden Party', '2027-06-12', v_garden, '17:00', '23:00', 'confirmed');
 
   v_result := public.assert_event_availability(
     v_venue, '2027-06-12', null, null, '18:00', '22:00', null, v_terrace, null
@@ -171,7 +171,7 @@ begin
   insert into public.venue_capacity_rules (venue_id, max_simultaneous_events, min_turnaround_hours)
   values (v_venue, 1, 12);
   insert into public.events (id, venue_id, name, event_date, start_time, end_time, status)
-  values (v_event_a, v_venue, 'Evening', '2099-06-15', '18:00', '22:00', 'draft');
+  values (v_event_a, v_venue, 'Evening', '2099-06-15', '18:00', '22:00', 'confirmed');
 
   v_result := public.assert_event_availability(
     v_venue, '2099-06-16', null, null, '10:00', '12:00', null, null, null
@@ -196,7 +196,7 @@ begin
 
   -- multi-day final window
   update public.events
-     set status = 'draft', event_date = '2099-06-15', event_end_date = '2099-06-17',
+     set status = 'confirmed', event_date = '2099-06-15', event_end_date = '2099-06-17',
          start_time = '18:00', end_time = '22:00'
    where id = v_event_a;
   v_result := public.assert_event_availability(
@@ -218,7 +218,7 @@ begin
      set max_simultaneous_events = 2, min_turnaround_hours = 12
    where venue_id = v_venue;
   insert into public.events (id, venue_id, name, event_date, space_id, start_time, end_time, status)
-  values (v_event_b, v_venue, 'Ballroom night', '2099-06-15', v_ball, '18:00', '22:00', 'draft');
+  values (v_event_b, v_venue, 'Ballroom night', '2099-06-15', v_ball, '18:00', '22:00', 'confirmed');
   v_result := public.assert_event_availability(
     v_venue, '2099-06-16', null, null, '09:00', '11:00', null, v_ball, null
   );
@@ -238,7 +238,7 @@ begin
      set max_simultaneous_events = 1, min_turnaround_hours = 12
    where venue_id = v_venue;
   insert into public.events (id, venue_id, name, event_date, event_end_date, start_time, end_time, status)
-  values (v_event_a, v_venue, 'Three day', '2099-06-15', '2099-06-17', '10:00', '22:00', 'draft');
+  values (v_event_a, v_venue, 'Three day', '2099-06-15', '2099-06-17', '10:00', '22:00', 'confirmed');
   v_result := public.assert_event_availability(
     v_venue, '2099-06-16', '2099-06-18', null, '10:00', '22:00', null, null, null
   );

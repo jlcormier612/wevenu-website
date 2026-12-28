@@ -54,7 +54,7 @@ describe("AuthBrandFrame — primary logo on light public chrome", () => {
   it("vendor accept light-locks the outer page chrome for primary Wordmark", () => {
     const src = read("app/vendor/accept/page.tsx");
     assert.match(src, /data-theme-lock="light"/);
-    assert.match(src, /AUTH_BRAND_PAGE_STYLE/);
+    assert.match(src, /VENDOR_AUTH_HOSPITALITY_STYLE/);
     assert.match(src, /Wordmark forceLight/);
     assert.doesNotMatch(src, /bg-muted\/30/);
   });

@@ -11,12 +11,13 @@ import { describe, it, type TestContext } from "node:test";
 import { recordLifecycleBooking } from "@/lib/lifecycle-bookings/service";
 import { applyLocalMigrationFiles } from "@/lib/test/apply-local-migrations";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { LOCAL_SUPABASE_SERVICE_KEY, localSupabaseUrl } from "@/lib/test/local-supabase";
 
 const LOCAL_DB = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const LOCAL_API = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-  ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+const LOCAL_API = localSupabaseUrl();
+const SERVICE_KEY = LOCAL_SUPABASE_SERVICE_KEY;
 const MIGRATION = resolve("supabase/migrations/20261337000000_lifecycle_booking_events.sql");
 const ATTR_MIGRATIONS = [
   resolve("supabase/migrations/20261338000000_acquisition_attribution_foundation.sql"),
@@ -52,7 +53,7 @@ describe("Booking Truth final scenario matrix", () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const db = supabase as any;
 
-      psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+      psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
       const setup = psql(`
         insert into auth.users (
           instance_id, id, aud, role, email, encrypted_password,
@@ -191,7 +192,7 @@ describe("Booking Truth final scenario matrix", () => {
       void finOnlyClient;
       void canonicalCount;
 
-      psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+      psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
     });
   });
 });

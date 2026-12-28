@@ -42,12 +42,9 @@ describe("Change for this event opens the event editor", () => {
     assert.match(panel, /SETUP_EDITOR_STEPS/);
   });
 
-  it("Change for Inventory and Event Order open dedicated setup editors", () => {
-    assert.match(panel, /setInventoryEditorOpen\(true\)/);
-    assert.match(panel, /EventInventorySetupEditor/);
-    assert.match(panel, /setEventOrderEditorOpen\(true\)/);
-    assert.match(panel, /EventOrderSetupEditor/);
-    assert.match(panel, /"inventory", "event_order", "floor_plans"/);
+  it("Inventory and Event Order are not edited from Setup", () => {
+    assert.doesNotMatch(panel, /EventInventorySetupEditor/);
+    assert.doesNotMatch(panel, /EventOrderSetupEditor/);
   });
 
   it("Change for Floor Plans opens a dedicated offers setup editor", () => {

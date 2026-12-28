@@ -24,9 +24,9 @@ describe("venue portal mobile chrome layout", () => {
   });
 
   it("tour rows stack actions below details on narrow screens", () => {
-    assert.match(tours, /flex flex-col gap-3 sm:flex-row/);
-    assert.match(tours, /flex flex-wrap items-center gap-2/);
-    assert.match(tours, /break-all/);
+    assert.match(tours, /htc-tours-row-main[\s\S]*htc-tours-row-actions/);
+    const css = readFileSync("app/globals.css", "utf8");
+    assert.match(css, /@media \(max-width: 639px\) \{\s*\.htc-staff \.htc-tours-row-actions \{[\s\S]*?\.htc-tours-confirm-actions \{\s*flex: 1 1 100%/);
   });
 
   it("contracts list uses mobile cards so event dates are not clipped", () => {

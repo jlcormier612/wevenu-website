@@ -27,6 +27,7 @@ import { formatDate, isOverdue, isDueToday } from "@/lib/leads/constants";
 import { partitionByCompletion } from "@/lib/tasks/group-by-completion";
 import type { LeadTask } from "@/lib/leads/types";
 import { cn } from "@/lib/utils";
+import { venueToday } from "@/lib/venue/timezone";
 
 export type StaffOption = { id: string; name: string };
 
@@ -36,9 +37,12 @@ function TaskRow({
   onToggle,
   onDelete,
   onUpdate,
+  today,
 }: {
   task: LeadTask;
   staffOptions: StaffOption[];
+  /** Today's date at the venue. */
+  today: string;
   onToggle: (id: string, completed: boolean, title: string) => void;
   onDelete: (id: string) => void;
   onUpdate: (id: string, title: string, dueDate: string, assignedToStaffId: string | null) => void;
@@ -54,8 +58,8 @@ function TaskRow({
     setEditMode(false);
   }
 
-  const overdue = !task.completed && isOverdue(task.dueDate);
-  const dueToday = !task.completed && !overdue && isDueToday(task.dueDate);
+  const overdue = !task.completed && isOverdue(task.dueDate, today);
+  const dueToday = !task.completed && !overdue && isDueToday(task.dueDate, today);
 
   if (editMode) {
     return (
@@ -195,12 +199,15 @@ export function TasksSection({
   initialTasks,
   staffOptions,
   defaultAssigneeId,
+  venueTimezone = null,
 }: {
   leadId: string;
   initialTasks: LeadTask[];
   staffOptions: StaffOption[];
   defaultAssigneeId?: string | null;
+  venueTimezone?: string | null;
 }) {
+  const today = venueToday(venueTimezone);
   const router = useRouter();
   // See lib/hooks/use-synced-state.ts — DateHoldsSection is a true sibling
   // on this same tab and calls router.refresh() on its own hold create/
@@ -347,6 +354,7 @@ export function TasksSection({
         <div className="space-y-1.5">
           {open.map((t) => (
             <TaskRow
+              today={today}
               key={t.id}
               task={t}
               staffOptions={staffOptions}
@@ -363,6 +371,7 @@ export function TasksSection({
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Completed</p>
           {done.map((t) => (
             <TaskRow
+              today={today}
               key={t.id}
               task={t}
               staffOptions={staffOptions}

@@ -116,6 +116,6 @@ describe("create proposal sheet flow wiring", () => {
     assert.match(couple, /MultiOptionProposalView/);
     const service = readFileSync(resolve("lib/commercial-proposals/service.ts"), "utf8");
     assert.match(service, /applyDepositFromChosenSelection/);
-    assert.match(service, /depositFromVenuePercent/);
+    assert.match(service, /applyDepositFromChosenSelection[\s\S]*suggestDepositAmount\(total, fromPrefs/);
   });
 });

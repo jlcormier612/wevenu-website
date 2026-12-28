@@ -93,7 +93,8 @@ describe("Phase 11B final polish — mobile tabs", () => {
 });
 
 describe("Phase 11B — page wiring", () => {
-  const overview = read("app/(app)/reporting/page.tsx");
+  const overview = read("app/(app)/reporting/page.tsx")
+    + read("components/reporting/business-funnel.tsx");
   const sales = read("app/(app)/reporting/sales/page.tsx");
   const bookings = read("app/(app)/reporting/bookings/page.tsx");
   const revenue = read("app/(app)/reporting/revenue/page.tsx");
@@ -103,14 +104,6 @@ describe("Phase 11B — page wiring", () => {
   const shell = read("components/reporting/reports-layout-shell.tsx");
   const tabs = read("components/reporting/report-tabs.tsx");
   const dates = read("components/reporting/date-range-control.tsx");
-
-  it("Overview ComparisonCards use family tones", () => {
-    assert.match(overview, /tone="sales"/);
-    assert.match(overview, /tone="bookings"/);
-    assert.match(overview, /tone="contracted"/);
-    assert.match(overview, /tone="collected"/);
-    assert.match(overview, /tone="outstanding"/);
-  });
 
   it("Funnel period and cohort tiles use metric-tile tones", () => {
     assert.match(funnel, /htc-report-metric-tile/);
@@ -141,7 +134,7 @@ describe("Phase 11B — page wiring", () => {
   });
 
   it("Saved Reports list is white cards on beige; Phase 10 chrome files untouched in structure", () => {
-    assert.match(saved, /data-report-saved-list/);
+    assert.match(saved, /data-testid="saved-report-list"/);
     assert.doesNotMatch(saved, /htc-report-saved-shell/);
     assert.match(shell, /htc-hospitality-intro-accent/);
     assert.match(dates, /htc-hospitality-filter/);
@@ -149,7 +142,6 @@ describe("Phase 11B — page wiring", () => {
   });
 
   it("does not alter polarity wiring for Outstanding (still up-bad text)", () => {
-    assert.match(overview, /Outstanding[\s\S]*?polarity="up-bad"/);
-    assert.match(revenue, /Outstanding Balance[\s\S]*?polarity="up-bad"/);
+    assert.match(revenue, /polarity="up-bad" tone="outstanding"/);
   });
 });

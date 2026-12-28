@@ -108,7 +108,7 @@ describe("Inbox Product two-column workspace", () => {
     assert.match(thread, /flow = "contained"/);
     assert.match(thread, /flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden/);
     assert.match(thread, /\[overflow-wrap:anywhere\]/);
-    assert.match(thread, /max-w-full rounded-lg object-contain/);
+    assert.match(thread, /h-14 w-14 shrink-0 rounded-md object-cover/);
     assert.match(inbox, /relative min-w-0 flex-1/);
     assert.doesNotMatch(inbox, /min-w-\[200px\]/);
   });
@@ -126,7 +126,7 @@ describe("Inbox Product two-column workspace", () => {
 
   it("WorkspaceShell scrolls Inbox vertically in main without page-level x-scroll", () => {
     const shell = readFileSync(resolve("components/shell/workspace-shell.tsx"), "utf8");
-    assert.match(shell, /fixed inset-0 flex min-h-0 w-full overflow-hidden/);
+    assert.match(shell, /fixed inset-0 flex min-h-0 w-full flex-col overflow-hidden/);
     assert.match(shell, /flex min-h-0 min-w-0 flex-1 flex-col/);
     assert.match(
       shell,

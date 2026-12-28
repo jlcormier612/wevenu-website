@@ -35,7 +35,7 @@ describe("Customer communications / SMS responsibility policy", () => {
 
   it("Privacy describes messaging data processing without making HTC the legal decision-maker", () => {
     const section = PRIVACY_POLICY.sections.find(
-      (s) => s.heading === "Text Messaging and Communication Information",
+      (s) => s.heading === "11. Text Messaging and Communication Information",
     );
     assert.ok(section);
     const body = (section!.paragraphs ?? []).join("\n");

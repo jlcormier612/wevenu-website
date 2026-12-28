@@ -4,8 +4,8 @@
  * narrower than (a) values already present in the table and (b) the union of
  * every checked vocabulary declared in repo migration files.
  *
- * Why: parallel DB tests re-apply foundational cutover SQL. Even when those
- * files are written to be monotonic, a stale/partial apply or an older test
+ * Why: DB tests apply foundational cutover SQL when the database lacks it.
+ * Even when those files are written to be monotonic, a stale/partial apply or an older test
  * fixture must not leave sibling suites unable to keep newer entity rows
  * (timeline_entry, floor_plan, …). This is harness isolation — production
  * migration semantics are unchanged.
@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 import { withLocalDbSchemaLock, withLocalDbSchemaLockSync } from "@/lib/test/local-db-schema-lock";
 
@@ -90,6 +90,19 @@ export function ensureMigrationRecordsEntityCheckMonotonic(dbUrl = DEFAULT_LOCAL
   assert.equal(repair.status, 0, repair.stderr || repair.stdout);
 }
 
+/**
+ * Whether the local database already has this migration. Running an old one
+ * again puts old function versions back over newer ones, which breaks every
+ * test that runs afterwards.
+ */
+export function localMigrationApplied(file: string, dbUrl = DEFAULT_LOCAL_DB): boolean {
+  const version = basename(file).split("_")[0];
+  const found = psql(dbUrl, ["-tA"], {
+    sql: `select 1 from supabase_migrations.schema_migrations where version = '${version}'`,
+  });
+  return found.status === 0 && found.stdout.trim() === "1";
+}
+
 export function applyLocalMigrationFiles(
   files: readonly string[],
   opts?: { dbUrl?: string; alreadyHoldingLock?: boolean },
@@ -97,6 +110,7 @@ export function applyLocalMigrationFiles(
   const dbUrl = opts?.dbUrl ?? DEFAULT_LOCAL_DB;
   const run = () => {
     for (const file of files) {
+      if (localMigrationApplied(file, dbUrl)) continue;
       const applied = psql(dbUrl, [], { file });
       assert.equal(applied.status, 0, `${file}: ${applied.stderr || applied.stdout}`);
     }
@@ -116,6 +130,7 @@ export async function applyLocalMigrationFilesAsync(
   const dbUrl = opts?.dbUrl ?? DEFAULT_LOCAL_DB;
   const run = () => {
     for (const file of files) {
+      if (localMigrationApplied(file, dbUrl)) continue;
       const applied = psql(dbUrl, [], { file });
       assert.equal(applied.status, 0, `${file}: ${applied.stderr || applied.stdout}`);
     }

@@ -14,14 +14,13 @@ import { addRows, commitSession, runDedupe } from "@/lib/migration/service";
 import * as repo from "@/lib/migration/repository";
 import { withLocalDbSchemaLock } from "@/lib/test/local-db-schema-lock";
 import { applyLocalMigrationFiles } from "@/lib/test/apply-local-migrations";
+import { removeTestVenueSql } from "@/lib/test/remove-test-venue";
+import { LOCAL_SUPABASE_SERVICE_KEY, localSupabaseUrl } from "@/lib/test/local-supabase";
 
 const LOCAL_DB = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const LOCAL_API = process.env.NEXT_PUBLIC_SUPABASE_URL
-  ?? process.env.SUPABASE_URL
-  ?? "http://127.0.0.1:54321";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-  ?? "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
+const LOCAL_API = localSupabaseUrl();
+const SERVICE_KEY = LOCAL_SUPABASE_SERVICE_KEY;
 
 // Local dev DBs can drift from the migrations folder between resets — this
 // test depends specifically on bring_business_cutover.sql's
@@ -73,7 +72,7 @@ describe("Migration tour safety — timezone-correct dates, no availability bypa
       const lead5 = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeee17";
       const lead6 = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeee18";
 
-      psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+      psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
       const setup = psql(`
         insert into auth.users (
           instance_id, id, aud, role, email, encrypted_password,
@@ -159,7 +158,7 @@ describe("Migration tour safety — timezone-correct dates, no availability bypa
       assert.equal(outcome.committed, 3);
       assert.equal(outcome.failed, 3);
 
-      psql(`delete from public.venues where id = '${venueId}'; delete from auth.users where id = '${ownerId}';`);
+      psql(`${removeTestVenueSql(venueId)} delete from auth.users where id = '${ownerId}';`);
     });
   });
 });

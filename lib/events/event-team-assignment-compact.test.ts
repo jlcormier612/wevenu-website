@@ -32,7 +32,7 @@ describe("event team assignment — owner only", () => {
     assert.doesNotMatch(region, /event-team-assignment-divider/);
     assert.doesNotMatch(detail, /The person responsible for this booked event/);
     const staffCol = region.slice(region.indexOf('data-testid="client-staffing-column"'));
-    const qCard = staffCol.indexOf('<Card size="sm" className="gap-2" id="questionnaires-card"');
+    const qCard = staffCol.indexOf('<Card size="sm" className="htc-surface-working gap-2" id="questionnaires-card"');
     assert.ok(qCard > 0);
     const staffAssignmentBlock = staffCol.slice(0, qCard);
     assert.match(staffAssignmentBlock, /data-testid="event-staff-assignment"/);

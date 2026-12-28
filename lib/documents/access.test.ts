@@ -100,8 +100,8 @@ describe("document file origin label", () => {
 describe("client selections empty copy distinguishes Event Order lines", () => {
   it("empty state does not imply Event Order is empty", () => {
     const src = readFileSync(resolve("components/client-choices/client-choices-panel.tsx"), "utf8");
-    assert.match(src, /Venue-authored Event Order lines/);
-    assert.match(src, /independent of this panel/);
+    assert.match(src, /not venue-authored fixed lines/);
+    assert.match(src, /does not create Event Order lines/);
   });
 });
 

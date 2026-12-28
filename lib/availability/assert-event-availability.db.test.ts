@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 
 import { withLocalDbSchemaLock, withLocalDbSchemaLockSync } from "@/lib/test/local-db-schema-lock";
+import { localMigrationApplied } from "@/lib/test/apply-local-migrations";
 
 const LOCAL_URL = process.env.HTC_LOCAL_DATABASE_URL
   ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -31,7 +32,9 @@ function applyMigration(): void {
   for (const file of [MIGRATION, TURNAROUND, CORRECTION, RECURRENCE]) {
     last = { status: 1, stdout: "", stderr: "" };
     for (let attempt = 0; attempt < 4; attempt++) {
-      last = psql(["-f", file]);
+      last = localMigrationApplied(file, LOCAL_URL)
+        ? { status: 0, stdout: "", stderr: "" }
+        : psql(["-f", file]);
       if (last.status === 0) break;
       if (!/tuple concurrently updated|deadlock detected/i.test(`${last.stderr}\n${last.stdout}`)) break;
     }

@@ -121,7 +121,7 @@ describe("Luv observations render tour times in the venue's timezone", () => {
   });
 
   it("passes an explicit timeZone when formatting", () => {
-    assert.match(source, /timeZone: timezone \|\| "America\/New_York"/);
+    assert.match(source, /timeZone: venueTimezone/);
   });
 });
 

@@ -59,7 +59,7 @@ describe("tour coordinator single-email contract", () => {
     assert.match(fn, /buildVenueNotificationEmail/);
     assert.match(fn, /recipient_role: "coordinator"/);
     // Failure leaves emailed_at null for retry; success stamps it so retries skip.
-    assert.match(fn, /Left with emailed_at still null/);
+    assert.match(fn, /catch \(err\) \{(?:(?!emailed_at)[\s\S])*?applyVenueNotificationDeliveryFailure/);
   });
 
   it("queued email preserves branding, lead link, and booking details", () => {

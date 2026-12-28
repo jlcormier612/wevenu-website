@@ -53,7 +53,7 @@ describe("B — vendor accept branding chrome", () => {
 
   it("uses the canonical Wordmark logo and does not introduce a text wordmark", () => {
     assert.match(src, /import \{ Wordmark \} from "@\/components\/brand\/wordmark"/);
-    assert.match(src, /<Wordmark\s*\/>/);
+    assert.match(src, /<Wordmark forceLight \/>/);
     assert.doesNotMatch(src, GENERIC_EYEBROW);
     assert.doesNotMatch(src, /HELLO TO CHEERS/);
     // Claim logic wiring must remain present.
@@ -93,7 +93,9 @@ describe("C — White Glove branding chrome", () => {
 
   it("waiting page mounts brand chrome and keeps waiting copy", () => {
     assert.match(waiting, /WhiteGloveBrandChrome/);
-    assert.match(waiting, /We&apos;re getting your venue ready/);
+    assert.match(waiting, /<WhiteGloveWaitingClient/);
+    const client = readFileSync(resolve(ROOT, "components/onboarding/white-glove-waiting-client.tsx"), "utf8");
+    assert.match(client, /We&apos;re getting \{venueName\?\.trim\(\) \|\| "your venue"\} ready/);
     assert.doesNotMatch(waiting, GENERIC_EYEBROW);
   });
 });

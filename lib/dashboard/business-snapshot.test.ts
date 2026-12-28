@@ -13,6 +13,7 @@ import {
   isOpenLeadLifecycle,
 } from "@/lib/dashboard/business-snapshot";
 import { isOpenLeadOpportunity, isOpenReportingCategory } from "@/lib/leads/open-lifecycle";
+import { readPage } from "@/lib/test/read-page";
 
 const root = path.join(import.meta.dirname, "../..");
 
@@ -193,7 +194,7 @@ describe("buildBusinessSnapshotCards", () => {
 
 describe("Dashboard Business Snapshot wiring", () => {
   it("renders Business Snapshot after Greeting and before Today's Focus", () => {
-    const page = read("app/(app)/dashboard/page.tsx");
+    const page = readPage("app/(app)/dashboard/page.tsx");
     assert.match(page, /DashboardHeaderIsland/);
     assert.match(page, /DashboardSnapshotIsland/);
     assert.match(page, /DashboardFocusIsland/);
@@ -241,18 +242,14 @@ describe("Dashboard Business Snapshot wiring", () => {
   });
 
   it("Leads page honors attention=open with the same terminal lifecycle set", () => {
-    const leadsPage = read("app/(app)/leads/page.tsx");
+    const leadsPage = readPage("app/(app)/leads/page.tsx");
     const list = read("components/leads/lead-list.tsx");
     assert.match(leadsPage, /attention === "open"/);
     assert.match(list, /attentionFilter === "open"/);
-    assert.match(list, /leadIsOpenOpportunity/);
-    assert.match(list, /isOpenLeadOpportunity/);
-    assert.match(list, /from "@\/lib\/leads\/open-lifecycle"/);
+    // The list is filtered on the server, by the same rule the snapshot counts with.
+    const query = read("lib/leads/list-page-query.ts");
+    assert.match(query, /from "@\/lib\/leads\/open-lifecycle"/);
     // Open filter must not gate on reporting-exclusion (protected Sandbox personas stay open).
-    const openBlock = list.slice(
-      list.indexOf('if (attentionFilter === "open")'),
-      list.indexOf('if (attentionFilter === "unseen")'),
-    );
-    assert.doesNotMatch(openBlock, /excludeFromBusinessReporting/);
+    assert.match(query, /if \(attention === "open" && !isOpenLeadOpportunity\(\{ salesStage: stage \}\)\) return false;/);
   });
 });

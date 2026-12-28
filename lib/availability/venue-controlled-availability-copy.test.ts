@@ -9,7 +9,8 @@ import { describe, it } from "node:test";
 
 import { FINAL_HELP_ARTICLES } from "@/lib/help-guides/final-articles";
 
-const settings = readFileSync(resolve("app/(app)/settings/availability/page.tsx"), "utf8");
+// As read on screen: line breaks in the source are spaces.
+const settings = readFileSync(resolve("app/(app)/settings/availability/page.tsx"), "utf8").replace(/\s+/g, " ").replaceAll("&apos;", "\'");
 const calendar = readFileSync(resolve("components/calendar/calendar-page-client.tsx"), "utf8");
 const calendarView = readFileSync(resolve("components/calendar/calendar-view.tsx"), "utf8");
 const bookedDialog = readFileSync(resolve("components/leads/pipeline-booked-confirm-dialog.tsx"), "utf8");

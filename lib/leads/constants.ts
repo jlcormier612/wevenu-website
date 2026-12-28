@@ -264,18 +264,27 @@ export function formatRelative(iso: string): string {
   return formatDate(iso.slice(0, 10));
 }
 
-/** True when a date string (ISO date or datetime) is before today. */
-export function isOverdue(iso: string | null | undefined): boolean {
-  if (!iso) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return new Date(iso.slice(0, 10)) < today;
+/** Today's date where this code runs. On the server, pass the venue's date instead. */
+function localToday(): string {
+  const now = new Date();
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-/** True when a date string is today. */
-export function isDueToday(iso: string | null | undefined): boolean {
+/**
+ * True when a due date is before today. Due dates are calendar days, so they
+ * are compared as days: parsing one as a time makes it midnight UTC, which is
+ * still the evening before in the US.
+ */
+export function isOverdue(iso: string | null | undefined, today: string = localToday()): boolean {
   if (!iso) return false;
-  return iso.slice(0, 10) === new Date().toISOString().slice(0, 10);
+  return iso.slice(0, 10) < today;
+}
+
+/** True when a due date is today. */
+export function isDueToday(iso: string | null | undefined, today: string = localToday()): boolean {
+  if (!iso) return false;
+  return iso.slice(0, 10) === today;
 }
 
 /** Build the initial RelationshipInput from an existing lead (or blank). */

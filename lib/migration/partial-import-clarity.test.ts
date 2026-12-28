@@ -11,7 +11,7 @@ describe("Migration Center partial import clarity", () => {
 
   it("post-commit toast uses session guidance instead of always toast.success", () => {
     assert.match(src, /formatPartialImportGuidance/);
-    assert.match(src, /getMigrationSessionResumeStateAction\(sessionId\)/);
+    assert.match(src, /getMigrationSessionResumeStateAction\(sessionId, scopeVenue\)/);
     const commitFn = src.slice(src.indexOf("function handleCommit"), src.indexOf("async function handlePreviewCleanup"));
     assert.match(commitFn, /guidance\.tone === "attention"/);
     assert.match(commitFn, /toast\.message/);

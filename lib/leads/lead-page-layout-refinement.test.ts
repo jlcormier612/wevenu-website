@@ -37,7 +37,7 @@ describe("lead page layout refinement", () => {
     );
     assert.doesNotMatch(facts, /StaffAssignmentField/);
     assert.match(staff, /assignmentActionLabel\(persistedId/);
-    assert.match(actionLabel, /Edit\/Save Assignment/);
+    assert.match(actionLabel, /return "Save Assignment"/);
     assert.match(staff, /onSave\(next\.trim\(\) \|\| null\)/);
     assert.match(staff, /dirtyRef\.current = true/);
   });

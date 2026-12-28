@@ -11,7 +11,8 @@ const migration = readFileSync(
   join(root, "supabase/migrations/20261384000000_event_order_delivery_starters_and_help.sql"),
   "utf8",
 );
-const panel = readFileSync(join(root, "components/event-orders/event-order-panel.tsx"), "utf8");
+const panel = readFileSync(join(root, "components/event-orders/event-order-panel.tsx"), "utf8")
+    + readFileSync(join(root, "components/event-order-templates/apply-event-order-template-sheet.tsx"), "utf8");
 const hq = readFileSync(join(root, "components/hq/venue-detail/event-order-enable-section.tsx"), "utf8");
 const starters = readFileSync(join(root, "lib/event-order-templates/starters.ts"), "utf8");
 

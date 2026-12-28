@@ -6,13 +6,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, it } from "node:test";
+import { readPage } from "@/lib/test/read-page";
 
 const css = readFileSync(resolve("app/globals.css"), "utf8");
 const row = readFileSync(
   resolve("components/dashboard-system/focus-attention-row.tsx"),
   "utf8",
 );
-const page = readFileSync(resolve("app/(app)/dashboard/page.tsx"), "utf8");
+const page = readPage("app/(app)/dashboard/page.tsx");
 
 describe("dashboard Follow up dark-mode contrast", () => {
   it("dark theme warning-foreground is light text, not forest-sage", () => {
@@ -32,10 +33,7 @@ describe("dashboard Follow up dark-mode contrast", () => {
   it("FocusAttentionRow and ClassifiedRow still use warning-foreground for warning severity", () => {
     assert.match(row, /severity === "warning"/);
     assert.match(row, /text-warning-foreground/);
-    assert.match(
-      page,
-      /severity === "warning" \? "text-warning-foreground"/,
-    );
+    assert.match(row, /severity === "warning"\s*\? "text-warning-foreground"/);
     assert.match(row, /rightLabel/);
     assert.match(
       readFileSync(resolve("lib/dashboard-system/decision-engine.ts"), "utf8"),

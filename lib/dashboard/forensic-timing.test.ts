@@ -11,6 +11,7 @@ import {
   sanitizeObservationFamily,
   withDashboardForensic,
 } from "@/lib/dashboard/forensic-timing";
+import { readPage } from "@/lib/test/read-page";
 
 describe("dashboard forensic timing helper", () => {
   it("hashes venue ids to short non-PII tokens", () => {
@@ -84,7 +85,7 @@ describe("Phase 3B forensic instrumentation wiring", () => {
   const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 
   it("wires ALS forensic wrapper on Dashboard streaming islands", () => {
-    const page = read("app/(app)/dashboard/page.tsx");
+    const page = readPage("app/(app)/dashboard/page.tsx");
     assert.match(page, /DashboardHeaderIsland/);
     assert.match(page, /DashboardSnapshotIsland/);
     assert.match(page, /DashboardFocusIsland/);
@@ -98,7 +99,7 @@ describe("Phase 3B forensic instrumentation wiring", () => {
     assert.match(snapshot, /withDashboardForensic/);
     assert.match(snapshot, /forensicTime\("business_snapshot"/);
     assert.match(focus, /withDashboardForensic/);
-    assert.match(focus, /forensicTime\("get_dashboard_data"/);
+    assert.match(focus, /forensicTime\("get_dashboard_focus_core"/);
     assert.match(focus, /forensicTime\("rsc_focus_l1_assembly"/);
   });
 

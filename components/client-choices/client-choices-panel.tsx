@@ -178,9 +178,7 @@ function ChoicesComposerActions({
         {needsReview ? null : <p className="mt-1 text-xs text-muted-foreground">{summarizeAnswers(row)}</p>}
         {appliedLineIds.length > 0 ? (
           <p className="text-xs text-muted-foreground mt-1" data-testid="choices-prior-applied">
-            Previously applied {appliedLineIds.length} Event Order line
-            {appliedLineIds.length === 1 ? "" : "s"} from this packet — updating replaces those
-            selection lines (not venue-authored fixed lines).
+            {`Previously applied ${appliedLineIds.length} Event Order line${appliedLineIds.length === 1 ? "" : "s"} from this packet — updating replaces those selection lines (not venue-authored fixed lines).`}
           </p>
         ) : null}
       </div>

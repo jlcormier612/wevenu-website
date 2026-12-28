@@ -54,13 +54,13 @@ describe("obligation couple reminders carry threadId", () => {
 describe("notifications engine couple reminders use sendEmail + threadId", () => {
   const src = readFileSync(resolve("lib/notifications/engine.ts"), "utf8");
 
-  it("couple branch uses sendEmail with threadId; coordinator keeps raw Resend", () => {
-    assert.match(src, /if \(role === "couple"\)/);
+  it("every reminder goes through sendEmail; only the couple’s carries a threadId", () => {
+    assert.match(src, /role === "couple"\s*\? await resolveVenueCoupleThreadId[\s\S]*?: null;/);
     assert.match(src, /resolveVenueCoupleThreadId/);
     assert.match(src, /threadId: threadId \?\? undefined/);
     assert.match(src, /buildTourReminderCoordinatorEmail/);
-    // Coordinator path still uses direct Resend fetch (branding preserved).
-    assert.match(src, /fetch\("https:\/\/api\.resend\.com\/emails"/);
+    // No direct Resend call, so every failure is classified and backs off.
+    assert.doesNotMatch(src, /fetch\("https:\/\/api\.resend\.com\/emails"/);
   });
 });
 

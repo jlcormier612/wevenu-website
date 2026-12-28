@@ -124,7 +124,7 @@ describe("completed-tour Thoughts presentation wiring", () => {
     assert.equal(gate.workflowIntent, "gentle_check_in");
 
     assert.match(panel, /followUpDraftEligible/);
-    assert.match(panel, /\{followUpDraftEligible && \(/);
+    assert.match(panel, /\{followUpDraftEligible && !redundancyBlocksGenerate && \(/);
   });
 
   it("3. complete_scheduled / tourCompleted refreshes lead score without post-tour automation", () => {

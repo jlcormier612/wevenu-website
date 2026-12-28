@@ -27,7 +27,7 @@ describe("Floor plans simplify (7–9)", () => {
     assert.match(workspace, /floor-plan-tool-sheet/);
     assert.doesNotMatch(workspace, /More layout tools \(optional\)/);
     assert.match(workspace, /Most events start with Add a layout here/);
-    assert.match(detail, /Arrange furniture for this event/);
+    assert.match(detail, /personalize placement as needed, then Mark Ready/);
     assert.doesNotMatch(detail, /Offer layouts\s+to the client from Event setup/);
   });
 
@@ -52,6 +52,7 @@ describe("Floor plans simplify (7–9)", () => {
     const listIdx = page.indexOf("<InventoryLibrarySection");
     assert.ok(stockIdx > 0 && listIdx > 0 && stockIdx < listIdx, "StockSharingSetting must precede the item list");
     assert.match(page, /id="stock-sharing"/);
-    assert.match(page, /Set when two events can share the same stock/);
+    const setting = read("components/inventory/stock-sharing-setting.tsx");
+    assert.match(setting, /Events can share inventory when their times don't overlap/);
   });
 });

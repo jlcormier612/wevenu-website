@@ -8,6 +8,7 @@ import {
   leadMatchesFocusFollowUpRules,
   leadMatchesFocusTourRules,
 } from "@/lib/dashboard/focus-lead-membership";
+import { readPage } from "@/lib/test/read-page";
 
 const TODAY = "2026-10-01";
 const TWO_DAYS_AGO_MS = Date.parse("2026-09-28T12:00:00.000Z");
@@ -160,7 +161,7 @@ describe("Focus lead membership (locked rules)", () => {
 
 describe("Dashboard Phase 3A critical path contracts", () => {
   const service = readFileSync(resolve("lib/dashboard/service.ts"), "utf8");
-  const page = readFileSync(resolve("app/(app)/dashboard/page.tsx"), "utf8");
+  const page = readPage("app/(app)/dashboard/page.tsx");
 
   it("Dashboard service does not read or manufacture persisted recommendations", () => {
     assert.doesNotMatch(service, /readVenueRecommendations/);

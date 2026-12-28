@@ -75,6 +75,14 @@ begin
   insert into public.tour_availability_windows (venue_id, day_of_week, start_time, end_time)
   select v_venue, d, '00:00'::time, '23:59'::time from generate_series(0, 6) as d;
 
+  insert into public.venue_staff (
+    venue_id, user_id, full_name, email, role, is_owner, access_title, title_basis, accepted_at, is_active
+  ) values (
+    v_venue, v_owner, 'Owner', 'cutover-owner@example.test',
+    'owner', true, 'administrator', 'administrator', now(), true
+  );
+  insert into public.venue_staff_active_context (user_id, active_venue_id) values (v_owner, v_venue);
+
   perform set_config('request.jwt.claim.sub', v_owner::text, true);
   perform set_config('request.jwt.claim.role', 'authenticated', true);
   perform set_config(
@@ -144,6 +152,11 @@ begin
       raise exception 'future client % failed: %', v_i, v_result;
     end if;
   end loop;
+
+  -- Direct Add saves drafts. Bookings brought in from another system are then
+  -- marked booked, and only booked events hold their date.
+  update public.events set status = 'confirmed'
+   where venue_id = v_venue and name like 'Future Event %';
 
   -- 20 past Events as reviewed historical records (status complete) — clients 31–50
   for v_i in 31..50 loop
@@ -244,10 +257,11 @@ begin
         raise exception 'future tour % must be scheduled, got %', v_i, v_tour;
       end if;
     elsif v_i <= 20 then
-      insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, status)
+      insert into public.date_holds (venue_id, lead_id, space_id, title, hold_date, end_date, status)
       values (
         v_venue, v_lead, v_ball,
         'Hold ' || v_i,
+        date '2027-11-01' + (v_i - 13),
         date '2027-11-01' + (v_i - 13),
         'active'
       );
@@ -339,13 +353,13 @@ begin
     venue_id, name, event_date, start_time, end_time, setup_time, teardown_time, space_id, status
   ) values (
     v_venue, 'Probe Garden', date '2027-09-01',
-    '16:00', '22:00', '14:00', '23:00', v_garden, 'draft'
+    '16:00', '22:00', '14:00', '23:00', v_garden, 'confirmed'
   );
   begin
     insert into public.events (
       venue_id, name, event_date, start_time, end_time, space_id, status
     ) values (
-      v_venue, 'Probe Third', date '2027-09-01', '16:00', '22:00', v_ball, 'draft'
+      v_venue, 'Probe Third', date '2027-09-01', '16:00', '22:00', v_ball, 'confirmed'
     );
     raise exception 'third simultaneous event must be refused';
   exception
@@ -369,7 +383,7 @@ begin
   -- Calendar block 2027-12-01
   begin
     insert into public.events (venue_id, name, event_date, start_time, end_time, space_id, status)
-    values (v_venue, 'On blocked date', date '2027-12-01', '16:00', '22:00', v_ball, 'draft');
+    values (v_venue, 'On blocked date', date '2027-12-01', '16:00', '22:00', v_ball, 'confirmed');
     raise exception 'blocked date must refuse';
   exception
     when others then
@@ -380,7 +394,7 @@ begin
   -- Recurring Sunday 2027-06-13 (week after 2027-06-06)
   begin
     insert into public.events (venue_id, name, event_date, start_time, end_time, space_id, status)
-    values (v_venue, 'On recurring Sunday', date '2027-06-13', '10:00', '14:00', v_ball, 'draft');
+    values (v_venue, 'On recurring Sunday', date '2027-06-13', '10:00', '14:00', v_ball, 'confirmed');
     raise exception 'recurring block occurrence must refuse';
   exception
     when others then
@@ -392,7 +406,7 @@ begin
   insert into public.events (
     venue_id, name, event_date, start_time, end_time, setup_time, teardown_time, space_id, status
   ) values (
-    v_venue, 'Open date booking', date '2028-03-15', '16:00', '22:00', '14:00', '23:00', v_ball, 'draft'
+    v_venue, 'Open date booking', date '2028-03-15', '16:00', '22:00', '14:00', '23:00', v_ball, 'confirmed'
   );
   v_avail_open := true;
 

@@ -8,7 +8,8 @@ import { resolve } from "node:path";
 import { describe, it } from "node:test";
 
 const detail = readFileSync(resolve("components/events/event-detail.tsx"), "utf8");
-const setup = readFileSync(resolve("components/events/event-setup-panel.tsx"), "utf8");
+const setup = readFileSync(resolve("components/events/event-setup-panel.tsx"), "utf8")
+    + readFileSync(resolve("lib/event-setup/readiness-detail.ts"), "utf8");
 
 const RETAINED_TRIGGERS = [
   'value="overview"',
@@ -20,18 +21,18 @@ const RETAINED_TRIGGERS = [
 ] as const;
 
 const PREPARATION_TRIGGERS = [
-  ['value="playbook"', "Planning"],
+  ['value="playbook"', "Planning Tasks"],
   ['value="timeline"', "Timeline"],
   ['value="floorplan"', "Floor Plans"],
   ['value="vendors"', "Vendors"],
-  ['value="questionnaires"', "Questionnaires"],
-  ['value="inventory"', "Inventory"],
-  ['value="event-order"', "Event Order"],
 ] as const;
 
+/** These open from their Overview card rather than from a tab. */
+const CARD_SECTIONS = ["questionnaires", "inventory", "event-order"] as const;
+
 function tabsListBlock(source: string): string {
-  const start = source.indexOf("<TabsList");
-  const end = source.indexOf("</TabsList>", start);
+  const start = source.indexOf("booked-tab-row-1");
+  const end = source.indexOf("</TabsList>", source.indexOf("booked-tab-row-2"));
   assert.ok(start >= 0 && end > start, "TabsList present");
   return source.slice(start, end);
 }
@@ -47,10 +48,14 @@ describe("workspace top nav simplification", () => {
     assert.doesNotMatch(list, /TabsTrigger value="team"/);
   });
 
-  it("keeps Planning through Event Order in the top nav as ongoing workspaces", () => {
+  it("keeps every planning workspace one click away", () => {
     const list = tabsListBlock(detail);
     for (const [value, label] of PREPARATION_TRIGGERS) {
-      assert.match(list, new RegExp(`TabsTrigger ${value.replace(/"/g, '\\"')}[\\s\\S]*${label}`));
+      assert.match(list, new RegExp(`TabsTrigger ${value.replace(/"/g, '\\"')}[^>]*>${label}<`));
+    }
+    for (const section of CARD_SECTIONS) {
+      assert.match(detail, new RegExp(`openWorkspaceSection\\("${section}"\\)`));
+      assert.match(detail, new RegExp(`TabsContent value="${section}"`));
     }
   });
 

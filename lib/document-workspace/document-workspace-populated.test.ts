@@ -7,6 +7,8 @@ import { describe, it } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+
 import { DocumentWorkspace } from "@/components/document-workspace/document-workspace";
 import type { WorkspaceDocument } from "@/lib/document-workspace/types";
 
@@ -40,10 +42,19 @@ function preparingClientDocument(): WorkspaceDocument {
   };
 }
 
+/** The upload button asks Next for its router, which only exists inside an app. */
+const router = {
+  back() {}, forward() {}, refresh() {}, push() {}, replace() {}, prefetch() {},
+} as unknown as React.ContextType<typeof AppRouterContext>;
+
+function render(element: React.ReactElement): string {
+  return renderToStaticMarkup(React.createElement(AppRouterContext.Provider, { value: router }, element));
+}
+
 describe("DocumentWorkspace populated client document", () => {
   it("renders the file name and details and does not show the empty state", () => {
     const doc = preparingClientDocument();
-    const html = renderToStaticMarkup(
+    const html = render(
       React.createElement(DocumentWorkspace, {
         title: "Documents",
         description: "Files for this client while you prepare the workspace.",

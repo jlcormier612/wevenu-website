@@ -90,7 +90,7 @@ describe("Commercial variants A–F (simplified)", () => {
       prefs,
     });
     assert.equal(j.commercialReady, true);
-    assert.equal(j.remainingSummary, "$0.00");
+    assert.equal(j.remainingSummary, "$0");
   });
 
   it("C — signed contract completes agreement without selection acceptance", () => {

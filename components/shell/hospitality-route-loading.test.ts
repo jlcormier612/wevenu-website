@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { readPage } from "@/lib/test/read-page";
 
 const ROOT = join(process.cwd(), "app/(app)");
 
@@ -61,13 +62,13 @@ describe("hospitality route loading shells (Wave B)", () => {
       false,
       "leads/loading.tsx must stay removed (NAV-PERF list streaming)",
     );
-    const leadsPage = readFileSync("app/(app)/leads/page.tsx", "utf8");
+    const leadsPage = readPage("app/(app)/leads/page.tsx");
     assert.match(leadsPage, /LeadsListFallback|leads-list-fallback/);
   });
 
   it("does not use null Suspense fallback on the Clients list", () => {
     const page = readFileSync("app/(app)/clients/page.tsx", "utf8");
     assert.doesNotMatch(page, /fallback=\{null\}/);
-    assert.match(page, /HospitalityRouteLoading/);
+    assert.match(page, /fallback=\{<NavListBodyFallback/);
   });
 });
