@@ -82,6 +82,7 @@ import {
   scheduledPlanTotal,
 } from "@/lib/payments/reconcile-commitment";
 import { cn } from "@/lib/utils";
+import { venueToday } from "@/lib/venue/timezone";
 
 // ---- Inline add/edit form ---------------------------------------------------
 
@@ -179,12 +180,15 @@ function MarkPaidForm({
   onCancel,
   pending,
   acceptedMethods,
+  venueTimezone,
 }: {
   item: PaymentLineItem;
   onSave: (input: MarkPaidInput) => void;
   onCancel: () => void;
   pending: boolean;
   acceptedMethods?: string[] | null;
+  /** The payment date starts on today at the venue, not today in UTC. */
+  venueTimezone: string | null;
 }) {
   const methodOptions = offlineRecordMethodOptions(acceptedMethods);
   const remaining = item.status === "partially_paid"
@@ -193,7 +197,7 @@ function MarkPaidForm({
   const [paidAmount, setPaidAmount] = React.useState(String(remaining));
   const [method, setMethod] = React.useState("");
   const [ref, setRef] = React.useState("");
-  const [paidDate, setPaidDate] = React.useState(new Date().toISOString().slice(0, 10));
+  const [paidDate, setPaidDate] = React.useState(() => venueToday(venueTimezone));
   const [notes, setNotes] = React.useState("");
   const [idempotencyKey] = React.useState(() => crypto.randomUUID());
   const submitLock = React.useRef(false);
@@ -302,7 +306,6 @@ function RefundForm({
   const returned = feeReturnedWithRefund({
     collected,
     refundedTotal: (item.refundedAmount ?? 0) + (valid ? parsed : 0),
-    feeKind: item.methodFeeKind,
     fee: item.methodFeeAmount,
     feeRefunded: item.methodFeeRefundedAmount,
     feeTax: item.methodFeeTaxAmount ?? 0,
@@ -378,6 +381,7 @@ function LineItemRow({
   currentUserRole,
   planLocked = false,
   acceptedMethods,
+  venueTimezone,
   invoiceBalanceDue = null,
   invoiceOverpaid = 0,
   invoiceCollectible = true,
@@ -394,6 +398,7 @@ function LineItemRow({
   /** When true, schedule structure (edit/cancel/add) is locked; Pay remains available. */
   planLocked?: boolean;
   acceptedMethods?: string[] | null;
+  venueTimezone: string | null;
   invoiceBalanceDue?: number | null;
   invoiceOverpaid?: number;
   /** False for draft and void invoices — Record payment must not be offered. */
@@ -652,7 +657,7 @@ function LineItemRow({
       </div>
       {payMode && (
         <div className="mt-1.5">
-          <MarkPaidForm item={item} onSave={handleMarkPaid} onCancel={() => setPayMode(false)} pending={payPending} acceptedMethods={acceptedMethods} />
+          <MarkPaidForm item={item} onSave={handleMarkPaid} onCancel={() => setPayMode(false)} pending={payPending} acceptedMethods={acceptedMethods} venueTimezone={venueTimezone} />
         </div>
       )}
       {refundMode && (
@@ -666,7 +671,7 @@ function LineItemRow({
 
 // ---- Main component ---------------------------------------------------------
 
-export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acceptedPaymentMethods, activity = [], autopay = null, autopayOffered = false }: { schedule: PaymentScheduleWithDetails; invoice?: Invoice | null; currentUserRole?: string | null; acceptedPaymentMethods?: string[] | null; activity?: InvoiceActivity[]; autopay?: { status: string; methodType: string } | null; autopayOffered?: boolean }) {
+export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acceptedPaymentMethods, venueTimezone, activity = [], autopay = null, autopayOffered = false }: { schedule: PaymentScheduleWithDetails; invoice?: Invoice | null; currentUserRole?: string | null; acceptedPaymentMethods?: string[] | null; venueTimezone: string | null; activity?: InvoiceActivity[]; autopay?: { status: string; methodType: string } | null; autopayOffered?: boolean }) {
   const router = useRouter();
   const [items, setItems] = React.useState(schedule.lineItems);
   // A refund can add an installment on the server, so take the refreshed list.
@@ -851,7 +856,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
               eventDate: schedule.eventDate,
               bookingDate: schedule.bookedAt,
               executedAt: null,
-              today: new Date().toISOString().slice(0, 10),
+              today: venueToday(venueTimezone),
             }}
             commitLabel="Save payment plan"
             onSaved={() => setEditingPlan(false)}
@@ -903,14 +908,17 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           )}
           {!invoiceVoid && (() => {
             const next = items
-              .filter((i) => i.status === "pending" || i.status === "overdue" || i.status === "processing")
+              .filter((i) => i.status === "pending" || i.status === "overdue" || i.status === "partially_paid" || i.status === "processing")
               .sort((a, b) => String(a.dueDate ?? "9999").localeCompare(String(b.dueDate ?? "9999")))[0];
             if (!next) return null;
+            const nextAmount = next.status === "partially_paid"
+              ? Math.max(0, next.amount - (next.paidAmount ?? 0))
+              : next.amount;
             return (
               <div className="rounded-lg border border-border bg-muted/20 px-4 py-3">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Next Payment</p>
                 <p className="text-lg font-semibold text-heading mt-0.5">
-                  {formatMoney(next.amount)}
+                  {formatMoney(nextAmount)}
                   {next.dueDate ? ` · due ${formatDate(next.dueDate)}` : ""}
                 </p>
                 <p className="text-sm text-muted-foreground">{next.label}</p>
@@ -958,6 +966,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
               onUpdate={handleItemUpdate} onMarkPaid={handleMarkPaid} onDelete={handleDelete}
               currentUserRole={currentUserRole} planLocked={planHasActivity}
               acceptedMethods={acceptedPaymentMethods}
+              venueTimezone={venueTimezone}
               invoiceBalanceDue={invoice?.balanceDue ?? null}
               invoiceOverpaid={invoice ? Math.max(0, schedule.totalPaid - invoice.total) : 0}
               invoiceCollectible={invoice?.status !== "draft" && invoice?.status !== "void"}

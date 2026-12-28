@@ -787,7 +787,6 @@ export async function refundLineItem(
   const { fee: feeRefundedNow, feeTax: feeTaxRefundedNow } = feeReturned ?? feeReturnedWithRefund({
     collected,
     refundedTotal: newRefundedTotal,
-    feeKind: item.method_fee_kind,
     fee: Number(item.method_fee_amount ?? 0),
     feeRefunded: feeAlreadyRefunded,
     feeTax: Number(item.method_fee_tax_amount ?? 0),

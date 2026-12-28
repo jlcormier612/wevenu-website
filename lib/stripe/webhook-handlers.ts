@@ -338,7 +338,6 @@ export async function handleChargeRefunded(
     stripeRefundedTotal: charge.amount_refunded / 100,
     collected: item.paid_amount != null ? Number(item.paid_amount) : Number(item.amount),
     refunded: Number(item.refunded_amount ?? 0),
-    feeKind: item.method_fee_kind,
     fee: Number(item.method_fee_amount ?? 0),
     feeRefunded: Number(item.method_fee_refunded_amount ?? 0),
     feeTax: Number(item.method_fee_tax_amount ?? 0),
