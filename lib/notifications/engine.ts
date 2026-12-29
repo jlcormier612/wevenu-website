@@ -28,6 +28,7 @@ import {
 } from "@/lib/notifications/email-delivery-retry";
 import { applyReminderScope, countLeasedDueReminders } from "@/lib/notifications/reminder-scope";
 import { nextRecurringReminderAt } from "@/lib/notifications/schedule-times";
+import { tourReminderMatchesSchedule } from "@/lib/tours/tour-reminders";
 import {
   buildTourReminderCoordinatorEmail,
   buildTourReminderCoupleEmail,
@@ -140,11 +141,19 @@ export async function processReminders(
         result.skipped++;
         continue;
       }
-      // Skip if tour is cancelled
-      if (isTourReminder && tourAppt?.status === "cancelled") {
-        await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
-        result.skipped++;
-        continue;
+      // Skip if the tour is no longer upcoming, or this reminder is for an old time.
+      if (isTourReminder) {
+        const tourFinished = !tourAppt
+          || tourAppt.status === "cancelled"
+          || tourAppt.status === "completed"
+          || tourAppt.status === "no_show";
+        const staleTime = !tourAppt?.scheduled_at
+          || !tourReminderMatchesSchedule(reminder.scheduled_for, tourAppt.scheduled_at);
+        if (tourFinished || staleTime) {
+          await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+          result.skipped++;
+          continue;
+        }
       }
 
       if (!isTourReminder && (!event || !task)) {

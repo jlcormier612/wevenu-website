@@ -160,9 +160,10 @@ describe("production reminder paths stay on the locked boundaries", () => {
     assert.match(engine, /!isTourReminder/);
     assert.match(engine, /\.lte\("scheduled_for", now\)/);
     assert.doesNotMatch(engine, /next\.setDate/);
-    const tours = read("lib/tours/booked-side-effects.ts");
+    const tours = read("lib/tours/tour-reminders.ts");
     assert.match(tours, /24 \* 3600 \* 1000/);
     assert.doesNotMatch(tours, /scheduledReminderAt|TASK_REMINDER_SEND_TIME|nextRecurringReminderAt/);
+    assert.match(read("lib/tours/booked-side-effects.ts"), /scheduleTourRemindersForAppointment/);
   });
 
   it("first payment overdue remains now; later recurrence is 10:00", () => {
