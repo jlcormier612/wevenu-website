@@ -24,6 +24,12 @@ import {
   sendTourConfirmationRequest,
   sendTourScheduled,
 } from "@/lib/tours/communication";
+import {
+  cancelPendingTourReminders,
+  replaceTourReminders,
+  restoreTourRemindersIfNeeded,
+  scheduleTourRemindersForAppointment,
+} from "@/lib/tours/tour-reminders";
 
 type TourContactRow = {
   lead_id: string | null;
@@ -1419,6 +1425,14 @@ export async function scheduleTourForLead(leadId: string, slotStart: string, not
   const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
   void enqueueGoogleCalendarSync(result.venueId, "tour", result.appointmentId, "upsert");
 
+  // Public booking already schedules these. A tour booked by staff needs the same day-before reminders.
+  await scheduleTourRemindersForAppointment(supabase, {
+    venueId: result.venueId,
+    appointmentId: result.appointmentId,
+    scheduledAt: result.scheduledAt,
+    contactEmail: result.contactEmail,
+  }).catch((err) => console.error("Tour reminder schedule failed:", err));
+
   return { ...result, confirmationEmail };
 }
 
@@ -1489,6 +1503,14 @@ export async function rescheduleTour(appointmentId: string, newSlotStart: string
 
   const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
   void enqueueGoogleCalendarSync(result.venueId, "tour", result.appointmentId, "upsert");
+
+  // The old day-before reminder belongs to the previous time.
+  await replaceTourReminders(supabase, {
+    venueId: result.venueId,
+    appointmentId: result.appointmentId,
+    scheduledAt: result.scheduledAt,
+    contactEmail: result.contactEmail,
+  }).catch((err) => console.error("Tour reminder reschedule failed:", err));
 
   return { ...result, confirmationEmail };
 }
@@ -1661,9 +1683,21 @@ export async function updateTourStatus(
     }
   }
 
-  if ((status === "cancelled" || status === "no_show") && !staffCorrection) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase.from("task_reminders") as any).update({ status: "cancelled" }).eq("tour_appointment_id", appointmentId).eq("status", "pending");
+  if (status === "cancelled" || status === "no_show" || status === "completed") {
+    await cancelPendingTourReminders(supabase, appointmentId);
+  }
+
+  if (
+    (status === "scheduled" || status === "confirmed")
+    && POST_TOUR_STATUSES.has(appt.status)
+    && saved.scheduled_at
+  ) {
+    await restoreTourRemindersIfNeeded(supabase, {
+      venueId: venue.id,
+      appointmentId,
+      scheduledAt: saved.scheduled_at,
+      contactEmail: appt.contact_email,
+    }).catch((err) => console.error("Tour reminder restore failed:", err));
   }
 
   if (!staffCorrection && POST_TOUR_STATUSES.has(status) && appt.status !== status) {

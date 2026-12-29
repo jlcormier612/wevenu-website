@@ -9,6 +9,7 @@ import { sendEmail } from "@/lib/email/send";
 import { htcEmailCtaAnchorHtml } from "@/lib/email/htc-cta";
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { buildVenueNotificationEmail } from "@/lib/notifications/venue-notification-email";
+import { scheduleTourRemindersForAppointment } from "@/lib/tours/tour-reminders";
 import type { BookingResult } from "@/lib/tours/types";
 
 function escapeHtml(value: string): string {
@@ -104,29 +105,12 @@ export async function notifyPaidUnbookedTour(opts: {
 
 async function scheduleTourReminders(result: BookingResult): Promise<void> {
   if (!result.appointmentId || !result.scheduledAt || !result.venueId) return;
-  const admin = createAdminClient();
-  const remindAt = new Date(new Date(result.scheduledAt).getTime() - 24 * 3600 * 1000);
-  const reminders: Array<Record<string, unknown>> = [
-    {
-      venue_id: result.venueId,
-      tour_appointment_id: result.appointmentId,
-      reminder_type: "upcoming",
-      notify_role: "coordinator",
-      scheduled_for: remindAt.toISOString(),
-      status: "pending",
-    },
-  ];
-  if (result.contactEmail) {
-    reminders.push({
-      venue_id: result.venueId,
-      tour_appointment_id: result.appointmentId,
-      reminder_type: "upcoming",
-      notify_role: "couple",
-      scheduled_for: remindAt.toISOString(),
-      status: "pending",
-    });
-  }
-  await admin.from("task_reminders").insert(reminders);
+  await scheduleTourRemindersForAppointment(createAdminClient(), {
+    venueId: result.venueId,
+    appointmentId: result.appointmentId,
+    scheduledAt: result.scheduledAt,
+    contactEmail: result.contactEmail ?? null,
+  });
 }
 
 async function trackTourBooked(result: BookingResult): Promise<void> {
