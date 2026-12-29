@@ -20,6 +20,7 @@ import { createClient } from "@supabase/supabase-js";
 import { recordExternalClientOutbound } from "@/lib/conversations/record-external-outbound";
 import { sendEmail } from "@/lib/email/send";
 import { appendEmailSignatureText, emailBrandFromVenue, escapeHtml } from "@/lib/email/venue-brand";
+import { currentAfterDueIntervalDays } from "@/lib/notifications/after-due-cadence";
 import { applyReminderDeliveryFailure } from "@/lib/notifications/apply-email-delivery-failure";
 import {
   EmailDeliveryFailure,
@@ -63,9 +64,12 @@ export type ReminderProcessScope = {
   venueId?: string;
 };
 
-export async function processReminders(scope?: ReminderProcessScope): Promise<ProcessResult> {
+export async function processReminders(
+  scope?: ReminderProcessScope,
+  // Tests pass a stub. Cron omits it and keeps the service client.
+  supabase: ReturnType<typeof getServiceClient> = getServiceClient(),
+): Promise<ProcessResult> {
   const result: ProcessResult = emptyProcessResult();
-  const supabase = getServiceClient();
   const now = new Date().toISOString();
 
   // Fetch batch of due reminders (both task and tour reminders)
@@ -145,6 +149,16 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
 
       if (!isTourReminder && (!event || !task)) {
         await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+        result.skipped++;
+        continue;
+      }
+
+      // The venue may have changed this setting since the reminder was queued.
+      const repeatDays = reminder.after_due_recur_interval_days && !isTourReminder
+        ? await currentAfterDueIntervalDays(supabase, reminder.venue_id, "task")
+        : null;
+      if (reminder.after_due_recur_interval_days && !isTourReminder && !repeatDays) {
+        await supabase.from("task_reminders").update({ status: "cancelled" }).eq("id", reminder.id);
         result.skipped++;
         continue;
       }
@@ -336,7 +350,7 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
       // still genuinely open — the same status re-check already used above
       // to skip complete/waived tasks.
       if (
-        reminder.after_due_recur_interval_days &&
+        repeatDays &&
         !isTourReminder &&
         task &&
         task.status !== "complete" &&
@@ -348,10 +362,10 @@ export async function processReminders(scope?: ReminderProcessScope): Promise<Pr
           reminder_type: "overdue", notify_role: role,
           scheduled_for: nextRecurringReminderAt(
             reminder.scheduled_for,
-            reminder.after_due_recur_interval_days,
+            repeatDays,
             timezone,
           ),
-          after_due_recur_interval_days: reminder.after_due_recur_interval_days,
+          after_due_recur_interval_days: repeatDays,
         });
       }
 

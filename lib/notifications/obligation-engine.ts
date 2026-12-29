@@ -12,6 +12,7 @@
 import { createClient } from "@supabase/supabase-js";
 
 import { sendEmail } from "@/lib/email/send";
+import { currentAfterDueIntervalDays } from "@/lib/notifications/after-due-cadence";
 import { buildVenueNotificationEmail } from "@/lib/notifications/venue-notification-email";
 import { wrapConversationMessageHtml } from "@/lib/email/conversation-brand";
 import { appendEmailSignatureText, emailBrandFromVenue } from "@/lib/email/venue-brand";
@@ -107,9 +108,10 @@ export type ObligationReminderScope = {
 
 export async function processObligationReminders(
   scope?: ObligationReminderScope,
+  // Tests pass a stub. Cron omits it and keeps the service client.
+  supabase: ReturnType<typeof getServiceClient> = getServiceClient(),
 ): Promise<ProcessResult> {
   const result: ProcessResult = emptyProcessResult();
-  const supabase = getServiceClient();
   const now = new Date().toISOString();
 
   await processPaymentReminders(supabase, now, result, scope);
@@ -176,6 +178,16 @@ async function processPaymentReminders(
       }
       if (!item) {
         await supabase.from("task_reminders").update({ status: "skipped" }).eq("id", reminder.id);
+        result.skipped++;
+        continue;
+      }
+
+      // The venue may have changed this setting since the reminder was queued.
+      const repeatDays = reminder.after_due_recur_interval_days
+        ? await currentAfterDueIntervalDays(supabase, reminder.venue_id, "payment")
+        : null;
+      if (reminder.after_due_recur_interval_days && !repeatDays) {
+        await supabase.from("task_reminders").update({ status: "cancelled" }).eq("id", reminder.id);
         result.skipped++;
         continue;
       }
@@ -272,17 +284,17 @@ async function processPaymentReminders(
 
       // Recurrence: only "overdue"-phase rows carry an interval, and only
       // while the item is still genuinely unpaid (pending, overdue, or partial).
-      if (reminder.after_due_recur_interval_days && item && paymentLineStillOwes(item)) {
+      if (repeatDays && item && paymentLineStillOwes(item)) {
         const timezone = await getVenueTimezone(supabase, reminder.venue_id);
         await supabase.from("task_reminders").insert({
           venue_id: reminder.venue_id, payment_line_item_id: item.id,
           reminder_type: "overdue", notify_role: "couple",
           scheduled_for: nextRecurringReminderAt(
             reminder.scheduled_for,
-            reminder.after_due_recur_interval_days,
+            repeatDays,
             timezone,
           ),
-          after_due_recur_interval_days: reminder.after_due_recur_interval_days,
+          after_due_recur_interval_days: repeatDays,
         });
       }
     } catch (err) {
