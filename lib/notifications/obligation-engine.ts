@@ -13,6 +13,7 @@ import { createClient } from "@supabase/supabase-js";
 
 import { sendEmail } from "@/lib/email/send";
 import { currentAfterDueIntervalDays } from "@/lib/notifications/after-due-cadence";
+import { currentStaffEmailEnabled } from "@/lib/notifications/staff-email-preference";
 import { buildVenueNotificationEmail } from "@/lib/notifications/venue-notification-email";
 import { wrapConversationMessageHtml } from "@/lib/email/conversation-brand";
 import { appendEmailSignatureText, emailBrandFromVenue } from "@/lib/email/venue-brand";
@@ -728,14 +729,17 @@ async function dispatchMessageReceivedEmail(
   }
 }
 
-export async function processVenueNotificationEmails(options?: {
-  /** When set, only process this venue (prompt inbound dispatch). */
-  venueId?: string;
-  /** When set, only these notification types (e.g. message_received). */
-  types?: string[];
-}): Promise<ProcessResult> {
+export async function processVenueNotificationEmails(
+  options?: {
+    /** When set, only process this venue (prompt inbound dispatch). */
+    venueId?: string;
+    /** When set, only these notification types (e.g. message_received). */
+    types?: string[];
+  },
+  // Tests pass a stub. Cron omits it and keeps the service client.
+  supabase: ReturnType<typeof getServiceClient> = getServiceClient(),
+): Promise<ProcessResult> {
   const result: ProcessResult = emptyProcessResult();
-  const supabase = getServiceClient();
   const now = new Date().toISOString();
 
   let query = supabase
@@ -775,6 +779,15 @@ export async function processVenueNotificationEmails(options?: {
     try {
       if (row.type === "message_received") {
         await dispatchMessageReceivedEmail(supabase, row, result, attemptCountBefore);
+        continue;
+      }
+
+      // The venue may have turned this email off after the notification was queued.
+      const emailEnabled = await currentStaffEmailEnabled(supabase, row.venue_id, row.type);
+      if (!emailEnabled) {
+        // Leave the in-app notification. Mark the email done so it is not retried.
+        await supabase.from("venue_notifications").update({ emailed_at: new Date().toISOString() }).eq("id", row.id);
+        result.skipped++;
         continue;
       }
 

@@ -75,6 +75,14 @@ describe("venue notification prefs gate email only (not in-app)", () => {
     assert.match(fn, /\.lte\("email_next_attempt_at"/);
   });
 
+  it("processVenueNotificationEmails re-reads the current email toggle before sending", () => {
+    const obligation = readFileSync(OBLIGATION, "utf8");
+    const fn = obligation.slice(
+      obligation.indexOf("export async function processVenueNotificationEmails"),
+    );
+    assert.match(fn, /currentStaffEmailEnabled/);
+  });
+
   it("tour_confirmed still fires from status transition (prospect_link RPC + manual path)", () => {
     const customerAction = readFileSync(CUSTOMER_ACTION_MIG, "utf8");
     assert.match(customerAction, /notify_tour_confirmed/);
