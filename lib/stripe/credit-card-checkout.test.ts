@@ -63,6 +63,11 @@ describe("card fee on one-time payments", () => {
       assert.match(source, /<CardPaymentForm/, page);
       assert.doesNotMatch(source, /"credit_card"/, page);
     }
+    const shell = readFileSync("components/portal/payment-access-shell.tsx", "utf8");
+    const nothingDue = shell.slice(shell.indexOf(") : nothingDueNow ? ("));
+    const earlyBlock = nothingDue.slice(0, nothingDue.indexOf(") : payableLine ? ("));
+    assert.match(earlyBlock, /<CardPaymentForm/);
+    assert.match(earlyBlock, /itemId=\{earlyPayLine\.id\}/);
     assert.match(form, /paymentMethodTypes: \["card"\]/);
     assert.match(form, /link: "never"/);
   });
