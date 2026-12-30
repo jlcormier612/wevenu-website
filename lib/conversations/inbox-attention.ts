@@ -53,6 +53,18 @@ export function isMeaningfulCommunication(message: {
   );
 }
 
+/** Inbox preview includes automated customer email, SMS, and portal messages. */
+export function isInboxPreviewCommunication(message: {
+  senderType: ConversationSenderType;
+  channel: ConversationChannel | string;
+}): boolean {
+  if (isNonMeaningfulChannel(message.channel)) return false;
+  if (message.senderType === "system") {
+    return message.channel === "email" || message.channel === "sms" || message.channel === "portal";
+  }
+  return isMeaningfulCommunication(message);
+}
+
 /**
  * Auto-classifier: would this latest meaningful tip create / keep Needs
  * Response? Used by DB trigger semantics and tests — not by the Inbox filter

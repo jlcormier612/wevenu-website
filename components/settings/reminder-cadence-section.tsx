@@ -278,6 +278,17 @@ export function ReminderCadenceSection({
           onChange={(v) => handleImmediateChange("taskAfterDueCadence", v)}
           disabled={saving === "taskAfterDueCadence"}
         />
+        <label className="flex items-start justify-between gap-4 px-3 py-3">
+          <span>
+            <span className="block text-sm font-medium text-heading">Tour reminders</span>
+            <span className="block text-xs text-muted-foreground">Day-before reminders to the venue and the prospect. Turning this off also cancels reminders already queued.</span>
+          </span>
+          <input
+            type="checkbox"
+            checked={cadence.tourRemindersEnabled}
+            onChange={(e) => handleImmediateChange("tourRemindersEnabled", e.target.checked)}
+          />
+        </label>
       </div>
     </div>
   );

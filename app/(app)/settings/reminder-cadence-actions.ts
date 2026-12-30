@@ -30,6 +30,7 @@ export async function updateReminderCadenceAction(
     p_payment_after_due_cadence: patch.paymentAfterDueCadence ?? null,
     p_contract_before_due_offsets: contractOffsets,
     p_task_after_due_cadence: patch.taskAfterDueCadence ?? null,
+    p_tour_reminders_enabled: patch.tourRemindersEnabled ?? null,
   });
   if (error) return { ok: false };
   const ok = (data as { ok: boolean } | null)?.ok ?? false;
@@ -38,7 +39,7 @@ export async function updateReminderCadenceAction(
   // Cadence row is saved — return immediately so the Settings checkboxes stay
   // snappy. Rescheduling pending reminders can touch every open payment /
   // contract for the venue; do that (and revalidate) after the response.
-  const needsReconcile = paymentOffsets !== null || contractOffsets !== null;
+  const needsReconcile = paymentOffsets !== null || contractOffsets !== null || patch.tourRemindersEnabled !== undefined;
   after(() => {
     void (async () => {
       try {

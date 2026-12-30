@@ -120,6 +120,8 @@ export type NewContractInput = {
   clientSignerContactIds?: string[];
   /** Booking Journey — link contract to frozen Selected Package (CommercialSelection). */
   selectionId?: string;
+  /** YYYY-MM-DD. Signature reminders queue only when this is set. */
+  expiresAt?: string | null;
 };
 
 export type ContractErrors = Record<string, string>;

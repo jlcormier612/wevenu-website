@@ -238,11 +238,24 @@ function buildConfirmationRequestContent(params: TourConfirmationRequestParams):
   };
 }
 
+const PREVIEW_CONFIRM_TOKEN = "00000000-0000-0000-0000-000000000000";
+
+function withoutDummyConfirmLink(content: { subject: string; text: string; html: string }, confirmToken: string) {
+  if (confirmToken !== PREVIEW_CONFIRM_TOKEN && confirmToken !== "preview") return content;
+  const dummyUrl = confirmUrlForToken(confirmToken);
+  const note = "A unique confirm link is added when this email is sent.";
+  return {
+    subject: content.subject,
+    text: content.text.replaceAll(dummyUrl, note),
+    html: content.html.replaceAll(dummyUrl, "#"),
+  };
+}
+
 export function previewTourScheduled(
   params: TourScheduledParams,
   kind: "schedule" | "reschedule" = "schedule",
 ): TourCustomerSendPreview {
-  const content = buildScheduledContent(params);
+  const content = withoutDummyConfirmLink(buildScheduledContent(params), params.confirmToken);
   return {
     who: params.contactEmail,
     channel: "Email",
@@ -379,6 +392,47 @@ export async function sendTourScheduled(params: TourScheduledParams): Promise<To
  * Post-confirmation email — only after status becomes confirmed
  * (prospect link or manual mark).
  */
+export async function sendTourCancelled(params: {
+  venueId: string;
+  relationshipId: string | null;
+  contactEmail: string | null;
+  contactName: string | null;
+  venueName: string;
+  scheduledAt: string;
+  timezone?: string | null;
+  brand?: EmailVenueBrand;
+  primaryColor?: string | null;
+}): Promise<TourEmailSendResult> {
+  if (!params.contactEmail) {
+    return { ok: false, message: "This lead has no email address, so no cancellation email was sent." };
+  }
+  const { dateStr, timeStr } = formatTourWhen(params.scheduledAt, params.timezone);
+  const name = params.contactName?.split(/[\s&]+/)[0] ?? "there";
+  const text = [
+    `Hi ${name},`,
+    "",
+    `Your tour at ${params.venueName} on ${dateStr} at ${timeStr} has been cancelled.`,
+    "",
+    "If you need to book a new time, just reply to this email.",
+  ].join("\n");
+  const brand = params.brand ?? emailBrandFromVenue({ name: params.venueName });
+  const html = renderBrandedEmailHtml(
+    brand,
+    `<p>Hi ${escapeHtml(name)},</p><p>Your tour at <strong>${escapeHtml(params.venueName)}</strong> on <strong>${escapeHtml(dateStr)}</strong> at <strong>${escapeHtml(timeStr)}</strong> has been cancelled.</p><p>If you need to book a new time, just reply to this email.</p>`,
+  );
+  return deliverTourSystemEmail({
+    venueId: params.venueId,
+    venueName: params.venueName,
+    relationshipId: params.relationshipId,
+    contactEmail: params.contactEmail,
+    subject: `Your tour was cancelled — ${params.venueName}`,
+    text,
+    html,
+    missingEmailMessage: "This lead has no email address, so no cancellation email was sent.",
+    failedMessage: "The cancellation email was not sent.",
+  });
+}
+
 export async function sendTourConfirmation(params: TourConfirmationParams): Promise<TourEmailSendResult> {
   if (!params.contactEmail) {
     return { ok: false, message: "This lead has no email address, so no confirmation email was sent." };

@@ -96,7 +96,7 @@ describe("2D-B2 Edit consolidation and mandatory review", () => {
     assert.match(appointmentRow, /tour-appointment-reschedule-/);
     assert.doesNotMatch(appointmentRow, /tour-appointment-edit-/);
     assert.doesNotMatch(appointmentRow, />\s*Edit\s*</);
-    assert.match(appointmentRow, /isActive = appt\.status === "scheduled" \|\| appt\.status === "confirmed"/);
+    assert.match(appointmentRow, /isActive = liveStatus === "scheduled" \|\| liveStatus === "confirmed"/);
   });
 
   it("preserves mandatory Review email before confirm", () => {

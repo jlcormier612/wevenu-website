@@ -104,7 +104,7 @@ export async function DashboardFocusIsland() {
           <AttentionList
             icon={<CalendarClock className="h-4 w-4 text-muted-foreground" />}
             title="Coming up"
-            description="Events in the next 30 days."
+            description="Tours and events in the next 30 days."
             headerBand="none"
             className="htc-surface-guidance"
             items={upcomingItems}

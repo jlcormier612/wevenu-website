@@ -176,6 +176,8 @@ export type ConversationComposeContext = {
   recipientPhone: string | null;
   recipientPhoneDisplay: string | null;
   emailReady: boolean;
+  /** Couple/lead can receive an in-app portal message. */
+  portalReady: boolean;
   /** Venue Twilio is provisioned and sending is not disabled (consent is separate). */
   smsProvisioned: boolean;
   /** Provisioned and the recipient currently may receive Text. */

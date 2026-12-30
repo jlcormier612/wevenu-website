@@ -149,6 +149,13 @@ async function notifyVenue(token: string, preview: string) {
 
     if (!venue?.email) return;
 
+    const { data: pref } = await supabase
+      .from("venue_notification_preferences")
+      .select("pref_message_received")
+      .eq("venue_id", session.venue_id)
+      .maybeSingle<{ pref_message_received: boolean }>();
+    if (pref && pref.pref_message_received === false) return;
+
     const coupleName = [client?.first_name, client?.partner_first_name]
       .filter(Boolean).join(" & ") || "Your Couple";
 

@@ -16,13 +16,13 @@ const STATUS_VARIANT: Record<LeadStatus, BadgeVariant> = {
 /** Quiet positive lifecycle chips use eucalyptus Active treatment. */
 const EUCALYPTUS_STATUSES = new Set<LeadStatus>(["tour_scheduled", "tour_completed", "booked", "enrolled_in_sequence"]);
 
-export function LeadStatusBadge({ status }: { status: LeadStatus }) {
+export function LeadStatusBadge({ status, label }: { status: LeadStatus; label?: string }) {
   return (
     <Badge
       variant={STATUS_VARIANT[status] ?? "outline"}
       className={EUCALYPTUS_STATUSES.has(status) ? "htc-badge-active" : undefined}
     >
-      {statusLabel(status)}
+      {label ?? statusLabel(status)}
     </Badge>
   );
 }

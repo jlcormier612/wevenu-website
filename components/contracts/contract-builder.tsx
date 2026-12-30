@@ -119,6 +119,7 @@ export function ContractBuilder({
   const [clientId, setClientId] = React.useState(draft?.clientId ?? initialClientId ?? "");
   const [eventId] = React.useState(draft?.eventId ?? initialEventId ?? "");
   const [title, setTitle] = React.useState(draft?.title ?? "");
+  const [expiresAt, setExpiresAt] = React.useState("");
   const [content, setContent] = React.useState(draft?.content ?? defaultTemplate?.content ?? "");
   const [expectedUpdatedAt, setExpectedUpdatedAt] = React.useState(draft?.expectedUpdatedAt ?? "");
   const [errors, setErrors] = React.useState<ContractErrors>({});
@@ -303,6 +304,7 @@ export function ContractBuilder({
           content,
           clientSignerContactIds: selectedSignerIds,
           selectionId,
+          expiresAt: expiresAt || null,
         });
         if (result.ok) {
           toast.success("Draft saved.");
@@ -404,6 +406,7 @@ export function ContractBuilder({
           content,
           clientSignerContactIds: selectedSignerIds,
           selectionId,
+          expiresAt: expiresAt || null,
         });
         if (!created.ok) {
           if (created.errors) setErrors(created.errors);
@@ -496,6 +499,19 @@ export function ContractBuilder({
           </Select>
         </div>
       )}
+
+      {mode === "create" ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="cb-expires">Signature due date</Label>
+          <Input
+            id="cb-expires"
+            type="date"
+            value={expiresAt}
+            onChange={(e) => setExpiresAt(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">Signature reminders queue only when this date is set.</p>
+        </div>
+      ) : null}
 
       {mode === "create" ? (
         <div className="space-y-1.5">

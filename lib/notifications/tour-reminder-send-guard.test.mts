@@ -26,7 +26,16 @@ mock.module("@/lib/conversations/resolve-couple-thread", {
 });
 
 const db = {
+  rpc: async () => ({ data: null, error: null }),
   from(table: string) {
+    if (table === "venue_reminder_cadence") {
+      const chain: Record<string, unknown> = {
+        select: () => chain,
+        eq: () => chain,
+        maybeSingle: async () => ({ data: { tour_reminders_enabled: true }, error: null }),
+      };
+      return chain;
+    }
     const equals: [string, unknown][] = [];
     const isNull: string[] = [];
     let op: "select" | "insert" | "update" = "select";

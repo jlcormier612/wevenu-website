@@ -20,6 +20,7 @@ import {
 import {
   previewTourConfirmationRequest,
   previewTourScheduled,
+  sendTourCancelled,
   sendTourConfirmation,
   sendTourConfirmationRequest,
   sendTourScheduled,
@@ -1302,7 +1303,7 @@ export async function previewScheduleTourEmail(leadId: string, slotStart: string
       brand: emailBrandFromVenue(venue),
       scheduledAt: slotStart,
       durationMinutes: duration,
-      confirmToken: "00000000-0000-0000-0000-000000000000",
+      confirmToken: "preview",
       timezone: venue.timezone,
     }, "schedule"),
   };
@@ -1512,7 +1513,65 @@ export async function rescheduleTour(appointmentId: string, newSlotStart: string
     contactEmail: result.contactEmail,
   }).catch((err) => console.error("Tour reminder reschedule failed:", err));
 
+  if (result.leadId) {
+    await retireStaleTourAlerts(supabase, result.venueId, result.leadId, "rescheduled");
+    await supabase.rpc("create_venue_notification", {
+      p_venue_id: result.venueId,
+      p_event_id: null,
+      p_type: "tour_scheduled",
+      p_title: "Tour scheduled",
+      p_body: `${result.contactName ?? "A prospect"} rescheduled their tour.`,
+      p_link: `/leads/${result.leadId}`,
+      p_emoji: "🗓️",
+    });
+  }
+
   return { ...result, confirmationEmail };
+}
+
+async function retireStaleTourAlerts(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  leadId: string,
+  reason: "cancelled" | "rescheduled",
+): Promise<void> {
+  const body = reason === "cancelled"
+    ? "This tour was cancelled."
+    : "This tour was rescheduled. The earlier confirmation no longer matches the live time.";
+  await supabase
+    .from("venue_notifications")
+    .update({ body, title: reason === "cancelled" ? "Tour cancelled" : "Tour rescheduled" })
+    .eq("venue_id", venueId)
+    .eq("link", `/leads/${leadId}`)
+    .in("type", ["tour_confirmed", "tour_scheduled"]);
+}
+
+async function releaseLeadIfNoLiveTour(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  venueId: string,
+  leadId: string,
+): Promise<void> {
+  const { data: live } = await supabase
+    .from("tour_appointments")
+    .select("id")
+    .eq("venue_id", venueId)
+    .eq("lead_id", leadId)
+    .in("status", ["scheduled", "confirmed"])
+    .limit(1);
+  if ((live ?? []).length > 0) return;
+  const { data: lead } = await supabase
+    .from("leads")
+    .select("sales_stage")
+    .eq("id", leadId)
+    .eq("venue_id", venueId)
+    .maybeSingle<{ sales_stage: string | null }>();
+  if (lead?.sales_stage !== "tour_scheduled") return;
+  await supabase
+    .from("leads")
+    .update({ sales_stage: "new_inquiry" })
+    .eq("id", leadId)
+    .eq("venue_id", venueId)
+    .eq("sales_stage", "tour_scheduled");
 }
 
 const STATUS_TO_SIGNAL: Record<string, string> = {
@@ -1687,6 +1746,26 @@ export async function updateTourStatus(
     await cancelPendingTourReminders(supabase, appointmentId);
   }
 
+  if (status === "cancelled" && !staffCorrection && appt.status !== "cancelled") {
+    const recipient = await resolveTourRecipientFromAppt(supabase, appt);
+    if (appt.scheduled_at && recipient.contactEmail) {
+      void sendTourCancelled({
+        venueId: venue.id,
+        relationshipId: recipient.relationshipId,
+        contactEmail: recipient.contactEmail,
+        contactName: recipient.contactName,
+        venueName: venue.name,
+        scheduledAt: appt.scheduled_at,
+        timezone: venue.timezone,
+        brand: emailBrandFromVenue(venue),
+      }).catch((err) => console.error("sendTourCancelled failed:", err));
+    }
+    if (appt.lead_id) {
+      await retireStaleTourAlerts(supabase, venue.id, appt.lead_id, "cancelled");
+      await releaseLeadIfNoLiveTour(supabase, venue.id, appt.lead_id);
+    }
+  }
+
   if (
     (status === "scheduled" || status === "confirmed")
     && POST_TOUR_STATUSES.has(appt.status)
@@ -1703,7 +1782,7 @@ export async function updateTourStatus(
   if (!staffCorrection && POST_TOUR_STATUSES.has(status) && appt.status !== status) {
     const { runPostTourAutomation } = await import("@/lib/tours/post-tour");
     void runPostTourAutomation(
-      { supabase, appointmentId, venueId: venue.id, leadId: appt.lead_id, contactName: appt.contact_name, scheduledAt: appt.scheduled_at },
+      { supabase, appointmentId, venueId: venue.id, leadId: appt.lead_id, contactName: appt.contact_name, scheduledAt: appt.scheduled_at, cancelledByStaff: status === "cancelled" },
       status,
     ).catch((err) => console.error("[post-tour]", err));
 

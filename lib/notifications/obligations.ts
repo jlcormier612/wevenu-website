@@ -47,6 +47,7 @@ export async function getReminderCadence(): Promise<ReminderCadence> {
     paymentAfterDueCadence: result.paymentAfterDueCadence ?? CADENCE_DEFAULTS.paymentAfterDueCadence,
     contractBeforeDueOffsets: contractOffsets ?? CADENCE_DEFAULTS.contractBeforeDueOffsets,
     taskAfterDueCadence: result.taskAfterDueCadence ?? CADENCE_DEFAULTS.taskAfterDueCadence,
+    tourRemindersEnabled: result.tourRemindersEnabled ?? CADENCE_DEFAULTS.tourRemindersEnabled,
   };
 }
 
@@ -217,6 +218,27 @@ export async function reconcileVenueBeforeDueReminders(
   // re-query venues.timezone on every open payment/contract.
   const timezone = await getVenueTimezone(client, venueId);
 
+  // Leftover upcoming reminders on paid, cancelled, or otherwise closed lines
+  // must not stay queued after a cadence save.
+  const { data: openLines } = await client
+    .from("payment_line_items")
+    .select("id, status")
+    .eq("venue_id", venueId)
+    .in("status", ["pending", "partially_paid"]);
+  const openIds = new Set(((openLines ?? []) as { id: string }[]).map((row) => row.id));
+  const { data: pendingUpcoming } = await client
+    .from("task_reminders")
+    .select("id, payment_line_item_id")
+    .eq("venue_id", venueId)
+    .eq("reminder_type", "upcoming")
+    .eq("status", "pending")
+    .not("payment_line_item_id", "is", null);
+  for (const row of (pendingUpcoming ?? []) as { id: string; payment_line_item_id: string | null }[]) {
+    if (row.payment_line_item_id && !openIds.has(row.payment_line_item_id)) {
+      await cancelUpcomingRemindersForPaymentLineItem(client, venueId, row.payment_line_item_id);
+    }
+  }
+
   // Payments — unpaid line items with a due date
   const { data: paymentItems } = await client
     .from("payment_line_items")
@@ -235,6 +257,15 @@ export async function reconcileVenueBeforeDueReminders(
       { paymentBeforeDueOffsets: cadence.paymentBeforeDueOffsets },
       timezone,
     );
+  }
+
+  if (!cadence.tourRemindersEnabled) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (client.from("task_reminders") as any)
+      .update({ status: "cancelled" })
+      .eq("venue_id", venueId)
+      .eq("status", "pending")
+      .not("tour_appointment_id", "is", null);
   }
 
   // Contracts — still awaiting signature

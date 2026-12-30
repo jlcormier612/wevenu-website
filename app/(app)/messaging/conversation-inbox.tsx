@@ -24,6 +24,7 @@ import { CHANNEL_META, ConversationThread } from "@/components/conversations/con
 import { RelationshipConversationsPanel } from "@/components/conversations/relationship-conversations-panel";
 import {
   conversationNeedsResponseFromSummary,
+  isInboxPreviewCommunication,
   isMeaningfulCommunication,
 } from "@/lib/conversations/inbox-attention";
 import { inboxListKindLabel } from "@/lib/conversations/inbox-working-population";
@@ -110,10 +111,13 @@ function ConversationRow({
   onClick: () => void;
   onNoResponseNeeded?: () => void;
 }) {
+  const latest = conversation.latestMessage;
   const meaningful = conversation.latestMeaningfulMessage ?? conversation.latestMessage;
-  const preview = meaningful && isMeaningfulCommunication(meaningful)
-    ? meaningful
-    : conversation.latestMessage;
+  const preview = latest && isInboxPreviewCommunication(latest)
+    ? latest
+    : meaningful && isMeaningfulCommunication(meaningful)
+      ? meaningful
+      : conversation.latestMessage;
   const previewText = preview
     ? `${preview.senderType === "venue_staff" ? "You: " : ""}${preview.body || (preview.channel === "sms" ? "Photo or file" : "Attachment")}`
     : "No messages yet";
@@ -628,7 +632,7 @@ export function ConversationInbox({
         ? {
             ...c,
             latestMessage,
-            latestMeaningfulMessage: isMeaningfulCommunication(latestMessage) ? latestMessage : c.latestMeaningfulMessage,
+            latestMeaningfulMessage: isInboxPreviewCommunication(latestMessage) ? latestMessage : c.latestMeaningfulMessage,
             lastMessageAt: latestMessage.sentAt,
             venueUnread: 0,
             needsResponse,

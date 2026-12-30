@@ -150,11 +150,13 @@ export function ConversationCompose({
     void getConversationComposeContextAction(conversationId).then((ctx) => {
       setContext(ctx);
       if (initialSubject && ctx && !ctx.emailReady) setOutboundChannel("portal");
+      else if (ctx && ctx.emailReady && !ctx.portalReady) setOutboundChannel("email");
     });
     void getComposeTemplatesAction().then(setTemplates);
   }, [conversationId, initialSubject]);
 
   const emailReady = !context || context.emailReady;
+  const portalReady = !context || context.portalReady;
   const smsProvisioned = !context || context.smsProvisioned;
   const smsReady = !context || context.smsReady;
   const textingKindOk = !context || context.conversationKind === "venue_couple";
@@ -167,7 +169,7 @@ export function ConversationCompose({
       : outboundChannel;
   const channel: SendableChannel = mode === "internal_note" ? "internal_note" : activeOutbound;
   const channelReady =
-    channel === "email" ? emailReady : channel === "sms" ? smsReady : true;
+    channel === "email" ? emailReady : channel === "sms" ? smsReady : channel === "portal" ? portalReady : true;
   const channelDisabledReason =
     channel === "email" && !emailReady
       ? context?.emailPermissionMessage
@@ -179,7 +181,9 @@ export function ConversationCompose({
           ?? (context?.sendingDisabled
             ? "Sending is turned off in this environment."
             : "Texting isn’t set up yet for your venue.")
-        : null;
+        : channel === "portal" && !portalReady
+          ? "This contact does not have a portal yet. Send by email so they actually receive the reply."
+          : null;
 
   const templatesForChannel = templates.filter((t) =>
     channel === "email" ? !!t.emailBody : channel === "sms" ? !!t.smsBody : false);

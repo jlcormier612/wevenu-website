@@ -190,27 +190,52 @@ export async function POST(request: NextRequest) {
         primary_color: venue.primary_color ?? null,
       },
     });
-    sendEmail({
-      to: inquirerEmail,
-      subject: thankYou.subject,
-      text: thankYou.text,
-      html: thankYou.html,
-      replyTo: venue.email ?? undefined,
-      venueName: venue.name,
-      category: "inquiry_ack",
-      priority: "critical",
-    }).then(
-      (result) => {
-        if (!result.ok) console.error("[public/inquire] thank-you not accepted", result.code ?? "failed");
-        return recordNotificationStatus(admin, outcome.attemptId, result.ok ? "sent" : "failed", "inquirer");
-      },
-      () => recordNotificationStatus(admin, outcome.attemptId, "failed", "inquirer"),
-    );
+    void (async () => {
+      const { resolveVenueCoupleThreadId } = await import("@/lib/conversations/resolve-couple-thread");
+      const threadId = await resolveVenueCoupleThreadId(admin, venue.id, {
+        leadId: outcome.leadId,
+        relationshipId: outcome.relationshipId ?? null,
+      });
+      const result = await sendEmail({
+        to: inquirerEmail,
+        subject: thankYou.subject,
+        text: thankYou.text,
+        html: thankYou.html,
+        replyTo: venue.email ?? undefined,
+        threadId: threadId ?? undefined,
+        venueName: venue.name,
+        category: "inquiry_ack",
+        priority: "critical",
+      });
+      if (!result.ok) console.error("[public/inquire] thank-you not accepted", result.code ?? "failed");
+      await recordNotificationStatus(admin, outcome.attemptId, result.ok ? "sent" : "failed", "inquirer");
+      if (threadId) {
+        const providerId = result.ok && result.method === "resend" ? result.providerId ?? null : null;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await (admin.from("conversation_messages") as any).insert({
+          conversation_id: threadId,
+          venue_id: venue.id,
+          sender_type: "system",
+          channel: "email",
+          body: thankYou.text,
+          body_html: thankYou.html,
+          provider_id: providerId,
+          status: result.ok ? "accepted" : "failed",
+        });
+      }
+    })().catch(() => recordNotificationStatus(admin, outcome.attemptId, "failed", "inquirer"));
   } else {
     void recordNotificationStatus(admin, outcome.attemptId, "skipped", "inquirer");
   }
 
-  if (fromEmail && venue.email) {
+  const { data: newLeadPref } = await admin
+    .from("venue_notification_preferences")
+    .select("pref_new_lead")
+    .eq("venue_id", venue.id)
+    .maybeSingle<{ pref_new_lead: boolean }>();
+  const newLeadEmailOn = newLeadPref ? newLeadPref.pref_new_lead !== false : true;
+
+  if (fromEmail && venue.email && newLeadEmailOn) {
     const appOrigin = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
     const detailLines = buildPublicIntakeVenueDetailBody({
       intro: `New inquiry received via ${venue.name}'s website form.`,

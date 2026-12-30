@@ -5942,7 +5942,7 @@ function PaymentsCard({ token, onNavigate }: { token: string; onNavigate: (s: Po
           <p className="text-[11px] text-muted-foreground mt-0.5">remaining balance</p>
           {next && (
             <p className="text-[11px] text-muted-foreground mt-2">
-              Next payment: {nextLabel} — due {new Date(next.dueDate! + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              {next.dueDate! < new Date().toISOString().slice(0, 10) ? "Overdue" : "Next payment"}: {nextLabel} — due {new Date(next.dueDate! + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
             </p>
           )}
           <div className="mt-3">

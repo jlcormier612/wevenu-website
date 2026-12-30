@@ -105,7 +105,8 @@ async function buildDigestContext(
 ): Promise<DigestContext | null> {
   const since24h = new Date(Date.now() - 86_400_000).toISOString();
 
-  const [overdueTasksRes, dueTodayRes, winsRes, unreadRes] = await Promise.all([
+  const tomorrowIso = new Date(Date.parse(`${todayIso}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const [overdueTasksRes, dueTodayRes, winsRes, unreadRes, overduePayRes, tomorrowToursRes] = await Promise.all([
     supabase.from("event_tasks").select("id, title, event_id")
       .eq("venue_id", venue.venue_id).eq("status", "overdue").limit(3),
     supabase.from("event_tasks").select("id, title, event_id")
@@ -114,9 +115,15 @@ async function buildDigestContext(
     supabase.from("event_tasks").select("id, title, completed_at")
       .eq("venue_id", venue.venue_id).eq("status", "complete")
       .gte("completed_at", since24h).limit(3),
-    supabase.from("message_threads").select("id", { count: "exact", head: true })
-      .eq("venue_id", venue.venue_id).eq("is_read", false)
-      .lt("last_message_at", new Date(Date.now() - 86_400_000).toISOString()),
+    supabase.from("conversations").select("id", { count: "exact", head: true })
+      .eq("venue_id", venue.venue_id).gt("venue_unread", 0),
+    supabase.from("payment_line_items").select("id, label, due_date")
+      .eq("venue_id", venue.venue_id).eq("status", "overdue").limit(3),
+    supabase.from("tour_appointments").select("id, contact_name, scheduled_at, lead_id, status")
+      .eq("venue_id", venue.venue_id).in("status", ["scheduled", "confirmed"])
+      .gte("scheduled_at", `${tomorrowIso}T00:00:00Z`)
+      .lt("scheduled_at", `${tomorrowIso}T23:59:59Z`)
+      .limit(3),
   ]);
 
   const urgentItems: DigestItem[] = [
@@ -125,9 +132,19 @@ async function buildDigestContext(
       detail: "Overdue task",
       href: `${APP_URL}/tasks`,
     })),
+    ...(overduePayRes.data ?? []).map(p => ({
+      label: p.label,
+      detail: "Overdue payment",
+      href: `${APP_URL}/payments`,
+    })),
+    ...(tomorrowToursRes.data ?? []).map(t => ({
+      label: t.contact_name ?? "Tour",
+      detail: "Tour tomorrow",
+      href: t.lead_id ? `${APP_URL}/leads/${t.lead_id}` : `${APP_URL}/tours`,
+    })),
     ...((unreadRes.count ?? 0) > 0 ? [{
-      label: `${unreadRes.count} unanswered message${(unreadRes.count ?? 0) > 1 ? "s" : ""}`,
-      detail: "Inquiries waiting more than 24 hours",
+      label: `${unreadRes.count} unread conversation${(unreadRes.count ?? 0) > 1 ? "s" : ""}`,
+      detail: "Waiting in Conversation",
       href: `${APP_URL}/messaging`,
     }] : []),
   ].slice(0, MAX_ITEMS);

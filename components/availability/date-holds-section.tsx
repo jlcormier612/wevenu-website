@@ -205,7 +205,11 @@ export function DateHoldsSection({
 
   function handleAdd() {
     if (!holdDate || !holdTitle.trim()) return;
-    const resolvedEnd = endDate && endDate >= holdDate ? endDate : holdDate;
+    if (endDate && endDate < holdDate) {
+      toast.error("End date cannot be before the start date.");
+      return;
+    }
+    const resolvedEnd = endDate || holdDate;
     const spaceIds = holdSpaceIdsForSubmit({ wholeVenue, selectedSpaceIds });
     startAdd(async () => {
       const input: DateHoldInput = {
@@ -260,7 +264,11 @@ export function DateHoldsSection({
 
   function handleSave() {
     if (!editingHoldId || !holdDate || !holdTitle.trim()) return;
-    const resolvedEnd = endDate && endDate >= holdDate ? endDate : holdDate;
+    if (endDate && endDate < holdDate) {
+      toast.error("End date cannot be before the start date.");
+      return;
+    }
+    const resolvedEnd = endDate || holdDate;
     const spaceIds = holdSpaceIdsForSubmit({ wholeVenue, selectedSpaceIds });
     startAdd(async () => {
       const input: DateHoldUpdateInput = {
@@ -435,6 +443,17 @@ export function DateHoldsSection({
                     <p className="text-sm font-medium text-foreground" data-testid="date-hold-summary-date">
                       {holdDateRangeLabel(hold)}
                     </p>
+                    {hold.expiresAt ? (
+                      <p className="text-xs text-muted-foreground" data-testid="date-hold-summary-release">
+                        Auto-releases {new Date(hold.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+                        {hold.remindProspectBeforeRelease || hold.remindVenueBeforeRelease
+                          ? ` · Reminders ${[
+                              hold.remindProspectBeforeRelease ? "prospect" : null,
+                              hold.remindVenueBeforeRelease ? "venue" : null,
+                            ].filter(Boolean).join(" and ")}`
+                          : ""}
+                      </p>
+                    ) : null}
                     <button
                       type="button"
                       className="inline-flex items-center gap-0.5 text-xs font-medium text-muted-foreground hover:text-foreground"

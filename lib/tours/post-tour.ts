@@ -28,6 +28,7 @@ type PostTourContext = {
   contactName: string | null;
   /** Booked slot when present; null for walk-ins (actual clock only). */
   scheduledAt: string | null;
+  cancelledByStaff?: boolean;
 };
 
 export async function runPostTourAutomation(
@@ -42,7 +43,7 @@ export async function runPostTourAutomation(
   } else if (newStatus === "no_show") {
     await handleNoShow(supabase, venueId, leadId, name);
   } else if (newStatus === "cancelled") {
-    await handleCancelled(supabase, venueId, leadId, name);
+    await handleCancelled(supabase, venueId, leadId, name, ctx.cancelledByStaff === true);
   }
 }
 
@@ -124,6 +125,7 @@ async function handleCancelled(
   venueId: string,
   leadId: string | null,
   name: string,
+  cancelledByStaff: boolean,
 ) {
   if (!leadId) return;
 
@@ -132,6 +134,8 @@ async function handleCancelled(
     lead_id: leadId,
     type: "tour_cancelled",
     title: "Tour cancelled",
-    description: `${name} cancelled their tour.`,
+    description: cancelledByStaff
+      ? `The venue cancelled ${name}'s tour.`
+      : `${name} cancelled their tour.`,
   });
 }
