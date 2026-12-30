@@ -52,4 +52,25 @@ describe("pre-portal payment access", () => {
     assert.match(shell, /boundCurrentlyDue/);
     assert.match(shell, /A future installment stays scheduled/);
   });
+
+  it("card-fee early pay on the financial page uses the in-app card form", () => {
+    const shell = readFileSync(
+      resolve("components/portal/payment-access-shell.tsx"),
+      "utf8",
+    );
+    const nothingDue = shell.slice(shell.indexOf(") : nothingDueNow ? ("));
+    const earlyBlock = nothingDue.slice(0, nothingDue.indexOf(") : payableLine ? ("));
+    assert.match(earlyBlock, /\{error && <p className="text-sm text-destructive">\{error\}<\/p>\}/);
+    assert.match(earlyBlock, /earlyFeeOn && payingByCard \? \(/);
+    assert.match(earlyBlock, /<CardPaymentForm/);
+    assert.match(earlyBlock, /itemId=\{earlyPayLine\.id\}/);
+    assert.match(earlyBlock, /data-testid="invoice-pay-early"/);
+    const payEarly = shell.slice(shell.indexOf("async function payEarly"));
+    const payEarlyFn = payEarly.slice(0, payEarly.indexOf("async function payNow"));
+    assert.match(payEarlyFn, /if \(earlyFeeOn && choice !== "bank_transfer"\)/);
+    assert.match(payEarlyFn, /setPayingByCard\(true\)/);
+    assert.ok(
+      payEarlyFn.indexOf("setPayingByCard(true)") < payEarlyFn.indexOf('fetch("/api/portal/checkout"'),
+    );
+  });
 });

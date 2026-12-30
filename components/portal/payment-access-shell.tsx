@@ -347,21 +347,32 @@ export function PaymentAccessShell({
       ? data.cardFee.percent
       : null;
   const feeOn = cardFeePercent != null && payableAmount > 0;
+  const earlyFeeOn = cardFeePercent != null && earlyPayAmount > 0;
   const { feeTaxAmount } = creditCardChargePreview(
     payableAmount,
     feeOn ? cardFeePercent : null,
     data?.feeTaxable === true ? invoice?.taxRatePercent ?? null : null,
   );
+  const { feeTaxAmount: earlyFeeTaxAmount } = creditCardChargePreview(
+    earlyPayAmount,
+    earlyFeeOn ? cardFeePercent : null,
+    data?.feeTaxable === true ? invoice?.taxRatePercent ?? null : null,
+  );
 
-  async function payEarly(itemId: string) {
+  async function payEarly(itemId: string, choice: "debit_or_prepaid" | "bank_transfer" = "debit_or_prepaid") {
     if (!onlinePaymentsReady) return;
+    if (earlyFeeOn && choice !== "bank_transfer") {
+      setError(null);
+      setPayingByCard(true);
+      return;
+    }
     setPaying(true);
     setError(null);
     try {
       const res = await fetch("/api/portal/checkout", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, itemId, enrollAutopay, cardChoice: "debit_or_prepaid" }),
+        body: JSON.stringify({ token, itemId, enrollAutopay, cardChoice: choice }),
       });
       const json = (await res.json()) as { checkoutUrl?: string; error?: string };
       if (!res.ok || !json.checkoutUrl) {
@@ -709,21 +720,67 @@ export function PaymentAccessShell({
                     </div>
                   );
                 })}
+                {error && <p className="text-sm text-destructive">{error}</p>}
                 {earlyPayLine && earlyPayAmount > 0 ? (
                   <div className="space-y-2">
                     <p className="text-sm text-muted-foreground">
                       {earlyPayLine.label || "Next payment"} is due {earlyPayLine.dueDate ? formatDue(earlyPayLine.dueDate) : "later"}. You can pay it early.
                     </p>
                     {onlinePaymentsReady ? (
+                      earlyFeeOn && payingByCard ? (
+                        <CardPaymentForm
+                          key={earlyPayLine.id}
+                          token={token}
+                          itemId={earlyPayLine.id}
+                          enrollAutopay={enrollAutopay}
+                          brand={brand}
+                          onCancel={() => setPayingByCard(false)}
+                        />
+                      ) : earlyFeeOn ? (
+                        <div className="space-y-2">
+                          <p className="text-sm text-muted-foreground">
+                            Credit cards include a {cardFeePercent}% fee.{" "}
+                            {data?.acceptsBankTransfer
+                              ? "Debit cards, prepaid cards, and bank transfers do not."
+                              : "Debit and prepaid cards do not."}
+                            {earlyFeeTaxAmount > 0
+                              ? ` Tax on the card fee is ${formatCurrency(earlyFeeTaxAmount)}.`
+                              : ""}
+                            {" "}You&apos;ll see your total before you pay.
+                          </p>
+                          <Button
+                            type="button"
+                            onClick={() => {
+                              void payEarly(earlyPayLine.id);
+                            }}
+                            disabled={paying}
+                            data-testid="invoice-pay-early"
+                          >
+                            Pay {formatCurrency(earlyPayAmount)} early
+                          </Button>
+                          {data?.acceptsBankTransfer ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={paying}
+                              onClick={() => void payEarly(earlyPayLine.id, "bank_transfer")}
+                            >
+                              {paying ? "Starting checkout…" : `Bank transfer · ${formatCurrency(earlyPayAmount)}`}
+                            </Button>
+                          ) : null}
+                        </div>
+                      ) : (
                       <Button
                         type="button"
                         onClick={() => {
                           void payEarly(earlyPayLine.id);
                         }}
                         disabled={paying}
+                        data-testid="invoice-pay-early"
                       >
                         Pay {formatCurrency(earlyPayAmount)} early
                       </Button>
+                      )
                     ) : (
                       <p className="text-sm text-muted-foreground">
                         Contact your venue to pay this remaining balance before the due date.
