@@ -32,7 +32,7 @@ import {
   type CeremonyReceptionPreferenceSource,
 } from "@/lib/contracts/ceremony-reception-merge";
 import { configuredPaymentTermsSummary } from "@/lib/contracts/configured-payment-terms";
-import { pickPaymentScheduleForBooking } from "@/lib/contracts/payment-schedule-merge";
+import { schedulesForContractDocument } from "@/lib/contracts/payment-schedule-merge";
 import {
   summarizeResendDeliveries,
   validateResendSelection,
@@ -850,33 +850,46 @@ export async function buildContractMergeData(opts: {
 
   try {
     const schedules = await getPaymentSchedules();
-    const picked = pickPaymentScheduleForBooking(schedules, {
+    const selected = schedulesForContractDocument(schedules, {
       eventId: event?.id ?? resolvedEventId ?? opts.eventId,
       clientId: opts.clientId,
+      contractedTotal: packageFromSelection ? contractedTotalAmount : null,
     });
-    if (picked) {
-      const detail = await getPaymentSchedule(picked.id);
-      if (detail) {
-        const currency = detail.currency || "USD";
+    if (selected.length > 0) {
+      const blocks: string[] = [];
+      let paymentsReceived = 0;
+      let scheduleTotal = 0;
+      let currency = "USD";
+      for (const picked of selected) {
+        const detail = await getPaymentSchedule(picked.id);
+        if (!detail) continue;
+        currency = detail.currency || currency;
         const fmt = (n: number) => formatCurrency(n, currency);
-        paymentScheduleSummary = detail.lineItems
+        const lines = detail.lineItems
           .map((li) => {
             const due = li.dueDate ? formatContractDate(li.dueDate) : "Date TBD";
             return `• ${li.label}: ${fmt(li.amount)} — due ${due}${li.status === "paid" ? " (paid)" : ""}`;
           })
           .join("\n");
-        const totals = computePortalScheduleTotals(detail.lineItems);
+        const label = detail.invoiceNumber?.trim() || detail.title?.trim();
+        blocks.push(selected.length > 1 && label ? `${label}\n${lines}` : lines);
+        paymentsReceived += computePortalScheduleTotals(detail.lineItems).paid;
+        scheduleTotal += detail.invoiceTotal ?? detail.totalAmount;
+      }
+      if (blocks.length > 0) {
+        paymentScheduleSummary = blocks.join("\n");
+        const fmt = (n: number) => formatCurrency(n, currency);
         if (!packageFromSelection) {
-          contractedTotalAmount = detail.totalAmount;
-          contractTotal = fmt(detail.totalAmount);
+          contractedTotalAmount = scheduleTotal;
+          contractTotal = fmt(scheduleTotal);
         }
         // Authoritative balance: contracted total − net retained collections.
         // Planned / unpaid installments (including a configured deposit) do not reduce balance.
-        const contracted = contractedTotalAmount ?? detail.totalAmount;
+        const contracted = contractedTotalAmount ?? scheduleTotal;
         balanceRemaining = formatBalanceRemaining(
           contractDocumentBalanceRemaining({
             contractedTotal: contracted,
-            paymentsReceived: totals.paid,
+            paymentsReceived,
           }),
         );
       }

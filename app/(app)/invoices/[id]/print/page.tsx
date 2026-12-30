@@ -37,6 +37,7 @@ export default async function InvoicePrintPage({ params }: Props) {
     ? linked.lineItems.map((i) => ({
         amount: i.amount,
         paidAmount: i.paidAmount,
+        refundedAmount: i.refundedAmount,
         dueDate: i.dueDate,
         status: i.status,
         label: i.label,
@@ -48,6 +49,7 @@ export default async function InvoicePrintPage({ params }: Props) {
     balanceDue,
     scheduleLines,
     today: venueToday(venue.timezone),
+    invoiceTotal: invoiceView.total,
   });
   const nextOpen =
     amountDueNow.kind === "next_installment"

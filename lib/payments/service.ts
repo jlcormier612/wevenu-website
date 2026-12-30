@@ -126,15 +126,17 @@ export async function getUpcomingPayments(daysAhead = 30): Promise<PaymentLineIt
   const venue = await getCurrentVenue();
   if (!venue) return [];
   const supabase = await createClient();
-  const today = new Date().toISOString().slice(0, 10);
-  const future = new Date(Date.now() + daysAhead * 86_400_000).toISOString().slice(0, 10);
+  const today = venueToday(venue.timezone);
+  const future = new Date(`${today}T12:00:00Z`);
+  future.setUTCDate(future.getUTCDate() + daysAhead);
+  const futureIso = future.toISOString().slice(0, 10);
   const { data, error } = await supabase
     .from("payment_line_items")
     .select("*")
     .eq("venue_id", venue.id)
     .eq("status", "pending")
     .gte("due_date", today)
-    .lte("due_date", future)
+    .lte("due_date", futureIso)
     .order("due_date", { ascending: true })
     .limit(10);
   if (error) return [];
@@ -717,17 +719,19 @@ async function buildOfflineRecordSummary(
     .maybeSingle();
   const sch = schRaw as { invoice_id: string | null } | null;
   const { data: lines } = await supabase.from("payment_line_items")
-    .select("status, amount, paid_amount")
+    .select("status, amount, paid_amount, refunded_amount")
     .eq("schedule_id", scheduleId)
     .eq("venue_id", venueId);
   const items = ((lines ?? []) as Array<{
     status: string;
     amount: number;
     paid_amount: number | null;
+    refunded_amount?: number | null;
   }>).map((l) => ({
     status: l.status as PaymentLineItem["status"],
     amount: Number(l.amount),
     paidAmount: l.paid_amount != null ? Number(l.paid_amount) : null,
+    refundedAmount: l.refunded_amount != null ? Number(l.refunded_amount) : 0,
   }));
   let invoiceStatus: string | null = null;
   let invoiceBalanceDue: number | null = null;
@@ -743,6 +747,7 @@ async function buildOfflineRecordSummary(
   }
   const plan = paymentPlanOverview({
     invoiceStatus,
+    invoiceBalanceDue,
     items,
   });
   return {
@@ -977,7 +982,7 @@ export async function refundLineItem_(
     // stripe_payment_intent_id) keeps TR-M3's original ledger-only path,
     // untouched.
     const { data: itemRow } = await supabase.from("payment_line_items")
-      .select("stripe_payment_intent_id, paid_amount, amount, refunded_amount, method_fee_kind, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount, status")
+      .select("stripe_payment_intent_id, paid_amount, amount, refunded_amount, method_fee_kind, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount, status, due_date")
       .eq("id", itemId).eq("venue_id", venueId)
       .maybeSingle<{
         stripe_payment_intent_id: string | null;
@@ -990,6 +995,7 @@ export async function refundLineItem_(
         method_fee_tax_amount: number | null;
         method_fee_tax_refunded_amount: number | null;
         status: string;
+        due_date: string | null;
       }>();
     if (!itemRow) return { ok: false, message: "Payment not found." } as PaymentActionResult;
 
@@ -1065,7 +1071,15 @@ export async function refundLineItem_(
           }
         }
       }
-      await alignIssuedInvoicePaymentPlan(supabase, venueId, sch.invoice_id);
+      const { refundReopenedDueDate } = await import("@/lib/invoices/issued-revision");
+      const { venueToday } = await import("@/lib/venue/timezone");
+      const today = venueToday(await getVenueTimezone(supabase, venueId));
+      await alignIssuedInvoicePaymentPlan(
+        supabase,
+        venueId,
+        sch.invoice_id,
+        stillOwed ? refundReopenedDueDate(itemRow.due_date, today) : null,
+      );
     }
 
     return { ok: true } as PaymentActionResult;
@@ -1112,8 +1126,9 @@ export async function alignIssuedInvoicePaymentPlan(
   supabase: Awaited<ReturnType<typeof createClient>>,
   venueId: string,
   invoiceId: string,
+  increaseDueDate?: string | null,
 ): Promise<void> {
-  const { planIssuedRevisionAlignment, remainingBalanceDueDate } = await import("@/lib/invoices/issued-revision");
+  const { planIssuedRevisionAlignment, remainingBalanceDueDate, refundReopenedDueDate } = await import("@/lib/invoices/issued-revision");
   const { computeInvoiceBalanceDue } = await import("@/lib/payments/invoice-balance");
   const { getInvoice: getInvoiceRow } = await import("@/lib/invoices/repository");
   const invoice = await getInvoiceRow(supabase, venueId, invoiceId);
@@ -1133,8 +1148,15 @@ export async function alignIssuedInvoicePaymentPlan(
   if (schedule.lineItems.some((line) => line.status === "processing")) return;
 
   const balanceDue = computeInvoiceBalanceDue(invoice.total, schedule.lineItems);
+  const todayForRefund = increaseDueDate
+    ? venueToday(await getVenueTimezone(supabase, venueId))
+    : null;
+  const reopenedDueDate = increaseDueDate && todayForRefund
+    ? refundReopenedDueDate(increaseDueDate, todayForRefund)
+    : null;
   const alignment = planIssuedRevisionAlignment({
     balanceDue,
+    increaseDueDate: reopenedDueDate,
     lines: schedule.lineItems.map((line) => ({
       id: line.id,
       label: line.label,
@@ -1188,8 +1210,8 @@ export async function alignIssuedInvoicePaymentPlan(
       .order("sort_order", { ascending: false })
       .limit(1);
     const nextSort = ((maxSort?.[0] as { sort_order?: number } | undefined)?.sort_order ?? -1) + 1;
-    const today = venueToday(await getVenueTimezone(supabase, venueId));
-    const dueDate = remainingBalanceDueDate(schedule.lineItems, today);
+    const today = todayForRefund ?? venueToday(await getVenueTimezone(supabase, venueId));
+    const dueDate = reopenedDueDate ?? remainingBalanceDueDate(schedule.lineItems, today);
     const item = await repo.insertLineItem(supabase, venueId, schedule.id, {
       label: "Remaining balance",
       amount: String(alignment.addAmount),

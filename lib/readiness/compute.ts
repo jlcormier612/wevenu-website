@@ -218,9 +218,9 @@ export function computeContractsReadiness(contracts: Contract[]): ReadinessSecti
 
 export function computePaymentsReadiness(
   invoices: Invoice[],
-  scheduleLines?: { status: string; dueDate?: string | null; amount?: number }[] | null,
+  scheduleLines?: { status: string; dueDate?: string | null; amount?: number; invoiceStatus?: string | null }[] | null,
+  today = new Date().toISOString().slice(0, 10),
 ): ReadinessSection {
-  const today = new Date().toISOString().slice(0, 10);
   // Void invoices are not collectible. Draft invoices are not issued —
   // their due_date must never manufacture "invoice overdue" attention.
   const activeInvoices = invoices.filter((inv) => inv.status !== "void");
@@ -228,7 +228,9 @@ export function computePaymentsReadiness(
   const totalBalanceDue = activeInvoices.reduce((sum, inv) => sum + inv.balanceDue, 0);
 
   if (scheduleLines != null) {
-    const open = scheduleLines.filter((l) =>
+    // Void invoice lines can stay overdue in storage. They are history, not money still owed.
+    const collectibleLines = scheduleLines.filter((l) => l.invoiceStatus !== "void" && l.invoiceStatus !== "draft");
+    const open = collectibleLines.filter((l) =>
       (l.status === "pending" || l.status === "overdue" || l.status === "processing")
       && (l.amount == null || Number(l.amount) > 0),
     );
@@ -236,7 +238,7 @@ export function computePaymentsReadiness(
       l.status === "overdue" || (l.dueDate != null && l.dueDate < today),
     );
     const next = pickNextOpenPaymentLine(
-      scheduleLines.map((l) => ({
+      collectibleLines.map((l) => ({
         status: l.status,
         dueDate: l.dueDate ?? null,
         amount: l.amount ?? 0,
@@ -244,12 +246,12 @@ export function computePaymentsReadiness(
     );
 
     let status: ReadinessStatus;
-    if (activeInvoices.length === 0 && scheduleLines.length === 0) status = "not_started";
+    if (activeInvoices.length === 0 && collectibleLines.length === 0) status = "not_started";
     else if (overdueLines.length > 0) status = "needs_attention";
     else if (open.length === 0 && totalBalanceDue === 0) status = "complete";
     else status = "waiting";
 
-    const detail = activeInvoices.length === 0 && scheduleLines.length === 0
+    const detail = activeInvoices.length === 0 && collectibleLines.length === 0
       ? "No invoice yet."
       : overdueLines.length > 0
         ? `${overdueLines.length} payment${overdueLines.length === 1 ? "" : "s"} overdue.`
@@ -353,7 +355,9 @@ export function buildEventReadiness(input: {
   documents: Document[];
   conversationMessages: ConversationMessage[];
   /** Payment-schedule lines — overdue/next due come from these, not invoice.dueDate. */
-  paymentScheduleLines?: { status: string; dueDate?: string | null; amount?: number }[] | null;
+  paymentScheduleLines?: { status: string; dueDate?: string | null; amount?: number; invoiceStatus?: string | null }[] | null;
+  /** Venue-local YYYY-MM-DD. Payments overdue uses this date, not UTC. */
+  today?: string;
   /** When omitted, all planning surfaces count toward readiness (legacy default). */
   planningCapabilities?: VenuePlanningCapabilities;
 }): EventReadinessSummary {
@@ -366,7 +370,7 @@ export function buildEventReadiness(input: {
     caps.floorPlan ? computeFloorPlansReadiness(input.floorPlans, input.inventoryUsage) : null,
     computeRequestsReadiness(input.requests),
     computeContractsReadiness(input.contracts),
-    computePaymentsReadiness(input.invoices, input.paymentScheduleLines),
+    computePaymentsReadiness(input.invoices, input.paymentScheduleLines, input.today),
     computeDocumentsReadiness(input.documents),
     computeCommunicationReadiness({ conversationMessages: input.conversationMessages }),
   ].filter((s): s is ReadinessSection => s != null)

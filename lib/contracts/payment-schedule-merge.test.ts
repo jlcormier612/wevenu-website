@@ -3,7 +3,10 @@ import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-import { pickPaymentScheduleForBooking } from "@/lib/contracts/payment-schedule-merge";
+import {
+  pickPaymentScheduleForBooking,
+  schedulesForContractDocument,
+} from "@/lib/contracts/payment-schedule-merge";
 import { formatBalanceRemaining } from "@/lib/contracts/merge-extras";
 import { computePortalScheduleTotals } from "@/lib/portal/payment-totals";
 import { MERGE_FIELDS, REMOVED_MERGE_FIELD_KEYS } from "@/lib/contracts/constants";
@@ -52,6 +55,44 @@ describe("pickPaymentScheduleForBooking", () => {
   });
 });
 
+describe("schedulesForContractDocument", () => {
+  it("does not put a smaller issued invoice on a package agreement", () => {
+    const selected = schedulesForContractDocument(
+      [
+        { id: "due", eventId: null, clientId: "c1", invoiceStatus: "sent", totalAmount: 40, invoiceTotal: 40 },
+        { id: "live", eventId: null, clientId: "c1", invoiceStatus: "partially_paid", totalAmount: 100, invoiceTotal: 100 },
+        { id: "void", eventId: null, clientId: "c1", invoiceStatus: "void", totalAmount: 9500, invoiceTotal: 9500 },
+      ],
+      { eventId: "evt-1", clientId: "c1", contractedTotal: 4500 },
+    );
+    assert.deepEqual(selected.map((s) => s.id), []);
+  });
+
+  it("keeps the live plan whose total matches the agreed package", () => {
+    const selected = schedulesForContractDocument(
+      [
+        { id: "other", eventId: null, clientId: "c1", invoiceStatus: "sent", totalAmount: 40, invoiceTotal: 40 },
+        { id: "package", eventId: null, clientId: "c1", invoiceStatus: "sent", totalAmount: 4500, invoiceTotal: 4500 },
+        { id: "draft", eventId: null, clientId: "c1", invoiceStatus: "draft", totalAmount: 4500, invoiceTotal: 4500 },
+      ],
+      { clientId: "c1", contractedTotal: 4500 },
+    );
+    assert.deepEqual(selected.map((s) => s.id), ["package"]);
+  });
+
+  it("lists every live invoice when the booking has no package total", () => {
+    const selected = schedulesForContractDocument(
+      [
+        { id: "due", eventId: null, clientId: "c1", invoiceStatus: "sent", totalAmount: 40, invoiceTotal: 40 },
+        { id: "live", eventId: null, clientId: "c1", invoiceStatus: "partially_paid", totalAmount: 100, invoiceTotal: 100 },
+        { id: "void", eventId: null, clientId: "c1", invoiceStatus: "void", totalAmount: 9500, invoiceTotal: 9500 },
+      ],
+      { clientId: "c1" },
+    );
+    assert.deepEqual(selected.map((s) => s.id), ["due", "live"]);
+  });
+});
+
 describe("schedule remaining is authoritative once a plan exists", () => {
   it("Goldi unpaid $15,000 plan remaining is full total, not selection remaining after deposit", () => {
     const totals = computePortalScheduleTotals(GOLDI_LINES);
@@ -65,7 +106,7 @@ describe("contract service uses the booking picker, not event-only filter", () =
   it("buildContractMergeData picks by client when no Event exists", () => {
     const service = readFileSync(resolve("lib/contracts/service.ts"), "utf8");
     const merge = service.slice(service.indexOf("export async function buildContractMergeData"));
-    assert.match(merge, /pickPaymentScheduleForBooking/);
+    assert.match(merge, /schedulesForContractDocument/);
     assert.match(merge, /clientId: opts\.clientId/);
     assert.doesNotMatch(merge, /s\.eventId === event\.id/);
   });

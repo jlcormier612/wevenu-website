@@ -46,6 +46,7 @@ function dueLabel(item: UnifiedTask): string {
     });
   }
   if (!item.dueDate) return "";
+  if (item.isOverdue) return `Overdue · ${formatAbsoluteDueDate(item.dueDate)}`;
   return `Due ${formatAbsoluteDueDate(item.dueDate)}`;
 }
 
@@ -69,11 +70,13 @@ export function UnifiedTasksSection({
   const [venueTasks, setVenueTasks] = React.useState(initialTasks);
   const [vendorTasks, setVendorTasks] = React.useState(initialVendorTasks);
   const [requests, setRequests] = React.useState<PortalRequestSummary[]>([]);
-  const [paymentSchedules, setPaymentSchedules] = React.useState<{ title: string; lineItems: { id: string; label: string; amount: number; dueDate: string | null; status: string }[] }[]>([]);
+  const [paymentSchedules, setPaymentSchedules] = React.useState<{ id?: string; title: string; invoiceId?: string | null; lineItems: { id: string; label: string; amount: number; dueDate: string | null; status: string }[] }[]>([]);
+  const [paymentInvoices, setPaymentInvoices] = React.useState<{ id: string; invoiceNumber: string; displayName?: string | null; status?: string }[]>([]);
   const [questionnaire, setQuestionnaire] = React.useState<{ status: string } | null>(null);
   const [documents, setDocuments] = React.useState<{ id: string; docType: string; name: string; status: string | null; signToken?: string | null }[]>([]);
   const [timelineUnpublished, setTimelineUnpublished] = React.useState(initialTimelineHasUnpublishedChanges);
   const [loaded, setLoaded] = React.useState(false);
+  const [businessToday, setBusinessToday] = React.useState<string | undefined>(undefined);
   const [completing, setCompleting] = React.useState<string | null>(null);
   const [undoing, setUndoing] = React.useState<string | null>(null);
 
@@ -95,6 +98,8 @@ export function UnifiedTasksSection({
     setVendorTasks(tasksRes.vendorTasks ?? []);
     setRequests(requestsRes.requests ?? []);
     setPaymentSchedules(paymentsRes.schedules ?? []);
+    setPaymentInvoices(paymentsRes.invoices ?? []);
+    setBusinessToday(typeof paymentsRes.businessToday === "string" ? paymentsRes.businessToday : undefined);
     setQuestionnaire(questionnaireRes.questionnaire ? { status: questionnaireRes.questionnaire.status } : null);
     setDocuments(documentsRes.documents ?? []);
     setTimelineUnpublished(!!timelineRes.hasUnpublishedChanges);
@@ -222,9 +227,10 @@ export function UnifiedTasksSection({
   }
 
   const allItems = buildUnifiedTaskList({
-    venueTasks, requests, paymentSchedules, questionnaire, documents,
+    venueTasks, requests, paymentSchedules, paymentInvoices, questionnaire, documents,
     timelineHasUnpublishedChanges: timelineUnpublished,
     planningCapabilities,
+    today: businessToday,
   });
   // Caption must match cards above COMPLETED — not raw venue_tasks alone.
   const { done: doneVenueTasks, total: totalVenueTasks } = unifiedTaskCompletionCounts(allItems);

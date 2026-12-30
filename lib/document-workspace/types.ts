@@ -45,6 +45,7 @@ export type ExperienceStatus =
   | "changes_requested"
   | "complete"
   | "final"
+  | "voided"
   | "none";
 
 export type NextActor = "venue" | "couple" | "vendor" | null;

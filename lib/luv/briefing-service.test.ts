@@ -9,7 +9,9 @@ describe("Daily Briefing payment attention", () => {
   it("loads payment schedules and passes schedule lines into payments readiness", () => {
     assert.match(briefing, /getSchedules/);
     assert.match(briefing, /getAllLineItems/);
-    assert.match(briefing, /computePaymentsReadiness\(eventInvoices,\s*eventScheduleLines\)/);
+    assert.match(briefing, /computePaymentsReadiness\(eventInvoices,\s*eventScheduleLines,\s*input\.today\)/);
+    assert.match(briefing, /invoiceStatus/);
+    assert.match(briefing, /invoiceId: s\.invoiceId/);
     assert.doesNotMatch(
       briefing,
       /computePaymentsReadiness\(eventInvoices\)\s*;/,

@@ -88,15 +88,12 @@ export function buildSignerCandidates(
   if (partnerName) {
     const partnerEmail = client.partnerEmail?.trim() || null;
     const partnerAlready =
-      contacts.some((c) => c.relationship === "partner" && c.email?.trim())
+      contacts.some((c) => c.relationship === "partner")
       || (partnerEmail != null && (
         seenEmails.has(partnerEmail.toLowerCase())
         || contacts.some((c) => emailsEqual(c.email, partnerEmail))
       ))
-      || contacts.some((c) => {
-        const n = personName(c.firstName, c.lastName).toLowerCase();
-        return n === partnerName.toLowerCase() && Boolean(c.email?.trim());
-      });
+      || contacts.some((c) => personName(c.firstName, c.lastName).toLowerCase() === partnerName.toLowerCase());
     if (!partnerAlready) {
       candidates.push({
         id: RELATIONSHIP_PARTNER_SIGNER_ID,

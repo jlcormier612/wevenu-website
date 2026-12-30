@@ -89,6 +89,7 @@ export type JourneyPaymentLine = {
   invoiceNumber?: string | null;
   invoiceTotal?: number | null;
   invoiceBalanceDue?: number | null;
+  invoiceStatus?: string | null;
 };
 
 export type JourneyInputs = {

@@ -6,7 +6,7 @@ import { Search, X } from "lucide-react";
 
 type SearchResult = {
   id: string;
-  kind: "lead" | "event" | "vendor" | "guest" | "document" | "task" | "conversation" | "request";
+  kind: "lead" | "client" | "event" | "vendor" | "guest" | "document" | "task" | "conversation" | "request";
   title: string;
   subtitle: string | null;
   link: string;
@@ -18,10 +18,11 @@ type SearchResponse = {
   error?: string;
 };
 
-const KIND_ORDER = ["lead", "event", "vendor", "guest", "document", "task", "conversation", "request"] as const;
+const KIND_ORDER = ["lead", "client", "event", "vendor", "guest", "document", "task", "conversation", "request"] as const;
 
 const KIND_LABELS: Record<string, string> = {
   lead:         "Leads",
+  client:       "Clients",
   event:        "Events",
   vendor:       "Vendors",
   guest:        "Guests",

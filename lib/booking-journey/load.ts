@@ -29,7 +29,7 @@ async function paymentLinesForClient(clientId: string) {
   return details.flatMap((d) => {
     if (!d) return [];
     const invoice = d.invoiceId ? invoiceById.get(d.invoiceId) : null;
-    if (d.invoiceId && (!invoice || invoice.status === "draft" || invoice.status === "void")) return [];
+    if (d.invoiceId && (!invoice || invoice.status === "draft")) return [];
     return (d.lineItems ?? []).map((line) => ({
       id: line.id,
       scheduleId: d.id,
@@ -44,6 +44,7 @@ async function paymentLinesForClient(clientId: string) {
       invoiceNumber: invoice?.invoiceNumber ?? null,
       invoiceTotal: invoice?.total ?? null,
       invoiceBalanceDue: invoice?.balanceDue ?? null,
+      invoiceStatus: invoice?.status ?? null,
     }));
   });
 }

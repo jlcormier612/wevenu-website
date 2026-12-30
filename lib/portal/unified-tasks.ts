@@ -23,6 +23,8 @@
 import type { PortalRequestSummary } from "@/lib/requests/types";
 import type { PortalTask } from "@/lib/portal/types";
 import { isSubmittedAwaitingVenue } from "@/lib/portal/submitted-awaiting-venue";
+import { invoicesWithoutPaymentPlan, labelForSchedule, portalInvoiceLabel, type PortalInvoiceRef } from "@/lib/portal/payment-obligations";
+import { isInstallmentCurrentlyDue } from "@/lib/invoices/amount-due-now";
 import { isInstallmentStillOwed, selectCanonicalPaymentSchedules } from "@/lib/portal/payment-schedules";
 import type { PortalWorkspaceFocus } from "@/lib/portal/workspace-routing";
 import { FINAL_PAYMENT_OBLIGATION_TRIGGER } from "@/lib/payments/obligation-constants";
@@ -350,8 +352,8 @@ export function canCoupleUndoVenueTask(t: Pick<PortalTask, "canUndo" | "autoComp
   );
 }
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+function todayIso(today?: string): string {
+  return today ?? new Date().toISOString().slice(0, 10);
 }
 
 function isPastDue(dueDate: string | null | undefined, today = todayIso()): boolean {
@@ -412,15 +414,19 @@ export function buildUnifiedTaskList(input: {
   venueTasks: PortalTask[];
   requests: PortalRequestSummary[];
   paymentSchedules: PaymentSchedule[];
+  /** Invoice rows used to name which invoice a payment task belongs to. */
+  paymentInvoices?: PortalInvoiceRef[];
   questionnaire: { status: string } | null;
   documents: ContractDoc[];
   timelineHasUnpublishedChanges: boolean;
   /** When a capability is off, hide incomplete work that requires it. */
   planningCapabilities?: VenuePlanningCapabilities;
+  /** Venue-local YYYY-MM-DD. Due today is not overdue. */
+  today?: string;
 }): UnifiedTask[] {
   const caps = input.planningCapabilities ?? DEFAULT_PLANNING_CAPABILITIES;
   const out: UnifiedTask[] = [];
-  const today = todayIso();
+  const today = todayIso(input.today);
 
   // One Payment Plan per Invoice — collapse duplicate schedules so the same
   // underlying obligation never surfaces as multiple actionable rows.
@@ -442,7 +448,11 @@ export function buildUnifiedTaskList(input: {
       if (!isInstallmentStillOwed(li)) continue;
       if (seenLineItemIds.has(li.id)) continue;
       seenLineItemIds.add(li.id);
-      unpaidPaymentLines.push({ scheduleTitle: s.title, li });
+      const scheduleTitle = labelForSchedule(
+        { id: s.id ?? "", invoiceId: s.invoiceId, title: s.title },
+        input.paymentInvoices ?? [],
+      );
+      unpaidPaymentLines.push({ scheduleTitle, li });
     }
   }
   const hasUnpaidPaymentObligation = unpaidPaymentLines.length > 0;
@@ -509,10 +519,29 @@ export function buildUnifiedTaskList(input: {
 
   for (const { scheduleTitle, li } of unpaidPaymentLines) {
     const overdue = li.status === "overdue" || isPastDue(li.dueDate, today);
+    const dueNow = overdue || isInstallmentCurrentlyDue(li.dueDate, today);
     out.push({
-      id: `payment_${li.id}`, kind: "payment", title: li.label, description: `${scheduleTitle} — payment due`,
+      id: `payment_${li.id}`, kind: "payment", title: li.label,
+      description: dueNow ? `${scheduleTitle} — payment due` : `${scheduleTitle} — scheduled`,
       dueDate: li.dueDate, completed: false, isOverdue: overdue, isRequired: false, ownership: "shared",
-      targetSection: "payments", targetFocus: null, actionLabel: "Pay now",
+      targetSection: "payments", targetFocus: null, actionLabel: dueNow ? "Pay now" : "View payment",
+      completableHere: false,
+      externalUrl: null, externalUrlLabel: null, undoableHere: false, confirmLabel: null, missingLinkHint: null,
+      milestoneName: null,
+      awaitingVenueReview: false,
+    });
+  }
+
+  for (const invoice of invoicesWithoutPaymentPlan(input.paymentInvoices ?? [], paymentSchedules)) {
+    if (!(Number(invoice.balanceDue ?? 0) > 0.009)) continue;
+    const overdue = isPastDue(invoice.dueDate, today);
+    const dueNow = overdue || isInstallmentCurrentlyDue(invoice.dueDate ?? null, today);
+    const title = portalInvoiceLabel(invoice);
+    out.push({
+      id: `payment_invoice_${invoice.id}`, kind: "payment", title,
+      description: dueNow ? `${title} — payment due` : `${title} — scheduled`,
+      dueDate: invoice.dueDate ?? null, completed: false, isOverdue: overdue, isRequired: false, ownership: "shared",
+      targetSection: "payments", targetFocus: null, actionLabel: dueNow ? "Pay now" : "View payment",
       completableHere: false,
       externalUrl: null, externalUrlLabel: null, undoableHere: false, confirmLabel: null, missingLinkHint: null,
       milestoneName: null,

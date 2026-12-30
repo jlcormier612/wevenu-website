@@ -202,6 +202,24 @@ describe("processObligationTransitions", () => {
     assert.match(String(db.notifications[0]?.p_body), /Deposit \(\$4\.00\)/);
   });
 
+  it("does not raise a staff overdue alert for a void invoice", async () => {
+    const db = createTransitionStub([{
+      id: "void-line",
+      venue_id: "venue-fancy",
+      schedule_id: "schedule-void",
+      label: "Remaining balance",
+      amount: 300,
+      paid_amount: 0,
+      refunded_amount: 0,
+      due_date: "2020-01-01",
+      status: "pending",
+      payment_schedules: { event_id: "event-1", invoices: { status: "void", balance_due: 6300 } },
+    }]);
+    await processObligationTransitions(db.client);
+    assert.equal(db.notifications.length, 0);
+    assert.equal(db.reminderInserts.length, 0);
+  });
+
   it("evaluates payment overdue against the venue timezone, not midnight UTC", async () => {
     const line = {
       id: "line-dec17",

@@ -85,12 +85,12 @@ export function paymentMatchesListFilter(
 }
 
 export function paymentMatchesListSearch(
-  s: Pick<PaymentScheduleSummary, "title" | "clientName">,
+  s: Pick<PaymentScheduleSummary, "title" | "clientName" | "invoiceNumber">,
   query: string,
 ): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  return [s.title, s.clientName].some((v) => v?.toLowerCase().includes(q));
+  return [s.title, s.clientName, s.invoiceNumber].some((v) => v?.toLowerCase().includes(q));
 }
 
 export function parsePaymentListFilter(raw: string | undefined): PaymentListFilterKey {

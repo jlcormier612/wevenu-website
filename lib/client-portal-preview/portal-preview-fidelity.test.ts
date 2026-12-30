@@ -47,7 +47,9 @@ describe("Client portal preview fidelity", () => {
   it("Timeline preview is read-only and does not call mutating timeline sync", () => {
     assert.match(preview, /TimelinePortalPreviewView/);
     assert.match(loader, /timelineRepo\.getTimelineEntries/);
-    assert.match(loader, /venueItemVisibleToClient/);
+    assert.match(loader, /active_venue_timeline_release_id/);
+    assert.match(loader, /venue_timeline_releases/);
+    assert.doesNotMatch(loader, /venueItemVisibleToClient/);
     // Must not use the service helper — it runs schedule sync (mutates).
     assert.doesNotMatch(loader, /@\/lib\/timeline\/service/);
     assert.doesNotMatch(loader, /shareTimelineWithCouple|submitPortalTimeline/);

@@ -52,6 +52,10 @@ describe("a paid invoice with an installment left open", () => {
     assert.deepEqual(getPaymentObservations(closed!.lineItems).map((o) => o.id), ["all-paid"]);
     // An invoice that still owes money is untouched.
     assert.deepEqual(closeSettledPlanLines([plan], [{ id: "i1", status: "partially_paid", balanceDue: 9 }]), [plan]);
+    const [voided] = closeSettledPlanLines([plan], [{ id: "i1", status: "void", balanceDue: 0 }]);
+    assert.deepEqual(voided!.lineItems.map((l) => [l.status, l.amount]), [["paid", 6], ["pending", 0]]);
+    assert.equal(voided!.lineItems.some(isInstallmentStillOwed), false);
+    assert.equal(getPaymentObservations(voided!.lineItems).some((o) => o.id === "overdue"), false);
     assert.match(read("app/api/portal/payments/route.ts"), /closeSettledPlanLines\(/);
     assert.match(read("lib/luv/portal-context/load.ts"), /closeSettledPlanLines\(/);
   });
@@ -162,6 +166,6 @@ describe("payment labels", () => {
   it("the staff plan page does not say Current beside Needs Attention", () => {
     const detail = read("components/payments/payment-schedule-detail.tsx");
     assert.match(detail, /schedule\.scheduleStatus !== "attention" && \(\s*<Badge variant="success">🟢 Current<\/Badge>/);
-    assert.match(detail, /by card or bank\s+transfer, depending on what you accept in Stripe/);
+    assert.match(detail, /by card or bank\s+transfer when online payments are ready, depending on what you accept in Stripe/);
   });
 });

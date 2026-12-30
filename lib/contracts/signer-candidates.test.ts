@@ -65,6 +65,35 @@ describe("signer candidates from client relationship", () => {
     assert.deepEqual(defaultSelectedSignerIds(candidates), [RELATIONSHIP_PRIMARY_SIGNER_ID]);
   });
 
+  it("does not list the partner twice when the partner contact has no email", () => {
+    const c = client({
+      id: "c1",
+      firstName: "Avery",
+      lastName: "Scan",
+      email: "avery@example.com",
+      partnerFirstName: "Jordan",
+      partnerLastName: "Scan",
+      partnerEmail: null,
+    });
+    const contacts = [{
+      id: "ct-partner",
+      venueId: "v",
+      clientId: "c1",
+      firstName: "Jordan",
+      lastName: "Scan",
+      email: null,
+      phone: null,
+      relationship: "partner",
+      roleLabel: null,
+      isPrimary: false,
+      portalRole: null,
+      createdAt: "",
+      updatedAt: "",
+    }] as ClientContact[];
+    const candidates = buildSignerCandidates(c, contacts);
+    assert.equal(candidates.filter((row) => row.name === "Jordan Scan").length, 1);
+  });
+
   it("shows partner without email as non-selectable", () => {
     const c = client({
       id: "c1",

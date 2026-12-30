@@ -7,6 +7,7 @@ import {
   commitmentMismatchCopy,
   planTotalsReconcile,
   recalculateLineAmounts,
+  refundedPlanMismatchCopy,
   scheduleHasPaymentActivity,
   scheduledPlanTotal,
 } from "@/lib/payments/reconcile-commitment";
@@ -144,6 +145,16 @@ describe("assertRequestablePaymentPlan", () => {
       copy.body,
       "The booking total changed from $15,000.00 to $32,000.00. The current payment schedule still totals $15,000.00. Review the payment plan before requesting payment.",
     );
+  });
+
+  it("does not describe a refunded shortfall as a booking-total change", () => {
+    const copy = refundedPlanMismatchCopy(0, 400);
+    assert.equal(copy.title, "Payment plan needs review");
+    assert.equal(
+      copy.body,
+      "A refund left money still owed. The payment schedule currently covers $0.00 of the $400.00 invoice. Review the payment plan before requesting payment.",
+    );
+    assert.doesNotMatch(copy.body, /booking total changed/);
   });
 
   it("ignores cancelled lines in the scheduled total", () => {

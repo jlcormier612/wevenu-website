@@ -19,6 +19,8 @@ describe("pre-portal payment access", () => {
     const page = readFileSync(resolve("app/(portal)/p/[token]/page.tsx"), "utf8");
     assert.match(page, /accessLevel === "financial"/);
     assert.match(page, /PaymentAccessShell/);
+    assert.match(page, /invoiceParam/);
+    assert.match(page, /"payments"/);
   });
 
   it("PaymentAccessShell has no full portal navigation", () => {
@@ -33,5 +35,21 @@ describe("pre-portal payment access", () => {
     assert.match(shell, /Pay \$\{formatCurrency\(payableAmount\)\} Now/);
     assert.match(shell, /What&apos;s next/);
     assert.match(shell, /Invoice &amp; Payment Plan/);
+    assert.match(shell, /!invoiceVoided/);
+    assert.match(shell, /Nothing is due right now/);
+    assert.match(shell, /invoiceVoided && !showPaid \? " — Nothing due"/);
+    assert.match(shell, /Receipt · /);
+    assert.match(shell, /void-receipt-/);
+    assert.match(shell, / early/);
+  });
+
+  it("does not label a future installment as due now from the invoice list", () => {
+    const shell = readFileSync(
+      resolve("components/portal/payment-access-shell.tsx"),
+      "utf8",
+    );
+    assert.match(shell, /openIsDue && open \? `&item=/);
+    assert.match(shell, /boundCurrentlyDue/);
+    assert.match(shell, /A future installment stays scheduled/);
   });
 });

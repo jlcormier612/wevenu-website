@@ -21,6 +21,7 @@ import { invoicePercentTaxRate } from "@/lib/invoices/percent-tax-rate";
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import { ArtifactReviewOverlay } from "@/components/artifacts/artifact-review-overlay";
 import { pickNextOpenPaymentLine } from "@/lib/invoices/amount-due-now";
+import { portalLineKept } from "@/lib/portal/payment-line-display";
 import { AdjustPaymentPlanDialog } from "@/components/invoices/adjust-payment-plan-dialog";
 import { ApplyPostPaymentCreditDialog } from "@/components/invoices/apply-post-payment-credit-dialog";
 import { CreditOverpaymentDialog } from "@/components/invoices/credit-overpayment-dialog";
@@ -152,7 +153,12 @@ export function InvoiceDetail({
 }) {
   const router = useRouter();
   const [status, setStatus] = React.useState<InvoiceStatus>(invoice.status);
+  const issuedLocally = React.useRef(false);
   React.useEffect(() => {
+    // A refresh can briefly return the draft the page had before Mark as issued.
+    // Keep the issued status the click already confirmed until the server catches up.
+    if (issuedLocally.current && invoice.status === "draft") return;
+    if (invoice.status !== "draft") issuedLocally.current = false;
     setStatus(invoice.status);
   }, [invoice.status]);
   const [pending, startTransition] = React.useTransition();
@@ -226,6 +232,7 @@ export function InvoiceDetail({
   const planOverview = scheduleLines && scheduleLines.length > 0
     ? paymentPlanOverview({
         invoiceStatus: status,
+        invoiceBalanceDue: invoice.balanceDue,
         items: scheduleLines.map((l) => ({
           status: l.status as import("@/lib/payments/types").PaymentItemStatus,
           amount: l.amount,
@@ -358,6 +365,8 @@ export function InvoiceDetail({
           setPaymentRequestSent(true);
           toast.success("Invoice and payment plan sent.");
         }
+        // Publish already moved the stored invoice out of Draft, including the mailto fallback.
+        setStatus("sent");
         // The dialog stays on "Sending…" until the page shows the invoice as sent.
         startEmail(() => {
           setSendOpen(false);
@@ -378,7 +387,10 @@ export function InvoiceDetail({
       const result = await updateInvoiceStatusAction(invoice.id, next);
       if (result.ok) {
         toast.success(`Invoice marked as ${invoiceStatusLabel(next)}.`);
-        startTransition(() => { setVoidOpen(false); setStatus(next); router.refresh(); });
+        if (next === "sent") issuedLocally.current = true;
+        setVoidOpen(false);
+        setStatus(next);
+        router.refresh();
       }
       else toast.error(result.message ?? "Could not update status.");
     });
@@ -627,6 +639,12 @@ export function InvoiceDetail({
             <div>
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Paid to Date</p>
               <p className="text-xl font-semibold text-success">{formatCurrency(displayPaidToDate)}</p>
+              {(() => {
+                const refunded = (scheduleLines ?? []).reduce((sum, line) => sum + Math.max(0, Number(line.refundedAmount ?? 0)), 0);
+                return refunded > 0.009 ? (
+                  <p className="text-xs text-muted-foreground mt-0.5">{formatCurrency(refunded)} refunded</p>
+                ) : null;
+              })()}
             </div>
             <div>
               <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance Remaining</p>
@@ -661,6 +679,12 @@ export function InvoiceDetail({
                       {displayPaidToDate > 0.009 ? "View payments or refund" : "View payments"}
                     </Link>
                   )}
+                </>
+              ) : amountDueNow?.kind === "no_amount" || (invoice.total <= 0 && displayPaidToDate <= 0 && !(invoice.balanceDue > 0)) ? (
+                <>
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground">Amount Due Now</p>
+                  <p className="text-2xl font-semibold text-heading">No amount yet</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Add line items before this invoice can be paid.</p>
                 </>
               ) : amountDueNow?.kind === "paid_in_full" || (!(invoice.balanceDue > 0) && !amountDueNow) ? (
                 <>
@@ -724,6 +748,8 @@ export function InvoiceDetail({
                 ? "Add packages from your catalog or enter custom line items."
                 : revising
                   ? "Revision updates this invoice and the unpaid payment plan. Collected payments stay unchanged. Saving does not email the client."
+                  : status === "void"
+                  ? "This invoice was voided. Line items stay on the record."
                   : "Invoice is locked until you choose Revise invoice."}
           </CardDescription>
         </CardHeader>
@@ -796,7 +822,7 @@ export function InvoiceDetail({
       )}
 
       {/* Payment schedule CTAs — primary booking path is Invoice → Schedule */}
-      {status !== "void" && invoice.total > 0 && (
+      {invoice.total > 0 && (
         <Card>
           <CardContent className="pt-6">
             {linkedScheduleId && scheduleLines && scheduleLines.length > 0 ? (
@@ -806,11 +832,17 @@ export function InvoiceDetail({
                     <p className="text-sm font-medium text-heading">Payment plan</p>
                     {planOverview ? (
                       <p className="text-xs text-muted-foreground">
-                        {planOverview.paidInstallments} of {planOverview.totalInstallments} paid
-                        {" · "}
-                        {formatCurrency(planOverview.paidAmount)} paid
-                        {" · "}
-                        {formatCurrency(Math.min(planOverview.remainingAmount, invoice.balanceDue))} remaining
+                        {status === "void"
+                          ? `${formatCurrency(planOverview.paidAmount)} recorded as paid · Nothing due`
+                          : (
+                            <>
+                              {planOverview.paidInstallments} of {planOverview.totalInstallments} paid
+                              {" · "}
+                              {formatCurrency(planOverview.paidAmount)} paid
+                              {" · "}
+                              {formatCurrency(invoice.balanceDue)} remaining
+                            </>
+                          )}
                       </p>
                     ) : (
                       <p className="text-xs text-muted-foreground">
@@ -819,7 +851,7 @@ export function InvoiceDetail({
                     )}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {!planHasActivity && (
+                    {!planHasActivity && status !== "void" && (
                       <Button
                         type="button"
                         size="sm"
@@ -831,11 +863,12 @@ export function InvoiceDetail({
                     )}
                   </div>
                 </div>
-                {planMismatch && (
+                {planMismatch && status !== "void" && (
                   <PaymentPlanNeedsReview
                     previousTotal={scheduledTotal}
                     nextTotal={invoice.total}
                     canEdit={!planHasActivity}
+                    refunded={(scheduleLines ?? []).some((line) => Number(line.refundedAmount ?? 0) > 0.009)}
                     onEdit={() => setEditingPlan(true)}
                   />
                 )}
@@ -861,8 +894,9 @@ export function InvoiceDetail({
                   {scheduleLines.map((line, i) => {
                     const isPartial = line.status === "partially_paid" && line.paidAmount != null;
                     const settled = status === "paid" && invoice.balanceDue <= 0.009;
-                    const nothingDue = (line.status === "pending" || line.status === "overdue") && (settled || !(line.amount > 0));
+                    const nothingDue = (line.status === "pending" || line.status === "overdue") && (settled || status === "void" || !(line.amount > 0));
                     const closedByInvoice = settled && isPartial;
+                    const kept = portalLineKept(line);
                     const remainingOnLine = isPartial
                       ? Math.max(0, Math.round((line.amount - Number(line.paidAmount)) * 100) / 100)
                       : null;
@@ -891,11 +925,21 @@ export function InvoiceDetail({
                               {formatCurrency(Number(line.paidAmount))} received
                             </>
                           ) : null}
+                          {line.status === "partially_refunded" ? (
+                            <>
+                              {" · "}
+                              {formatCurrency(Number(line.refundedAmount ?? 0))} refunded
+                            </>
+                          ) : null}
                         </p>
                       </div>
                       <p className="text-right font-semibold text-heading">
                         {(() => {
                           if (closedByInvoice) return formatCurrency(Number(line.paidAmount));
+                          if (kept != null) return `${formatCurrency(kept)} kept`;
+                          if (status === "void" && (line.status === "pending" || line.status === "overdue" || line.status === "partially_paid")) {
+                            return "—";
+                          }
                           const open = line.status === "pending" || line.status === "overdue" || line.status === "partially_paid";
                           const stillDue = isPartial && remainingOnLine != null ? remainingOnLine : line.amount;
                           const shown = open ? Math.min(stillDue, Math.max(0, invoice.balanceDue)) : line.amount;
@@ -918,6 +962,8 @@ export function InvoiceDetail({
                 </ul>
                 )}
               </div>
+            ) : status === "void" ? (
+              <p className="text-sm text-muted-foreground">This invoice was voided. No payment schedule is open.</p>
             ) : (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-0.5">
@@ -1037,7 +1083,9 @@ export function InvoiceDetail({
           {sendPreview && (
             <p className="mx-auto max-w-3xl text-sm text-muted-foreground px-4">
               {sendPreview.payableNow
-                ? `This sends to ${sendPreview.recipient} with a link to view the invoice and payment plan. When an installment is due, they can pay ${sendPreview.amountDueNow} from that page. The client does not need a planning portal invitation.`
+                ? sendPreview.onlinePaymentsReady
+                  ? `This sends to ${sendPreview.recipient} with a link to view the invoice and payment plan. When an installment is due, they can pay ${sendPreview.amountDueNow} from that page. The client does not need a planning portal invitation.`
+                  : `This sends to ${sendPreview.recipient} with a link to view the invoice and payment plan. ${sendPreview.amountDueNow} is due now. That page shows how to pay. The client does not need a planning portal invitation.`
                 : `This sends to ${sendPreview.recipient} with a link to view the invoice and payment plan. Nothing is presented as payable now.`}
             </p>
           )}

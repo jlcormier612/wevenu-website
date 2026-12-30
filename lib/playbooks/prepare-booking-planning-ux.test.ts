@@ -15,6 +15,14 @@ describe("Prepare Booking / Planning UX — single checklist entry + pre-book Ap
     assert.doesNotMatch(page, /PreparePlanningPanel/);
     assert.match(page, /Checklists/);
     assert.match(page, /EventTaskList/);
+    assert.match(page, /recommendPlanningTemplate\(activePlaybookTemplates, "client", client.eventType\)/);
+    assert.match(page, /preferredClientTemplateId=/);
+    assert.match(page, /preferredVenueTemplateId=/);
+    const applyRow = readFileSync(resolve("components/playbooks/event-task-list.tsx"), "utf8");
+    assert.match(applyRow, /recommendPlanningTemplate\(availableTemplates, kind, eventType\)/);
+    assert.match(applyRow, /No \{meta\.label\} checklist matches this event type/);
+    assert.match(page, /This booking is not marked Booked yet/);
+    assert.doesNotMatch(page, /still a Lead/);
   });
 
   it("booking celebration does not repeat the setup checklist", () => {

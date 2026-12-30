@@ -253,6 +253,16 @@ describe("money defect regressions", () => {
     const overview = paymentPlanOverview({ invoiceStatus: "partially_paid", items: [refunded, owedAgain] });
     assert.equal(overview.paidAmount, 4.25);
     assert.equal(overview.remainingAmount, 4.25);
+    assert.equal(overview.paidInstallments, 1);
+    const fullyRefunded = paymentPlanOverview({
+      invoiceStatus: "sent",
+      invoiceBalanceDue: 400,
+      items: [{ amount: 400, status: "paid", paidAmount: 400, refundedAmount: 400 }],
+    });
+    assert.equal(fullyRefunded.paidInstallments, 0);
+    assert.equal(fullyRefunded.paidAmount, 0);
+    assert.equal(fullyRefunded.remainingAmount, 400);
+    assert.doesNotMatch(fullyRefunded.summaryLine, /Paid/);
     // A plan that really is short is still caught.
     assert.equal(assertRequestablePaymentPlan({ commitmentTotal: 8.5, lines: [refunded] }).ok, false);
     assert.match(readFileSync(resolve("lib/invoices/outbound.ts"), "utf8"), /refundedAmount: li\.refundedAmount/);

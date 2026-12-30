@@ -49,6 +49,14 @@ describe("Payments list identity / scanability", () => {
       }),
       "Garden Package",
     );
+    assert.equal(
+      paymentScheduleListSecondaryLine({
+        title: "Payment schedule — Avery Scan & Jordan Scan",
+        overdueCount: 0,
+        invoiceNumber: "INV-2026-9B7AC1",
+      }),
+      "Payment schedule — Avery Scan & Jordan Scan · INV-2026-9B7AC1",
+    );
   });
 
   it("single-client names resolve without inventing a partner", () => {

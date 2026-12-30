@@ -20,11 +20,15 @@ export function paymentScheduleListPrimaryTitle(s: {
 export function paymentScheduleListSecondaryLine(s: {
   title: string;
   overdueCount?: number;
+  invoiceNumber?: string | null;
 }): string {
   const plan = paymentPlanDisplayName(s.title);
   const overdue = s.overdueCount ?? 0;
+  const invoice = s.invoiceNumber?.trim();
+  const parts = [plan];
+  if (invoice) parts.push(invoice);
   if (overdue > 0) {
-    return `${plan} · ${overdue} overdue payment${overdue === 1 ? "" : "s"}`;
+    parts.push(`${overdue} overdue payment${overdue === 1 ? "" : "s"}`);
   }
-  return plan;
+  return parts.join(" · ");
 }

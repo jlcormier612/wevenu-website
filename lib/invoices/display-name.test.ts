@@ -25,7 +25,7 @@ describe("invoice display name", () => {
   it("human label never falls back to ledger invoice_number", () => {
     assert.equal(
       invoiceHumanLabel({ displayName: null, invoiceNumber: "INV-DEPMAL-MUED28ME" }),
-      "Invoice",
+      "Booking Invoice",
     );
     assert.equal(
       invoiceHumanLabel({ displayName: "Wedding Deposit", invoiceNumber: "INV-DEPMAL-MUED28ME" }),
@@ -49,7 +49,12 @@ describe("invoice display name", () => {
     assert.equal(BOOKING_INVOICE_LABEL, "Booking Invoice");
     assert.equal(coupleDocumentInvoiceName(SELECTIONS_INVOICE_DISPLAY_NAME), "Event & Inventory Selections");
     assert.notEqual(coupleDocumentInvoiceName("Garden Package"), coupleDocumentInvoiceName(SELECTIONS_INVOICE_DISPLAY_NAME));
-    assert.equal(coupleDocumentInvoiceName("  "), "Invoice");
+    assert.equal(coupleDocumentInvoiceName("  "), "Booking Invoice");
+    assert.equal(coupleDocumentInvoiceName("Invoice"), "Booking Invoice");
+    assert.equal(
+      invoiceHumanLabel({ displayName: "Invoice", invoiceNumber: "INV-2026-9B7AC1" }),
+      "Booking Invoice",
+    );
   });
 
   it("keeps system number separate", () => {

@@ -16,7 +16,7 @@ import { resolvePortalContext, resolvePortalTasks, resolvePortalTimeline, resolv
 
 type Props = {
   params: Promise<{ token: string }>;
-  searchParams?: Promise<{ view?: string | string[] }>;
+  searchParams?: Promise<{ view?: string | string[]; invoice?: string | string[] }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -71,7 +71,10 @@ export default async function PortalPage({ params, searchParams }: Props) {
   const inventoryView = isInventoryPortalView(query.view);
   const eventOrderView = isEventOrderPortalView(query.view);
   const viewParam = Array.isArray(query.view) ? query.view[0] : query.view;
-  const initialSection = choicesView
+  const invoiceParam = Array.isArray(query.invoice) ? query.invoice[0] : query.invoice;
+  const initialSection = invoiceParam
+    ? "payments"
+    : choicesView
     ? "choices"
     : inventoryView
       ? "inventory"

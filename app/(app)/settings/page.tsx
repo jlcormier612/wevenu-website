@@ -38,7 +38,11 @@ async function SettingsBodyIsland() {
   ]);
 
   const blockedDateCount = tourAvailability.ok ? tourAvailability.exceptions.length : null;
-  const paymentsConnected = Boolean(venue?.stripeAccountId);
+  const paymentsSummary = !venue?.stripeAccountId
+    ? "Payments not connected"
+    : venue.stripeChargesEnabled
+      ? "Payments connected"
+      : "Payments setup incomplete";
   const quickbooksConnected = quickbooksConnection?.status === "connected";
 
   const categories: SettingsCategory[] = [
@@ -75,7 +79,7 @@ async function SettingsBodyIsland() {
       title: "Financials & Integrations",
       icon: CreditCard,
       description: "Payments, accounting, and connected services.",
-      summary: `${paymentsConnected ? "Payments connected" : "Payments not connected"} · ${quickbooksConnected ? "QuickBooks connected" : "QuickBooks not connected"}`,
+      summary: `${paymentsSummary} · ${quickbooksConnected ? "QuickBooks connected" : "QuickBooks not connected"}`,
     },
     {
       href: "/settings/team",

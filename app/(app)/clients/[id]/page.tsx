@@ -33,6 +33,7 @@ import { getTemplates as getFloorPlanTemplates } from "@/lib/floor-plan-template
 import {
   getClientPlaybookApplications, getTemplatesForLibrary,
 } from "@/lib/playbooks/service";
+import { recommendPlanningTemplate } from "@/lib/playbooks/recommend";
 import { getTemplatesForLibrary as getTimelineTemplatesForLibrary } from "@/lib/timeline-templates/service";
 import { getCurrentUserRole, getCurrentVenue } from "@/lib/venue/service";
 import {
@@ -142,7 +143,7 @@ export default async function BookingWorkspacePage({ params, searchParams }: Pro
             />
             <PageHeader
               title={displayName}
-              description="This booking workspace is still a Lead. Preparing it does not book them or reserve their date."
+              description="This booking is not marked Booked yet. Preparing it does not reserve their date."
             />
           </div>
           <DeleteClientRecordButton clientId={client.id} fallbackName={displayName} />
@@ -163,6 +164,7 @@ export default async function BookingWorkspacePage({ params, searchParams }: Pro
           eventDate={client.eventDate}
           venueTimezone={venue?.timezone ?? null}
           workspaceReturnTo={`/clients/${client.id}`}
+          allowMarkBooked
         />
         <section id="documents" className="space-y-3">
           <DocumentWorkspace
@@ -186,6 +188,8 @@ export default async function BookingWorkspacePage({ params, searchParams }: Pro
             initialTasks={tasks}
             readinessByKind={{ client: null, venue: null }}
             templates={activePlaybookTemplates}
+            preferredClientTemplateId={recommendPlanningTemplate(activePlaybookTemplates, "client", client.eventType).recommended?.id ?? null}
+            preferredVenueTemplateId={recommendPlanningTemplate(activePlaybookTemplates, "venue", client.eventType).recommended?.id ?? null}
             applications={applications}
             contextLinksByTask={{}}
             taskContacts={{}}

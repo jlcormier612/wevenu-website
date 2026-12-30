@@ -50,7 +50,7 @@ describe("starter-policy placeholder send warning", () => {
     assert.match(detail, /setPlaceholderWarningOpen\(false\)/);
     assert.match(detail, /setReviewOpen\(false\)/);
     assert.doesNotMatch(
-      builder.slice(builder.indexOf("onGoBack="), builder.indexOf("onSendAnyway=")),
+      builder.slice(builder.indexOf("onGoBack=")),
       /acknowledgePlaceholders: true/,
     );
   });
@@ -67,6 +67,7 @@ describe("starter-policy placeholder send warning", () => {
     assert.match(send, /updateContractStatus\(supabase, venueId, id, "sent"/);
     assert.match(send, /sendContractInviteEmails/);
     assert.match(builder, /onSendAnyway=\{\(\) => handleSend\(true\)\}/);
+    assert.match(detail, /onSendAnyway=\{\(\) => handleSendToClient\(true\)\}/);
     assert.match(builder, /acknowledgePlaceholders: true/);
     assert.match(action, /sendContract\(id, customMessage, options\)/);
     assert.match(dialog, /Send Anyway/);
@@ -102,6 +103,22 @@ describe("starter-policy placeholder send warning", () => {
   it("venue sign and finalize do not trap a send-anyway contract on placeholders", () => {
     assert.match(venueSign, /allowPlaceholders: true/);
     assert.match(finalize, /allowPlaceholders: true/);
+  });
+
+  it("a sent agreement remains reviewable and signable by the couple", () => {
+    const signPage = read("app/sign/[token]/page.tsx");
+    const signAction = service.slice(service.indexOf("export async function signContractByToken"));
+    const docs = read("app/api/portal/documents/route.ts");
+    assert.doesNotMatch(signPage, /CONTRACT_NOT_READY_FOR_CLIENT/);
+    assert.doesNotMatch(signPage, /This agreement is not ready to sign/);
+    assert.doesNotMatch(signAction, /CONTRACT_NOT_READY_FOR_CLIENT/);
+    assert.match(docs, /coupleDocumentInvoiceName/);
+    assert.doesNotMatch(docs, /CONTRACT_NOT_READY_FOR_CLIENT/);
+    assert.doesNotMatch(docs, /signToken: null/);
+    const home = read("components/portal/portal-shell.tsx");
+    assert.match(home, /d\.docType === "contract" && d\.status === "sent"/);
+    const luvLoad = read("lib/luv/portal-context/load.ts");
+    assert.doesNotMatch(luvLoad, /findUntouchedPolicyPlaceholders/);
   });
 
   it("all send UI entry points use the same warning dialog", () => {

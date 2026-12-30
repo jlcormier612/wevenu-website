@@ -17,10 +17,6 @@ import type { PlanningTaskPreviewItem } from "@/components/portal/planning-tasks
 import type { TimelinePreviewEntry } from "@/components/portal/timeline-preview-view";
 import type { VendorPreviewCard } from "@/components/portal/vendors-preview-view";
 import type { PortalFloorPlanDetail, PortalFloorPlanObject } from "@/lib/portal/types";
-import {
-  computeVenueTimelineClientShareStatus,
-  venueItemVisibleToClient,
-} from "@/lib/timeline/audience-ownership";
 import * as timelineRepo from "@/lib/timeline/repository";
 
 export type PreviewVisibility = "released" | "draft" | "not_included";
@@ -88,6 +84,28 @@ function toPortalObjects(
     displayShape: o.displayShape,
     inventoryItemId: o.inventoryItemId ?? null,
   }));
+}
+
+function snapshotPreviewEntry(
+  row: Record<string, unknown>,
+  sectionNameById: Map<string, string>,
+): TimelinePreviewEntry | null {
+  const id = typeof row.id === "string" ? row.id : null;
+  const title = typeof row.title === "string" ? row.title : null;
+  if (!id || !title) return null;
+  const sectionId = typeof row.sectionId === "string" ? row.sectionId : null;
+  const entryTime = typeof row.entryTime === "string" ? row.entryTime.slice(0, 5) : null;
+  return {
+    id,
+    title,
+    description: typeof row.description === "string" ? row.description : null,
+    entryTime,
+    dayOffset: Number(row.dayOffset ?? 0) || 0,
+    sectionId,
+    sectionName: sectionId ? sectionNameById.get(sectionId) ?? null : null,
+    sortOrder: Number(row.sortOrder ?? 0) || 0,
+    owner: "venue",
+  };
 }
 
 function toPreviewEntry(
@@ -194,22 +212,45 @@ export async function loadClientPortalPreview(
     timelineRepo.getSections(supabase, venue.id, eventId),
   ]);
   const sectionNameById = new Map(timelineSections.map((s) => [s.id, s.name]));
-  const shareStatus = computeVenueTimelineClientShareStatus(timelineEntries);
-  const clientVisibleEntries = timelineEntries
-    .filter((e) => e.owner === "client" || venueItemVisibleToClient(e.audiences))
+  // Couple portal reads the active release snapshot, not live audience tags.
+  const { data: timelineEvent } = await supabase
+    .from("events")
+    .select("active_venue_timeline_release_id")
+    .eq("id", eventId)
+    .eq("venue_id", venue.id)
+    .maybeSingle<{ active_venue_timeline_release_id: string | null }>();
+  const releaseId = timelineEvent?.active_venue_timeline_release_id ?? null;
+  const releasedVenueEntries: TimelinePreviewEntry[] = [];
+  const releasedIds = new Set<string>();
+  if (releaseId) {
+    const { data: releaseRow } = await supabase
+      .from("venue_timeline_releases")
+      .select("snapshot")
+      .eq("id", releaseId)
+      .eq("event_id", eventId)
+      .eq("venue_id", venue.id)
+      .maybeSingle<{ snapshot: Array<Record<string, unknown>> | null }>();
+    for (const row of releaseRow?.snapshot ?? []) {
+      const entry = snapshotPreviewEntry(row, sectionNameById);
+      if (!entry) continue;
+      releasedVenueEntries.push(entry);
+      releasedIds.add(entry.id);
+    }
+  }
+  const clientOwnedEntries = timelineEntries
+    .filter((e) => e.owner === "client")
     .map((e) => toPreviewEntry(e, sectionNameById));
-  const staffDraftEntries =
-    shareStatus.kind === "not_shared" || shareStatus.kind === "partial"
-      ? timelineEntries
-          .filter((e) => e.owner === "venue" && !venueItemVisibleToClient(e.audiences))
-          .map((e) => toPreviewEntry(e, sectionNameById))
-      : [];
+  const clientVisibleEntries = [...releasedVenueEntries, ...clientOwnedEntries];
+  const venueWorking = timelineEntries.filter((e) => e.owner === "venue");
+  const staffDraftEntries = venueWorking
+    .filter((e) => !releasedIds.has(e.id))
+    .map((e) => toPreviewEntry(e, sectionNameById));
   const timelineVisibility: PreviewVisibility =
-    shareStatus.kind === "empty"
+    venueWorking.length === 0 && clientOwnedEntries.length === 0
       ? "not_included"
-      : shareStatus.kind === "not_shared"
-        ? "draft"
-        : "released";
+      : releasedVenueEntries.length > 0
+        ? "released"
+        : "draft";
 
   const plans = await getFloorPlansByEvent(eventId);
   const offers = await getEventFloorPlanOffers(eventId);

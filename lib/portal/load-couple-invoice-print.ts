@@ -82,6 +82,7 @@ export async function loadCoupleInvoicePrint(
     ? linked.lineItems.map((i) => ({
         amount: i.amount,
         paidAmount: i.paidAmount,
+        refundedAmount: i.refundedAmount,
         dueDate: i.dueDate,
         status: i.status,
         label: i.label,
@@ -94,6 +95,7 @@ export async function loadCoupleInvoicePrint(
     balanceDue,
     scheduleLines,
     today: venueToday(venue.timezone),
+    invoiceTotal: invoiceView.total,
   });
 
   const nextOpen =

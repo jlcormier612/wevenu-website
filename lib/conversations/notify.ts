@@ -355,15 +355,15 @@ async function resolvePortalAccessToken(
 ): Promise<string | null> {
   const admin = tryAdminClient();
   const client = admin ?? await createClient();
-  const { data: clientSession } = await client
+  const { data: sessions } = await client
     .from("client_portal_sessions")
-    .select("access_token")
+    .select("access_token, access_level")
     .eq("client_id", clientId)
     .eq("venue_id", venueId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle<{ access_token: string }>();
-  return clientSession?.access_token ?? null;
+    .order("created_at", { ascending: false });
+  const rows = (sessions ?? []) as { access_token: string; access_level: string | null }[];
+  const couple = rows.find((row) => row.access_level === "couple" && row.access_token);
+  return couple?.access_token ?? null;
 }
 
 /** Vendor portal → venue staff (venue_vendor threads only). */

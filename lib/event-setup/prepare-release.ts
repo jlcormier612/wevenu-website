@@ -112,7 +112,9 @@ export async function prepareAndReleasePortal(
   try {
     const { getPortalSessions, createPortalSession } = await import("@/lib/portal/service");
     const sessions = await getPortalSessions(clientId);
-    if (sessions.length === 0) await createPortalSession(clientId, coupleName);
+    if (!sessions.some((session) => session.accessLevel === "couple")) {
+      await createPortalSession(clientId, coupleName);
+    }
   } catch (err) {
     console.error("prepareAndReleasePortal portal session failed:", err);
   }

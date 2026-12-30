@@ -72,6 +72,19 @@ describe("issued invoice revision", () => {
     assert.equal(paid.amount, 600);
   });
 
+  it("a refund that is still owed does not move that money onto a later installment", () => {
+    const alignment = planIssuedRevisionAlignment({
+      balanceDue: 8500,
+      increaseDueDate: "2026-12-28",
+      lines: [
+        { id: "dep", label: "Deposit", amount: 2500, paidAmount: 2500, status: "refunded", dueDate: "2026-12-28" },
+        { id: "bal", label: "Remaining balance", amount: 7000, paidAmount: 1000, status: "partially_paid", dueDate: "2027-09-18" },
+      ],
+    });
+    assert.equal(alignment.addAmount, 2500);
+    assert.deepEqual(alignment.amountUpdates, []);
+  });
+
   it("a later refund that restores a balance puts that balance back on the unpaid installment", () => {
     const alignment = planIssuedRevisionAlignment({
       balanceDue: 100,

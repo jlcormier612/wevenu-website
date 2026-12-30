@@ -112,6 +112,12 @@ describe("experience labels", () => {
     assert.equal(experienceBadgeLabel("draft"), "Draft");
     assert.equal(experienceBadgeLabel("review"), "Review");
     assert.equal(experienceBadgeLabel("complete"), "Complete");
+    const partial = describeExperience({ docType: "invoice", rawStatus: "partially_paid", eventId: "e1", id: "i2", relationshipName: "Avery & Jordan" });
+    assert.equal(experienceBadgeLabel(partial.experienceStatus), "Waiting on Client");
+    assert.match(partial.nextActionLabel ?? "", /to pay/);
+    const voided = describeExperience({ docType: "invoice", rawStatus: "void", eventId: "e1", id: "i3" });
+    assert.equal(experienceBadgeLabel(voided.experienceStatus), "Voided");
+    assert.equal(voided.nextActionLabel, "Nothing due");
   });
 
   it("customer-facing Documents label map never contains With Someone", () => {

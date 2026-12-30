@@ -380,8 +380,8 @@ export function PipelineBookedConfirmDialog({
                 <h3 className="text-sm font-semibold text-heading">When you confirm</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {incompleteWarning
-                    ? "The booking will use the event date now. Add spaces and times later when they are ready. Any unused part of this lead\u2019s hold will be released."
-                    : "The booking will reserve the selected spaces and times on the calendar. Any unused part of this lead\u2019s hold will be released."}
+                    ? `The booking will use the event date now. Add spaces and times later when they are ready.${draft?.hasOwnActiveHold ? " Any unused part of this lead\u2019s hold will be released." : ""}`
+                    : `The booking will reserve the selected spaces and times on the calendar.${draft?.hasOwnActiveHold ? " Any unused part of this lead\u2019s hold will be released." : ""}`}
                 </p>
               </section>
             </>

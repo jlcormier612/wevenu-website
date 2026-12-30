@@ -82,6 +82,8 @@ export default async function InvoiceDetailPage({ params, searchParams }: Props)
         }))
       : null,
     today: venueToday(venue.timezone),
+    invoiceTotal: invoiceView.total,
+    amountPaid: linked ? undefined : Math.max(0, invoiceView.total - balanceDue),
   });
   const paidToDate = hasImportActivity
     ? collectedFromActivity(activity)

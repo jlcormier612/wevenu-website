@@ -71,6 +71,46 @@ async function claimReminderForSend(
 
 const BATCH_SIZE = 50;
 
+async function paymentReminderPayUrl(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  input: { venueId: string; clientId: string; invoiceId: string | null; itemId: string },
+): Promise<string | null> {
+  try {
+    const { data: existing } = await supabase
+      .from("client_portal_sessions")
+      .select("access_token")
+      .eq("venue_id", input.venueId)
+      .eq("client_id", input.clientId)
+      .eq("access_level", "financial")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    let token = typeof existing?.access_token === "string" ? existing.access_token : null;
+    if (!token) {
+      const { data: created } = await supabase
+        .from("client_portal_sessions")
+        .insert({
+          client_id: input.clientId,
+          venue_id: input.venueId,
+          label: "Payment",
+          access_level: "financial",
+        })
+        .select("access_token")
+        .maybeSingle();
+      token = typeof created?.access_token === "string" ? created.access_token : null;
+    }
+    if (!token) return null;
+    const { publicAppOrigin } = await import("@/lib/env");
+    const params = new URLSearchParams();
+    if (input.invoiceId) params.set("invoice", input.invoiceId);
+    params.set("item", input.itemId);
+    return `${publicAppOrigin()}/p/${token}?${params.toString()}`;
+  } catch {
+    return null;
+  }
+}
+
 function getServiceClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -238,9 +278,16 @@ async function processPaymentReminders(
       const subject = isOverdueReminder
         ? `Payment overdue: ${item.label} — ${venueName}`
         : `Upcoming payment due ${dueLabel}: ${item.label} — ${venueName}`;
+      const payUrl = await paymentReminderPayUrl(supabase, {
+        venueId: reminder.venue_id,
+        clientId: schedule.client_id,
+        invoiceId: schedule.invoice_id,
+        itemId: item.id,
+      });
+      const payLine = payUrl ? ` Pay this payment: ${payUrl}` : "";
       const text = isOverdueReminder
-        ? `Your payment of ${amountLabel} for ${item.label} was due ${dueLabel} and hasn't been received yet. Please reach out to ${venueName} to take care of this.`
-        : `This is a reminder that your payment of ${amountLabel} for ${item.label} is due ${dueLabel}.`;
+        ? `Your payment of ${amountLabel} for ${item.label} was due ${dueLabel} and hasn't been received yet. Please reach out to ${venueName} to take care of this.${payLine}`
+        : `This is a reminder that your payment of ${amountLabel} for ${item.label} is due ${dueLabel}.${payLine}`;
 
       const html = wrapConversationMessageHtml(brand, text);
       const { resolveVenueCoupleThreadId } = await import("@/lib/conversations/resolve-couple-thread");
@@ -500,7 +547,13 @@ export async function processObligationTransitions(
     const scheduleRow = Array.isArray(item.payment_schedules) ? item.payment_schedules[0] : item.payment_schedules;
     const invoiceRow = Array.isArray(scheduleRow?.invoices) ? scheduleRow.invoices[0] : scheduleRow?.invoices;
     // A credit can settle the invoice while an installment still looks open.
-    if (invoiceRow && (invoiceRow.status === "paid" || (invoiceRow.balance_due != null && Number(invoiceRow.balance_due) <= 0.009))) continue;
+    // Void and draft invoices are history, not money still owed.
+    if (invoiceRow && (
+      invoiceRow.status === "paid"
+      || invoiceRow.status === "void"
+      || invoiceRow.status === "draft"
+      || (invoiceRow.balance_due != null && Number(invoiceRow.balance_due) <= 0.009)
+    )) continue;
     let hasExistingOverdueReminder = false;
     if (item.status === "partially_paid") {
       const { data: existingOverdue } = await supabase

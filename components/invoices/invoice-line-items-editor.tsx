@@ -93,8 +93,8 @@ function LineItemRow({
         {isProjected && <span className="ml-2 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground align-middle">Event Order</span>}
       </span>
       <span className="text-muted-foreground text-right w-12">{item.quantity}×</span>
-      <span className="text-muted-foreground text-right w-20">{formatCurrency(item.unitPrice)}</span>
-      <span className="font-medium text-right w-20">{formatCurrency(item.amount)}</span>
+      <span className="text-muted-foreground text-right w-20">{item.type === "discount" || item.type === "deposit" ? `−${formatCurrency(item.unitPrice)}` : formatCurrency(item.unitPrice)}</span>
+      <span className="font-medium text-right w-20">{item.type === "discount" || item.type === "deposit" ? `−${formatCurrency(item.amount)}` : formatCurrency(item.amount)}</span>
       {!editable ? (
         <span className="w-7" />
       ) : (

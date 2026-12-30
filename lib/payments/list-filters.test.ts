@@ -138,7 +138,7 @@ describe("payment list filters", () => {
     const status = (overrides: object, invoice = "partially_paid") =>
       deriveScheduleStatus([{ ...line, ...overrides }] as never, invoice, TODAY);
     assert.equal(status({}), "attention");
-    assert.equal(status({ dueDate: TODAY }), "on_track");
+    assert.equal(status({ dueDate: TODAY }), "attention");
     assert.equal(status({ dueDate: null }), "on_track");
     assert.equal(status({}, "paid"), "complete");
     assert.equal(status({}, "void"), "voided");

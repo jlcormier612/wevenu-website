@@ -360,6 +360,13 @@ describe("P1b persistence + portal source contract", () => {
 });
 
 describe("P1b app entry points use the release model", () => {
+  it("staff timeline does not claim the couple has no shared timeline before release status loads", () => {
+    const view = read("components/events/timeline/timeline-view.tsx");
+    assert.doesNotMatch(view, /releaseHint \?\? \{ hasPriorRelease: false/);
+    assert.match(view, /releaseStatusPending/);
+    assert.match(view, /Checking couple timeline|releaseStatusPending=\{releaseHintState === "loading"\}/);
+  });
+
   it("service share + prepare-release call releaseVenueTimelineForPrepare", () => {
     assert.match(read("lib/timeline/service.ts"), /releaseVenueTimelineForPrepare/);
     assert.match(read("lib/event-setup/prepare-release.ts"), /releaseVenueTimelineForPrepare/);

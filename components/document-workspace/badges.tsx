@@ -41,6 +41,7 @@ const EXPERIENCE_VARIANT: Record<ExperienceStatus, { variant: BadgeVariant; acti
   changes_requested: { variant: "warning" },
   complete: { variant: "outline", active: true },
   final: { variant: "outline", active: true },
+  voided: { variant: "outline", active: true },
   none: null,
 };
 

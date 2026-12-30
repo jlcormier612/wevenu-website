@@ -19,6 +19,8 @@ describe("payment reminder eligibility", () => {
     assert.equal(invoiceAllowsPaymentReminder("sent", false), false);
     const engine = readFileSync(resolve("lib/notifications/obligation-engine.ts"), "utf8");
     assert.match(engine, /invoiceAllowsPaymentReminder/);
+    assert.match(engine, /Pay this payment:/);
+    assert.match(engine, /paymentReminderPayUrl/);
   });
 
   it("allows pending unpaid lines for upcoming reminders", () => {

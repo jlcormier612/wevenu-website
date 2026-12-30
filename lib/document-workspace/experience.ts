@@ -22,6 +22,7 @@ export const EXPERIENCE_STATUS_LABEL: Record<ExperienceStatus, string> = {
   changes_requested: "Changes Requested",
   complete: "Complete",
   final: "Final",
+  voided: "Voided",
   none: "",
 };
 
@@ -239,12 +240,22 @@ export function describeExperience(input: {
         artifactAuthority: "working_record",
       };
     }
-    if (status === "sent") {
+    if (status === "sent" || status === "partially_paid") {
       return {
         experienceStatus: "with_someone",
         nextActor: "couple",
         nextActionLabel: `${who} to pay`,
         filterStatus: "action_needed",
+        producerHref: `/invoices/${input.id}`,
+        artifactAuthority: "working_record",
+      };
+    }
+    if (status === "void") {
+      return {
+        experienceStatus: "voided",
+        nextActor: null,
+        nextActionLabel: "Nothing due",
+        filterStatus: "complete",
         producerHref: `/invoices/${input.id}`,
         artifactAuthority: "working_record",
       };

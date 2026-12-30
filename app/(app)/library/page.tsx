@@ -57,7 +57,7 @@ function ToolboxCard({
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          {href ? (
+          {href && secondaryHref ? (
             <Link href={href} className="htc-record-link text-sm font-medium">
               {title}
             </Link>

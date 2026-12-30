@@ -153,6 +153,24 @@ describe("buildBusinessSnapshotCards", () => {
     assert.ok(empty.every((c) => c.empty));
     assert.match(empty[0]!.primary, /No open leads/);
     assert.match(empty[1]!.primary, /No booked business yet/);
+    const invoiced = buildBusinessSnapshotCards({
+      openLeadCount: 0,
+      openLeadValue: 0,
+      openLeadBudgetsPresent: 0,
+      openLeadsNewThisMonth: 0,
+      bookedCount: 0,
+      bookedValue: 9700,
+      cashCollected: 750,
+      outstandingBalance: 8950,
+      outstandingClientCount: 1,
+    });
+    assert.equal(invoiced[1]!.empty, false);
+    assert.match(invoiced[1]!.primary, /\$9,700/);
+    assert.match(invoiced[3]!.secondary, /1 client account/);
+    assert.match(invoiced[3]!.tertiary, /Still owed on issued invoices/);
+    assert.doesNotMatch(invoiced[3]!.tertiary, /booked business/);
+    assert.equal(invoiced[1]!.href, "/invoices");
+    assert.equal(invoiced[1]!.actionLabel, "View issued invoices");
     assert.match(empty[2]!.primary, /No payments collected yet/);
     assert.match(empty[3]!.primary, /Accounts current/);
     assert.match(empty[3]!.secondary, /Nothing left to collect on booked events/i);
@@ -212,6 +230,9 @@ describe("Dashboard Business Snapshot wiring", () => {
     const focusIsland = read("components/dashboard/dashboard-focus-island.tsx");
     assert.match(focusIsland, /title="Today's Focus"/);
     assert.match(focusIsland, /View Reports/);
+    const service = read("lib/dashboard/service.ts");
+    assert.match(service, /invoices\(status\)/);
+    assert.match(service, /status !== "void" && status !== "draft"/);
   });
 
   it("UI has equal-height cards, no Upcoming snapshot card, and open-leads destination", () => {
@@ -224,7 +245,8 @@ describe("Dashboard Business Snapshot wiring", () => {
     assert.doesNotMatch(ui, /upcoming events/i);
     assert.doesNotMatch(snap, /key: "upcoming"/);
     assert.match(snap, /getPaymentsCollected/);
-    assert.match(snap, /getCurrentBookedClientIds/);
+    assert.doesNotMatch(snap, /bookedIds\.size > 0/);
+    assert.match(snap, /outstandingBalance \?\? 0\) > 0/);
     assert.doesNotMatch(snap, /getCanonicalBookings/);
     assert.match(snap, /getOutstandingBalance/);
     assert.match(snap, /LEAD_FLOW_OPEN_HREF/);

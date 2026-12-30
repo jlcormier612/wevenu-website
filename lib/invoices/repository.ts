@@ -54,7 +54,9 @@ type LineItemRow = {
 type ActivityRow = { id: string; venue_id: string; invoice_id: string; type: string; title: string; description: string | null; created_at: string; };
 
 function mapInvoice(r: InvoiceRow, amendedBy?: { id: string; invoiceNumber: string } | null): Invoice {
-  const cn = r.clients ? [r.clients.first_name, r.clients.last_name, r.clients.partner_first_name, r.clients.partner_last_name].filter(Boolean).join(" / ") : null;
+  const primary = r.clients ? [r.clients.first_name, r.clients.last_name].filter(Boolean).join(" ") : "";
+  const partner = r.clients ? [r.clients.partner_first_name, r.clients.partner_last_name].filter(Boolean).join(" ") : "";
+  const cn = primary && partner ? `${primary} & ${partner}` : (primary || partner || null);
   return {
     id: r.id, venueId: r.venue_id, clientId: r.client_id, eventId: r.event_id,
     invoiceNumber: r.invoice_number, displayName: r.display_name ?? null, status: r.status,
@@ -224,7 +226,9 @@ export async function insertInvoice(client: DbClient, venueId: string, input: In
     .insert({
       venue_id: venueId, client_id: input.clientId || null, event_id: input.eventId || null,
       invoice_number: "PENDING",
-      display_name: (input.displayName?.trim() || "Invoice"),
+      display_name: (input.displayName?.trim() && input.displayName.trim() !== "Invoice"
+        ? input.displayName.trim()
+        : "Booking Invoice"),
       notes: input.notes.trim() || null, due_date: input.dueDate || null,
       event_order_id: input.eventOrderId ?? null, amends_invoice_id: input.amendsInvoiceId ?? null,
     })
@@ -630,6 +634,35 @@ export async function updateInvoiceStatus(
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (client.from("invoices") as any).update(patch).eq("id", invoiceId).eq("venue_id", venueId);
+  if (error) throw error;
+}
+
+/**
+ * A voided invoice is off the books. Collected and refunded history stays.
+ * Unpaid remaining lines are cancelled and the stored balance is zero so
+ * later screens and stored records agree that nothing is still owed.
+ */
+export async function settleVoidedInvoice(
+  client: DbClient,
+  venueId: string,
+  invoiceId: string,
+): Promise<void> {
+  const { data: schedules } = await client.from("payment_schedules")
+    .select("id").eq("invoice_id", invoiceId).eq("venue_id", venueId);
+  const scheduleIds = (schedules ?? []).map((row: { id: string }) => row.id);
+  if (scheduleIds.length > 0) {
+    const { error: lineError } = await client.from("payment_line_items")
+      .update({ status: "cancelled", updated_at: new Date().toISOString() })
+      .eq("venue_id", venueId)
+      .in("schedule_id", scheduleIds)
+      .in("status", ["pending", "overdue"]);
+    if (lineError) throw lineError;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (client.from("invoices") as any)
+    .update({ balance_due: 0 })
+    .eq("id", invoiceId)
+    .eq("venue_id", venueId);
   if (error) throw error;
 }
 

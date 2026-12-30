@@ -236,12 +236,15 @@ export function getContractStarterMaster(key: string): ContractStarterMaster | u
   return CONTRACT_STARTER_MASTERS.find((m) => m.key === key);
 }
 
-/** Detect untouched venue-policy placeholders. */
+/** Detect untouched venue-policy placeholders, including stored unfinished policy sentences. */
 export function findUntouchedPolicyPlaceholders(content: string): string[] {
-  const matches = content.match(
+  const starter = content.match(
     new RegExp(`${VENUE_POLICY_PLACEHOLDER_MARKER}[^.\\n]*\\.`, "gi"),
-  );
-  return matches ? [...new Set(matches.map((m) => m.trim()))] : [];
+  ) ?? [];
+  const unfinished = content.match(
+    /[^\n]*no approved policy has been entered[^\n]*/gi,
+  ) ?? [];
+  return [...new Set([...starter, ...unfinished].map((m) => m.trim()).filter(Boolean))];
 }
 
 export const STARTER_POLICY_PLACEHOLDERS_CODE = "STARTER_POLICY_PLACEHOLDERS" as const;

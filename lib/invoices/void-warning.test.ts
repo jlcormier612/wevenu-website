@@ -37,9 +37,25 @@ describe("void warning", () => {
     assert.match(voided.slice(0, 500), /linkedScheduleId && \([\s\S]*href=\{`\/payments\/\$\{linkedScheduleId\}`\}/);
   });
 
+  it("zeros the stored balance and cancels unpaid lines when an invoice is voided", () => {
+    assert.match(readFileSync("lib/invoices/service.ts", "utf8"), /settleVoidedInvoice/);
+    const repo = readFileSync("lib/invoices/repository.ts", "utf8");
+    assert.match(repo, /export async function settleVoidedInvoice/);
+    assert.match(repo, /balance_due: 0/);
+    assert.match(repo, /\.in\("status", \["pending", "overdue"\]\)/);
+  });
+
   it("does not offer to collect or send on a voided invoice's plan", () => {
     const plan = readFileSync("components/payments/payment-schedule-detail.tsx", "utf8");
     assert.match(plan, /!invoiceVoid && \(autopayOffered \|\| autopay\)/);
     assert.match(plan, /invoice\.status === "draft" \? "Preview and send →" : "View invoice"/);
+    assert.match(plan, /is still recorded as paid/);
+    assert.doesNotMatch(plan, /hasn't been refunded/);
+    const printDoc = readFileSync("components/invoices/invoice-print-document.tsx", "utf8");
+    assert.match(printDoc, /This invoice was voided\. Nothing is due\./);
+    assert.match(printDoc, /invoiceVoided \? "Voided"/);
+    assert.match(printDoc, /item\.type === "discount" \|\| item\.type === "deposit" \? `−\$\{formatCurrency\(item\.unitPrice\)\}`/);
+    assert.match(plan, /when online payments are ready/);
+    assert.doesNotMatch(plan, /once you&apos;ve connected a Stripe account/);
   });
 });

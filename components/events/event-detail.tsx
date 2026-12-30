@@ -62,6 +62,7 @@ import { InvoiceStatusBadge } from "@/components/invoices/invoice-status-badge";
 import { SetupPaymentsSheet } from "@/components/booking-journey/setup-payments-sheet";
 import type { BookingJourneyModel } from "@/lib/booking-journey/model";
 import { venueToday } from "@/lib/venue/timezone";
+import { resolveAmountDueNow } from "@/lib/invoices/amount-due-now";
 import { eventTypeLabel } from "@/lib/event-types/canonical";
 import type { CommercialSelection } from "@/lib/commercial-selections/types";
 import type { PackageWithItems } from "@/lib/packages/types";
@@ -117,6 +118,32 @@ import {
 import type { EventWithDetails } from "@/lib/events/types";
 
 // ---- Anniversary Banner (shown on anniversary milestones) ------------------
+
+function bookedInvoiceDueLabel(
+  invoice: { id: string; balanceDue: number },
+  lines: { invoiceId?: string | null; amount: number; dueDate?: string | null; status: string; paidAmount?: number | null; label?: string | null }[],
+  today: string,
+): string {
+  const scheduleLines = lines
+    .filter((line) => line.invoiceId === invoice.id)
+    .map((line) => ({
+      amount: line.amount,
+      dueDate: line.dueDate ?? null,
+      status: line.status,
+      paidAmount: line.paidAmount ?? null,
+      label: line.label ?? undefined,
+    }));
+  const due = resolveAmountDueNow({
+    balanceDue: invoice.balanceDue,
+    scheduleLines: scheduleLines.length > 0 ? scheduleLines : null,
+    today,
+  });
+  if (due.kind === "next_installment") return `${formatCurrency(due.amount)} due now`;
+  if (due.kind === "scheduled_future") {
+    return `${formatCurrency(invoice.balanceDue)} remaining · next ${formatCurrency(due.amount)}`;
+  }
+  return `${formatCurrency(invoice.balanceDue)} remaining`;
+}
 
 function AnniversaryBanner({ eventId, ordinal }: { eventId: string; ordinal: string }) {
   const [message, setMessage] = React.useState("");
@@ -1723,8 +1750,12 @@ export function EventDetail({
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-sm font-semibold text-heading">{formatCurrency(inv.total)}</p>
-                      {inv.balanceDue > 0 && inv.status !== "paid" && (
-                        <p className="text-xs text-destructive">{formatCurrency(inv.balanceDue)} due</p>
+                      {inv.status === "void" ? (
+                        <p className="text-xs text-muted-foreground">Nothing due</p>
+                      ) : inv.balanceDue > 0 && inv.status !== "paid" && (
+                        <p className="text-xs text-destructive">
+                          {bookedInvoiceDueLabel(inv, bookingJourney?.paymentLines ?? [], venueToday(venueTimezone))}
+                        </p>
                       )}
                     </div>
                   </Link>

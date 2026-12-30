@@ -426,13 +426,13 @@ export const getDashboardFocusCore = cache(async function getDashboardFocusCore(
       forensicTime("payments_query", () =>
         supabase
           .from("payment_line_items")
-          .select("id, schedule_id, label, amount, due_date, status, payment_schedules(title, client_id, clients(first_name, last_name))")
+          .select("id, schedule_id, label, amount, due_date, status, payment_schedules(title, client_id, invoice_id, clients(first_name, last_name), invoices(status))")
           .eq("venue_id", venue.id)
           .in("status", ["pending", "overdue"])
           .gt("amount", 0)
           .not("due_date", "is", null)
           .order("due_date", { ascending: true })
-          .limit(15),
+          .limit(40),
       ),
       forensicTime("get_focus_briefing", () =>
         getFocusNeedsAttentionBriefing(venue.id).catch(() => emptyBriefing),
@@ -548,9 +548,25 @@ export const getDashboardFocusCore = cache(async function getDashboardFocusCore(
   type PaymentItemDash = {
     id: string; schedule_id: string; label: string; amount: number;
     due_date: string; status: string;
-    payment_schedules: { title: string; client_id: string | null; clients: { first_name: string; last_name: string } | null } | null;
+    payment_schedules: {
+      title: string;
+      client_id: string | null;
+      invoice_id: string | null;
+      clients: { first_name: string; last_name: string } | null;
+      invoices: { status: string | null } | { status: string | null }[] | null;
+    } | null;
   };
-  const allPaymentItems = (paymentsRes.data ?? []) as unknown as PaymentItemDash[];
+  const invoiceStatusOf = (row: PaymentItemDash): string | null => {
+    const invoices = row.payment_schedules?.invoices;
+    if (!invoices) return null;
+    return Array.isArray(invoices) ? invoices[0]?.status ?? null : invoices.status;
+  };
+  // Voided and draft invoices are not collectible. A pending line left on a
+  // voided plan must not appear as money due today.
+  const allPaymentItems = ((paymentsRes.data ?? []) as unknown as PaymentItemDash[]).filter((row) => {
+    const status = invoiceStatusOf(row);
+    return status !== "void" && status !== "draft";
+  });
   const mapDashPayment = (r: PaymentItemDash): DashboardPayment => ({
     id: r.id, scheduleId: r.schedule_id, label: r.label,
     amount: Number(r.amount), dueDate: r.due_date,

@@ -243,6 +243,63 @@ describe("payment obligation reconciliation", () => {
     assert.equal(remainingBalanceFromSchedules(schedules), 12960);
   });
 
+  it("includes an issued invoice with no payment schedule and does not call a future installment payable now", () => {
+    const list = buildUnifiedTaskList({
+      ...emptyUnified,
+      today: "2026-12-29",
+      paymentSchedules: [{
+        id: "sch-sep",
+        title: "Plan",
+        invoiceId: "inv-plan",
+        lineItems: [{ id: "sep", label: "Remaining balance", amount: 30, dueDate: "2027-09-18", status: "pending" }],
+      }],
+      paymentInvoices: [
+        { id: "inv-plan", invoiceNumber: "INV-PLAN", displayName: "Booking Invoice", status: "sent", balanceDue: 30 },
+        { id: "inv-bare", invoiceNumber: "INV-2026-3F4205", displayName: "Scan1 mark issued check", status: "sent", balanceDue: 1, dueDate: "2026-12-29" },
+      ],
+    });
+    const payments = list.filter((row) => row.kind === "payment");
+    assert.equal(payments.find((row) => row.id === "payment_sep")?.actionLabel, "View payment");
+    assert.equal(payments.find((row) => row.id === "payment_invoice_inv-bare")?.title.includes("Scan1 mark issued check"), true);
+    assert.equal(payments.find((row) => row.id === "payment_invoice_inv-bare")?.actionLabel, "Pay now");
+  });
+
+  it("names each unpaid installment by its invoice so two plans are distinguishable", () => {
+    const schedules = [
+      schedule({
+        id: "sch-a",
+        title: "Payment schedule — Avery Scan & Jordan Scan",
+        invoiceId: "inv-a",
+        createdAt: "2026-08-01",
+        lineItems: [{ id: "a1", label: "Remaining balance", amount: 30, dueDate: "2027-09-18", status: "pending" }],
+      }),
+      schedule({
+        id: "sch-b",
+        title: "Payment schedule — Avery Scan & Jordan Scan",
+        invoiceId: "inv-b",
+        createdAt: "2026-08-02",
+        lineItems: [{ id: "b1", label: "Remaining balance", amount: 75, dueDate: "2027-09-18", status: "pending" }],
+      }),
+    ];
+    const list = buildUnifiedTaskList({
+      ...emptyUnified,
+      paymentSchedules: schedules,
+      paymentInvoices: [
+        { id: "inv-a", invoiceNumber: "INV-2026-9B7AC1", displayName: "Invoice", status: "sent" },
+        { id: "inv-b", invoiceNumber: "INV-2026-2DA845", displayName: "Invoice", status: "partially_paid" },
+      ],
+    });
+    const descriptions = list.filter((row) => row.kind === "payment").map((row) => row.description);
+    assert.deepEqual(descriptions.sort(), [
+      "Booking Invoice · INV-2026-2DA845 — scheduled",
+      "Booking Invoice · INV-2026-9B7AC1 — scheduled",
+    ]);
+    assert.deepEqual(
+      list.filter((row) => row.kind === "payment").map((row) => row.actionLabel).sort(),
+      ["View payment", "View payment"],
+    );
+  });
+
   it("duplicate source schedules cannot silently produce duplicate actionable rows", () => {
     const schedules = [
       schedule({

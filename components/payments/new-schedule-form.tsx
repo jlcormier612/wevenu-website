@@ -236,7 +236,7 @@ export function NewScheduleForm({
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Choose how {formatCurrency(invoiceTotal)} should be collected. The schedule you save becomes this booking&apos;s payment commitment.
+          Choose how {formatCurrency(invoiceTotal)}{" "}should be collected. The schedule you save becomes this booking&apos;s payment commitment.
         </p>
         {!linkedInvoice.eventDate && (
           <div className="mt-3 space-y-1.5">

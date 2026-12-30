@@ -200,3 +200,15 @@ export function commitmentMismatchCopy(previousTotal: number, nextTotal: number)
     body: `The booking total changed from ${prev} to ${next}. The current payment schedule still totals ${prev}. Review the payment plan before requesting payment.`,
   };
 }
+
+export function refundedPlanMismatchCopy(coveredTotal: number, invoiceTotal: number): {
+  title: string;
+  body: string;
+} {
+  const covered = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(coveredTotal);
+  const invoice = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(invoiceTotal);
+  return {
+    title: "Payment plan needs review",
+    body: `A refund left money still owed. The payment schedule currently covers ${covered} of the ${invoice} invoice. Review the payment plan before requesting payment.`,
+  };
+}

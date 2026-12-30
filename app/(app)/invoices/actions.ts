@@ -46,6 +46,8 @@ import {
 } from "@/lib/invoices/outbound";
 import { getCurrentVenue } from "@/lib/venue/service";
 import type { EmailVenueBrand } from "@/lib/email/venue-brand";
+import { venueOnlinePaymentsReady } from "@/lib/invoices/online-payment-instructions";
+import type { Venue } from "@/lib/venue/types";
 
 const INVOICE_ALREADY_SENT =
   "This invoice and payment plan was already sent."
@@ -185,6 +187,8 @@ export type InvoiceAndPaymentPlanPreview = {
   remainingBalance: string;
   invoicePlanUrl: string | null;
   payableNow: boolean;
+  /** True only when the client page can start online checkout. */
+  onlinePaymentsReady: boolean;
   /** Remaining / open schedule lines as the client-facing email will show them. */
   scheduleLines: Array<{
     label: string;
@@ -233,6 +237,7 @@ function emailFromContext(ctx: InvoiceOutboundContext, brand: EmailVenueBrand) {
 function previewFromEmail(
   ctx: InvoiceOutboundContext,
   email: ReturnType<typeof buildInvoiceAndPaymentPlanEmail>,
+  venue: Venue,
 ): InvoiceAndPaymentPlanPreview {
   return {
     recipient: email.recipient,
@@ -246,6 +251,7 @@ function previewFromEmail(
     remainingBalance: email.remainingBalance,
     invoicePlanUrl: email.invoicePlanUrl,
     payableNow: ctx.dueNow.kind === "next_installment",
+    onlinePaymentsReady: venueOnlinePaymentsReady(venue),
     scheduleLines: ctx.scheduleLines.map((l) => ({
       label: l.label,
       amount: l.amount,
@@ -276,7 +282,7 @@ export async function previewInvoiceAndPaymentPlanAction(
   });
   if (!loaded.ok) return loaded;
   const email = emailFromContext(loaded.ctx, emailBrandFromVenue(venue));
-  return { ok: true, preview: previewFromEmail(loaded.ctx, email), alreadySent: false };
+  return { ok: true, preview: previewFromEmail(loaded.ctx, email, venue), alreadySent: false };
 }
 
 export async function sendInvoiceAndPaymentPlanAction(
@@ -363,7 +369,7 @@ export async function previewRevisedInvoiceAndPaymentPlanAction(
     venueId: venue.id,
     invoiceId,
   });
-  return { ok: true, preview: previewFromEmail(loaded.ctx, email), alreadySent };
+  return { ok: true, preview: previewFromEmail(loaded.ctx, email, venue), alreadySent };
 }
 
 /**

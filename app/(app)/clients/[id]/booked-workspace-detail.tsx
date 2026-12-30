@@ -47,6 +47,7 @@ import {
 } from "@/lib/playbooks/service";
 import { getPortalSessions } from "@/lib/portal/service";
 import { buildEventReadiness } from "@/lib/readiness/compute";
+import { venueToday } from "@/lib/venue/timezone";
 import { getRequests, getRequestsByIds } from "@/lib/requests/service";
 import type { Request } from "@/lib/requests/types";
 import { getSeatingReadinessSummary } from "@/lib/seating/service";
@@ -541,6 +542,7 @@ async function renderBookedWorkspaceDetail({
     conversationMessages,
     paymentScheduleLines: bookingJourney.paymentLines,
     planningCapabilities: venue ? capabilitiesFromVenue(venue) : undefined,
+    today: venueToday(venue?.timezone ?? null),
   });
 
   const workspaceName = clientDisplayName(client.firstName, client.lastName, client.partnerFirstName, client.partnerLastName);

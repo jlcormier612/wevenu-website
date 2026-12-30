@@ -35,13 +35,20 @@ function shareStatusLabel(
 
 export function TimelineSummaryBar({
   itemCount, lastUpdated = null, clientShareStatus = null, releaseStatus = null,
+  releaseStatusPending = false, releaseStatusUnavailable = false,
 }: {
   itemCount: number;
   lastUpdated?: string | null;
   clientShareStatus?: VenueTimelineClientShareStatus | null;
   releaseStatus?: TimelineReleaseStatusHint | null;
+  releaseStatusPending?: boolean;
+  releaseStatusUnavailable?: boolean;
 }) {
-  const shareLabel = shareStatusLabel(clientShareStatus, releaseStatus);
+  const shareLabel = releaseStatusPending
+    ? "Checking couple timeline"
+    : releaseStatusUnavailable
+      ? "Could not check couple timeline"
+      : shareStatusLabel(clientShareStatus, releaseStatus);
   return (
     <div className="htc-hospitality-section-label flex flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-2.5">
       <div className="flex items-center gap-1.5 text-sm">
