@@ -252,10 +252,6 @@ export const STARTER_POLICY_PLACEHOLDERS_CODE = "STARTER_POLICY_PLACEHOLDERS" as
 export const STARTER_POLICY_PLACEHOLDERS_MESSAGE =
   "This agreement still contains starter policy placeholders. Replace them with your venue's approved language before sending to a client.";
 
-/** Couple-facing hold when a sent agreement still contains unfinished venue policy language. */
-export const CONTRACT_NOT_READY_FOR_CLIENT =
-  "Your venue is still finishing this agreement. It is not ready to review or sign.";
-
 export type CustomerSafeContractContentOptions = {
   /** Venue-acknowledged send: placeholders remain a warning, not a hard block. */
   allowPlaceholders?: boolean;

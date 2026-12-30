@@ -6603,7 +6603,7 @@ function LuvDailyCard({
   );
 
   const contractAwaitingSignature = documents.some(
-    (d) => d.docType === "contract" && d.status === "sent" && Boolean(d.signToken),
+    (d) => d.docType === "contract" && d.status === "sent",
   );
   const contractFullyExecuted = documents.some(
     (d) => d.docType === "contract" && (d.status === "signed" || d.status === "fully_executed"),

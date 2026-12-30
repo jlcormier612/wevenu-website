@@ -7,7 +7,6 @@ import { isSupabaseConfigured, publicAppOrigin } from "@/lib/env";
 import * as repo from "@/lib/contracts/repository";
 import * as documentIntegration from "@/lib/contracts/document-integration";
 import { buildMergeData, mergeContent, assertCustomerSafeContractContent } from "@/lib/contracts/merge";
-import { CONTRACT_NOT_READY_FOR_CLIENT, findUntouchedPolicyPlaceholders } from "@/lib/contracts/starters";
 import {
   formatBalanceRemaining,
   formatCeremonyOrReceptionSummary,
@@ -1321,7 +1320,7 @@ export async function withdrawVenueSignature(id: string): Promise<ContractAction
 export async function sendContract(
   id: string,
   customMessage?: string,
-  _options?: { acknowledgePlaceholders?: boolean },
+  options?: { acknowledgePlaceholders?: boolean },
 ): Promise<ContractActionResult> {
   const result = await withVenue(async (supabase, venueId) => {
     const contract = await repo.getContract(supabase, venueId, id);
@@ -1370,9 +1369,8 @@ export async function sendContract(
     if (!materialized.ok) {
       return { ok: false, message: materialized.message } as ContractActionResult;
     }
-    // A client agreement cannot go out while starter policy placeholders remain.
     const safety = assertCustomerSafeContractContent(materialized.content, {
-      allowPlaceholders: false,
+      allowPlaceholders: options?.acknowledgePlaceholders === true,
     });
     if (!safety.ok) {
       return {
@@ -1681,9 +1679,6 @@ export async function signContractByToken(
 
   if (contractRow.status !== "sent") {
     return { ok: false, message: "This contract is not available for signing." };
-  }
-  if (findUntouchedPolicyPlaceholders(contractRow.content).length > 0) {
-    return { ok: false, message: CONTRACT_NOT_READY_FOR_CLIENT };
   }
 
   const { validateInitialsCompletions } = await import("@/lib/contracts/initials-anchors");

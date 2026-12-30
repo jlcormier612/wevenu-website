@@ -50,6 +50,6 @@ describe("couple document status badges", () => {
     assert.doesNotMatch(invoiceCard, /Awaiting your signature/);
     assert.match(src, /needsSignature = doc\.status === "sent" && !!doc\.signToken/);
     assert.match(src, /Review &amp; sign/);
-    assert.match(src, /Not ready to sign/);
+    assert.doesNotMatch(src, /Not ready to sign/);
   });
 });

@@ -55,20 +55,22 @@ describe("starter-policy placeholder send warning", () => {
     );
   });
 
-  it("3. send stays blocked while starter policy placeholders remain", () => {
+  it("3. Send Anyway reuses the existing sendContract path", () => {
     const result = assertCustomerSafeContractContent(
       "Add your venue's approved cancellation and rescheduling policy here.",
+      { allowPlaceholders: true },
     );
-    assert.equal(result.ok, false);
-    assert.match(send, /allowPlaceholders: false/);
-    assert.doesNotMatch(send, /allowPlaceholders: options\?\.acknowledgePlaceholders === true/);
+    assert.equal(result.ok, true);
+    assert.match(send, /acknowledgePlaceholders/);
+    assert.match(send, /allowPlaceholders: options\?\.acknowledgePlaceholders === true/);
     assert.match(send, /forceResolveContractContent/);
     assert.match(send, /updateContractStatus\(supabase, venueId, id, "sent"/);
     assert.match(send, /sendContractInviteEmails/);
-    assert.doesNotMatch(builder, /onSendAnyway/);
-    assert.doesNotMatch(detail, /onSendAnyway/);
+    assert.match(builder, /onSendAnyway=\{\(\) => handleSend\(true\)\}/);
+    assert.match(detail, /onSendAnyway=\{\(\) => handleSendToClient\(true\)\}/);
+    assert.match(builder, /acknowledgePlaceholders: true/);
     assert.match(action, /sendContract\(id, customMessage, options\)/);
-    assert.doesNotMatch(dialog, /Send Anyway/);
+    assert.match(dialog, /Send Anyway/);
   });
 
   it("4. no warning when placeholders are gone", () => {
@@ -103,23 +105,20 @@ describe("starter-policy placeholder send warning", () => {
     assert.match(finalize, /allowPlaceholders: true/);
   });
 
-  it("a sent agreement with placeholders is not reviewable or signable by the couple", () => {
+  it("a sent agreement remains reviewable and signable by the couple", () => {
     const signPage = read("app/sign/[token]/page.tsx");
     const signAction = service.slice(service.indexOf("export async function signContractByToken"));
     const docs = read("app/api/portal/documents/route.ts");
-    assert.match(signPage, /findUntouchedPolicyPlaceholders\(contract\.content\)/);
-    assert.match(signPage, /CONTRACT_NOT_READY_FOR_CLIENT/);
-    assert.match(signPage, /This agreement is not ready to sign/);
-    assert.match(signAction, /findUntouchedPolicyPlaceholders\(contractRow\.content\)/);
-    assert.match(signAction, /CONTRACT_NOT_READY_FOR_CLIENT/);
+    assert.doesNotMatch(signPage, /CONTRACT_NOT_READY_FOR_CLIENT/);
+    assert.doesNotMatch(signPage, /This agreement is not ready to sign/);
+    assert.doesNotMatch(signAction, /CONTRACT_NOT_READY_FOR_CLIENT/);
     assert.match(docs, /coupleDocumentInvoiceName/);
-    assert.match(docs, /CONTRACT_NOT_READY_FOR_CLIENT/);
-    assert.match(docs, /signToken: null/);
+    assert.doesNotMatch(docs, /CONTRACT_NOT_READY_FOR_CLIENT/);
+    assert.doesNotMatch(docs, /signToken: null/);
     const home = read("components/portal/portal-shell.tsx");
-    assert.match(home, /d\.status === "sent" && Boolean\(d\.signToken\)/);
+    assert.match(home, /d\.docType === "contract" && d\.status === "sent"/);
     const luvLoad = read("lib/luv/portal-context/load.ts");
-    assert.match(luvLoad, /findUntouchedPolicyPlaceholders/);
-    assert.match(luvLoad, /signToken: null/);
+    assert.doesNotMatch(luvLoad, /findUntouchedPolicyPlaceholders/);
   });
 
   it("all send UI entry points use the same warning dialog", () => {
@@ -142,7 +141,7 @@ describe("starter-policy placeholder send warning", () => {
     const renderedTitles = [...dialog.matchAll(/<DialogTitle>([^<]*)<\/DialogTitle>/g)].map((m) => m[1]);
     assert.deepEqual(renderedTitles, ["Starter policy placeholders remain"]);
     assert.match(dialog, /Go Back & Edit/);
-    assert.doesNotMatch(dialog, /Send Anyway/);
+    assert.match(dialog, /Send Anyway/);
   });
 
   it("starter-policy warning dialog stacks above ArtifactReviewOverlay so Send is not trapped", () => {

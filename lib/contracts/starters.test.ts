@@ -42,7 +42,7 @@ describe("Wedding Venue Agreement starter", () => {
     if (!result.ok) assert.ok(result.placeholders.length > 0);
   });
 
-  it("blocks send-facing content that still says no approved policy has been entered", () => {
+  it("warns on send-facing content that still says no approved policy has been entered", () => {
     const result = assertCustomerSafeContractContent(
       "Cancellation & Rescheduling\nDisposable test venue: no approved policy has been entered for this section.",
     );

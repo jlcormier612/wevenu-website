@@ -18,10 +18,6 @@ import { mergeSharedEventOrderIntoCoupleDocuments } from "@/lib/portal/couple-do
 import { mergeFinalizedInventoryIntoCoupleDocuments } from "@/lib/portal/couple-documents-inventory";
 import { getVenueTimezone } from "@/lib/venue/timezone";
 import { coupleDocumentInvoiceName } from "@/lib/invoices/display-name";
-import {
-  CONTRACT_NOT_READY_FOR_CLIENT,
-  findUntouchedPolicyPlaceholders,
-} from "@/lib/contracts/starters";
 
 type PortalDoc = {
   id?: string;
@@ -146,18 +142,6 @@ export async function GET(request: Request) {
       presented = {
         ...presented,
         name: coupleDocumentInvoiceName(typeof presented.name === "string" ? presented.name : null),
-      };
-    }
-    if (
-      presented.docType === "contract"
-      && presented.status === "sent"
-      && typeof presented.content === "string"
-      && findUntouchedPolicyPlaceholders(presented.content).length > 0
-    ) {
-      presented = {
-        ...presented,
-        content: CONTRACT_NOT_READY_FOR_CLIENT,
-        signToken: null,
       };
     }
     if (!presented.id || !presented.fileUrl || !isDocumentsPublicUrl(presented.fileUrl)) return presented;

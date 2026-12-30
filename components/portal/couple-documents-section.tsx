@@ -90,10 +90,7 @@ const DOC_META: Record<DocType, { emoji: string; label: string; color: string }>
 function StatusBadge({ doc }: { doc: CoupleDocument }) {
   const badge = coupleDocumentStatusBadge(doc.docType, doc.status);
   if (!badge) return null;
-  const label = doc.docType === "contract" && doc.status === "sent" && !doc.signToken
-    ? "Not ready to sign"
-    : badge.label;
-  return <Badge className={`text-[10px] px-1.5 py-0 border ${badge.color}`}>{label}</Badge>;
+  return <Badge className={`text-[10px] px-1.5 py-0 border ${badge.color}`}>{badge.label}</Badge>;
 }
 
 function fmtDate(iso: string, timeZone?: string | null) {

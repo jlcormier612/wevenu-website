@@ -819,6 +819,7 @@ export function ContractDetail({
           setPlaceholderWarningOpen(false);
           setReviewOpen(false);
         }}
+        onSendAnyway={() => handleSendToClient(true)}
       />
     </div>
   );

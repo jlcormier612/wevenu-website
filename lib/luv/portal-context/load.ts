@@ -6,7 +6,6 @@
 
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { createClient } from "@/integrations/supabase/server";
-import { findUntouchedPolicyPlaceholders } from "@/lib/contracts/starters";
 import { buildLuvAskPortalContext } from "@/lib/luv/portal-context/build";
 import type { LuvAskPortalContext } from "@/lib/luv/portal-context/types";
 import type { PortalInvoiceRef } from "@/lib/portal/payment-obligations";
@@ -27,7 +26,6 @@ type DocRow = {
   status?: string | null;
   signedAt?: string | null;
   signToken?: string | null;
-  content?: string | null;
 };
 
 async function loadOnlinePaymentsReady(token: string): Promise<boolean | null> {
@@ -117,17 +115,7 @@ export async function loadLuvAskPortalContext(token: string): Promise<LuvAskPort
   const schedules = closeSettledPlanLines(selectCanonicalPaymentSchedules(payPayload.schedules ?? []), invoices);
 
   const docPayload = (documentsRes.data ?? {}) as { documents?: DocRow[] };
-  const documents = (docPayload.documents ?? []).map((doc) => {
-    if (
-      doc.docType === "contract"
-      && doc.status === "sent"
-      && typeof doc.content === "string"
-      && findUntouchedPolicyPlaceholders(doc.content).length > 0
-    ) {
-      return { ...doc, signToken: null, content: null };
-    }
-    return doc;
-  });
+  const documents = docPayload.documents ?? [];
 
   const contractIds = documents
     .filter((d) => d.docType === "contract" && d.id)
