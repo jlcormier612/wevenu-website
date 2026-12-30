@@ -38,7 +38,7 @@ export function NewInvoiceForm({
     eventId: prefillEventId ?? "",
     notes: defaultInvoiceNotes(venueName),
     dueDate: "",
-    displayName: "Invoice",
+    displayName: "Booking Invoice",
   });
   const [errors, setErrors] = React.useState<InvoiceErrors>({});
   const [pending, startTransition] = React.useTransition();

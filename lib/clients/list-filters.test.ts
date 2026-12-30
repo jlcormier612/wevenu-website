@@ -257,6 +257,7 @@ describe("Needs Attention conditions", () => {
     const src = readFileSync(new URL("./repository.ts", import.meta.url), "utf8");
     const fn = src.slice(src.indexOf("export async function getClientAttentionSummaries"));
     assert.match(fn, /status\.eq\.overdue/);
+    assert.match(fn, /invoice\?\.status === "void" \|\| invoice\?\.status === "draft"/);
     assert.match(fn, /is_required/);
     assert.match(fn, /needs_response/);
     assert.match(fn, /past_due_payment/);

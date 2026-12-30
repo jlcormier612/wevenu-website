@@ -21,6 +21,11 @@ import { SelectPackageSheet } from "@/components/booking-journey/select-package-
 import { SelectionFinancialTermsSheet } from "@/components/booking-journey/selection-financial-terms-sheet";
 import { SetupPaymentsSheet } from "@/components/booking-journey/setup-payments-sheet";
 import { RecordOfflinePaymentDialog } from "@/components/invoices/record-offline-payment-dialog";
+import { getBookingConfirmationDraftForClientAction } from "@/app/(app)/leads/[id]/actions";
+import { returnClientToBookedAction } from "@/app/(app)/events/[id]/actions";
+import { PipelineBookedConfirmDialog } from "@/components/leads/pipeline-booked-confirm-dialog";
+import type { BookingConfirmationDraft } from "@/lib/booking-journey/confirmation-draft";
+import type { ConfirmedBookingOccupancy } from "@/lib/booking-journey/confirmed-occupancy";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -53,6 +58,7 @@ export function BookingJourneyPanel({
   venueTimezone = null,
   openSetupPayments = false,
   workspaceReturnTo = null,
+  allowMarkBooked = false,
 }: {
   journey: BookingJourneyModel;
   packages: PackageWithItems[];
@@ -70,6 +76,8 @@ export function BookingJourneyPanel({
   openSetupPayments?: boolean;
   /** Originating workspace for invoice-detail back nav (Lead or Client). */
   workspaceReturnTo?: string | null;
+  /** Unbooked client workspace. Lead workspace keeps Mark as Booked in its header. */
+  allowMarkBooked?: boolean;
 }) {
   const router = useRouter();
   const [contractBusy, setContractBusy] = React.useState(false);
@@ -80,6 +88,10 @@ export function BookingJourneyPanel({
   const [offerReviewOpen, setOfferReviewOpen] = React.useState(false);
   const [paymentsOpen, setPaymentsOpen] = React.useState(false);
   const [recordDepositOpen, setRecordDepositOpen] = React.useState(false);
+  const [markBookedOpen, setMarkBookedOpen] = React.useState(false);
+  const [bookingDraft, setBookingDraft] = React.useState<BookingConfirmationDraft | null>(null);
+  const [bookingDraftError, setBookingDraftError] = React.useState<string | null>(null);
+  const [bookingPending, startBooking] = React.useTransition();
   const [offerMessage, setOfferMessage] = React.useState("");
   const [acceptUrl, setAcceptUrl] = React.useState<string | null>(null);
   const [pending, startTransition] = React.useTransition();
@@ -266,8 +278,45 @@ export function BookingJourneyPanel({
           if (selection) setPaymentsOpen(true);
         }}
         onRecordDeposit={handleRecordDeposit}
+        onMarkBooked={allowMarkBooked && clientId ? () => {
+          setBookingDraft(null);
+          setBookingDraftError(null);
+          setMarkBookedOpen(true);
+          void getBookingConfirmationDraftForClientAction(clientId).then((loaded) => {
+            if (!loaded.ok) {
+              setBookingDraftError(loaded.message);
+              return;
+            }
+            setBookingDraft(loaded.draft);
+          });
+        } : undefined}
         invoiceReturnTo={workspaceReturnTo}
       />
+
+      {allowMarkBooked && clientId ? (
+        <PipelineBookedConfirmDialog
+          open={markBookedOpen}
+          confirming={bookingPending}
+          draft={bookingDraft}
+          loadError={bookingDraftError}
+          onCancel={() => {
+            setMarkBookedOpen(false);
+            setBookingDraft(null);
+            setBookingDraftError(null);
+          }}
+          onConfirm={(occupancy: ConfirmedBookingOccupancy) => {
+            startBooking(async () => {
+              const result = await returnClientToBookedAction(clientId, occupancy);
+              if (!result.ok) {
+                toast.error(result.message ?? "Could not mark this client Booked.");
+                return;
+              }
+              setMarkBookedOpen(false);
+              window.location.assign(`/clients/${clientId}`);
+            });
+          }}
+        />
+      ) : null}
 
       {depositInvoiceId ? (
         <RecordOfflinePaymentDialog

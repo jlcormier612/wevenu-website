@@ -54,6 +54,7 @@ export function recommendPlanningTemplate(
 ): PlanningTemplateRecommendation {
   const choices = templates
     .filter((t) => t.kind === kind && !t.isArchived)
+    .filter((t) => (eventType ? t.eventType === eventType || t.eventType == null : t.eventType == null))
     .slice()
     .sort(byName);
 

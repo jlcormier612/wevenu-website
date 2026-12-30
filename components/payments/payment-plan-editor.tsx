@@ -9,7 +9,7 @@ import { replacePendingScheduleLinesAction } from "@/app/(app)/payments/[id]/act
 import { PaymentPlanBuilder } from "@/components/payments/payment-plan-builder";
 import { Button } from "@/components/ui/button";
 import { draftsFromStoredLines, type CommitBuilderLine } from "@/lib/payments/plan-builder";
-import { commitmentMismatchCopy } from "@/lib/payments/reconcile-commitment";
+import { commitmentMismatchCopy, refundedPlanMismatchCopy } from "@/lib/payments/reconcile-commitment";
 import type { PaymentObligationKind } from "@/lib/payments/types";
 import type { PaymentTimingContext } from "@/lib/payments/starters";
 
@@ -69,13 +69,17 @@ export function PaymentPlanNeedsReview({
   nextTotal,
   canEdit,
   onEdit,
+  refunded = false,
 }: {
   previousTotal: number;
   nextTotal: number;
   canEdit: boolean;
   onEdit: () => void;
+  refunded?: boolean;
 }) {
-  const copy = commitmentMismatchCopy(previousTotal, nextTotal);
+  const copy = refunded
+    ? refundedPlanMismatchCopy(previousTotal, nextTotal)
+    : commitmentMismatchCopy(previousTotal, nextTotal);
   return (
     <div
       className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3 space-y-3"

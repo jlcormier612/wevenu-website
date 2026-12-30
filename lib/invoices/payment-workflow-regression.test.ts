@@ -251,7 +251,7 @@ describe("Edit payment plan safety", () => {
   });
 
   it("hides Edit behind planHasActivity and does not open the editor when locked", () => {
-    assert.match(detail, /\{!planHasActivity && \(/);
+    assert.match(detail, /\{!planHasActivity && status !== "void" && \(/);
     assert.match(detail, /Edit payment plan/);
     assert.match(detail, /editingPlan && !planHasActivity/);
   });
@@ -308,7 +308,7 @@ describe("H. customer-facing actions are Preview, Send, and Edit", () => {
     assert.match(detail, /Adjust invoice \/ payment plan/);
     assert.match(detail, /showAdjustPlan/);
     assert.match(detail, /AdjustPaymentPlanDialog/);
-    assert.match(detail, /\{!planHasActivity && \(/);
+    assert.match(detail, /\{!planHasActivity && status !== "void" && \(/);
     assert.match(detail, /editingPlan && !planHasActivity/);
   });
 });

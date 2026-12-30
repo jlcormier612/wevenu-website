@@ -90,7 +90,10 @@ const DOC_META: Record<DocType, { emoji: string; label: string; color: string }>
 function StatusBadge({ doc }: { doc: CoupleDocument }) {
   const badge = coupleDocumentStatusBadge(doc.docType, doc.status);
   if (!badge) return null;
-  return <Badge className={`text-[10px] px-1.5 py-0 border ${badge.color}`}>{badge.label}</Badge>;
+  const label = doc.docType === "contract" && doc.status === "sent" && !doc.signToken
+    ? "Not ready to sign"
+    : badge.label;
+  return <Badge className={`text-[10px] px-1.5 py-0 border ${badge.color}`}>{label}</Badge>;
 }
 
 function fmtDate(iso: string, timeZone?: string | null) {
@@ -191,7 +194,8 @@ function InvoiceCard({
   onOpenFile: (doc: CoupleDocumentViewTarget) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const hasBalance = (doc.balanceDue ?? 0) > 0;
+  const voided = doc.status === "void";
+  const hasBalance = !voided && (doc.balanceDue ?? 0) > 0;
   const viewTarget = coupleDocumentViewTarget(doc, token);
 
   return (
@@ -208,7 +212,9 @@ function InvoiceCard({
           ) : null}
           <div className="flex items-center gap-3 mt-0.5 text-[11px] text-muted-foreground">
             <span>Total {fmtCurrency(doc.amount ?? 0)}</span>
-            {hasBalance && <span className="text-amber-700 font-medium">· Balance: {fmtCurrency(doc.balanceDue!)}</span>}
+            {voided
+              ? <span className="font-medium text-heading">· Nothing due</span>
+              : hasBalance && <span className="text-amber-700 font-medium">· Balance: {fmtCurrency(doc.balanceDue!)}</span>}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -641,7 +647,7 @@ export default function CoupleDocumentsSection({
       // should never need to find these through emails," but Hello to
       // Cheers has no first-class Receipt record, so this reuses the same
       // payment data the Payments tab already reads.
-      type Schedule = { id: string; title: string; invoiceId?: string | null; lineItems: { id: string; label: string; amount: number; dueDate?: string | null; status: string; paidAt: string | null; paidAmount: number | null; paymentMethod: string | null }[] };
+      type Schedule = { id: string; title: string; invoiceId?: string | null; lineItems: { id: string; label: string; amount: number; dueDate?: string | null; status: string; paidAt: string | null; paidAmount: number | null; refundedAmount?: number | null; paymentMethod: string | null; methodFeeAmount?: number | null }[] };
       const nextSchedules = (paymentsJson.schedules ?? []) as Schedule[];
       setSchedules(nextSchedules.map((s) => ({
         id: s.id,
@@ -656,10 +662,14 @@ export default function CoupleDocumentsSection({
         })),
       })));
       const paid: PaidLineItem[] = nextSchedules.flatMap((s) =>
-        s.lineItems.filter((li) => li.status === "paid" && li.paidAt).map((li) => ({
-          id: li.id, label: li.label, amount: li.amount, paidAt: li.paidAt!, paidAmount: li.paidAmount,
-          paymentMethod: li.paymentMethod, scheduleTitle: s.title,
-        })),
+        s.lineItems.filter((li) => (li.status === "paid" || li.status === "partially_refunded") && li.paidAt).map((li) => {
+          const kept = Math.max(0, Number(li.paidAmount ?? li.amount) - Number(li.refundedAmount ?? 0));
+          return {
+            id: li.id, label: li.label, amount: li.amount, paidAt: li.paidAt!,
+            paidAmount: kept > 0 ? kept : li.paidAmount,
+            paymentMethod: li.paymentMethod, scheduleTitle: s.title,
+          };
+        }).filter((li) => Number(li.paidAmount ?? 0) > 0.009),
       );
       setReceipts(paid);
     } finally {

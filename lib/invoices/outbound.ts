@@ -104,7 +104,7 @@ export async function hasSuccessfulPaymentRequestSend(
       sourceType: PAYMENT_REQUEST_SOURCE_TYPE,
       sourceId: opts.invoiceId,
     })
-    .eq("status", "accepted")
+    .in("status", ["accepted", "delivered", "opened", "clicked", "replied"])
     .limit(1)
     .maybeSingle();
   if (error) {
@@ -188,6 +188,7 @@ export async function loadInvoiceOutboundContext(
     balanceDue: invoice.balanceDue,
     scheduleLines,
     today,
+    invoiceTotal: invoice.total,
   });
   const dueNowLine =
     dueNow.kind === "next_installment" && scheduleLines.length > 0

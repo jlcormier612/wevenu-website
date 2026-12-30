@@ -65,6 +65,32 @@ describe("Payments readiness uses the schedule, not invoice due date", () => {
     assert.doesNotMatch(section.detail, /overdue/i);
   });
 
+  it("does not treat a void invoice's overdue schedule line as money still owed", () => {
+    const section = computePaymentsReadiness(
+      [
+        invoice({ id: "void-inv", status: "void", balanceDue: 6300, dueDate: "2026-12-28" }),
+        invoice({ id: "live-inv", status: "partially_paid", balanceDue: 75, dueDate: "2027-09-18", total: 100 }),
+      ],
+      [
+        { status: "overdue", dueDate: "2026-12-28", amount: 300, invoiceStatus: "void" },
+        { status: "pending", dueDate: "2027-09-18", amount: 75, invoiceStatus: "partially_paid" },
+      ],
+    );
+    assert.notEqual(section.status, "needs_attention");
+    assert.doesNotMatch(section.detail, /overdue/i);
+    assert.match(section.detail, /2027-09-18/);
+  });
+
+  it("does not call a due-today installment overdue on the venue day", () => {
+    const section = computePaymentsReadiness(
+      [invoice({ dueDate: "2026-12-29" })],
+      [{ status: "pending", dueDate: "2026-12-29", amount: 10 }],
+      "2026-12-29",
+    );
+    assert.notEqual(section.status, "needs_attention");
+    assert.doesNotMatch(section.detail, /overdue/i);
+  });
+
   it("ignores invoice due date when an empty schedule list is provided", () => {
     const section = computePaymentsReadiness(
       [invoice({ status: "draft", balanceDue: 2400, dueDate: "2026-09-14" })],

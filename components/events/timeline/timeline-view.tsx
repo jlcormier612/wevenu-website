@@ -911,19 +911,30 @@ export function TimelineView({
     lastReleasedAt: string | null;
     workingAheadOfRelease: boolean;
   } | null>(null);
+  const [releaseHintState, setReleaseHintState] = React.useState<"idle" | "loading" | "ready" | "unavailable">(
+    eventId ? "loading" : "idle",
+  );
   React.useEffect(() => {
     if (!eventId) {
       setReleaseHint(null);
+      setReleaseHintState("idle");
       return;
     }
     let cancelled = false;
+    setReleaseHintState("loading");
     void previewVenueTimelineReleaseAction(eventId).then((preview) => {
-      if (cancelled || !preview.ok) return;
+      if (cancelled) return;
+      if (!preview.ok) {
+        setReleaseHint(null);
+        setReleaseHintState("unavailable");
+        return;
+      }
       setReleaseHint({
         hasPriorRelease: preview.hasPriorRelease,
         lastReleasedAt: preview.lastReleasedAt,
         workingAheadOfRelease: preview.workingAheadOfRelease,
       });
+      setReleaseHintState("ready");
     });
     return () => {
       cancelled = true;
@@ -1039,7 +1050,9 @@ export function TimelineView({
           itemCount={0}
           lastUpdated={lastUpdatedIso}
           clientShareStatus={clientShareStatus}
-          releaseStatus={eventId ? (releaseHint ?? { hasPriorRelease: false, lastReleasedAt: null, workingAheadOfRelease: false }) : null}
+          releaseStatus={releaseHintState === "ready" ? releaseHint : null}
+          releaseStatusPending={releaseHintState === "loading"}
+          releaseStatusUnavailable={releaseHintState === "unavailable"}
         />
         {dayOfWindowStrip}
         <div className="flex flex-col items-center justify-center rounded-sm border border-dashed border-border bg-card/40 py-16 text-center">
@@ -1076,7 +1089,9 @@ export function TimelineView({
         itemCount={totalCount}
         lastUpdated={lastUpdatedIso}
         clientShareStatus={clientShareStatus}
-        releaseStatus={eventId ? (releaseHint ?? { hasPriorRelease: false, lastReleasedAt: null, workingAheadOfRelease: false }) : null}
+        releaseStatus={releaseHintState === "ready" ? releaseHint : null}
+        releaseStatusPending={releaseHintState === "loading"}
+        releaseStatusUnavailable={releaseHintState === "unavailable"}
       />
       {dayOfWindowStrip}
 

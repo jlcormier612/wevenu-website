@@ -28,8 +28,24 @@ describe("Wedding Venue Agreement starter", () => {
     assert.ok(hits.length > 5);
   });
 
+  it("detects stored unfinished venue policy language after send", () => {
+    const hits = findUntouchedPolicyPlaceholders(
+      "Venue Access / Event Hours\nDisposable test venue: no approved policy has been entered for this section.",
+    );
+    assert.equal(hits.length, 1);
+    assert.match(hits[0] ?? "", /no approved policy has been entered/);
+  });
+
   it("warns on send-facing content that still has placeholders", () => {
     const result = assertCustomerSafeContractContent(WEDDING_VENUE_AGREEMENT_CONTENT);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.ok(result.placeholders.length > 0);
+  });
+
+  it("blocks send-facing content that still says no approved policy has been entered", () => {
+    const result = assertCustomerSafeContractContent(
+      "Cancellation & Rescheduling\nDisposable test venue: no approved policy has been entered for this section.",
+    );
     assert.equal(result.ok, false);
     if (!result.ok) assert.ok(result.placeholders.length > 0);
   });

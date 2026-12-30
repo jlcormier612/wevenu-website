@@ -236,18 +236,25 @@ export function getContractStarterMaster(key: string): ContractStarterMaster | u
   return CONTRACT_STARTER_MASTERS.find((m) => m.key === key);
 }
 
-/** Detect untouched venue-policy placeholders. */
+/** Detect untouched venue-policy placeholders, including stored unfinished policy sentences. */
 export function findUntouchedPolicyPlaceholders(content: string): string[] {
-  const matches = content.match(
+  const starter = content.match(
     new RegExp(`${VENUE_POLICY_PLACEHOLDER_MARKER}[^.\\n]*\\.`, "gi"),
-  );
-  return matches ? [...new Set(matches.map((m) => m.trim()))] : [];
+  ) ?? [];
+  const unfinished = content.match(
+    /[^\n]*no approved policy has been entered[^\n]*/gi,
+  ) ?? [];
+  return [...new Set([...starter, ...unfinished].map((m) => m.trim()).filter(Boolean))];
 }
 
 export const STARTER_POLICY_PLACEHOLDERS_CODE = "STARTER_POLICY_PLACEHOLDERS" as const;
 
 export const STARTER_POLICY_PLACEHOLDERS_MESSAGE =
   "This agreement still contains starter policy placeholders. Replace them with your venue's approved language before sending to a client.";
+
+/** Couple-facing hold when a sent agreement still contains unfinished venue policy language. */
+export const CONTRACT_NOT_READY_FOR_CLIENT =
+  "Your venue is still finishing this agreement. It is not ready to review or sign.";
 
 export type CustomerSafeContractContentOptions = {
   /** Venue-acknowledged send: placeholders remain a warning, not a hard block. */

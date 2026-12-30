@@ -30,8 +30,8 @@ type Mode = null | "regenerate" | "add_installment";
  * silently drifting.
  */
 export function ScheduleReviewBanner({
-  scheduleId, scheduleTotal, invoiceTotal,
-}: { scheduleId: string; scheduleTotal: number; invoiceTotal: number }) {
+  scheduleId, scheduleTotal, invoiceTotal, refunded = false,
+}: { scheduleId: string; scheduleTotal: number; invoiceTotal: number; refunded?: boolean }) {
   const router = useRouter();
   const [mode, setMode] = React.useState<Mode>(null);
   const [presetId, setPresetId] = React.useState("fifty_fifty");
@@ -92,7 +92,9 @@ export function ScheduleReviewBanner({
       <div>
         <p className="text-sm font-medium text-heading">This payment plan no longer matches the invoice.</p>
         <p className="text-xs text-muted-foreground">
-          Schedule total {formatMoney(scheduleTotal)} · Invoice total {formatMoney(invoiceTotal)}. The schedule hasn&apos;t changed — this is just letting you know they no longer agree.
+          {refunded
+            ? `A refund left money still owed. The payment schedule currently covers ${formatMoney(scheduleTotal)} of the ${formatMoney(invoiceTotal)} invoice. Review the payment plan before requesting payment.`
+            : `Schedule total ${formatMoney(scheduleTotal)} · Invoice total ${formatMoney(invoiceTotal)}. The schedule hasn't changed — this is just letting you know they no longer agree.`}
         </p>
       </div>
 

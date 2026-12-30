@@ -74,6 +74,35 @@ describe("client Home totals after a refund, a credit, or a revision", () => {
     );
   });
 
+  it("does not count a voided invoice as paid progress", () => {
+    assert.deepEqual(
+      planTotalsFromSchedules(
+        [
+          refunded,
+          { id: "void-plan", title: "Void", invoiceId: "inv-void", lineItems: [{ id: "v", label: "Deposit", amount: 2500, dueDate: null, status: "pending" }] },
+        ],
+        [
+          { id: "inv-1", total: 21.26, balanceDue: 10.63, status: "partially_paid" },
+          { id: "inv-void", total: 9500, balanceDue: 0, status: "void" },
+        ],
+      ),
+      { total: 21.26, remaining: 10.63 },
+    );
+  });
+
+  it("includes an issued invoice that has no payment schedule", () => {
+    assert.deepEqual(
+      planTotalsFromSchedules(
+        [refunded],
+        [
+          { id: "inv-1", total: 21.26, balanceDue: 10.63, status: "partially_paid" },
+          { id: "inv-bare", invoiceNumber: "INV-1", displayName: "Scan1 mark issued check", total: 1, balanceDue: 1, status: "sent" },
+        ],
+      ),
+      { total: 22.26, remaining: 11.63 },
+    );
+  });
+
   it("falls back to the installments when the plan has no invoice", () => {
     const { remaining } = planTotalsFromSchedules([{
       ...refunded,

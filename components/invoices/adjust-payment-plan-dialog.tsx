@@ -32,6 +32,7 @@ import {
   parseAdjustAmountInput,
   previewAdjustRemainingPlan,
   remainingAmountGap,
+  remainingDraftsForAdjust,
 } from "@/lib/payments/adjust-remaining-plan";
 import { OBLIGATION_KIND_OPTIONS } from "@/lib/payments/constants";
 import type { PaymentLineItem, PaymentObligationKind } from "@/lib/payments/types";
@@ -45,6 +46,7 @@ type ScheduleLineForAdjust = {
   status: string;
   obligationKind?: PaymentObligationKind | null;
   paidAmount?: number | null;
+  refundedAmount?: number | null;
 };
 
 type DraftRow = AdjustableDraftLine & { key: string };
@@ -110,7 +112,7 @@ function toPreviewSourceLines(
     notes: null,
     sortOrder: index,
     obligationKind: l.obligationKind ?? null,
-    refundedAmount: 0,
+    refundedAmount: l.refundedAmount ?? 0,
     refundedAt: null,
     refundReason: null,
     quickbooksSyncStatus: "not_synced" as const,
@@ -134,6 +136,16 @@ const kindSelectClassName = cn(
 );
 
 /** Always show cents on the live remaining indicator ($0.00 / $906.25 / -$93.75). */
+function collectedLineLabel(line: ScheduleLineForAdjust): string {
+  const collected = Number(line.paidAmount ?? line.amount);
+  const refunded = Number(line.refundedAmount ?? 0);
+  if (refunded > 0.009) {
+    const kept = Math.max(0, Math.round((collected - refunded) * 100) / 100);
+    return `${formatCurrency(kept)} kept after ${formatCurrency(refunded)} refunded`;
+  }
+  return `${formatCurrency(collected)} received`;
+}
+
 function formatRemainingAmount(amount: number): string {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -200,16 +212,9 @@ export function AdjustPaymentPlanDialog({
     seededOpenSession.current = true;
     setStep("edit");
     setSendPreview(null);
-    const unresolved = scheduleLines
-      .filter((l) => l.status === "pending" || l.status === "overdue")
-      .map((l) => ({
-        id: l.id,
-        label: l.label,
-        amount: Number(l.amount) || 0,
-        dueDate: l.dueDate,
-        obligationKind: l.obligationKind ?? null,
-      }));
-    // Opening draft is the stored remaining plan (not a forced equal split).
+    const unresolved = remainingDraftsForAdjust(scheduleLines);
+    // Opening draft keeps unpaid pending amounts and any partial-installment
+    // shortfall, including a refund that reopened money onto its own due date.
     const seed = unresolved.length > 0
       ? unresolved
       : [{
@@ -372,7 +377,7 @@ export function AdjustPaymentPlanDialog({
                 <p className="font-semibold">{formatCurrency(balanceDue)}</p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Remaining amount</p>
+                <p className="text-xs text-muted-foreground">Still to allocate</p>
                 <p
                   className={cn(
                     "font-semibold",
@@ -394,7 +399,7 @@ export function AdjustPaymentPlanDialog({
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Collected (unchanged)</p>
                 {collected.map((l) => (
                   <p key={l.id} className="text-sm text-foreground">
-                    {l.label}: {formatCurrency(Number(l.paidAmount ?? l.amount))} received
+                    {l.label}: {collectedLineLabel(l)}
                     {l.status === "partially_paid" ? (
                       <span className="text-muted-foreground">
                         {" "}· shortfall will move into remaining installments

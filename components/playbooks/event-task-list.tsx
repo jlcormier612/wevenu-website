@@ -47,6 +47,7 @@ import {
   internalNotesLabel,
 } from "@/lib/notes/internal-notes-copy";
 import { applyPreviewKindCopy } from "@/lib/playbooks/apply-preview";
+import { recommendPlanningTemplate } from "@/lib/playbooks/recommend";
 import { PACKAGE_APPROVED_LABEL } from "@/lib/playbooks/package-choice-task";
 import type { DueDateDirection } from "@/lib/playbooks/constants";
 import {
@@ -734,7 +735,7 @@ function TaskRow({
 // workspace that Client Identity Foundation's consented-access model was
 // built to replace (docs/wedding-workspace-architecture.md §5, §15).
 export function PlaybookApplyRow({
-  kind, eventId, clientId, eventDate, eventName, clientName, eventType, templates, application, readiness, onApplied,
+  kind, eventId, clientId, eventDate, eventName, clientName, eventType, templates: availableTemplates, application, readiness, onApplied,
   preselectTemplateId,
   preferOverviewRelease = false,
 }: {
@@ -755,6 +756,10 @@ export function PlaybookApplyRow({
   preferOverviewRelease?: boolean;
 }) {
   const meta = PLAYBOOK_KINDS.find((k) => k.value === kind)!;
+  const matchingIds = new Set(
+    recommendPlanningTemplate(availableTemplates, kind, eventType).choices.map((choice) => choice.id),
+  );
+  const templates = availableTemplates.filter((template) => matchingIds.has(template.id));
   const preferred =
     preselectTemplateId && templates.some((t) => t.id === preselectTemplateId)
       ? preselectTemplateId
@@ -921,7 +926,7 @@ export function PlaybookApplyRow({
   // Confirmed directly: a fresh venue with zero Playbook templates renders
   // both PlaybookApplyRow instances as null, leaving that message the only
   // thing on screen with no way to act on it.
-  if (templates.length === 0) {
+  if (availableTemplates.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border bg-card px-3 py-2">
         <div className="flex items-center gap-2">
@@ -933,6 +938,19 @@ export function PlaybookApplyRow({
             render={<Link href="/library/playbooks" />}>
             Create a Template
           </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (templates.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-border bg-card px-3 py-2">
+        <div className="flex items-center gap-2">
+          <span className="text-sm">{meta.emoji}</span>
+          <p className="text-xs text-muted-foreground flex-1">
+            No {meta.label} checklist matches this event type.
+          </p>
         </div>
       </div>
     );

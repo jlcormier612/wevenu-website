@@ -290,8 +290,58 @@ describe("commercial artifact states", () => {
     const plan = facts.find((row) => row.key === "payment_plan");
     assert.equal(plan?.title, "Payment plan");
     assert.equal(plan?.state, "Not configured");
-    assert.equal(facts.find((row) => row.key === "invoice"), undefined);
-    assert.equal(facts.find((row) => row.key === "deposit"), undefined);
+  });
+
+  it("a voided invoice with payments is not described as an unconfigured plan", () => {
+    const plan = describeCommercialFacts({
+      selection: null,
+      contract: null,
+      paymentLines: [
+        {
+          obligationKind: "deposit",
+          status: "refunded",
+          amount: 2500,
+          paidAmount: 2500,
+          refundedAmount: 2500,
+          invoiceStatus: "void",
+          invoiceTotal: 9700,
+          invoiceBalanceDue: 8950,
+        },
+        {
+          obligationKind: "final",
+          status: "partially_refunded",
+          amount: 9500,
+          paidAmount: 1000,
+          refundedAmount: 250,
+          invoiceStatus: "void",
+          invoiceTotal: 9700,
+          invoiceBalanceDue: 8950,
+        },
+      ],
+    }).find((row) => row.key === "payment_plan");
+    assert.equal(plan?.state, "Invoice voided");
+    assert.match(plan?.detail ?? "", /Amount paid \$750/);
+    assert.match(plan?.detail ?? "", /Refunded \$2,750/);
+    assert.match(plan?.detail ?? "", /Nothing is due/);
+    const deposit = describeCommercialFacts({
+      selection: null,
+      contract: null,
+      paymentLines: [
+        {
+          obligationKind: "deposit",
+          status: "partially_refunded",
+          amount: 2500,
+          paidAmount: 2500,
+          refundedAmount: 300,
+          dueDate: "2026-12-28",
+          invoiceStatus: "void",
+        },
+      ],
+      today: "2026-12-28",
+    }).find((row) => row.key === "deposit");
+    assert.equal(deposit?.state, "Invoice voided");
+    assert.match(deposit?.detail ?? "", /Nothing is due/);
+    assert.doesNotMatch(deposit?.state ?? "", /due today/);
   });
 
   it("after setup lists installments and shows initial payment as a request action", () => {
@@ -330,6 +380,27 @@ describe("commercial artifact states", () => {
     assert.equal(plan?.state, "1 of 1 paid");
     assert.match(plan?.detail ?? "", /Initial payment — Paid/);
     assert.doesNotMatch(plan?.detail ?? "", /due September 28/);
+  });
+
+  it("counts a partially refunded installment that still kept money as paid", () => {
+    const plan = describeCommercialFacts({
+      selection: selection({ invoiceId: "inv-1" }),
+      contract: null,
+      paymentLines: [
+        {
+          obligationKind: "deposit",
+          status: "partially_refunded",
+          amount: 25,
+          paidAmount: 25,
+          refundedAmount: 10,
+          dueDate: "2026-12-28",
+        },
+        { obligationKind: "final", status: "pending", amount: 75, dueDate: "2027-09-18" },
+        { obligationKind: "final", status: "pending", amount: 5, dueDate: "2026-12-29" },
+      ],
+      today: "2026-12-29",
+    }).find((row) => row.key === "payment_plan");
+    assert.equal(plan?.state, "1 of 3 paid");
   });
 
   it("after a successful payment request does not present another request setup", () => {
@@ -489,7 +560,11 @@ describe("workspaces do not render the old Booking Journey", () => {
     const clientPage = readFileSync(resolve("app/(app)/clients/[id]/page.tsx"), "utf8");
     const bookedWorkspace = readFileSync(resolve("app/(app)/clients/[id]/booked-workspace-detail.tsx"), "utf8");
     assert.match(clientPage, /BookingJourneyPanel/);
+    assert.match(clientPage, /allowMarkBooked/);
     assert.match(clientPage, /BookedIdentityGate/);
+    const factsUiForBooked = readFileSync(resolve("components/booking-journey/commercial-facts.tsx"), "utf8");
+    assert.match(factsUiForBooked, /Mark as Booked/);
+    assert.match(factsUiForBooked, /data-testid="mark-client-booked"/);
     assert.match(bookedWorkspace, /buildEventReadiness/);
     assert.doesNotMatch(inbox, /Filter by booking stage/);
     assert.doesNotMatch(inbox, /value="agreement"/);

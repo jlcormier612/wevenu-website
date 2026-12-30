@@ -34,11 +34,12 @@ describe("resolveActiveCommercialSelection wiring", () => {
   it("payment schedule does not overwrite frozen selection totals", () => {
     const src = readFileSync(join(root, "lib/contracts/service.ts"), "utf8");
     assert.match(src, /if \(!packageFromSelection\)/);
-    assert.match(src, /contractTotal = fmt\(detail\.totalAmount\)/);
+    assert.match(src, /contractTotal = fmt\(scheduleTotal\)/);
     // Balance = contracted total − payments received; configured deposit is never treated as paid.
     assert.match(src, /contractDocumentBalanceRemaining/);
     assert.doesNotMatch(src, /remainingAmount\(selection\.totalAmount/);
-    assert.match(src, /paymentsReceived: totals\.paid/);
+    assert.match(src, /computePortalScheduleTotals\(detail\.lineItems\)\.paid/);
+    assert.match(src, /paymentsReceived,/);
   });
 
   it("ensureCommercialCustomer resolves superseded selection ids", () => {

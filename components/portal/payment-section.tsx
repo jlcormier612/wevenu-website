@@ -30,6 +30,7 @@ import {
   portalInvoiceLabel,
 } from "@/lib/portal/payment-obligations";
 import { creditCardChargePreview } from "@/lib/payments/method-fees";
+import { isInstallmentCurrentlyDue, pickNextOpenPaymentLine } from "@/lib/invoices/amount-due-now";
 import { CardPaymentForm } from "@/components/portal/card-payment-form";
 import { createPortal } from "react-dom";
 import { BankVerificationNotice, type PortalBankVerification } from "@/components/portal/bank-verification-notice";
@@ -55,6 +56,8 @@ type PortalPaymentItem = {
   paidAt: string | null;
   paidAmount: number | null;
   refundedAmount?: number | null;
+  methodFeeAmount?: number | null;
+  methodFeeTaxAmount?: number | null;
   paymentMethod: string | null;
   notes: string | null;
   sortOrder: number;
@@ -215,7 +218,7 @@ function StatusPill({ status, dueDate, businessToday, nothingDue = false }: { st
 
 function SummaryBar({
   schedule, invoice, token, paidTotal, onlinePaymentsReady, cardFeePercent, acceptsBankTransfer,
-  autopayOffered, enrollAutopay, onEnrollAutopayChange,
+  autopayOffered, enrollAutopay, onEnrollAutopayChange, businessToday,
 }: {
   schedule: PortalPaymentSchedule;
   invoice: PortalInvoiceRow | null;
@@ -227,6 +230,7 @@ function SummaryBar({
   autopayOffered: boolean;
   enrollAutopay: boolean;
   onEnrollAutopayChange: (next: boolean) => void;
+  businessToday: string | null;
 }) {
   const totals = computeTotals(schedule);
   const planTotal = invoice?.total ?? totals.planTotal;
@@ -234,7 +238,8 @@ function SummaryBar({
   const remaining = invoice?.balanceDue ?? totals.remaining;
   const overpaid = Math.max(0, Math.round((displayPaid - planTotal) * 100) / 100);
   const paidPct = planTotal > 0 ? Math.min(100, Math.round((displayPaid / planTotal) * 100)) : 0;
-  const allPaid = remaining <= 0;
+  const voided = invoice?.status === "void";
+  const allPaid = !voided && remaining <= 0;
   const next = nextUnpaidItem(schedule.lineItems);
   const nextDue = next
     ? Math.min(next.status === "partially_paid" ? Math.max(0, next.amount - (next.paidAmount ?? 0)) : next.amount, remaining)
@@ -255,6 +260,9 @@ function SummaryBar({
               {formatMoney(planTotal, schedule.currency)}
             </p>
             <p className="text-sm text-muted-foreground mt-0.5">Total</p>
+            {voided ? (
+              <p className="text-sm text-heading mt-2">This invoice was voided. Nothing is due.</p>
+            ) : null}
           </div>
           {allPaid && (
             <div className="flex h-12 w-12 items-center justify-center rounded-full text-2xl"
@@ -328,6 +336,7 @@ function SummaryBar({
                   feeTaxRatePercent={invoice?.taxRatePercent ?? null}
                   acceptsBankTransfer={acceptsBankTransfer}
                   enrollAutopay={enrollAutopay}
+                  label={businessToday && !isInstallmentCurrentlyDue(next.dueDate, businessToday) ? "Pay early" : "Pay now"}
                 />
                 <AutopayOptIn
                   offered={autopayOffered}
@@ -346,7 +355,7 @@ function SummaryBar({
 // ── Pay Now ───────────────────────────────────────────────────────────────────
 
 function PayNowButton({
-  token, itemId, paidTotal, installmentAmount, cardFeePercent, feeTaxRatePercent, acceptsBankTransfer, enrollAutopay,
+  token, itemId, paidTotal, installmentAmount, cardFeePercent, feeTaxRatePercent, acceptsBankTransfer, enrollAutopay, label = "Pay now",
 }: {
   token: string;
   itemId: string;
@@ -356,6 +365,7 @@ function PayNowButton({
   feeTaxRatePercent?: number | null;
   acceptsBankTransfer?: boolean;
   enrollAutopay?: boolean;
+  label?: string;
 }) {
   const [loading, setLoading] = React.useState(false);
   const [open, setOpen] = React.useState(false);
@@ -410,7 +420,7 @@ function PayNowButton({
         className="mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
         style={{ background: SAGE }}
       >
-        {loading ? "Loading…" : "Pay now"}
+        {loading ? "Loading…" : label}
       </button>
     );
   }
@@ -425,7 +435,7 @@ function PayNowButton({
           className="mt-1 inline-flex items-center rounded-full px-3 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           style={{ background: SAGE }}
         >
-          Pay now
+          {label}
         </button>
       ) : (
         createPortal(
@@ -526,6 +536,9 @@ function PaymentTimeline({
           const shownStatus = nothingDue ? "pending" : portalLineStatus(item, businessToday);
           const methodLabel = portalPaymentMethodLabel(item.paymentMethod);
           const lineNote = portalLineNote(item, (amount) => formatMoney(amount));
+          const dueNow = Boolean(businessToday) && isInstallmentCurrentlyDue(item.dueDate, businessToday!);
+          const nextOpen = pickNextOpenPaymentLine(items);
+          const earlyPay = Boolean(businessToday) && !dueNow && nextOpen?.id === item.id;
           return (
             <div key={item.id} className="relative">
               {/* Connecting line */}
@@ -587,6 +600,13 @@ function PaymentTimeline({
                       {item.status === "paid" && methodLabel && (
                         <p className="text-xs text-muted-foreground">{methodLabel}</p>
                       )}
+                      {(item.status === "paid" || item.status === "partially_refunded") && Number(item.methodFeeAmount ?? 0) > 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          Card fee {formatMoney(Number(item.methodFeeAmount ?? 0))}
+                          {Number(item.methodFeeTaxAmount ?? 0) > 0 ? ` · fee tax ${formatMoney(Number(item.methodFeeTaxAmount ?? 0))}` : ""}
+                          {` · charged ${formatMoney(Math.max(0, Number(item.paidAmount ?? item.amount) - Number(item.refundedAmount ?? 0)) + Number(item.methodFeeAmount ?? 0) + Number(item.methodFeeTaxAmount ?? 0))}`}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="shrink-0 text-right space-y-1">
                       <p className="text-sm font-semibold text-heading">
@@ -602,7 +622,7 @@ function PaymentTimeline({
                       <StatusPill status={shownStatus} dueDate={item.dueDate} businessToday={businessToday} nothingDue={nothingDue} />
                       {item.bankVerification ? (
                         <p className="text-xs text-muted-foreground">Waiting for bank verification</p>
-                      ) : onlinePaymentsReady && (item.status === "pending" || item.status === "overdue" || item.status === "partially_paid") && item.amount > 0 && (balanceDue == null || balanceDue > 0) && (
+                      ) : onlinePaymentsReady && (item.status === "pending" || item.status === "overdue" || item.status === "partially_paid") && item.amount > 0 && (balanceDue == null || balanceDue > 0) && (dueNow || earlyPay) && (
                         <div>
                           <PayNowButton
                             token={token}
@@ -616,6 +636,7 @@ function PaymentTimeline({
                             feeTaxRatePercent={feeTaxRatePercent}
                             acceptsBankTransfer={acceptsBankTransfer}
                             enrollAutopay={enrollAutopay}
+                            label={earlyPay ? "Pay early" : "Pay now"}
                           />
                         </div>
                       )}
@@ -769,6 +790,10 @@ export function PaymentSection({ token }: { token: string }) {
   const scheduleList = schedules ?? [];
   const allItems = scheduleList.flatMap((row) => row.lineItems);
   const bareInvoices = invoicesWithoutPaymentPlan(invoices, scheduleList);
+  const openInvoiceCount = scheduleList.filter((row) => {
+    const invoice = row.invoiceId ? invoices.find((item) => item.id === row.invoiceId) : null;
+    return invoice?.status !== "void" && invoice?.status !== "draft";
+  }).length + bareInvoices.length;
   const checkoutNotice: CheckoutNoticeKind = resolveCheckoutNotice({
     checkoutReturn,
     lineItems: loading ? null : allItems,
@@ -955,7 +980,7 @@ export function PaymentSection({ token }: { token: string }) {
         <p className="text-sm text-muted-foreground mt-1">
           What you&apos;ve paid, what&apos;s next, and how to pay.
         </p>
-        {(scheduleList.length + bareInvoices.length) > 1 && remaining > 0 && (
+        {openInvoiceCount > 1 && remaining > 0 && (
           <div
             className="mt-3 rounded-xl px-4 py-3 space-y-1"
             style={{ background: "#F7F4F0", border: "1px solid #E8E2D8" }}
@@ -964,7 +989,7 @@ export function PaymentSection({ token }: { token: string }) {
               Combined outstanding: {formatMoney(remaining, currency)}
             </p>
             <p className="text-xs text-muted-foreground">
-              This total adds remaining balances across {scheduleList.length + bareInvoices.length}{" "}
+              This total adds remaining balances across {openInvoiceCount}{" "}
               invoices. Each invoice keeps its own schedule (if any) — an additional-charges invoice does not inherit
               another invoice&apos;s payment plan.
             </p>
@@ -1027,6 +1052,7 @@ export function PaymentSection({ token }: { token: string }) {
               autopayOffered={autopayOffered}
               enrollAutopay={enrollAutopayBySchedule[row.id] === true}
               onEnrollAutopayChange={(next) => setEnrollAutopayBySchedule((prev) => ({ ...prev, [row.id]: next }))}
+              businessToday={businessToday}
             />
             <AutopayControls
               token={token}

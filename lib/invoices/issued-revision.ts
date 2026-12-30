@@ -54,6 +54,11 @@ function isOpenLine(line: RevisionPlanLine): boolean {
 export function planIssuedRevisionAlignment(input: {
   balanceDue: number;
   lines: readonly RevisionPlanLine[];
+  /**
+   * When a refund puts money back on the invoice, that money keeps the
+   * refunded installment's due date. It is not folded into a later installment.
+   */
+  increaseDueDate?: string | null;
 }): RevisionPlanAlignment {
   const balanceDue = Math.max(0, roundMoney(input.balanceDue));
   const closePartialIds: string[] = [];
@@ -82,6 +87,14 @@ export function planIssuedRevisionAlignment(input: {
   }
 
   if (delta > 0) {
+    if (input.increaseDueDate) {
+      const sameDay = open.find((line) => line.dueDate === input.increaseDueDate);
+      if (sameDay) {
+        amountUpdates.push({ id: sameDay.id, amount: roundMoney(sameDay.amount + delta) });
+        return { closePartialIds, amountUpdates, addAmount: null };
+      }
+      return { closePartialIds, amountUpdates, addAmount: delta };
+    }
     const last = open[open.length - 1]!;
     amountUpdates.push({ id: last.id, amount: roundMoney(last.amount + delta) });
     return { closePartialIds, amountUpdates, addAmount: null };
@@ -115,6 +128,12 @@ export function remainingBalanceDueDate(
   return lines
     .filter((line) => line.status === "refunded" || line.status === "partially_refunded")
     .reduce((latest, line) => (line.dueDate && line.dueDate > latest ? line.dueDate : latest), today);
+}
+
+/** Due date for money a refund just put back on the invoice. A past date becomes today. */
+export function refundReopenedDueDate(dueDate: string | null | undefined, today: string): string {
+  if (!dueDate) return today;
+  return dueDate < today ? today : dueDate;
 }
 
 export type OverpaymentActivity = {

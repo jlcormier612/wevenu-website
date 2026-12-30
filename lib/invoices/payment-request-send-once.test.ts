@@ -28,7 +28,7 @@ describe("invoice and payment plan send-once (persisted)", () => {
     assert.match(outbound, /contains\("channel_metadata"/);
     assert.match(outbound, /sourceType: PAYMENT_REQUEST_SOURCE_TYPE/);
     assert.match(outbound, /sourceId: opts\.invoiceId/);
-    assert.match(outbound, /status", "accepted"/);
+    assert.match(outbound, /accepted", "delivered", "opened", "clicked", "replied"/);
     assert.doesNotMatch(
       outbound.slice(outbound.indexOf("hasSuccessfulPaymentRequestSend")),
       /invoice\.status === ["']sent["']/,

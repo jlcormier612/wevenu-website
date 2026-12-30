@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { InvoiceStatusBadge } from "@/components/invoices/invoice-status-badge";
 import type { Invoice } from "@/lib/invoices/types";
+import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 
 /**
  * Financial boundary: Invoice owns what they owe.
@@ -49,7 +50,7 @@ export function EventOrderInvoiceLink({
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">Amount due lives on</span>
           <Link href={`/invoices/${linked.id}`} className="font-medium text-primary hover:underline">
-            {linked.displayName?.trim() || "Invoice"} {linked.invoiceNumber}
+            {invoiceHumanLabel({ displayName: linked.displayName, invoiceNumber: linked.invoiceNumber })} {linked.invoiceNumber}
           </Link>
           <InvoiceStatusBadge status={linked.status} />
           <Button

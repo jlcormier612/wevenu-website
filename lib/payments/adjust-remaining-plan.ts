@@ -240,3 +240,42 @@ export function draftLinesFromUnresolved(lines: PaymentLineItem[]): AdjustableDr
       obligationKind: l.obligationKind ?? null,
     }));
 }
+
+/**
+ * Remaining rows the adjust dialog can edit.
+ * A partially paid installment keeps its receipt, and the unpaid shortfall
+ * stays on the remaining plan with that installment's due date.
+ */
+export function remainingDraftsForAdjust(
+  lines: Array<{
+    id?: string;
+    label: string;
+    amount: number;
+    dueDate: string | null;
+    status: string;
+    paidAmount?: number | null;
+    obligationKind?: PaymentObligationKind | null;
+  }>,
+): AdjustableDraftLine[] {
+  const pending = lines
+    .filter((line) => isUnresolvedInstallmentStatus(line.status))
+    .map((line) => ({
+      id: line.id,
+      label: line.label,
+      amount: roundMoney(Number(line.amount) || 0),
+      dueDate: line.dueDate,
+      obligationKind: line.obligationKind ?? null,
+    }));
+  const shortfalls = lines
+    .filter((line) => line.status === "partially_paid")
+    .map((line) => ({
+      label: line.label,
+      amount: roundMoney(Math.max(0, Number(line.amount) - Number(line.paidAmount ?? 0))),
+      dueDate: line.dueDate,
+      obligationKind: line.obligationKind ?? null,
+    }))
+    .filter((line) => line.amount > MONEY_EPS);
+  return [...pending, ...shortfalls].sort((a, b) =>
+    String(a.dueDate ?? "9999-99-99").localeCompare(String(b.dueDate ?? "9999-99-99")),
+  );
+}

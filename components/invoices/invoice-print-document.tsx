@@ -22,6 +22,7 @@ import {
   paymentInstructionsForCheckoutState,
   venueOnlinePaymentsReady,
 } from "@/lib/invoices/online-payment-instructions";
+import { portalLineKept } from "@/lib/portal/payment-line-display";
 
 export type InvoicePrintMilestone = {
   label: string;
@@ -34,6 +35,8 @@ export type InvoicePrintScheduleLine = {
   dueDate: string | null;
   status: string;
   obligationKind?: PaymentObligationKind | null;
+  paidAmount?: number | null;
+  refundedAmount?: number | null;
 };
 
 export function InvoicePrintDocument({
@@ -86,8 +89,9 @@ export function InvoicePrintDocument({
   const paidToDate = paidToDateOverride != null
     ? paidToDateOverride
     : Math.max(0, invoice.total - invoice.balanceDue);
+  const invoiceVoided = invoice.status === "void";
   const dueNowAmount =
-    amountDueNow?.kind === "next_installment" ? amountDueNow.amount : null;
+    !invoiceVoided && amountDueNow?.kind === "next_installment" ? amountDueNow.amount : null;
   const showDueNowHero = dueNowAmount != null && dueNowAmount > 0;
   const venueDisplayName = snap?.businessName ?? snap?.name ?? venue.businessName ?? venue.name;
   const logoUrl = snap?.logoUrl ?? venue.logoUrl;
@@ -175,7 +179,14 @@ export function InvoicePrintDocument({
           )}
         </div>
       )}
-      {!showDueNowHero && amountDueNow?.kind === "scheduled_future" && (
+      {invoiceVoided && (
+        <div className="border-b border-gray-200 px-12 py-6" style={{ background: neutralColor }}>
+          <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: mutedOnNeutral }}>Amount Due Now</p>
+          <p className="text-3xl font-bold" style={{ color: accentOnNeutral }} data-testid="invoice-print-financial-hero-amount">Nothing due</p>
+          <p className="text-sm mt-1" style={{ color: mutedOnNeutral }}>This invoice was voided. Nothing is due.</p>
+        </div>
+      )}
+      {!invoiceVoided && !showDueNowHero && amountDueNow?.kind === "scheduled_future" && (
         <div className="border-b border-gray-200 px-12 py-6" style={{ background: neutralColor }}>
           <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: mutedOnNeutral }}>Next payment</p>
           <p className="text-3xl font-bold" style={{ color: accentOnNeutral }} data-testid="invoice-print-financial-hero-amount">{formatCurrency(amountDueNow.amount)}</p>
@@ -187,7 +198,7 @@ export function InvoicePrintDocument({
           </p>
         </div>
       )}
-      {!showDueNowHero && amountDueNow?.kind !== "scheduled_future" && invoice.balanceDue > 0 && (
+      {!invoiceVoided && !showDueNowHero && amountDueNow?.kind !== "scheduled_future" && invoice.balanceDue > 0 && (
         <div className="border-b border-gray-200 px-12 py-6" style={{ background: neutralColor }}>
           <p className="text-xs font-semibold uppercase tracking-wide mb-1" style={{ color: mutedOnNeutral }}>Balance Remaining</p>
           <p className="text-3xl font-bold" style={{ color: accentOnNeutral }} data-testid="invoice-print-financial-hero-amount">{formatCurrency(invoice.balanceDue)}</p>
@@ -251,7 +262,7 @@ export function InvoicePrintDocument({
                 <td className="py-2.5 text-gray-900">{item.description}</td>
                 <td className="py-2.5 text-center text-xs text-gray-500">{lineItemTypeLabel(item.type)}</td>
                 <td className="py-2.5 text-right text-gray-700">{item.quantity}</td>
-                <td className="py-2.5 text-right text-gray-700">{formatCurrency(item.unitPrice)}</td>
+                <td className="py-2.5 text-right text-gray-700">{item.type === "discount" || item.type === "deposit" ? `−${formatCurrency(item.unitPrice)}` : formatCurrency(item.unitPrice)}</td>
                 <td className={`py-2.5 text-right font-medium ${item.type === "discount" || item.type === "deposit" ? "text-green-700" : "text-gray-900"}`}>
                   {item.type === "discount" || item.type === "deposit" ? `−${formatCurrency(item.amount)}` : formatCurrency(item.amount)}
                 </td>
@@ -301,7 +312,7 @@ export function InvoicePrintDocument({
             )}
             <div className="flex justify-between text-gray-700">
               <span>Balance Remaining</span>
-              <span>{formatCurrency(invoice.balanceDue)}</span>
+              <span>{invoiceVoided ? "Voided" : formatCurrency(invoice.balanceDue)}</span>
             </div>
             {paidToDate - invoice.total > 0.009 && (
               <div className="flex justify-between text-gray-700" data-testid="invoice-print-overpaid">
@@ -316,10 +327,14 @@ export function InvoicePrintDocument({
             >
               <span>{dueNowAmount != null ? "Amount Due Now" : amountDueNow?.kind === "scheduled_future" ? "Amount Due Now" : invoice.balanceDue > 0 ? "Outstanding" : "Amount Due Now"}</span>
               <span>
-                {dueNowAmount != null && dueNowAmount > 0
+                {invoiceVoided
+                  ? "Nothing due"
+                  : dueNowAmount != null && dueNowAmount > 0
                   ? formatCurrency(dueNowAmount)
                   : amountDueNow?.kind === "scheduled_future"
                     ? "None due now"
+                    : amountDueNow?.kind === "no_amount" || (invoice.total <= 0 && (paidToDateOverride ?? 0) <= 0 && invoice.balanceDue <= 0)
+                    ? "No amount yet"
                     : invoice.balanceDue <= 0
                     ? "Paid in Full"
                     : formatCurrency(invoice.balanceDue)}
@@ -338,7 +353,7 @@ export function InvoicePrintDocument({
           <p className="text-sm text-gray-600 mb-4">
             Total commitment {formatCurrency(invoice.total)}
             {paidToDate > 0 ? ` · Paid to date ${formatCurrency(paidToDate)}` : ""}
-            {invoice.balanceDue > 0 ? ` · Balance remaining ${formatCurrency(invoice.balanceDue)}` : ""}
+            {invoiceVoided ? " · Nothing is due" : invoice.balanceDue > 0 ? ` · Balance remaining ${formatCurrency(invoice.balanceDue)}` : ""}
           </p>
           <table className="w-full text-sm border-collapse">
             <thead>
@@ -350,7 +365,11 @@ export function InvoicePrintDocument({
               </tr>
             </thead>
             <tbody>
-              {scheduleLines.map((line, i) => (
+              {scheduleLines.map((line, i) => {
+                const refunded = line.status === "refunded" || line.status === "partially_refunded";
+                const kept = portalLineKept(line);
+                const unpaidVoid = invoiceVoided && line.status !== "paid" && !refunded;
+                return (
                 <tr key={`${line.label}-${i}-${line.dueDate ?? ""}`} className="border-b border-gray-100">
                   <td className="py-2.5 text-gray-900">{line.label}</td>
                   <td className="py-2.5 text-gray-700">
@@ -362,10 +381,37 @@ export function InvoicePrintDocument({
                         })
                       : "—"}
                   </td>
-                  <td className="py-2.5 text-gray-600 capitalize">{line.status.replace(/_/g, " ")}</td>
-                  <td className="py-2.5 text-right font-medium text-gray-900">{formatCurrency(line.amount)}</td>
+                  <td className="py-2.5 text-gray-600 capitalize">
+                    {unpaidVoid
+                      ? "Nothing due"
+                      : line.status === "partially_refunded"
+                        ? "Partially refunded"
+                        : line.status.replace(/_/g, " ")}
+                    {line.status === "partially_paid" && Number(line.paidAmount ?? 0) > 0 ? (
+                      <span className="block text-xs normal-case text-gray-500">
+                        {formatCurrency(Number(line.paidAmount))} already received
+                      </span>
+                    ) : null}
+                    {line.status === "partially_refunded" ? (
+                      <span className="block text-xs normal-case text-gray-500">
+                        {formatCurrency(Number(line.refundedAmount ?? 0))} refunded
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="py-2.5 text-right font-medium text-gray-900">{
+                    unpaidVoid
+                      ? "—"
+                      : kept != null
+                        ? `${formatCurrency(kept)} kept`
+                        : formatCurrency(
+                          line.status === "partially_paid"
+                            ? Math.max(0, Math.round((Number(line.amount) - Number(line.paidAmount ?? 0)) * 100) / 100)
+                            : line.amount,
+                        )
+                  }</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
           {resolvedPaymentInstructions && (

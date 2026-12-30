@@ -35,6 +35,15 @@ import { BankVerificationNotice, type PortalBankVerification } from "@/component
 import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import type { PortalContext } from "@/lib/portal/types";
 
+function portalListInvoiceTitle(
+  invoice: { displayName?: string | null; invoiceNumber?: string | null } | undefined,
+  scheduleTitle?: string | null,
+): string {
+  const name = invoice?.displayName?.trim();
+  if (name && name !== "Invoice") return name;
+  return invoice?.invoiceNumber || scheduleTitle || "Invoice";
+}
+
 type ScheduleLine = {
   id: string;
   label: string | null;
@@ -46,6 +55,10 @@ type ScheduleLine = {
   refundedAmount?: number | null;
   dueDate?: string | null;
   sortOrder?: number;
+  paymentMethod?: string | null;
+  methodFeeAmount?: number | null;
+  methodFeeTaxAmount?: number | null;
+  methodFeeKind?: string | null;
   bankVerification?: PortalBankVerification | null;
 };
 
@@ -242,14 +255,27 @@ export function PaymentAccessShell({
     data && requestedInvoiceId && !schedule && !data.invoices?.some((i) => i.id === requestedInvoiceId),
   );
 
-  // Bound email link → that obligation only (if still open and not already debiting).
+  // Bound link → that obligation only when it is actually due (if still open and not already debiting).
+  // A future installment stays scheduled. The invoice list link must not turn it into "due now".
   // Unbound → amount-due-now (venue business day), never a future installment.
   let payableLine: ScheduleLine | null = null;
   // A typed-in bank account still waiting for its test deposits: no second way to pay that installment.
   const verifyingLine = boundLine
     ? (boundLine.bankVerification ? boundLine : null)
     : lines.find((l) => l.bankVerification) ?? null;
-  if (boundLine && !isClosed(boundLine.status) && boundLine.status !== "processing" && !boundLine.bankVerification && Number(boundLine.amount) > 0) {
+  const boundCurrentlyDue = Boolean(
+    boundLine
+    && data?.businessToday
+    && isInstallmentCurrentlyDue(boundLine.dueDate ?? null, data.businessToday),
+  );
+  if (
+    boundLine
+    && boundCurrentlyDue
+    && !isClosed(boundLine.status)
+    && boundLine.status !== "processing"
+    && !boundLine.bankVerification
+    && Number(boundLine.amount) > 0
+  ) {
     payableLine = boundLine;
   } else if (!requestedItemId && data?.businessToday) {
     // A bank payment in flight must not hide another installment that is due.
@@ -266,6 +292,24 @@ export function PaymentAccessShell({
     }
   }
 
+  const earlyPayLine = !payableLine && !requestedItemId && data?.businessToday
+    ? (() => {
+        const collectibleLines = linesNotInFlight(mappedLines)
+          .filter((line) => !lines.find((l) => l.id === line.id)?.bankVerification);
+        const open = pickNextOpenPaymentLine(collectibleLines);
+        if (!open || isInstallmentCurrentlyDue(open.dueDate ?? null, data.businessToday)) return null;
+        return lines.find((l) => l.id === open.id) ?? null;
+      })()
+    : null;
+  const earlyPayAmount = earlyPayLine
+    ? Math.min(
+        earlyPayLine.status === "partially_paid"
+          ? Math.max(0, Number(earlyPayLine.amount) - Number(earlyPayLine.paidAmount ?? 0))
+          : Number(earlyPayLine.amount),
+        Math.max(0, balanceDue),
+      )
+    : 0;
+
   const boundAlreadyPaid = Boolean(boundLine && isClosed(boundLine.status));
   // Checkout can return success before the bank debit starts (microdeposit
   // verification) or while the webhook is still in flight. Ledger amounts stay
@@ -274,6 +318,8 @@ export function PaymentAccessShell({
     checkoutNotice === "processing" ||
     boundLine?.status === "processing" ||
     (!requestedItemId && lines.some((line) => line.status === "processing"));
+  const invoiceVoided = invoice?.status === "void";
+  if (invoiceVoided) payableLine = null;
   const payableAmount = payableLine
     ? Math.min(
         payableLine.status === "partially_paid"
@@ -282,7 +328,7 @@ export function PaymentAccessShell({
         Math.max(0, balanceDue),
       )
     : 0;
-  const displayRemaining = balanceDue;
+  const displayRemaining = invoiceVoided ? 0 : balanceDue;
   const invoiceLabel = invoiceHumanLabel({
     displayName: invoice?.displayName ?? schedule?.title,
     invoiceNumber: invoice?.invoiceNumber ?? "Invoice",
@@ -307,6 +353,29 @@ export function PaymentAccessShell({
     data?.feeTaxable === true ? invoice?.taxRatePercent ?? null : null,
   );
 
+  async function payEarly(itemId: string) {
+    if (!onlinePaymentsReady) return;
+    setPaying(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/portal/checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token, itemId, enrollAutopay, cardChoice: "debit_or_prepaid" }),
+      });
+      const json = (await res.json()) as { checkoutUrl?: string; error?: string };
+      if (!res.ok || !json.checkoutUrl) {
+        setError(json.error ?? "Could not start checkout.");
+        setPaying(false);
+        return;
+      }
+      window.location.href = json.checkoutUrl;
+    } catch {
+      setError("Could not start checkout.");
+      setPaying(false);
+    }
+  }
+
   async function payNow(choice: "debit_or_prepaid" | "bank_transfer") {
     if (!payableLine || !onlinePaymentsReady || !(payableAmount > 0)) return;
     setPaying(true);
@@ -330,10 +399,14 @@ export function PaymentAccessShell({
     }
   }
 
+  const invoiceSettled = displayRemaining <= 0.009;
   const confirmed =
-    boundAlreadyPaid ||
-    checkoutNotice === "confirmed" ||
-    (payableLine == null && paidTotal > 0 && !requestedItemId && checkoutReturn !== "success");
+    !invoiceVoided && (
+      boundAlreadyPaid ||
+      checkoutNotice === "confirmed" ||
+      (payableLine == null && paidTotal > 0 && invoiceSettled && !requestedItemId && checkoutReturn !== "success")
+    );
+  const nothingDueNow = !invoiceVoided && !confirmed && payableLine == null && paidTotal > 0 && !invoiceSettled;
 
   return (
     <div className="min-h-screen bg-[#F7F5F1] text-foreground">
@@ -384,7 +457,7 @@ export function PaymentAccessShell({
           </div>
         ) : showInvoiceList ? (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">Choose the invoice you want to pay.</p>
+            <p className="text-sm text-muted-foreground">Choose an invoice to open.</p>
             {schedules.map((row) => {
               const rowInvoice = data?.invoices?.find((item) => item.id === row.invoiceId);
               const rowPaid = row.lineItems.reduce((sum, line) => {
@@ -408,25 +481,40 @@ export function PaymentAccessShell({
                 && isInstallmentCurrentlyDue(dueWhileProcessing.dueDate, data.businessToday)
                 ? dueWhileProcessing
                 : next;
+              const openIsDue = Boolean(
+                open
+                && data?.businessToday
+                && isInstallmentCurrentlyDue(open.dueDate ?? null, data.businessToday),
+              );
+              const invoiceHref = `/p/${token}?invoice=${encodeURIComponent(row.invoiceId ?? "")}${
+                openIsDue && open ? `&item=${encodeURIComponent(open.id)}` : ""
+              }`;
               return (
                 <div key={row.id} className="rounded-2xl border border-border bg-white p-5 shadow-sm">
                   <p className="text-sm font-semibold text-heading">
-                    {rowInvoice?.displayName || rowInvoice?.invoiceNumber || row.title || "Invoice"}
+                    {portalListInvoiceTitle(rowInvoice, row.title)}
                   </p>
+                  {rowInvoice?.invoiceNumber && portalListInvoiceTitle(rowInvoice, row.title) !== rowInvoice.invoiceNumber ? (
+                    <p className="mt-1 text-xs text-muted-foreground">{rowInvoice.invoiceNumber}</p>
+                  ) : null}
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Balance {formatCurrency(rowInvoice?.balanceDue ?? 0)}
+                    {rowInvoice?.status === "void"
+                      ? "This invoice was voided. Nothing is due."
+                      : `Balance ${formatCurrency(rowInvoice?.balanceDue ?? 0)}`}
                   </p>
                   {rowOverpaid > 0 ? (
                     <p className="mt-1 text-sm font-medium text-heading">
                       Overpaid {formatCurrency(rowOverpaid)}
                     </p>
                   ) : null}
-                  {open ? (
+                  {rowInvoice?.status === "void" ? (
+                    <p className="mt-2 text-sm text-muted-foreground">Nothing is due on this invoice.</p>
+                  ) : open ? (
                     <a
                       className="mt-3 inline-flex text-sm font-medium underline"
-                      href={`/p/${token}?invoice=${encodeURIComponent(row.invoiceId ?? "")}&item=${encodeURIComponent(open.id)}`}
+                      href={invoiceHref}
                     >
-                      View and pay
+                      {onlinePaymentsReady && openIsDue ? "View and pay" : "View invoice"}
                     </a>
                   ) : rowOverpaid > 0 ? (
                     <p className="mt-2 text-sm text-muted-foreground">This invoice is overpaid. Nothing more is due.</p>
@@ -464,6 +552,29 @@ export function PaymentAccessShell({
                   {eventDateLabel}
                 </p>
               ) : null}
+
+              {invoiceVoided ? (
+                <p className="mt-4 text-sm font-medium text-heading" data-testid="portal-invoice-voided">
+                  This invoice was voided. Nothing is due.
+                </p>
+              ) : null}
+              {invoiceVoided ? lines.filter((line) => (line.status === "paid" || line.status === "partially_refunded") && line.paidAt).map((line) => {
+                const kept = Math.max(0, Number(line.paidAmount ?? line.amount) - Number(line.refundedAmount ?? 0));
+                const fee = Number(line.methodFeeAmount ?? 0);
+                const feeTax = Number(line.methodFeeTaxAmount ?? 0);
+                if (!(kept > 0.009)) return null;
+                return (
+                  <div key={`void-receipt-${line.id}`} className="mt-3 rounded-xl bg-muted/40 p-3 text-sm">
+                    <p className="font-medium text-heading">Receipt · {line.label || "Payment"}</p>
+                    <p className="text-muted-foreground">
+                      {formatCurrency(kept)} received
+                      {fee > 0 ? ` · card fee ${formatCurrency(fee)}` : ""}
+                      {feeTax > 0 ? ` · fee tax ${formatCurrency(feeTax)}` : ""}
+                      {fee > 0 ? ` · charged ${formatCurrency(kept + fee + feeTax)}` : ""}
+                    </p>
+                  </div>
+                );
+              }) : null}
 
               <div className="mt-6 grid gap-3 sm:grid-cols-3">
                 <div className="rounded-xl bg-muted/40 p-3">
@@ -549,6 +660,22 @@ export function PaymentAccessShell({
                     ? `Thank you — ${formatCurrency(Number(boundLine!.amount) + Number(remainingBalanceLine(boundLine!, lines.filter((line) => isClosed(line.status)))?.amount ?? 0))} for ${boundLine!.label || "this payment"} has already been received.`
                     : "Thank you — your payment has been received."}
                 </p>
+                {lines.filter((line) => (line.status === "paid" || line.status === "partially_refunded") && line.paidAt).map((line) => {
+                  const kept = Math.max(0, Number(line.paidAmount ?? line.amount) - Number(line.refundedAmount ?? 0));
+                  const fee = Number(line.methodFeeAmount ?? 0);
+                  const feeTax = Number(line.methodFeeTaxAmount ?? 0);
+                  return (
+                    <div key={`receipt-${line.id}`} className="rounded-xl bg-muted/40 p-3 text-sm">
+                      <p className="font-medium text-heading">Receipt · {line.label || "Payment"}</p>
+                      <p className="text-muted-foreground">
+                        {formatCurrency(kept)} received
+                        {fee > 0 ? ` · card fee ${formatCurrency(fee)}` : ""}
+                        {feeTax > 0 ? ` · fee tax ${formatCurrency(feeTax)}` : ""}
+                        {fee > 0 ? ` · charged ${formatCurrency(kept + fee + feeTax)}` : ""}
+                      </p>
+                    </div>
+                  );
+                })}
                 <div className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">
                   <p className="font-medium text-heading">What&apos;s next?</p>
                   <p className="mt-1">
@@ -559,6 +686,51 @@ export function PaymentAccessShell({
                         : "Your venue is completing your booking setup. You'll receive an invitation when your client workspace is ready."}
                   </p>
                 </div>
+              </div>
+            ) : nothingDueNow ? (
+              <div className="space-y-3 rounded-2xl border border-border bg-white p-6 shadow-sm">
+                <p className="text-sm font-semibold text-heading">Nothing is due right now</p>
+                <p className="text-sm text-muted-foreground">
+                  {formatCurrency(paidTotal)} has been received. {formatCurrency(displayRemaining)} remains on the payment plan.
+                </p>
+                {lines.filter((line) => (line.status === "paid" || line.status === "partially_refunded") && line.paidAt).map((line) => {
+                  const kept = Math.max(0, Number(line.paidAmount ?? line.amount) - Number(line.refundedAmount ?? 0));
+                  const fee = Number(line.methodFeeAmount ?? 0);
+                  const feeTax = Number(line.methodFeeTaxAmount ?? 0);
+                  return (
+                    <div key={line.id} className="rounded-xl bg-muted/40 p-3 text-sm">
+                      <p className="font-medium text-heading">Receipt · {line.label || "Payment"}</p>
+                      <p className="text-muted-foreground">
+                        {formatCurrency(kept)} received
+                        {fee > 0 ? ` · card fee ${formatCurrency(fee)}` : ""}
+                        {feeTax > 0 ? ` · fee tax ${formatCurrency(feeTax)}` : ""}
+                        {fee > 0 ? ` · charged ${formatCurrency(kept + fee + feeTax)}` : ""}
+                      </p>
+                    </div>
+                  );
+                })}
+                {earlyPayLine && earlyPayAmount > 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">
+                      {earlyPayLine.label || "Next payment"} is due {earlyPayLine.dueDate ? formatDue(earlyPayLine.dueDate) : "later"}. You can pay it early.
+                    </p>
+                    {onlinePaymentsReady ? (
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          void payEarly(earlyPayLine.id);
+                        }}
+                        disabled={paying}
+                      >
+                        Pay {formatCurrency(earlyPayAmount)} early
+                      </Button>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        Contact your venue to pay this remaining balance before the due date.
+                      </p>
+                    )}
+                  </div>
+                ) : null}
               </div>
             ) : payableLine ? (
               <div className="space-y-4 rounded-2xl border border-border bg-white p-6 shadow-sm">
@@ -681,7 +853,7 @@ export function PaymentAccessShell({
               </div>
             ) : null}
 
-            {scheduleId ? (
+            {scheduleId && !invoiceVoided ? (
               <AutopayControls
                 token={token}
                 scheduleId={scheduleId}
@@ -717,21 +889,33 @@ export function PaymentAccessShell({
                             {l.status === "refunded" ? " — Refunded"
                               : l.status === "partially_refunded" ? ` — ${formatCurrency(Number(l.refundedAmount ?? 0))} refunded`
                               : showPaid ? " — Paid"
+                              : invoiceVoided && !showPaid ? " — Nothing due"
                               : isNothingDueLine(l) ? " — Nothing due" : ""}
                           </p>
                           <p className="text-muted-foreground">Due {formatDue(l.dueDate)}</p>
                           {lineNote ? <p className="text-muted-foreground">{lineNote}</p> : null}
+                          {showPaid && Number(l.methodFeeAmount ?? 0) > 0 ? (
+                            <p className="text-muted-foreground">
+                              Card fee {formatCurrency(Number(l.methodFeeAmount ?? 0))}
+                              {Number(l.methodFeeTaxAmount ?? 0) > 0 ? ` · fee tax ${formatCurrency(Number(l.methodFeeTaxAmount ?? 0))}` : ""}
+                              {` · charged ${formatCurrency(Math.max(0, Number(l.paidAmount ?? l.amount) - Number(l.refundedAmount ?? 0)) + Number(l.methodFeeAmount ?? 0) + Number(l.methodFeeTaxAmount ?? 0))}`}
+                            </p>
+                          ) : null}
                         </div>
-                        <p className="font-medium text-heading">{formatCurrency(
-                          !isClosed(l.status) && !refunded && balanceDue != null
-                            ? Math.min(
-                                l.status === "partially_paid"
-                                  ? Math.max(0, Number(l.amount) - Number(l.paidAmount ?? 0))
-                                  : Number(l.amount),
-                                Math.max(0, balanceDue),
-                              )
-                            : portalLineKept(l) ?? l.amount,
-                        )}{refunded ? " kept" : ""}</p>
+                        <p className="font-medium text-heading">{
+                          invoiceVoided && !isClosed(l.status) && !refunded
+                            ? "—"
+                            : `${formatCurrency(
+                                !isClosed(l.status) && !refunded && balanceDue != null
+                                  ? Math.min(
+                                      l.status === "partially_paid"
+                                        ? Math.max(0, Number(l.amount) - Number(l.paidAmount ?? 0))
+                                        : Number(l.amount),
+                                      Math.max(0, balanceDue),
+                                    )
+                                  : portalLineKept(l) ?? l.amount,
+                              )}${refunded ? " kept" : ""}`
+                        }</p>
                       </div>
                     );
                   })}

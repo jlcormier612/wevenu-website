@@ -34,6 +34,7 @@ export type PaymentSchedule = {
   invoiceStatus?: string | null;
   invoiceTotal?: number | null;
   invoiceBalanceDue?: number | null;
+  invoiceNumber?: string | null;
   title: string;
   totalAmount: number;
   currency: string;

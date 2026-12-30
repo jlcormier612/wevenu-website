@@ -20,6 +20,7 @@ import {
   type VenueAcceptedPaymentMethod,
 } from "@/lib/booking-journey/venue-prefs";
 import { closeSettledPlanLines, selectCanonicalPaymentSchedules, type PortalPaymentScheduleLike } from "@/lib/portal/payment-schedules";
+import { refundAwareInstallmentStatus } from "@/lib/payments/constants";
 import { venueToday } from "@/lib/venue/timezone";
 import { paymentInstructionsForCheckoutState } from "@/lib/invoices/online-payment-instructions";
 import { loadInvoicePercentTaxRate } from "@/lib/payments/fee-tax";
@@ -77,6 +78,17 @@ export async function GET(request: Request) {
       .maybeSingle<{ venue_id: string; client_id: string }>();
     if (session?.venue_id) {
       sessionVenueId = session.venue_id;
+      if (session.client_id) {
+        const { loadVoidedPortalPayments } = await import("@/lib/portal/voided-invoice-payments");
+        const voided = await loadVoidedPortalPayments(admin as never, session.venue_id, session.client_id);
+        const seenInvoices = new Set(invoices.map((row) => row.id));
+        invoices = [...invoices, ...voided.invoices.filter((row) => !seenInvoices.has(row.id))];
+        const seenSchedules = new Set((payload.schedules ?? []).map((row) => row.id));
+        payload.schedules = [
+          ...(payload.schedules ?? []),
+          ...(voided.schedules.filter((row) => !seenSchedules.has(row.id)) as PortalPaymentScheduleLike[]),
+        ];
+      }
       const { data: venue } = await admin
         .from("venues")
         .select(
@@ -198,6 +210,36 @@ export async function GET(request: Request) {
         amendsInvoiceId: byId.get(row.id) ?? row.amendsInvoiceId ?? null,
       }));
     }
+    if (sessionVenueId) {
+      const lineIds = (payload.schedules ?? []).flatMap((row) => (row.lineItems ?? []).map((line) => line.id));
+      if (lineIds.length > 0) {
+        const { data: feeRows } = await admin
+          .from("payment_line_items")
+          .select("id, method_fee_amount, method_fee_tax_amount, method_fee_kind")
+          .eq("venue_id", sessionVenueId)
+          .in("id", lineIds);
+        const fees = new Map(
+          ((feeRows ?? []) as Array<{
+            id: string;
+            method_fee_amount: number | null;
+            method_fee_tax_amount: number | null;
+            method_fee_kind: string | null;
+          }>).map((row) => [row.id, row]),
+        );
+        payload.schedules = (payload.schedules ?? []).map((row) => ({
+          ...row,
+          lineItems: (row.lineItems ?? []).map((line) => {
+            const fee = fees.get(line.id);
+            return {
+              ...line,
+              methodFeeAmount: Number(fee?.method_fee_amount ?? 0),
+              methodFeeTaxAmount: Number(fee?.method_fee_tax_amount ?? 0),
+              methodFeeKind: fee?.method_fee_kind ?? null,
+            };
+          }),
+        }));
+      }
+    }
     if (feeTaxable && invoices.length > 0 && sessionVenueId) {
       const venueIdForTax = sessionVenueId;
       invoices = await Promise.all(invoices.map(async (row) => ({
@@ -216,6 +258,12 @@ export async function GET(request: Request) {
       ...row,
       lineItems: (row.lineItems ?? []).map((line) => ({
         ...line,
+        status: refundAwareInstallmentStatus({
+          status: line.status,
+          amount: line.amount,
+          paidAmount: line.paidAmount ?? null,
+          refundedAmount: line.refundedAmount ?? null,
+        }),
         bankVerification: bankVerifications.get(line.id) ?? null,
       })),
     })),

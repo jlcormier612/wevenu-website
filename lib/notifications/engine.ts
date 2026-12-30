@@ -202,8 +202,8 @@ export async function processReminders(
         // Get portal token for couple links (task reminders only)
         let portalToken: string | undefined;
         if (!isTourReminder && role === "couple" && event?.client_id) {
-          const { data: session } = await supabase.from("client_portal_sessions").select("access_token").eq("client_id", event.client_id).eq("venue_id", reminder.venue_id).maybeSingle<{ access_token: string }>();
-          portalToken = session?.access_token;
+          const { data: sessions } = await supabase.from("client_portal_sessions").select("access_token, access_level").eq("client_id", event.client_id).eq("venue_id", reminder.venue_id).eq("access_level", "couple").order("created_at", { ascending: false }).limit(1);
+          portalToken = sessions?.[0]?.access_token;
         }
 
         const { VENUE_EMAIL_BRAND_SELECT } = await import("@/lib/email/venue-brand");

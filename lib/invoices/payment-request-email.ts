@@ -52,21 +52,25 @@ export function buildPaymentRequestEmail(input: PaymentRequestEmailInput): Payme
         || (input.dueNow.obligationKind === "deposit" ? "Deposit" : "Amount due now")
       : input.dueNow.kind === "paid_in_full"
         ? "Paid in full"
-        : "Balance remaining";
+        : input.dueNow.kind === "no_amount"
+          ? "No amount yet"
+          : "Balance remaining";
 
   const amountDueValue =
     input.dueNow.kind === "next_installment"
       ? formatCurrency(input.dueNow.amount)
-      : input.dueNow.kind === "paid_in_full"
+      : input.dueNow.kind === "paid_in_full" || input.dueNow.kind === "no_amount"
         ? formatCurrency(0)
         : formatCurrency(input.balanceDue);
 
   const remainingLine =
     input.dueNow.kind === "next_installment"
       ? `Remaining after this payment: ${formatCurrency(input.remainingAfter)}`
-      : input.balanceDue > 0
-        ? `Balance remaining: ${formatCurrency(input.balanceDue)}`
-        : "Paid in full.";
+      : input.dueNow.kind === "no_amount"
+        ? "No amount yet."
+        : input.balanceDue > 0
+          ? `Balance remaining: ${formatCurrency(input.balanceDue)}`
+          : "Paid in full.";
 
   const textLines = [
     `Hi ${input.clientFirstName},`,

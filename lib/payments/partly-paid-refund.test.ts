@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { remainingBalanceDueDate } from "@/lib/invoices/issued-revision";
+import { remainingBalanceDueDate, refundReopenedDueDate } from "@/lib/invoices/issued-revision";
 import { isRefundableStatus } from "@/lib/payments/constants";
 import { refundLineItem } from "@/lib/payments/repository";
 
@@ -100,5 +100,11 @@ describe("when the reopened balance is due", () => {
       remainingBalanceDueDate([{ status: "refunded", dueDate: "2026-12-01" }], "2026-12-27"),
       "2026-12-27",
     );
+  });
+
+  it("keeps the refunded installment's own due date when that date is still ahead", () => {
+    assert.equal(refundReopenedDueDate("2027-09-18", "2026-12-28"), "2027-09-18");
+    assert.equal(refundReopenedDueDate("2026-12-28", "2026-12-28"), "2026-12-28");
+    assert.equal(refundReopenedDueDate("2026-12-01", "2026-12-28"), "2026-12-28");
   });
 });

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FilterBar } from "@/components/ui/filter-bar";
 import { formatCurrency } from "@/lib/invoices/constants";
+import { invoiceHumanLabel } from "@/lib/invoices/display-name";
 import { getInvoices } from "@/lib/invoices/service";
 
 export const metadata: Metadata = { title: "Invoices" };
@@ -68,7 +69,7 @@ export default async function InvoicesPage({ searchParams }: Props) {
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <p className="text-sm font-medium text-heading">
-                      {inv.displayName?.trim() || "Invoice"}
+                      {invoiceHumanLabel({ displayName: inv.displayName, invoiceNumber: inv.invoiceNumber })}
                     </p>
                     <InvoiceStatusBadge status={inv.status} />
                   </div>
@@ -78,8 +79,10 @@ export default async function InvoicesPage({ searchParams }: Props) {
                 </div>
                 <div className="text-right shrink-0">
                   <p className="text-sm font-semibold text-heading">{formatCurrency(inv.total)}</p>
-                  {inv.balanceDue > 0 && inv.status !== "paid" && inv.status !== "void" && (
-                    <p className="text-xs text-destructive">{formatCurrency(inv.balanceDue)} due</p>
+                  {inv.status === "void" ? (
+                    <p className="text-xs text-muted-foreground">Nothing due</p>
+                  ) : inv.balanceDue > 0 && inv.status !== "paid" && (
+                    <p className="text-xs text-destructive">{formatCurrency(inv.balanceDue)} remaining</p>
                   )}
                 </div>
               </div>

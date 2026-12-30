@@ -97,7 +97,11 @@ export async function refundItemAction(
   stillOwed = true,
 ): Promise<PaymentActionResult> {
   const result = await refundLineItem_(itemId, scheduleId, refundAmount, reason, stillOwed);
-  if (result.ok) revalidate(scheduleId);
+  if (result.ok) {
+    revalidate(scheduleId);
+    revalidatePath("/invoices");
+    revalidatePath("/dashboard");
+  }
   return result;
 }
 

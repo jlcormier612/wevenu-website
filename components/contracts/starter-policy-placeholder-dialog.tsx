@@ -15,12 +15,10 @@ export function StarterPolicyPlaceholderDialog({
   open,
   pending,
   onGoBack,
-  onSendAnyway,
 }: {
   open: boolean;
   pending?: boolean;
   onGoBack: () => void;
-  onSendAnyway: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onGoBack(); }}>
@@ -42,14 +40,6 @@ export function StarterPolicyPlaceholderDialog({
             data-testid="starter-policy-go-back"
           >
             Go Back & Edit
-          </Button>
-          <Button
-            type="button"
-            onClick={onSendAnyway}
-            disabled={pending}
-            data-testid="starter-policy-send-anyway"
-          >
-            {pending ? "Sending…" : "Send Anyway"}
           </Button>
         </DialogFooter>
       </DialogContent>

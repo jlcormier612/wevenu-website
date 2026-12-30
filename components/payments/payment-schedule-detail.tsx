@@ -449,11 +449,12 @@ function LineItemRow({
   const closedByInvoice = invoiceSettled && item.status === "partially_paid";
   const isPaid = item.status === "paid" || closedByInvoice;
   const isPartiallyPaid = item.status === "partially_paid" && !closedByInvoice;
-  const nothingDue = (item.status === "pending" || item.status === "overdue") && (invoiceSettled || !(item.amount > 0));
-  const isOverdue = item.status === "overdue" && !nothingDue && !invoiceVoid;
   const isCancelled = item.status === "cancelled";
   const isRefunded = item.status === "refunded";
   const isPartiallyRefunded = item.status === "partially_refunded";
+  const voidUnpaid = Boolean(invoiceVoid) && !isPaid && !isRefunded && !isPartiallyRefunded && !isCancelled;
+  const nothingDue = voidUnpaid || ((item.status === "pending" || item.status === "overdue") && (invoiceSettled || !(item.amount > 0)));
+  const isOverdue = item.status === "overdue" && !nothingDue && !invoiceVoid;
   // Stripe Connect (Sprint 4) — an ACH debit that's been initiated but
   // hasn't settled yet (4-5 business days). Stripe owns this state; a
   // coordinator can't manually intervene while it's in flight.
@@ -608,7 +609,7 @@ function LineItemRow({
             {item.label}
           </p>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{formatMoney(
+            <span className="font-medium text-foreground">{voidUnpaid ? "—" : formatMoney(
               closedByInvoice ? item.paidAmount ?? 0
               : !isPaid && !isRefunded && !isPartiallyRefunded && invoiceBalanceDue != null
                 ? stillDueOnItem
@@ -651,11 +652,12 @@ function LineItemRow({
             {isProcessing && (
               <><span className="text-border">·</span><span className="font-medium text-blue-600 dark:text-blue-400">Processing — ACH transfer initiated, funds arrive in 4–5 business days</span></>
             )}
-            {(isRefunded || isPartiallyRefunded) && item.refundedAt && (
+            {(isRefunded || isPartiallyRefunded) && (
               <>
                 <span className="text-border">·</span>
                 <span className="font-medium text-amber-700 dark:text-amber-400">
-                  {isRefunded ? "Fully refunded" : "Partially refunded"} {formatMoney(item.refundedAmount)} on {formatDate(paymentDay(item.refundedAt, venueTimezone))}
+                  {isRefunded ? "Fully refunded" : "Partially refunded"} {formatMoney(item.refundedAmount)}
+                  {item.refundedAt ? ` on ${formatDate(paymentDay(item.refundedAt, venueTimezone))}` : ""}
                 </span>
               </>
             )}
@@ -741,6 +743,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
   const [addPending, startAdd] = React.useTransition();
 
   const totalPaid = computeTotalPaid(items);
+  const totalRefunded = items.reduce((sum, item) => sum + Math.max(0, Number(item.refundedAmount ?? 0)), 0);
   const invoiceVoid = schedule.scheduleStatus === "voided";
   const balance = paymentPlanBalance(schedule.totalAmount, totalPaid, invoice?.balanceDue);
   const progressBase = invoice ? totalPaid + Math.max(0, balance) : schedule.totalAmount;
@@ -900,6 +903,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           previousTotal={lineSum}
           nextTotal={invoice.total}
           canEdit
+          refunded={totalRefunded > 0.009}
           onEdit={() => setEditingPlan(true)}
         />
       )}
@@ -922,7 +926,7 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
         </div>
       )}
       {!invoiceVoid && commitmentMismatch && invoice && planHasActivity && (
-        <ScheduleReviewBanner scheduleId={schedule.id} scheduleTotal={schedule.totalAmount} invoiceTotal={invoice.total} />
+        <ScheduleReviewBanner scheduleId={schedule.id} scheduleTotal={lineSum} invoiceTotal={invoice.total} refunded={totalRefunded > 0.009} />
       )}
 
       {/* Summary */}
@@ -961,7 +965,9 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           {invoiceVoid && (
             <p className="text-sm text-muted-foreground" data-testid="voided-plan-note">
               This invoice was voided. No more payments will be collected.
-              {totalPaid > 0.009 ? ` ${formatMoney(totalPaid)} was paid and hasn't been refunded.` : ""}
+              {totalPaid > 0.009 ? ` ${formatMoney(totalPaid)} is still recorded as paid.` : ""}
+              {totalRefunded > 0.009 ? ` ${formatMoney(totalRefunded)} was refunded.` : ""}
+              {totalPaid > 0.009 ? " Voiding did not refund the amount still paid." : ""}
             </p>
           )}
           {!invoiceVoid && (() => {
@@ -1073,8 +1079,8 @@ export function PaymentScheduleDetail({ schedule, invoice, currentUserRole, acce
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium text-heading">Online payment collection</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Your clients can pay pending and overdue installments directly from their portal by card or bank
-              transfer, depending on what you accept in Stripe, once you&apos;ve connected a Stripe account. Connect or check your status in{" "}
+              Clients can pay pending and overdue installments from their portal by card or bank
+              transfer when online payments are ready, depending on what you accept in Stripe. Check your status in{" "}
               <a href="/settings/integrations#stripe" className="underline hover:text-foreground">Settings</a>. Payments recorded
               here manually still work exactly as they do today.
             </p>

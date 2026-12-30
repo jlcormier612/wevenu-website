@@ -20,7 +20,7 @@ export function defaultInvoiceDisplayName(input: {
   if (input.obligationKind === "final") return "Final Balance";
   const pkg = input.packageName?.trim();
   if (pkg) return pkg;
-  return "Invoice";
+  return BOOKING_INVOICE_LABEL;
 }
 
 /** Primary human label: prefer display_name, never invent from invoice_number. */
@@ -29,8 +29,8 @@ export function invoiceHumanLabel(invoice: {
   invoiceNumber: string;
 }): string {
   const name = invoice.displayName?.trim();
-  if (name) return name;
-  return "Invoice";
+  if (name && name !== "Invoice") return name;
+  return BOOKING_INVOICE_LABEL;
 }
 
 /**
@@ -39,7 +39,8 @@ export function invoiceHumanLabel(invoice: {
  */
 export function coupleDocumentInvoiceName(displayName: string | null | undefined): string {
   const name = displayName?.trim();
-  return name || "Invoice";
+  if (!name || name === "Invoice") return BOOKING_INVOICE_LABEL;
+  return name;
 }
 
 /** Secondary system identity for audit/accounting surfaces. */

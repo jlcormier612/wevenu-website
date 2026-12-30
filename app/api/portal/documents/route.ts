@@ -17,6 +17,11 @@ import {
 import { mergeSharedEventOrderIntoCoupleDocuments } from "@/lib/portal/couple-documents-event-order";
 import { mergeFinalizedInventoryIntoCoupleDocuments } from "@/lib/portal/couple-documents-inventory";
 import { getVenueTimezone } from "@/lib/venue/timezone";
+import { coupleDocumentInvoiceName } from "@/lib/invoices/display-name";
+import {
+  CONTRACT_NOT_READY_FOR_CLIENT,
+  findUntouchedPolicyPlaceholders,
+} from "@/lib/contracts/starters";
 
 type PortalDoc = {
   id?: string;
@@ -133,9 +138,31 @@ export async function GET(request: Request) {
   const { isDocumentsPublicUrl } = await import("@/lib/documents/access");
   const payload = (data ?? { documents: [] }) as { documents?: PortalDoc[] };
   const documents = (payload.documents ?? []).map((doc) => {
-    if (!doc.id || !doc.fileUrl || !isDocumentsPublicUrl(doc.fileUrl)) return doc;
-    if (doc.docType === "contract" || doc.docType === "invoice") return doc;
-    return { ...doc, fileUrl: `/api/portal/documents/${doc.id}/file?token=${encodeURIComponent(token)}` };
+    // Void invoices stay visible as history, but stored balance_due is not money owed.
+    let presented = doc.docType === "invoice" && doc.status === "void"
+      ? { ...doc, balanceDue: 0 }
+      : doc;
+    if (presented.docType === "invoice") {
+      presented = {
+        ...presented,
+        name: coupleDocumentInvoiceName(typeof presented.name === "string" ? presented.name : null),
+      };
+    }
+    if (
+      presented.docType === "contract"
+      && presented.status === "sent"
+      && typeof presented.content === "string"
+      && findUntouchedPolicyPlaceholders(presented.content).length > 0
+    ) {
+      presented = {
+        ...presented,
+        content: CONTRACT_NOT_READY_FOR_CLIENT,
+        signToken: null,
+      };
+    }
+    if (!presented.id || !presented.fileUrl || !isDocumentsPublicUrl(presented.fileUrl)) return presented;
+    if (presented.docType === "contract" || presented.docType === "invoice") return presented;
+    return { ...presented, fileUrl: `/api/portal/documents/${doc.id}/file?token=${encodeURIComponent(token)}` };
   });
 
   // P2-D: shared final Event Order is discoverable in Documents (portal RPC

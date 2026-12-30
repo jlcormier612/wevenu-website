@@ -1329,13 +1329,14 @@ export async function getLuvObservations(
     list.push(line);
     linesByScheduleId.set(line.scheduleId, list);
   }
-  const scheduleLinesByEventId = new Map<string, { status: string; dueDate: string | null; amount: number }[]>();
+  const scheduleLinesByEventId = new Map<string, { status: string; dueDate: string | null; amount: number; invoiceStatus?: string | null }[]>();
   for (const schedule of paymentSchedules) {
     if (!schedule.eventId) continue;
     const lines = (linesByScheduleId.get(schedule.id) ?? []).map((l) => ({
       status: l.status,
       dueDate: l.dueDate,
       amount: l.amount,
+      invoiceStatus: schedule.invoiceStatus ?? null,
     }));
     const existing = scheduleLinesByEventId.get(schedule.eventId) ?? [];
     scheduleLinesByEventId.set(schedule.eventId, existing.concat(lines));
@@ -1352,7 +1353,7 @@ export async function getLuvObservations(
     const eventInvoices = invoicesByEventId.get(ev.id) ?? [];
     const eventScheduleLines = scheduleLinesByEventId.get(ev.id) ?? [];
     if (eventInvoices.length === 0 && eventScheduleLines.length === 0) continue;
-    const section = computePaymentsReadiness(eventInvoices, eventScheduleLines);
+    const section = computePaymentsReadiness(eventInvoices, eventScheduleLines, today);
     const s2 = buildS2EventPaymentObservation(
       {
         id: ev.id,

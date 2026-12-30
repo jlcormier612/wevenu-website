@@ -341,7 +341,7 @@ export async function handleChargeRefunded(
   const admin = createAdminClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: item } = await (admin as any).from("payment_line_items")
-    .select("id, venue_id, schedule_id, status, amount, paid_amount, refunded_amount, method_fee_kind, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount")
+    .select("id, venue_id, schedule_id, status, amount, paid_amount, refunded_amount, due_date, method_fee_kind, method_fee_amount, method_fee_refunded_amount, method_fee_tax_amount, method_fee_tax_refunded_amount")
     .eq("stripe_payment_intent_id", paymentIntentId).maybeSingle();
   if (!item) return; // not one of ours
   if (item.status === "refunded") return; // already finalized locally — idempotent no-op
@@ -383,7 +383,18 @@ export async function handleChargeRefunded(
     await paymentsRepo.reconcileInvoiceBalance(admin as any, item.venue_id, schedule.invoice_id);
     const { alignIssuedInvoicePaymentPlan } = await import("@/lib/payments/service");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await alignIssuedInvoicePaymentPlan(admin as any, item.venue_id, schedule.invoice_id);
+    const { refundReopenedDueDate } = await import("@/lib/invoices/issued-revision");
+    const { venueToday } = await import("@/lib/venue/timezone");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: venue } = await (admin as any).from("venues").select("timezone").eq("id", item.venue_id).maybeSingle();
+    const today = venueToday(venue?.timezone ?? null);
+    await alignIssuedInvoicePaymentPlan(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      admin as any,
+      item.venue_id,
+      schedule.invoice_id,
+      refundReopenedDueDate(item.due_date ?? null, today),
+    );
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await paymentsRepo.insertPaymentActivity(admin as any, item.venue_id, item.schedule_id,

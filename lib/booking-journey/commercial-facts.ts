@@ -222,7 +222,28 @@ export function paymentPlanFact(
   lines: JourneyPaymentLine[],
   today?: string,
 ): CommercialFact {
-  const active = lines.filter((line) => line.status !== "cancelled");
+  const voided = lines.filter((line) => line.status !== "cancelled" && line.invoiceStatus === "void");
+  const active = lines.filter((line) => line.status !== "cancelled" && line.invoiceStatus !== "void");
+  if (active.length === 0 && voided.length > 0) {
+    const paidAmount = voided.reduce((sum, line) => {
+      if (line.status === "paid" || line.status === "partially_paid" || line.status === "partially_refunded" || line.status === "refunded") {
+        const collected = line.paidAmount ?? (line.status === "paid" ? line.amount : 0);
+        return sum + Math.max(0, collected - (line.refundedAmount ?? 0));
+      }
+      return sum;
+    }, 0);
+    const refundedAmount = voided.reduce((sum, line) => sum + Math.max(0, Number(line.refundedAmount ?? 0)), 0);
+    return {
+      key: "payment_plan",
+      title: "Payment plan",
+      state: "Invoice voided",
+      detail: [
+        `Amount paid ${formatCurrency(paidAmount)}`,
+        refundedAmount > 0.009 ? `Refunded ${formatCurrency(refundedAmount)}` : null,
+        "Nothing is due.",
+      ].filter(Boolean).join("\n"),
+    };
+  }
   if (active.length === 0) {
     return {
       key: "payment_plan",
@@ -233,8 +254,13 @@ export function paymentPlanFact(
   }
   const isSettled = (line: JourneyPaymentLine) =>
     line.invoiceBalanceDue != null && Number(line.invoiceBalanceDue) <= 0.009;
-  const paidInstallments = active.filter((line) =>
-    line.status === "paid" || (line.status === "partially_paid" && isSettled(line))).length;
+  const paidInstallments = active.filter((line) => {
+    if (line.status === "paid") return true;
+    if (line.status === "partially_paid" && isSettled(line)) return true;
+    if (line.status !== "partially_refunded") return false;
+    const kept = Math.max(0, Number(line.paidAmount ?? line.amount) - Number(line.refundedAmount ?? 0));
+    return kept > 0.009;
+  }).length;
   const paidAmount = active.reduce((sum, line) => {
     if (line.status === "paid" || line.status === "partially_paid" || line.status === "partially_refunded" || line.status === "refunded") {
       const collected = line.paidAmount ?? (line.status === "paid" ? line.amount : 0);
@@ -324,13 +350,39 @@ export function depositFact(input: {
   paymentRequestSent?: boolean;
   today?: string;
 }): CommercialFact | null {
-  const line = input.lines.find(
+  const depositLines = input.lines.filter(
     (item) =>
       (item.obligationKind === "deposit" || item.obligationKind === "booking_retainer")
       && item.status !== "cancelled",
   );
+  const line = depositLines.find((item) => item.invoiceStatus !== "void") ?? depositLines[0];
   if (!line) return null;
   const title = line.obligationKind === "booking_retainer" ? "Booking retainer" : "Initial payment";
+  if (line.invoiceStatus === "void") {
+    return {
+      key: "deposit",
+      title,
+      state: "Invoice voided",
+      detail: "Nothing is due.",
+    };
+  }
+  if (line.status === "refunded") {
+    return {
+      key: "deposit",
+      title,
+      state: "Refunded",
+      detail: "This payment was refunded.",
+    };
+  }
+  if (line.status === "partially_refunded") {
+    const retained = Math.max(0, (line.paidAmount ?? line.amount) - (line.refundedAmount ?? 0));
+    return {
+      key: "deposit",
+      title,
+      state: "Partially refunded",
+      detail: `Amount kept ${formatCurrency(retained)}`,
+    };
+  }
   if (line.status === "paid") {
     // A deposit finished online after a partial payment sits on a second line.
     const rest = remainingBalanceLine(line, input.lines.filter((item) => item.scheduleId === line.scheduleId));

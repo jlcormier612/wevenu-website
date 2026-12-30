@@ -170,7 +170,8 @@ describe("buildContractMergeData does not subtract configured deposit", () => {
     const fn = src.slice(src.indexOf("export async function buildContractMergeData"));
     assert.match(fn, /contractDocumentBalanceRemaining/);
     assert.doesNotMatch(fn, /remainingAmount\(selection\.totalAmount/);
-    assert.match(fn, /paymentsReceived: totals\.paid/);
+    assert.match(fn, /computePortalScheduleTotals\(detail\.lineItems\)\.paid/);
+    assert.match(fn, /paymentsReceived,/);
     assert.match(fn, /paymentsReceived: 0/);
   });
 });

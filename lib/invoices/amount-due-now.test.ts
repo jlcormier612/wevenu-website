@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { resolveAmountDueNow, pickNextOpenPaymentLine } from "@/lib/invoices/amount-due-now";
+import { buildPaymentRequestEmail } from "@/lib/invoices/payment-request-email";
 
 describe("resolveAmountDueNow", () => {
   it("uses the next open installment, not the full balance", () => {
@@ -55,6 +56,40 @@ describe("resolveAmountDueNow", () => {
 
   it("is paid in full when balance is zero", () => {
     assert.equal(resolveAmountDueNow({ balanceDue: 0, scheduleLines: [] }).kind, "paid_in_full");
+  });
+
+  it("does not call a $0 draft with nothing collected paid in full", () => {
+    assert.equal(
+      resolveAmountDueNow({ balanceDue: 0, scheduleLines: null, invoiceTotal: 0, amountPaid: 0 }).kind,
+      "no_amount",
+    );
+  });
+
+  it("does not tell the client a $0 draft is paid in full", () => {
+    const email = buildPaymentRequestEmail({
+      clientFirstName: "Avery",
+      clientEmail: "avery@example.com",
+      venueName: "Test Venue",
+      venueEmail: null,
+      invoiceLabel: "Invoice",
+      invoiceNumber: "INV-0",
+      dueNow: { kind: "no_amount" },
+      dueDate: null,
+      totalContracted: 0,
+      paidToDate: 0,
+      remainingAfter: 0,
+      balanceDue: 0,
+      portalPayUrl: null,
+    });
+    assert.match(email.text, /No amount yet/);
+    assert.doesNotMatch(email.text, /Paid in full/);
+  });
+
+  it("still says paid in full when a real invoice balance is zero", () => {
+    assert.equal(
+      resolveAmountDueNow({ balanceDue: 0, scheduleLines: [], invoiceTotal: 10000, amountPaid: 10000 }).kind,
+      "paid_in_full",
+    );
   });
 
   it("skips a zero-amount unpaid installment so it cannot be collected", () => {

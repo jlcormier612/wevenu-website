@@ -217,6 +217,11 @@ function CalendarGrid({
                       +{cell.items.length - 4}
                     </span>
                   )}
+                  {cell.items[0]?.title ? (
+                    <span className="mt-0.5 block truncate text-[9px] leading-tight text-heading" title={cell.items[0].title}>
+                      {cell.items[0].title}
+                    </span>
+                  ) : null}
                 </div>
               )}
             </button>

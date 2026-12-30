@@ -37,6 +37,7 @@ export function CommercialFacts({
   contractHref = null,
   onSetupPayments,
   onRecordDeposit,
+  onMarkBooked,
   invoiceReturnTo = null,
 }: {
   journey: BookingJourneyModel;
@@ -56,6 +57,8 @@ export function CommercialFacts({
   contractHref?: string | null;
   onSetupPayments: () => void;
   onRecordDeposit: () => void;
+  /** Client workspace only. Lead workspace already has Mark as Booked in the header. */
+  onMarkBooked?: () => void;
   /** Originating Lead or Client workspace for invoice-detail back nav. */
   invoiceReturnTo?: string | null;
 }) {
@@ -77,7 +80,13 @@ export function CommercialFacts({
   const depositLine = activePaymentLines.find(
     (line) => line.obligationKind === "deposit" || line.obligationKind === "booking_retainer",
   );
-  const depositDue = Boolean(depositLine && depositLine.status !== "paid");
+  const depositDue = Boolean(
+    depositLine
+    && depositLine.invoiceStatus !== "void"
+    && depositLine.status !== "paid"
+    && depositLine.status !== "refunded"
+    && depositLine.status !== "partially_refunded",
+  );
   const [withdrawOpen, setWithdrawOpen] = React.useState(false);
   const waitingOnCouple = proposal?.status === "sent" || proposal?.status === "selected";
   const proposalWithdrawn = proposal?.status === "withdrawn";
@@ -294,6 +303,11 @@ export function CommercialFacts({
                     Record deposit received
                   </Button>
                 )}
+                {row.key === "booked" && onMarkBooked ? (
+                  <Button type="button" size="sm" onClick={onMarkBooked} data-testid="mark-client-booked">
+                    Mark as Booked
+                  </Button>
+                ) : null}
               </div>
             </div>
           </li>

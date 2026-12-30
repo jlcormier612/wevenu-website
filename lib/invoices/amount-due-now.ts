@@ -25,6 +25,7 @@ export type AmountDueNowResult =
   | ({ kind: "next_installment" } & NextInstallmentFields)
   | ({ kind: "scheduled_future" } & NextInstallmentFields)
   | { kind: "paid_in_full" }
+  | { kind: "no_amount" }
   | { kind: "balance_only"; reason: "no_schedule" | "no_open_lines" };
 
 const OPEN_STATUSES = new Set(["pending", "overdue", "processing", "partially_paid"]);
@@ -84,8 +85,16 @@ export function resolveAmountDueNow(input: {
   scheduleLines: AmountDueNowLine[] | null;
   /** Venue-local calendar date (YYYY-MM-DD). Required to distinguish due-now vs future. */
   today?: string;
+  /** Invoice total. A $0 draft with nothing collected is not paid in full. */
+  invoiceTotal?: number | null;
+  amountPaid?: number | null;
 }): AmountDueNowResult {
-  if (!(input.balanceDue > 0)) return { kind: "paid_in_full" };
+  if (!(input.balanceDue > 0)) {
+    const total = input.invoiceTotal;
+    const paid = input.amountPaid ?? 0;
+    if (total != null && !(total > 0) && !(paid > 0)) return { kind: "no_amount" };
+    return { kind: "paid_in_full" };
+  }
 
   if (input.scheduleLines == null) {
     return { kind: "balance_only", reason: "no_schedule" };

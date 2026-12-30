@@ -32,6 +32,7 @@ import {
 } from "@/lib/dashboard-system/attention-identity";
 import { forensicCount, forensicTime } from "@/lib/dashboard/forensic-timing";
 import { createClient } from "@/integrations/supabase/server";
+import { venueToday } from "@/lib/venue/timezone";
 import { getContracts, getContractsForDashboardBriefing } from "@/lib/contracts/repository";
 import { getInvoices, getInvoicesForDashboardBriefing } from "@/lib/invoices/repository";
 import {
@@ -53,6 +54,11 @@ export { selectFocusCandidateEventIds } from "@/lib/luv/focus-candidate-events";
 
 type DbClient = Awaited<ReturnType<typeof createClient>>;
 
+async function venueBusinessToday(supabase: DbClient, venueId: string): Promise<string> {
+  const { data } = await supabase.from("venues").select("timezone").eq("id", venueId).maybeSingle<{ timezone: string | null }>();
+  return venueToday(data?.timezone ?? null);
+}
+
 type EventRow = { id: string; name: string; event_date: string | null; client_id: string | null; status: string };
 
 function byEventId<T extends { eventId: string | null }>(rows: T[]): Map<string, T[]> {
@@ -71,9 +77,11 @@ function daysFromNow(days: number): string {
 }
 
 function buildScheduleLinesByEventId(
-  schedules: Array<{ id: string; eventId: string | null }>,
+  schedules: Array<{ id: string; eventId: string | null; invoiceId?: string | null }>,
   lineItems: Array<{ id: string; scheduleId: string; status: string; dueDate: string | null; amount: number }>,
+  invoices: Array<{ id: string; status: string }>,
 ): Map<string, FocusScheduleLine[]> {
+  const invoiceStatusById = new Map(invoices.map((invoice) => [invoice.id, invoice.status]));
   const linesByScheduleId = new Map<string, typeof lineItems>();
   for (const line of lineItems) {
     const list = linesByScheduleId.get(line.scheduleId) ?? [];
@@ -83,11 +91,13 @@ function buildScheduleLinesByEventId(
   const scheduleLinesByEventId = new Map<string, FocusScheduleLine[]>();
   for (const schedule of schedules) {
     if (!schedule.eventId) continue;
+    const invoiceStatus = schedule.invoiceId ? invoiceStatusById.get(schedule.invoiceId) ?? null : null;
     const lines = (linesByScheduleId.get(schedule.id) ?? []).map((l) => ({
       id: l.id,
       status: l.status,
       dueDate: l.dueDate,
       amount: l.amount,
+      invoiceStatus,
     }));
     const existing = scheduleLinesByEventId.get(schedule.eventId) ?? [];
     scheduleLinesByEventId.set(schedule.eventId, existing.concat(lines));
@@ -101,6 +111,7 @@ function buildNeedsAttentionNow(input: {
   invoices: Invoice[];
   requests: PortalRequest[];
   scheduleLinesByEventId: Map<string, FocusScheduleLine[]>;
+  today: string;
 }): BriefingItem[] {
   const contractsByEvent = byEventId(input.contracts as (Contract & { eventId: string | null })[]);
   const invoicesByEvent = byEventId(input.invoices as (Invoice & { eventId: string | null })[]);
@@ -132,7 +143,7 @@ function buildNeedsAttentionNow(input: {
     if (eventInvoices.length > 0 || eventScheduleLines.length > 0) {
       // Always pass schedule lines (possibly []) so invoice.due_date cannot
       // override the payment-plan truth Event Readiness already certified.
-      const section = computePaymentsReadiness(eventInvoices, eventScheduleLines);
+      const section = computePaymentsReadiness(eventInvoices, eventScheduleLines, input.today);
       if (section.status === "needs_attention") {
         needsAttentionNow.push({
           id: `briefing-payments-${event.id}`, eventId: event.id, eventName: event.name, eventDate: event.event_date,
@@ -177,12 +188,13 @@ async function loadFocusReadinessInputs(supabase: DbClient, venueId: string) {
     getLineItemsForDashboardBriefing(supabase, venueId),
   ]);
 
-  const scheduleLinesByEventId = buildScheduleLinesByEventId(schedules, lineItems);
+  const scheduleLinesByEventId = buildScheduleLinesByEventId(schedules, lineItems, invoices as Invoice[]);
   const candidateIds = selectFocusCandidateEventIds({
     contracts: contracts as Contract[],
     invoices: invoices as Invoice[],
     requests: requests as PortalRequest[],
     scheduleLinesByEventId,
+    today: await venueBusinessToday(supabase, venueId),
   });
   forensicCount("briefing_candidate_events", candidateIds.size);
 
@@ -226,7 +238,7 @@ async function loadReadinessInputs(
 
   const events = (eventsRes.data ?? []) as EventRow[];
   const scheduleLinesByEventId = buildScheduleLinesByEventId(
-    schedules.map((s) => ({ id: s.id, eventId: s.eventId })),
+    schedules.map((s) => ({ id: s.id, eventId: s.eventId, invoiceId: s.invoiceId })),
     lineItems.map((l) => ({
       id: l.id,
       scheduleId: l.scheduleId,
@@ -234,6 +246,7 @@ async function loadReadinessInputs(
       dueDate: l.dueDate,
       amount: l.amount,
     })),
+    invoices as Invoice[],
   );
 
   return {
@@ -260,7 +273,10 @@ export async function getFocusNeedsAttentionBriefing(venueId: string): Promise<L
   forensicCount("briefing_invoices", readiness.invoices.length);
   forensicCount("briefing_requests", readiness.requests.length);
   forensicCount("briefing_schedule_event_keys", readiness.scheduleLinesByEventId.size);
-  const needsAttentionNow = buildNeedsAttentionNow(readiness);
+  const needsAttentionNow = buildNeedsAttentionNow({
+    ...readiness,
+    today: await venueBusinessToday(supabase, venueId),
+  });
   forensicCount("briefing_needs_attention_built", needsAttentionNow.length);
   return {
     needsAttentionNow,
@@ -273,7 +289,7 @@ export async function getFocusNeedsAttentionBriefing(venueId: string): Promise<L
 
 export async function getDailyBriefing(venueId: string): Promise<LuvBriefing> {
   const supabase: DbClient = await createClient();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = await venueBusinessToday(supabase, venueId);
   const weekOutIso = daysFromNow(7);
   const nowIso = new Date().toISOString();
 
@@ -290,7 +306,10 @@ export async function getDailyBriefing(venueId: string): Promise<LuvBriefing> {
 
   const { events } = readiness;
   const eventById = new Map(events.map((e) => [e.id, e]));
-  const needsAttentionNow = buildNeedsAttentionNow(readiness);
+  const needsAttentionNow = buildNeedsAttentionNow({
+    ...readiness,
+    today: await venueBusinessToday(supabase, venueId),
+  });
 
   // ---- Coming up this week (§4 item 2) ---------------------------------------
   const comingUpThisWeek: BriefingItem[] = [];

@@ -7,6 +7,7 @@ import { isSupabaseConfigured, publicAppOrigin } from "@/lib/env";
 import * as repo from "@/lib/contracts/repository";
 import * as documentIntegration from "@/lib/contracts/document-integration";
 import { buildMergeData, mergeContent, assertCustomerSafeContractContent } from "@/lib/contracts/merge";
+import { CONTRACT_NOT_READY_FOR_CLIENT, findUntouchedPolicyPlaceholders } from "@/lib/contracts/starters";
 import {
   formatBalanceRemaining,
   formatCeremonyOrReceptionSummary,
@@ -32,7 +33,7 @@ import {
   type CeremonyReceptionPreferenceSource,
 } from "@/lib/contracts/ceremony-reception-merge";
 import { configuredPaymentTermsSummary } from "@/lib/contracts/configured-payment-terms";
-import { pickPaymentScheduleForBooking } from "@/lib/contracts/payment-schedule-merge";
+import { schedulesForContractDocument } from "@/lib/contracts/payment-schedule-merge";
 import {
   summarizeResendDeliveries,
   validateResendSelection,
@@ -850,33 +851,46 @@ export async function buildContractMergeData(opts: {
 
   try {
     const schedules = await getPaymentSchedules();
-    const picked = pickPaymentScheduleForBooking(schedules, {
+    const selected = schedulesForContractDocument(schedules, {
       eventId: event?.id ?? resolvedEventId ?? opts.eventId,
       clientId: opts.clientId,
+      contractedTotal: packageFromSelection ? contractedTotalAmount : null,
     });
-    if (picked) {
-      const detail = await getPaymentSchedule(picked.id);
-      if (detail) {
-        const currency = detail.currency || "USD";
+    if (selected.length > 0) {
+      const blocks: string[] = [];
+      let paymentsReceived = 0;
+      let scheduleTotal = 0;
+      let currency = "USD";
+      for (const picked of selected) {
+        const detail = await getPaymentSchedule(picked.id);
+        if (!detail) continue;
+        currency = detail.currency || currency;
         const fmt = (n: number) => formatCurrency(n, currency);
-        paymentScheduleSummary = detail.lineItems
+        const lines = detail.lineItems
           .map((li) => {
             const due = li.dueDate ? formatContractDate(li.dueDate) : "Date TBD";
             return `• ${li.label}: ${fmt(li.amount)} — due ${due}${li.status === "paid" ? " (paid)" : ""}`;
           })
           .join("\n");
-        const totals = computePortalScheduleTotals(detail.lineItems);
+        const label = detail.invoiceNumber?.trim() || detail.title?.trim();
+        blocks.push(selected.length > 1 && label ? `${label}\n${lines}` : lines);
+        paymentsReceived += computePortalScheduleTotals(detail.lineItems).paid;
+        scheduleTotal += detail.invoiceTotal ?? detail.totalAmount;
+      }
+      if (blocks.length > 0) {
+        paymentScheduleSummary = blocks.join("\n");
+        const fmt = (n: number) => formatCurrency(n, currency);
         if (!packageFromSelection) {
-          contractedTotalAmount = detail.totalAmount;
-          contractTotal = fmt(detail.totalAmount);
+          contractedTotalAmount = scheduleTotal;
+          contractTotal = fmt(scheduleTotal);
         }
         // Authoritative balance: contracted total − net retained collections.
         // Planned / unpaid installments (including a configured deposit) do not reduce balance.
-        const contracted = contractedTotalAmount ?? detail.totalAmount;
+        const contracted = contractedTotalAmount ?? scheduleTotal;
         balanceRemaining = formatBalanceRemaining(
           contractDocumentBalanceRemaining({
             contractedTotal: contracted,
-            paymentsReceived: totals.paid,
+            paymentsReceived,
           }),
         );
       }
@@ -1307,7 +1321,7 @@ export async function withdrawVenueSignature(id: string): Promise<ContractAction
 export async function sendContract(
   id: string,
   customMessage?: string,
-  options?: { acknowledgePlaceholders?: boolean },
+  _options?: { acknowledgePlaceholders?: boolean },
 ): Promise<ContractActionResult> {
   const result = await withVenue(async (supabase, venueId) => {
     const contract = await repo.getContract(supabase, venueId, id);
@@ -1356,8 +1370,9 @@ export async function sendContract(
     if (!materialized.ok) {
       return { ok: false, message: materialized.message } as ContractActionResult;
     }
+    // A client agreement cannot go out while starter policy placeholders remain.
     const safety = assertCustomerSafeContractContent(materialized.content, {
-      allowPlaceholders: options?.acknowledgePlaceholders === true,
+      allowPlaceholders: false,
     });
     if (!safety.ok) {
       return {
@@ -1666,6 +1681,9 @@ export async function signContractByToken(
 
   if (contractRow.status !== "sent") {
     return { ok: false, message: "This contract is not available for signing." };
+  }
+  if (findUntouchedPolicyPlaceholders(contractRow.content).length > 0) {
+    return { ok: false, message: CONTRACT_NOT_READY_FOR_CLIENT };
   }
 
   const { validateInitialsCompletions } = await import("@/lib/contracts/initials-anchors");

@@ -5110,11 +5110,13 @@ export function PortalShell({
         venueTasks,
         requests: requestsRes.requests ?? [],
         paymentSchedules: paymentsRes.schedules ?? [],
+        paymentInvoices: paymentsRes.invoices ?? [],
         questionnaire: questionnaireRes.questionnaire
           ? { status: questionnaireRes.questionnaire.status }
           : null,
         documents: documentsRes.documents ?? [],
         timelineHasUnpublishedChanges: !!timelineRes.hasUnpublishedChanges,
+        today: typeof paymentsRes.businessToday === "string" ? paymentsRes.businessToday : undefined,
       });
       const open = unifiedActiveAttentionCount(unified);
       const vendorShare = vendorTasks.filter((t) => isShareTimelineVendorAttention(t)).length;
@@ -5360,7 +5362,7 @@ export function PortalShell({
                       title={badgeTitle}
                       style={{ background: ROSE }}
                     >
-                      {badge > 9 ? "9+" : badge}
+                      {item.id === "tasks" || badge <= 9 ? badge : "9+"}
                     </span>
                   )}
                 </button>
@@ -5394,7 +5396,7 @@ export function PortalShell({
                   {item.label}
                   {badge > 0 ? (
                     <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-0.5 text-[8px] font-bold text-white" style={{ background: ROSE }}>
-                      {badge > 9 ? "9+" : badge}
+                      {item.id === "tasks" || badge <= 9 ? badge : "9+"}
                     </span>
                   ) : null}
                 </button>
@@ -5661,10 +5663,12 @@ function NextStepsCard({
 }) {
   const [requests, setRequests] = React.useState<PortalRequestSummary[]>([]);
   const [paymentSchedules, setPaymentSchedules] = React.useState<PaymentScheduleLite[]>([]);
+  const [paymentInvoices, setPaymentInvoices] = React.useState<{ id: string; invoiceNumber: string; displayName?: string | null; status?: string }[]>([]);
   const [questionnaire, setQuestionnaire] = React.useState<{ status: string } | null>(null);
   const [documents, setDocuments] = React.useState<{ id: string; docType: string; name: string; status: string | null; signToken?: string | null }[]>([]);
   const [timelineUnpublished, setTimelineUnpublished] = React.useState(timelineHasUnpublishedChanges);
   const [loaded, setLoaded] = React.useState(false);
+  const [businessToday, setBusinessToday] = React.useState<string | undefined>(undefined);
 
   React.useEffect(() => {
     Promise.all([
@@ -5676,6 +5680,8 @@ function NextStepsCard({
     ]).then(([requestsRes, paymentsRes, questionnaireRes, documentsRes, timelineRes]) => {
       setRequests(requestsRes.requests ?? []);
       setPaymentSchedules(paymentsRes.schedules ?? []);
+      setPaymentInvoices(paymentsRes.invoices ?? []);
+      setBusinessToday(typeof paymentsRes.businessToday === "string" ? paymentsRes.businessToday : undefined);
       setQuestionnaire(questionnaireRes.questionnaire ? { status: questionnaireRes.questionnaire.status } : null);
       setDocuments(documentsRes.documents ?? []);
       setTimelineUnpublished(!!timelineRes.hasUnpublishedChanges);
@@ -5683,7 +5689,7 @@ function NextStepsCard({
     });
   }, [token, timelineHasUnpublishedChanges]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessToday ?? new Date().toISOString().slice(0, 10);
 
   const incomplete: NextStepsItem[] = loaded
     ? [
@@ -5691,9 +5697,11 @@ function NextStepsCard({
           venueTasks: tasks,
           requests,
           paymentSchedules,
+          paymentInvoices,
           questionnaire,
           documents,
           timelineHasUnpublishedChanges: timelineUnpublished,
+          today: businessToday,
         })
           // Submitted/waiting stays on Tasks but leaves Home Next Steps.
           .filter((t: UnifiedTask) => !t.completed && !t.awaitingVenueReview)
@@ -5905,8 +5913,18 @@ function PaymentsCard({ token, onNavigate }: { token: string; onNavigate: (s: Po
   const outstanding = lineItems.filter(isInstallmentStillOwed);
   const { total, remaining } = planTotalsFromSchedules(canonical, invoices);
   const paidPct = total > 0 ? Math.round(((total - remaining) / total) * 100) : 0;
-  const next = outstanding.filter((li) => li.dueDate).sort((a, b) => (a.dueDate! < b.dueDate! ? -1 : 1))[0] ?? null;
-  const fmt = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(n);
+  const dated = outstanding.filter((li) => li.dueDate).sort((a, b) => (a.dueDate! < b.dueDate! ? -1 : 1));
+  const next = dated[0] ?? null;
+  const sameDay = next ? dated.filter((li) => li.dueDate === next.dueDate) : [];
+  const nextLabel = sameDay.length > 1
+    ? sameDay.map((li) => li.label).join(" and ")
+    : next?.label;
+  const fmt = (n: number) => new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: Math.round(n * 100) % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(n);
 
   // Payments deserves prominence — "couples worry about money" (2026-07-23)
   // — Remaining Balance, Next Payment + Due Date, Payment Plan Progress,
@@ -5914,9 +5932,9 @@ function PaymentsCard({ token, onNavigate }: { token: string; onNavigate: (s: Po
   return (
     <div className="rounded-2xl border bg-card p-5" style={{ borderColor: "#E8E3DC" }}>
       <p className="text-[10px] font-semibold uppercase tracking-widest mb-3" style={{ color: SAGE }}>💳 Payments</p>
-      {lineItems.length === 0 ? (
+      {lineItems.length === 0 && remaining <= 0.009 ? (
         <p className="text-xs text-muted-foreground">Your payment schedule will appear here.</p>
-      ) : outstanding.length === 0 ? (
+      ) : outstanding.length === 0 && remaining <= 0.009 ? (
         <p className="text-sm font-semibold text-heading">All paid up.</p>
       ) : (
         <>
@@ -5924,7 +5942,7 @@ function PaymentsCard({ token, onNavigate }: { token: string; onNavigate: (s: Po
           <p className="text-[11px] text-muted-foreground mt-0.5">remaining balance</p>
           {next && (
             <p className="text-[11px] text-muted-foreground mt-2">
-              Next payment: {next.label} — due {new Date(next.dueDate! + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              Next payment: {nextLabel} — due {new Date(next.dueDate! + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
             </p>
           )}
           <div className="mt-3">
@@ -5941,7 +5959,7 @@ function PaymentsCard({ token, onNavigate }: { token: string; onNavigate: (s: Po
       <button type="button" onClick={() => onNavigate("payments")}
         className="mt-3.5 w-full text-xs font-semibold py-2 rounded-xl text-white transition-opacity hover:opacity-90"
         style={{ background: SAGE }}>
-        {outstanding.length > 0 ? "Pay Now" : "View Payments"}
+        {outstanding.length > 0 || remaining > 0.009 ? "Pay Now" : "View Payments"}
       </button>
     </div>
   );
@@ -5958,18 +5976,25 @@ function TimelineCard({ token, onNavigate }: { token: string; onNavigate: (s: Po
 
   if (!entries) return null;
   const upcoming = [...entries].filter((e) => e.entryTime).sort((a, b) => (a.entryTime! < b.entryTime! ? -1 : 1)).slice(0, 2);
+  const untimed = entries.filter((e) => !e.entryTime).slice(0, 2);
 
   return (
     <div className="rounded-2xl border bg-card p-5" style={{ borderColor: "#E8E3DC" }}>
       <p className="text-[10px] font-semibold uppercase tracking-widest mb-3" style={{ color: SAGE }}>🕒 Timeline</p>
-      {upcoming.length === 0 ? (
+      {entries.length === 0 ? (
         <p className="text-xs text-muted-foreground">Your Timeline is being built…</p>
-      ) : (
+      ) : upcoming.length > 0 ? (
         <div className="space-y-1.5">
           {upcoming.map((e) => (
             <p key={e.id} className="text-xs text-heading">
               <span className="font-semibold">{fmtPortalTime(e.entryTime)}</span> — {e.title}
             </p>
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-1.5">
+          {untimed.map((e) => (
+            <p key={e.id} className="text-xs text-heading">{e.title}</p>
           ))}
         </div>
       )}
@@ -6578,7 +6603,7 @@ function LuvDailyCard({
   );
 
   const contractAwaitingSignature = documents.some(
-    (d) => d.docType === "contract" && d.status === "sent",
+    (d) => d.docType === "contract" && d.status === "sent" && Boolean(d.signToken),
   );
   const contractFullyExecuted = documents.some(
     (d) => d.docType === "contract" && (d.status === "signed" || d.status === "fully_executed"),

@@ -11,6 +11,7 @@
  */
 
 import { computePortalScheduleTotals } from "@/lib/portal/payment-totals";
+import { invoicesWithoutPaymentPlan, type PortalInvoiceRef } from "@/lib/portal/payment-obligations";
 
 export type PortalPaymentLineItem = {
   id: string;
@@ -63,8 +64,12 @@ export function selectCanonicalPaymentSchedules<T extends PortalPaymentScheduleL
 /** The invoice figures a plan is measured against, when the plan has an invoice. */
 export type PortalInvoiceBalanceRef = {
   id: string;
+  invoiceNumber?: string;
+  displayName?: string | null;
   total?: number | null;
   balanceDue?: number | null;
+  status?: string | null;
+  dueDate?: string | null;
 };
 
 /**
@@ -72,12 +77,21 @@ export type PortalInvoiceBalanceRef = {
  * installment is owed again on another one, so the refunded installment is not
  * payable itself, and neither is one a credit has brought down to $0.
  */
-export function isInstallmentStillOwed(line: { status: string; amount: number }): boolean {
+export function isInstallmentStillOwed(line: {
+  status: string;
+  amount: number;
+  paidAmount?: number | null;
+  refundedAmount?: number | null;
+}): boolean {
+  const refunded = Number(line.refundedAmount ?? 0);
+  const collected = Number(line.paidAmount ?? line.amount ?? 0);
+  const fullyRefunded = refunded > 0.009 && refunded >= collected - 0.001;
   if (
     line.status === "paid"
     || line.status === "cancelled"
     || line.status === "refunded"
     || line.status === "partially_refunded"
+    || fullyRefunded
   ) {
     return false;
   }
@@ -85,9 +99,9 @@ export function isInstallmentStillOwed(line: { status: string; amount: number })
 }
 
 /**
- * Once an invoice is paid in full, no installment on its plan is still owed.
- * A partly paid installment reads as paid for what was received, and an unpaid
- * one reads as $0, the same way a credit that settles an invoice closes them.
+ * Once an invoice is paid in full or voided, no unpaid installment is still owed.
+ * Paid and refunded history stays. A partly paid installment reads as paid for
+ * what was received, and an unpaid one reads as $0.
  */
 export function closeSettledPlanLines<T extends PortalPaymentScheduleLike>(
   schedules: T[],
@@ -95,8 +109,10 @@ export function closeSettledPlanLines<T extends PortalPaymentScheduleLike>(
 ): T[] {
   return schedules.map((schedule) => {
     const invoice = schedule.invoiceId ? invoices.find((row) => row.id === schedule.invoiceId) : undefined;
-    if (!invoice || invoice.balanceDue == null || Number(invoice.balanceDue) > 0.009) return schedule;
-    if (invoice.status === "draft" || invoice.status === "void") return schedule;
+    if (!invoice || invoice.status === "draft") return schedule;
+    const voided = invoice.status === "void";
+    const settled = invoice.balanceDue != null && Number(invoice.balanceDue) <= 0.009;
+    if (!voided && !settled) return schedule;
     return {
       ...schedule,
       lineItems: (schedule.lineItems ?? []).map((line) => {
@@ -127,8 +143,18 @@ export function planTotalsFromSchedules(
     const invoice = schedule.invoiceId
       ? invoices.find((row) => row.id === schedule.invoiceId)
       : undefined;
+    // A voided invoice is history. Counting its total as paid progress makes the
+    // couple's home card read nearly complete while money is still owed.
+    if (invoice?.status === "void" || invoice?.status === "draft") continue;
     total += invoice?.total ?? lines.planTotal;
     remaining += invoice?.balanceDue ?? lines.remaining;
+  }
+  // An issued invoice with no payment schedule is still owed. Couple home
+  // remaining has to include it, the same way Couple Payments already does.
+  for (const invoice of invoicesWithoutPaymentPlan(invoices as PortalInvoiceRef[], schedules)) {
+    if (!(Number(invoice.balanceDue ?? 0) > 0.009) && !(Number(invoice.total ?? 0) > 0.009)) continue;
+    total += Number(invoice.total ?? 0);
+    remaining += Math.max(0, Number(invoice.balanceDue ?? 0));
   }
   return { total: Math.round(total * 100) / 100, remaining: Math.round(remaining * 100) / 100 };
 }

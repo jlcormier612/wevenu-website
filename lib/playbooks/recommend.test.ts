@@ -51,8 +51,7 @@ describe("recommendPlanningTemplate", () => {
     assert.equal(result.recommended, null);
     assert.equal(result.reason, "no_match");
     assert.equal(result.matching.length, 0);
-    assert.equal(result.choices.length, 1);
-    assert.equal(result.choices[0]?.id, "c-corp");
+    assert.equal(result.choices.length, 0);
   });
 
   it("does not silently choose an arbitrary non-default when several templates match", () => {
@@ -85,6 +84,16 @@ describe("recommendPlanningTemplate", () => {
     const result = recommendPlanningTemplate(templates, "client", "wedding");
     assert.equal(result.recommended?.id, "live");
     assert.equal(result.choices.length, 1);
+  });
+
+  it("does not offer a corporate template when the event type is missing", () => {
+    const templates = [
+      tpl({ id: "corp", name: "Standard Corporate Client Planning", kind: "client", eventType: "corporate", isDefault: true }),
+      tpl({ id: "general", name: "General Client Planning", kind: "client", eventType: null, isDefault: true }),
+    ];
+    const result = recommendPlanningTemplate(templates, "client", null);
+    assert.equal(result.choices.some((choice) => choice.eventType === "corporate"), false);
+    assert.equal(result.recommended?.id, "general");
   });
 
   it("does not treat a default for a different event type as a match", () => {

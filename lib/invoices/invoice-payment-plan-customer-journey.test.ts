@@ -131,6 +131,20 @@ describe("Invoice & Payment Plan access — financial token only", () => {
     assert.doesNotMatch(afterFin, /resolvePortalLegalGate/);
   });
 
+  it("does not promise online pay when checkout is unavailable", () => {
+    const detailSrc = readFileSync(resolve("components/invoices/invoice-detail.tsx"), "utf8");
+    assert.match(actionsSrc, /onlinePaymentsReady: venueOnlinePaymentsReady\(venue\)/);
+    assert.match(detailSrc, /sendPreview\.onlinePaymentsReady/);
+    assert.match(detailSrc, /That page shows how to pay/);
+    assert.match(detailSrc, /Publish already moved the stored invoice out of Draft/);
+    assert.match(detailSrc, /setStatus\("sent"\)/);
+    assert.match(shellSrc, /onlinePaymentsReady && openIsDue \? "View and pay" : "View invoice"/);
+    assert.match(shellSrc, /openIsDue && open \? `&item=/);
+    assert.match(shellSrc, /Choose an invoice to open/);
+    assert.match(shellSrc, /invoice\?\.invoiceNumber \|\| scheduleTitle \|\| "Invoice"/);
+    assert.doesNotMatch(shellSrc, /Choose the invoice you want to pay/);
+  });
+
   it("customer page is invoice/payment-plan presentation with authoritative checkout", () => {
     assert.match(shellSrc, /Invoice &amp; Payment Plan/);
     assert.match(shellSrc, /data-testid="invoice-payment-plan-header"/);

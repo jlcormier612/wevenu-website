@@ -54,6 +54,7 @@ describe("December 28 payment audit", () => {
 
   it("a refund on an invoice that is still owed keeps needing attention", () => {
     assert.equal(status([{ status: "refunded", amount: 5, paidAmount: 5, refundedAmount: 5 }], "sent"), "attention");
+    assert.equal(status([{ status: "paid", amount: 400, paidAmount: 400, refundedAmount: 400 }], "sent"), "attention");
   });
 
   it("6 — a partly refunded installment shows what was kept", () => {
@@ -70,7 +71,23 @@ describe("December 28 payment audit", () => {
   });
 
   it("8 — the invoice list shows nothing due on a voided invoice", () => {
-    assert.match(read("app/(app)/invoices/page.tsx"), /inv\.status !== "paid" && inv\.status !== "void" && \(/);
+    const portalNav = read("components/portal/portal-shell.tsx");
+    assert.match(portalNav, /item\.id === "tasks" \|\| badge <= 9 \? badge : "9\+"/);
+    assert.match(read("app/(app)/invoices/page.tsx"), /inv\.status === "void"[\s\S]*Nothing due/);
+    assert.match(read("components/events/event-detail.tsx"), /inv\.status === "void"[\s\S]*Nothing due/);
+    assert.match(read("app/(app)/invoices/page.tsx"), /inv\.status !== "paid"/);
+    assert.match(read("components/events/event-detail.tsx"), /inv\.status !== "paid"/);
+  });
+
+  it("6 — print and the invoice plan show what was kept after a partial refund", () => {
+    const printPage = read("app/(app)/invoices/[id]/print/page.tsx");
+    const printDoc = read("components/invoices/invoice-print-document.tsx");
+    const detail = read("components/invoices/invoice-detail.tsx");
+    assert.match(printPage, /refundedAmount: i\.refundedAmount/);
+    assert.match(printDoc, /portalLineKept/);
+    assert.match(printDoc, /kept/);
+    assert.match(detail, /portalLineKept/);
+    assert.match(detail, /kept/);
   });
 
   it("8 — an unpaid installment on a voided invoice is not called overdue", () => {
@@ -142,6 +159,14 @@ describe("December 28 payment audit", () => {
       experienceBadgeLabel(describeExperience({ ...invoice, rawStatus: "sent" }).experienceStatus),
       "Waiting on Client",
     );
+    assert.equal(
+      experienceBadgeLabel(describeExperience({ ...invoice, rawStatus: "partially_paid" }).experienceStatus),
+      "Waiting on Client",
+    );
+    assert.equal(
+      experienceBadgeLabel(describeExperience({ ...invoice, rawStatus: "void" }).experienceStatus),
+      "Voided",
+    );
     assert.match(read("components/invoices/invoice-detail.tsx"), /=== "client" && nextIsProcessing \? "none"/);
   });
 
@@ -166,17 +191,24 @@ describe("December 28 payment audit", () => {
       ["components/invoices/credit-overpayment-dialog.tsx", 1],
       ["components/invoices/record-offline-payment-dialog.tsx", 1],
       ["components/invoices/invoice-line-items-editor.tsx", 3],
-      ["components/invoices/invoice-detail.tsx", 3],
     ];
     for (const [file, count] of saves) {
       assert.equal(read(file).match(inTransition)?.length ?? 0, count, file);
     }
+    const detail = read("components/invoices/invoice-detail.tsx");
+    assert.match(detail, /startTransition\(async \(\) => \{[\s\S]*updateInvoiceStatusAction[\s\S]*router\.refresh\(\);/);
+    assert.match(detail, /issuedLocally/);
   });
 
   it("12 — the void dialog stays open and busy until the page shows Void", () => {
     const detail = read("components/invoices/invoice-detail.tsx");
-    assert.match(detail, /startTransition\(\(\) => \{ setVoidOpen\(false\); setStatus\(next\); router\.refresh\(\); \}\)/);
+    assert.match(detail, /if \(result\.ok\) \{[\s\S]*setVoidOpen\(false\);[\s\S]*setStatus\(next\);[\s\S]*router\.refresh\(\);/);
     assert.match(detail, /onConfirm=\{\(\) => handleStatusChange\("void"\)\}/);
+    assert.match(detail, /This invoice was voided\. Line items stay on the record\./);
+    assert.match(detail, /status === "void" && \(line\.status === "pending"/);
+    assert.match(read("lib/event-setup/prepare-release.ts"), /session\.accessLevel === "couple"/);
+    assert.match(read("lib/playbooks/service.ts"), /session\.accessLevel === "couple"/);
+    assert.match(read("lib/payments/list-identity.ts"), /invoiceNumber/);
     assert.match(read("components/invoices/void-invoice-dialog.tsx"), /pending \? "Voiding…"/);
   });
 });

@@ -103,8 +103,11 @@ export function ClientList({
   today,
   portalActivationByClientId = {},
   portalActivationProgress,
+  suppressEmptyState = false,
 }: {
   clients: Client[];
+  /** Preparing workspaces are listed above, so the booked empty state would be misleading. */
+  suppressEmptyState?: boolean;
   attentionClientIds?: Set<string>;
   /** Primary Needs Attention reason for flagged rows (serializable Record). */
   attentionByClientId?: Record<string, ClientAttentionSummary>;
@@ -373,7 +376,7 @@ export function ClientList({
         </div>
       </div>
 
-      {clients.length === 0 && (
+      {clients.length === 0 && !suppressEmptyState && (
         <div
           className="flex flex-col items-center justify-center rounded-sm border border-dashed border-border bg-card/40 py-16 text-center"
           data-clients-empty="true"

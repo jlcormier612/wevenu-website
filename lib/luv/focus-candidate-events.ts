@@ -12,6 +12,7 @@ export type FocusScheduleLine = {
   status: string;
   dueDate: string | null;
   amount: number;
+  invoiceStatus?: string | null;
 };
 
 function byEventId<T extends { eventId: string | null }>(rows: T[]): Map<string, T[]> {
@@ -34,6 +35,7 @@ export function selectFocusCandidateEventIds(input: {
   invoices: Invoice[];
   requests: PortalRequest[];
   scheduleLinesByEventId: Map<string, FocusScheduleLine[]>;
+  today?: string;
 }): Set<string> {
   const contractsByEvent = byEventId(input.contracts as (Contract & { eventId: string | null })[]);
   const invoicesByEvent = byEventId(input.invoices as (Invoice & { eventId: string | null })[]);
@@ -55,7 +57,7 @@ export function selectFocusCandidateEventIds(input: {
       candidates.add(eventId);
     }
     if ((eventInvoices.length > 0 || eventScheduleLines.length > 0)
-      && computePaymentsReadiness(eventInvoices, eventScheduleLines).status === "needs_attention") {
+      && computePaymentsReadiness(eventInvoices, eventScheduleLines, input.today).status === "needs_attention") {
       candidates.add(eventId);
     }
     if (eventRequests.length > 0

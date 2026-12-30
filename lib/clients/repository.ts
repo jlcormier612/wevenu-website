@@ -173,7 +173,7 @@ export async function getClientAttentionSummaries(
 ): Promise<Map<string, ClientAttentionSummary>> {
   const [overdue, overdueTasks, needsResponse] = await Promise.all([
     client.from("payment_line_items")
-      .select("payment_schedules!inner(client_id)")
+      .select("payment_schedules!inner(client_id, invoices!payment_schedules_invoice_id_fkey(status))")
       .eq("venue_id", venueId)
       .or(`status.eq.overdue,and(status.eq.pending,due_date.lt.${today})`),
     client.from("event_tasks")
@@ -197,9 +197,18 @@ export async function getClientAttentionSummaries(
     byClient.set(clientId, set);
   };
 
-  type OverdueRow = { payment_schedules: { client_id: string | null } | { client_id: string | null }[] | null };
+  type InvoiceStatus = { status: string | null } | { status: string | null }[] | null;
+  type OverdueRow = {
+    payment_schedules:
+      | { client_id: string | null; invoices: InvoiceStatus }
+      | { client_id: string | null; invoices: InvoiceStatus }[]
+      | null;
+  };
   for (const row of (overdue.data ?? []) as unknown as OverdueRow[]) {
     const schedule = Array.isArray(row.payment_schedules) ? row.payment_schedules[0] : row.payment_schedules;
+    const invoice = Array.isArray(schedule?.invoices) ? schedule.invoices[0] : schedule?.invoices;
+    // Void and draft plans can keep overdue lines in storage. They are not money still owed.
+    if (invoice?.status === "void" || invoice?.status === "draft") continue;
     if (schedule?.client_id) add(schedule.client_id, "past_due_payment");
   }
 

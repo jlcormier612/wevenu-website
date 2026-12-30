@@ -9,6 +9,10 @@ import {
   presentInitialsAnchorsForSigning,
 } from "@/lib/contracts/initials-anchors";
 import { getContractByToken } from "@/lib/contracts/service";
+import {
+  CONTRACT_NOT_READY_FOR_CLIENT,
+  findUntouchedPolicyPlaceholders,
+} from "@/lib/contracts/starters";
 
 type Props = { params: Promise<{ token: string }> };
 
@@ -63,6 +67,17 @@ export default async function SignPage({ params }: Props) {
           <p className="text-sm text-gray-500">
             The venue has been notified and will review and countersign. This agreement is not fully executed until the venue signs.
           </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (findUntouchedPolicyPlaceholders(contract.content).length > 0) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-gray-50 p-4">
+        <div className="w-full max-w-2xl space-y-3 text-center">
+          <h1 className="text-xl font-semibold text-gray-800">This agreement is not ready to sign.</h1>
+          <p className="text-sm text-gray-500">{CONTRACT_NOT_READY_FOR_CLIENT}</p>
         </div>
       </div>
     );

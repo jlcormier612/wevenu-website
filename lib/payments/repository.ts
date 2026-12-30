@@ -11,7 +11,7 @@ import type {
   PaymentScheduleWithDetails,
 } from "@/lib/payments/types";
 import { feeReturnedWithRefund, roundMoney } from "@/lib/payments/collectible";
-import { computeTotalPaid, deriveScheduleStatus, isInstallmentOverdue, isRefundableStatus, paymentPlanBalance, REFUNDABLE_STATUSES } from "@/lib/payments/constants";
+import { computeTotalPaid, deriveScheduleStatus, isInstallmentOverdue, isRefundableStatus, paymentPlanBalance, refundAwareInstallmentStatus, REFUNDABLE_STATUSES } from "@/lib/payments/constants";
 import {
   computeInvoiceBalanceDue,
   computeNetPaid,
@@ -31,7 +31,7 @@ type ScheduleRow = {
     exclude_from_business_reporting?: boolean;
   } | null;
   events?: { event_date: string | null; booked_at: string | null } | null;
-  invoices?: { status: string; total?: number | null; balance_due?: number | null } | null;
+  invoices?: { status: string; total?: number | null; balance_due?: number | null; invoice_number?: string | null } | null;
 };
 
 type ItemRow = {
@@ -73,6 +73,7 @@ function mapSchedule(r: ScheduleRow): PaymentSchedule {
     invoiceStatus: r.invoices?.status ?? null,
     invoiceTotal: r.invoices?.total != null ? Number(r.invoices.total) : null,
     invoiceBalanceDue: r.invoices?.balance_due != null ? Number(r.invoices.balance_due) : null,
+    invoiceNumber: r.invoices?.invoice_number ?? null,
     title: r.title, totalAmount: Number(r.total_amount), currency: r.currency, notes: r.notes,
     acknowledgedInvoiceTotal: r.acknowledged_invoice_total != null ? Number(r.acknowledged_invoice_total) : null,
     createdAt: r.created_at, updatedAt: r.updated_at,
@@ -85,7 +86,13 @@ function mapSchedule(r: ScheduleRow): PaymentSchedule {
 function mapItem(r: ItemRow): PaymentLineItem {
   return {
     id: r.id, venueId: r.venue_id, scheduleId: r.schedule_id, label: r.label,
-    amount: Number(r.amount), dueDate: r.due_date, status: r.status,
+    amount: Number(r.amount), dueDate: r.due_date,
+    status: refundAwareInstallmentStatus({
+      status: r.status,
+      amount: Number(r.amount),
+      paidAmount: r.paid_amount != null ? Number(r.paid_amount) : null,
+      refundedAmount: r.refunded_amount != null ? Number(r.refunded_amount) : 0,
+    }) as PaymentLineItem["status"],
     obligationKind: r.obligation_kind ?? null,
     paidAt: r.paid_at, paidAmount: r.paid_amount != null ? Number(r.paid_amount) : null,
     paymentMethod: r.payment_method, referenceNumber: r.reference_number,
@@ -111,7 +118,7 @@ function mapItem(r: ItemRow): PaymentLineItem {
 
 export async function getSchedules(client: DbClient, venueId: string): Promise<PaymentSchedule[]> {
   const { data, error } = await client.from("payment_schedules")
-    .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at), invoices!payment_schedules_invoice_id_fkey(status, total, balance_due)")
+    .select("*, clients(first_name, last_name, partner_first_name, partner_last_name, exclude_from_business_reporting), events(event_date, booked_at), invoices!payment_schedules_invoice_id_fkey(status, total, balance_due, invoice_number)")
     .eq("venue_id", venueId).order("created_at", { ascending: false });
   if (error) throw error;
   return (data as unknown as ScheduleRow[]).map(mapSchedule);
@@ -126,14 +133,15 @@ export async function getSchedules(client: DbClient, venueId: string): Promise<P
 export async function getSchedulesForDashboardBriefing(
   client: DbClient,
   venueId: string,
-): Promise<Array<{ id: string; eventId: string | null }>> {
+): Promise<Array<{ id: string; eventId: string | null; invoiceId: string | null }>> {
   const { data, error } = await client.from("payment_schedules")
-    .select("id, event_id")
+    .select("id, event_id, invoice_id")
     .eq("venue_id", venueId);
   if (error) throw error;
-  return ((data ?? []) as Array<{ id: string; event_id: string | null }>).map((r) => ({
+  return ((data ?? []) as Array<{ id: string; event_id: string | null; invoice_id: string | null }>).map((r) => ({
     id: r.id,
     eventId: r.event_id,
+    invoiceId: r.invoice_id,
   }));
 }
 

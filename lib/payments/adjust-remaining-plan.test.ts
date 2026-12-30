@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import {
   buildRedistributedRemaining,
   draftLinesFromUnresolved,
+  remainingDraftsForAdjust,
   formatAdjustAmountInput,
   parseAdjustAmountInput,
   previewAdjustRemainingPlan,
@@ -133,6 +134,52 @@ describe("previewAdjustRemainingPlan", () => {
     assert.equal(preview.ok, false);
     assert.ok(preview.discrepancy < 0);
     assert.match(preview.message ?? "", /short/i);
+  });
+
+  it("keeps a refund reopened today and the unpaid partial shortfall on the remaining plan", () => {
+    const lines = [
+      line({
+        id: "dep",
+        label: "Deposit",
+        amount: 2500,
+        status: "partially_refunded",
+        paidAmount: 2500,
+        refundedAmount: 300,
+        dueDate: "2026-12-28",
+      }),
+      line({
+        id: "bal",
+        label: "Remaining balance",
+        amount: 7000,
+        status: "partially_paid",
+        paidAmount: 1000,
+        dueDate: "2027-09-18",
+      }),
+      line({
+        id: "reopened",
+        label: "Remaining balance",
+        amount: 300,
+        status: "pending",
+        dueDate: "2026-12-28",
+      }),
+    ];
+    const drafts = remainingDraftsForAdjust(lines);
+    assert.deepEqual(
+      drafts.map((row) => ({ label: row.label, amount: row.amount, dueDate: row.dueDate })),
+      [
+        { label: "Remaining balance", amount: 300, dueDate: "2026-12-28" },
+        { label: "Remaining balance", amount: 6000, dueDate: "2027-09-18" },
+      ],
+    );
+    const preview = previewAdjustRemainingPlan({
+      invoiceTotal: 9500,
+      balanceDue: 6300,
+      lines,
+      proposedRemaining: drafts,
+    });
+    assert.equal(preview.ok, true);
+    assert.equal(preview.proposedRemainingTotal, 6300);
+    assert.equal(preview.closedPartialShortfall, 6000);
   });
 
   it("proportional redistribute preserves relative weights and cents", () => {
@@ -276,7 +323,8 @@ describe("adjust amount input parsing", () => {
     assert.match(src, /openingSnapshot/);
     assert.match(src, /Reset to default/);
     assert.match(src, /remainingAmountGap/);
-    assert.match(src, /Remaining amount/);
+    assert.match(src, /Still to allocate/);
+    assert.match(src, /remainingDraftsForAdjust/);
     assert.match(src, /adjust-line-kind-/);
     assert.match(src, /<select/);
     assert.doesNotMatch(src, /Keep proportions/);

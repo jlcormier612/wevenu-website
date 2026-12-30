@@ -135,6 +135,37 @@ export function planDisplayTotal(
     : schedule.totalAmount;
 }
 
+/**
+ * Stored rows can keep status "paid" after a refund. The refunded amount is
+ * the truth: a fully refunded installment is refunded, and a partial refund
+ * is partially refunded, even when the stored status was left behind.
+ */
+export function refundAwareInstallmentStatus(line: {
+  status: string;
+  amount?: number | null;
+  paidAmount?: number | null;
+  refundedAmount?: number | null;
+}): string {
+  if (line.status === "cancelled" || line.status === "refunded" || line.status === "partially_refunded") {
+    return line.status;
+  }
+  const refunded = Number(line.refundedAmount ?? 0);
+  if (!(refunded > 0.009)) return line.status;
+  const collected = Number(line.paidAmount ?? line.amount ?? 0);
+  if (refunded >= collected - 0.001) return "refunded";
+  return "partially_refunded";
+}
+
+function installmentDueToday(
+  item: Pick<PaymentLineItem, "status" | "amount" | "paidAmount" | "dueDate">,
+  today: string | undefined,
+): boolean {
+  if (!today || item.dueDate !== today) return false;
+  if (item.status === "pending" || item.status === "overdue") return Number(item.amount) > 0.009;
+  if (item.status === "partially_paid") return item.amount - (item.paidAmount ?? 0) > 0.009;
+  return false;
+}
+
 /** Derive the schedule-level status from its line items. `today` is the venue's date. */
 export function deriveScheduleStatus(
   items: PaymentLineItem[],
@@ -143,13 +174,20 @@ export function deriveScheduleStatus(
 ): PaymentScheduleStatus {
   if (invoiceStatus === "void") return "voided";
   if (items.length === 0) return "no_payments";
-  const active = items.filter((i) => i.status !== "cancelled");
+  const active = items
+    .filter((i) => i.status !== "cancelled")
+    .map((i) => ({ ...i, status: refundAwareInstallmentStatus(i) as PaymentLineItem["status"] }));
   if (active.length === 0) return "no_payments";
   const processing = active.some((i) => i.status === "processing");
   // A paid invoice has nothing left to collect, whatever its installments still say.
   if (invoiceStatus === "paid" && !processing) return "complete";
   if (active.some((i) => isInstallmentOverdue(i, invoiceStatus, today) || i.status === "refunded" || i.status === "partially_refunded")) return "attention";
-  if (active.every((i) => i.status === "paid")) return "complete";
+  if (active.some((i) => installmentDueToday(i, today))) return "attention";
+  if (active.every((i) => i.status === "paid")) {
+    // Installments can still say paid after a full refund while the invoice owes the money again.
+    if (invoiceStatus && invoiceStatus !== "paid") return "attention";
+    return "complete";
+  }
   if (processing) return "processing";
   return "on_track";
 }
@@ -179,6 +217,7 @@ export function installmentPlanAmount(line: {
  */
 export function paymentPlanOverview(input: {
   invoiceStatus: string | null | undefined;
+  invoiceBalanceDue?: number | null;
   items: readonly (Pick<PaymentLineItem, "status" | "amount" | "paidAmount"> & { refundedAmount?: number | null })[];
 }): {
   invoiceLabel: string;
@@ -188,12 +227,22 @@ export function paymentPlanOverview(input: {
   remainingAmount: number;
   summaryLine: string;
 } {
-  const active = input.items.filter((i) => i.status !== "cancelled");
-  const paidInstallments = active.filter((i) => i.status === "paid").length;
+  const active = input.items
+    .filter((i) => i.status !== "cancelled")
+    .map((i) => ({ ...i, status: refundAwareInstallmentStatus(i) }));
+  const paidInstallments = active.filter((i) => {
+    if (i.status === "paid") return true;
+    if (i.status !== "partially_refunded") return false;
+    const kept = Math.max(0, Number(i.paidAmount ?? i.amount) - Number(i.refundedAmount ?? 0));
+    return kept > 0.009;
+  }).length;
   const totalInstallments = active.length;
   const paidAmount = computeTotalPaid(active as PaymentLineItem[]);
   const planTotal = active.reduce((sum, i) => sum + installmentPlanAmount(i), 0);
-  const remainingAmount = Math.max(0, planTotal - paidAmount);
+  const planRemaining = Math.max(0, planTotal - paidAmount);
+  const remainingAmount = input.invoiceBalanceDue != null
+    ? Math.max(0, Number(input.invoiceBalanceDue))
+    : planRemaining;
   let invoiceLabel = "Sent";
   if (input.invoiceStatus === "paid" || remainingAmount <= 0) invoiceLabel = "Paid";
   else if (input.invoiceStatus === "partially_paid" || paidAmount > 0) {

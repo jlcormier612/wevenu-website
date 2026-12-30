@@ -617,11 +617,14 @@ export async function syncPhase5SpotPatternRecommendations(
     }
     const scheduleLinesByEventId = new Map<
       string,
-      { status: string; dueDate: string | null; amount: number }[]
+      { status: string; dueDate: string | null; amount: number; invoiceStatus?: string | null }[]
     >();
     for (const schedule of paymentSchedules) {
       if (!schedule.eventId) continue;
-      const lines = (linesByScheduleId.get(schedule.id) ?? []);
+      const lines = (linesByScheduleId.get(schedule.id) ?? []).map((line) => ({
+        ...line,
+        invoiceStatus: schedule.invoiceStatus ?? null,
+      }));
       const existing = scheduleLinesByEventId.get(schedule.eventId) ?? [];
       scheduleLinesByEventId.set(schedule.eventId, existing.concat(lines));
     }
@@ -639,7 +642,7 @@ export async function syncPhase5SpotPatternRecommendations(
       const eventInvoices = invoicesByEventId.get(ev.id) ?? [];
       const eventScheduleLines = scheduleLinesByEventId.get(ev.id) ?? [];
       if (eventInvoices.length === 0 && eventScheduleLines.length === 0) continue;
-      const section = computePaymentsReadiness(eventInvoices, eventScheduleLines);
+      const section = computePaymentsReadiness(eventInvoices, eventScheduleLines, today);
       paymentInputs.push({
         event: {
           id: ev.id,

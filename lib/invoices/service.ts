@@ -740,6 +740,7 @@ export async function updateInvoiceStatus(invoiceId: string, status: InvoiceStat
     await repo.updateInvoiceStatus(c, venueId, invoiceId, status);
     await repo.insertActivity(c, venueId, invoiceId, "status_changed", `Status updated to ${status}`);
     if (status === "void") {
+      await repo.settleVoidedInvoice(c, venueId, invoiceId);
       const { expireOpenInvoiceCheckouts } = await import("@/lib/stripe/checkout");
       await expireOpenInvoiceCheckouts(venueId, invoiceId);
       void enqueueQuickBooksSync(venueId, "invoice", invoiceId, { status });

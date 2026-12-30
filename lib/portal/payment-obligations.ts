@@ -38,8 +38,9 @@ export function portalInvoiceLabel(invoice: {
     if (number) return `${SELECTIONS_INVOICE_DISPLAY_NAME} · ${number}`;
     return SELECTIONS_INVOICE_DISPLAY_NAME;
   }
-  if (name === "Invoice") return BOOKING_INVOICE_LABEL;
+  if (name === "Invoice") return number ? `${BOOKING_INVOICE_LABEL} · ${number}` : BOOKING_INVOICE_LABEL;
   if (name && number && amending) return `${name} · ${number}`;
+  if (name && number) return `${name} · ${number}`;
   if (name) return name;
   if (number) return `Invoice · ${number}`;
   return "Invoice";
