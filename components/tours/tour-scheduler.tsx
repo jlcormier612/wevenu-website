@@ -287,7 +287,7 @@ function Confirmation({ venueName, scheduledAt, duration, venuePhone, venueEmail
         </a>
       </div>
 
-      <p className="text-xs text-muted-foreground">A confirmation email has been sent to your inbox.</p>
+      <p className="text-xs text-muted-foreground">A scheduling email has been sent to your inbox. Confirm from that email to lock in the tour.</p>
     </div>
   );
 }

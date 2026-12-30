@@ -31,6 +31,7 @@ export type ReminderCadence = {
   paymentAfterDueCadence: AfterDueCadenceLabel;
   contractBeforeDueOffsets: number[];
   taskAfterDueCadence: AfterDueCadenceLabel;
+  tourRemindersEnabled: boolean;
 };
 
 export const CADENCE_DEFAULTS: ReminderCadence = {
@@ -38,6 +39,7 @@ export const CADENCE_DEFAULTS: ReminderCadence = {
   paymentAfterDueCadence: "daily",
   contractBeforeDueOffsets: [-21, -14, -7],
   taskAfterDueCadence: "every_3_days",
+  tourRemindersEnabled: true,
 };
 
 const ALLOWED_BEFORE_DUE = new Set<number>(BEFORE_DUE_OFFSET_OPTIONS);

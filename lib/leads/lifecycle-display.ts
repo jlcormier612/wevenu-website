@@ -9,7 +9,9 @@ import { salesStageLabel } from "@/lib/leads/sales-stages";
 
 export function customerFacingLifecycleLabel(
   salesStage: string | null | undefined,
+  opts?: { tourConfirmed?: boolean },
 ): string {
+  if (salesStage === "tour_scheduled" && opts?.tourConfirmed) return "Tour Confirmed";
   return salesStageLabel(salesStage);
 }
 
@@ -21,8 +23,9 @@ export function primaryLifecycleLabel(opts: {
   salesStage: string | null | undefined;
   pipelineStageId?: string | null;
   venuePipelineStageName?: string | null;
+  tourConfirmed?: boolean;
 }): string {
   void opts.pipelineStageId;
   void opts.venuePipelineStageName;
-  return customerFacingLifecycleLabel(opts.salesStage);
+  return customerFacingLifecycleLabel(opts.salesStage, { tourConfirmed: opts.tourConfirmed });
 }

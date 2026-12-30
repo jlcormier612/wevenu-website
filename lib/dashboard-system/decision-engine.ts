@@ -163,19 +163,21 @@ export function classifyDashboardItems(data: DashboardData): ClassifiedItem[] {
     });
   }
 
-  // ── Payments domain: deliberately NOT sourced from data.overduePayments
-  // here. That feed (raw payment_line_items.status='overdue') and the
-  // Event Readiness feed below (data.briefing.needsAttentionNow, which
-  // already includes computePaymentsReadiness per booking) both surface
-  // "a payment is overdue" — for the same underlying situation, often for
-  // the same booking. Rather than merge two sources with no shared id to
-  // dedupe against cleanly (DashboardPayment carries no eventId), the
-  // certified Daily Briefing feed is used as the one source for payment
-  // urgency here — it's the cross-booking, already-certified one (per
-  // this phase's own "Use the existing Daily Briefing architecture" rule)
-  // — and the raw feed is not separately re-added. This directly targets
-  // this phase's own "Duplicate information removed" requirement rather
-  // than introducing a new duplicate while building it.
+  for (const payment of data.overduePayments ?? []) {
+    items.push({
+      id: `overdue-payment-${payment.id}`,
+      priority: "needs_attention_today",
+      domain: "Payments",
+      label: payment.label,
+      detail: payment.clientName ?? "Payment",
+      href: `/payments/${payment.scheduleId}`,
+      rightLabel: "Overdue",
+      rightSeverity: "critical",
+      sortDate: payment.dueDate,
+      crossSectionSubject: `payment:${payment.scheduleId}`,
+      dismissalKey: paymentDueTodayDismissalKey(payment.id, payment.dueDate),
+    });
+  }
 
   // ── Tours scheduled today — Tours surface owns the appointment list ──
   for (const lead of data.upcomingTours) {
@@ -299,16 +301,29 @@ function classifyDatedItems(data: DashboardData): ClassifiedItem[] {
 }
 
 /**
- * Coming up is events only — the events table, real event dates, next 30 days.
- *
- * Payments, invoices, tours, tasks, and other dated facts are a different
- * domain. They must not be merged into this list (even when they belong to
- * the same client/event). Today's events stay in Today's Focus.
+ * Coming up: events in the next 30 days, plus tours that are not today.
+ * Today's tours stay in Today's Focus.
  */
 export function classifyUpcomingItems(data: DashboardData): ClassifiedItem[] {
   const today = data.todayIso;
   const horizon = comingUpHorizonEnd(today);
   const items: ClassifiedItem[] = [];
+  for (const lead of data.upcomingTours) {
+    if (lead.tourCompleted || !lead.tourDate || lead.tourDate === today) continue;
+    if (lead.tourDate > horizon) continue;
+    items.push({
+      id: `up-tour-${lead.id}`,
+      priority: "upcoming",
+      domain: "Calendar",
+      label: `Tour: ${leadDisplayName(lead.firstName, lead.lastName, lead.partnerFirstName, lead.partnerLastName)}`,
+      detail: "Tour",
+      href: `/leads/${lead.id}`,
+      rightLabel: formatLeadDate(lead.tourDate),
+      sortDate: lead.tourDate,
+      crossSectionSubject: null,
+      dismissalKey: tourTodayDismissalKey(lead.id, lead.tourDate),
+    });
+  }
   for (const event of data.upcomingEvents) {
     if (!event.eventDate) continue;
     if (event.eventDate <= today) continue;

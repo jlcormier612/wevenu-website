@@ -154,6 +154,12 @@ export async function processReminders(
           result.skipped++;
           continue;
         }
+        const { tourRemindersEnabledForVenue } = await import("@/lib/tours/tour-reminders");
+        if (!(await tourRemindersEnabledForVenue(supabase, reminder.venue_id))) {
+          await supabase.from("task_reminders").update({ status: "cancelled" }).eq("id", reminder.id);
+          result.skipped++;
+          continue;
+        }
       }
 
       if (!isTourReminder && (!event || !task)) {
@@ -345,6 +351,18 @@ export async function processReminders(
           status: "accepted",
           sourceType: isTourReminder ? "tour_reminder" : "task_reminder",
           sourceId: reminder.id,
+        });
+      }
+
+      if (isTourReminder && role === "coordinator" && tourAppt?.lead_id) {
+        await supabase.rpc("create_venue_notification", {
+          p_venue_id: reminder.venue_id,
+          p_event_id: null,
+          p_type: "tour_reminder",
+          p_title: "Tour reminder sent",
+          p_body: `A day-before reminder went out for ${tourAppt.contact_name ?? "a tour"}.`,
+          p_link: `/leads/${tourAppt.lead_id}`,
+          p_emoji: "⏰",
         });
       }
 

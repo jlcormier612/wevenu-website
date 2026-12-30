@@ -377,6 +377,7 @@ export async function getConversationComposeContext(
     recipientPhone: facts.recipientPhone,
     recipientPhoneDisplay: facts.recipientPhone ? formatPhoneDisplay(facts.recipientPhone) : null,
     emailReady: !sendingDisabled && isEmailConfigured() && !emailPermissionMessage,
+    portalReady: facts.portalReady,
     smsProvisioned,
     smsReady,
     sendingDisabled,
@@ -585,6 +586,14 @@ export async function sendConversationMessage(
     providerId = accepted.providerId;
     providerAccountSid = smsResult.ok ? smsResult.providerAccountSid : undefined;
     status = "accepted";
+  } else if (channel === "portal") {
+    const facts = await repo.getConversationComposeFacts(supabase, conversationId);
+    if (facts && !facts.portalReady) {
+      return {
+        ok: false,
+        message: "This contact does not have a portal yet. Send by email so they actually receive the reply.",
+      };
+    }
   } else if (channel === "email") {
     if (!subject) {
       return { ok: false, message: "An email needs a subject line." };

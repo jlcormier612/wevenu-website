@@ -8,6 +8,7 @@
 
 const PREF_COLUMN: Record<string, string> = {
   new_lead: "pref_new_lead",
+  possible_duplicate_inquiry: "pref_new_lead",
   rsvp_received: "pref_rsvp_received",
   task_completed_couple: "pref_task_completed",
   task_completed_vendor: "pref_task_completed",
@@ -23,6 +24,7 @@ const PREF_COLUMN: Record<string, string> = {
   payment_overdue: "pref_payment_overdue",
   contract_requires_attention: "pref_contract_requires_attention",
   tour_scheduled: "pref_tour_scheduled",
+  tour_reminder: "pref_tour_scheduled",
   tour_confirmed: "pref_tour_confirmed",
   proposal_accepted: "pref_proposal_accepted",
 };

@@ -904,7 +904,14 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
           >
             <div className="text-left sm:mr-0.5 sm:text-right">
               <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Pipeline stage</p>
-              <LeadStatusBadge status={currentStage} />
+              <LeadStatusBadge
+                status={currentStage}
+                label={
+                  currentStage === "tour_scheduled" && tourAppointments.some((tour) => tour.status === "confirmed")
+                    ? "Tour Confirmed"
+                    : undefined
+                }
+              />
             </div>
             {currentStage === "lost" && lead.lostReason && (
               <Badge variant="outline" className="max-w-[16rem] truncate" title={lead.lostReasonDetail ?? undefined}>

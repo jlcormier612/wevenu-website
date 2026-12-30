@@ -585,21 +585,24 @@ function AppointmentRow({
   const [noShowOpen, setNoShowOpen] = React.useState(false);
   const [editOpen, setEditOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
+  const router = useRouter();
+  const [statusOverride, setStatusOverride] = React.useState<TourAppointment["status"] | null>(null);
+  const liveStatus = statusOverride ?? appt.status;
   const [requestPreview, setRequestPreview] = React.useState<TourCustomerSendPreview | null>(null);
   const scheduledParts = appt.scheduledAt
     ? utcToVenueLocalParts(appt.scheduledAt, venueTimezone)
     : { date: "", time: "" };
   const [actualDate, setActualDate] = React.useState(scheduledParts.date);
   const [actualTime, setActualTime] = React.useState(scheduledParts.time);
-  const statusLabel = STATUS_LABEL[appt.status];
+  const statusLabel = STATUS_LABEL[liveStatus];
   const clockIso = tourDisplayClockIso(appt);
   const d = clockIso ? new Date(clockIso) : new Date(0);
   const { dateLabel, timeLabel } = formatVenueLocalTourDisplay(clockIso ?? new Date(0).toISOString(), venueTimezone);
   const scheduledDisplay = appt.scheduledAt
     ? formatVenueLocalTourDisplay(appt.scheduledAt, venueTimezone)
     : null;
-  const isActive = appt.status === "scheduled" || appt.status === "confirmed";
-  const isTerminal = appt.status === "completed" || appt.status === "no_show" || appt.status === "cancelled";
+  const isActive = liveStatus === "scheduled" || liveStatus === "confirmed";
+  const isTerminal = liveStatus === "completed" || liveStatus === "no_show" || liveStatus === "cancelled";
   const isPast = d.getTime() < new Date(now).getTime();
   const showOverdue = appt.status === "scheduled" && isPast;
   const showScheduledAside =
@@ -671,7 +674,9 @@ function AppointmentRow({
     setNoShowOpen(false);
     setCancelOpen(false);
     setEditOpen(false);
+    setStatusOverride(status);
     onChanged();
+    router.refresh();
 
     if (options?.staffCorrection) {
       toast.success("Tour updated.");
@@ -733,7 +738,7 @@ function AppointmentRow({
     <div
       className="htc-lead-tour-appt"
       data-testid={`tour-appointment-row-${appt.id}`}
-      data-tour-status={appt.status}
+      data-tour-status={liveStatus}
       data-tour-overdue={showOverdue ? "true" : undefined}
     >
       <div className="htc-lead-tour-appt-summary">
@@ -767,7 +772,7 @@ function AppointmentRow({
         <div className="htc-lead-tour-appt-badges shrink-0">
           <span
             className="htc-tours-status-badge"
-            data-tours-status-badge={appt.status}
+            data-tours-status-badge={liveStatus}
             data-testid={`tour-appointment-status-${appt.id}`}
           >
             {statusLabel}

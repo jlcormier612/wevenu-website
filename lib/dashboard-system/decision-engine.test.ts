@@ -30,6 +30,7 @@ function dashboard(overrides: Partial<DashboardData> = {}): DashboardData {
     upcomingTours: [],
     upcomingEvents: [],
     upcomingPayments: [],
+    overduePayments: [],
     briefing: { needsAttentionNow: [] },
     ...overrides,
   } as unknown as DashboardData;
@@ -104,10 +105,10 @@ describe("Today's Focus and Upcoming partition the same data", () => {
     assert.equal(classifyTodayDatedItems(data).length, 0, "today's tour is not also a dated item");
   });
 
-  it("does not put a future tour in Coming up", () => {
+  it("puts a future tour in Coming up", () => {
     const data = dashboard({ upcomingTours: [tour("l2", TOMORROW)] as never });
 
-    assert.deepEqual(classifyUpcomingItems(data).map((i) => i.id), []);
+    assert.deepEqual(classifyUpcomingItems(data).map((i) => i.id), ["up-tour-l2"]);
     assert.equal(classifyBriefingItems(data).length, 0);
   });
 
@@ -128,10 +129,19 @@ describe("Today's Focus and Upcoming partition the same data", () => {
     }
     for (const item of upcoming) {
       assert.ok(item.sortDate != null && item.sortDate > TODAY, `${item.id} is not upcoming`);
-      assert.equal(item.domain, "Events");
+      assert.ok(item.domain === "Events" || item.domain === "Calendar");
     }
     assert.equal(focus.filter((f) => upcoming.some((u) => u.id === f.id)).length, 0);
-    assert.deepEqual(upcoming.map((i) => i.id), ["up-event-e2"]);
+    assert.deepEqual(upcoming.map((i) => i.id), ["up-event-e2", "up-tour-l2"]);
+  });
+});
+
+describe("Coming up includes tours and events", () => {
+  it("includes tomorrow's tour", () => {
+    const data = dashboard({ upcomingTours: [tour("lead-1", TOMORROW)] as never });
+    const upcoming = classifyUpcomingItems(data);
+    assert.equal(upcoming[0]!.id, "up-tour-lead-1");
+    assert.equal(upcoming[0]!.href, "/leads/lead-1");
   });
 });
 

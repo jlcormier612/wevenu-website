@@ -4,6 +4,7 @@ import * as React from "react";
 import { FileText, Image as ImageIcon, Paperclip, RotateCcw, Send, X } from "lucide-react";
 import type { CoupleMessage, MessageAttachment, PortalThread } from "@/lib/messages/types";
 import { clientHistoryChannelLabel } from "@/lib/conversations/channels";
+import { linkifyMessageBody } from "@/lib/conversations/message-body-links";
 
 // Venue Brand Experience Phase 1: SAGE (the couple's own outgoing chat
 // bubble color) is the venue's primary brand color.
@@ -109,7 +110,7 @@ function Bubble({
           }`}
           style={isCouple ? { background: SAGE } : undefined}
         >
-          {hasBody && <p>{msg.body}</p>}
+          {hasBody && <p>{linkifyMessageBody(msg.body, isCouple ? "underline text-white" : "underline text-primary")}</p>}
           {msg.attachments?.map(att => (
             <AttachmentDisplay key={att.id} att={att} isCouple={isCouple} />
           ))}

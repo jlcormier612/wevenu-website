@@ -110,7 +110,7 @@ export function ScheduleTourConfirmation({
 }) {
   const surface = brand ?? { primary: primaryColor || "#5D6F5D" };
   const primary = surface.primary;
-  const heading = firstName.trim() ? `You're booked, ${firstName.trim()}!` : "You're booked!";
+  const heading = firstName.trim() ? `You're scheduled, ${firstName.trim()}!` : "You're scheduled!";
   const { dateLabel, timeLabel } = formatVenueLocalTourDisplay(
     confirmation.scheduledAt,
     confirmation.timezone,
@@ -165,7 +165,7 @@ export function ScheduleTourConfirmation({
         </div>
 
         <p className="text-sm text-foreground text-center">
-          A confirmation email has been sent to {confirmation.email}.
+          A scheduling email has been sent to {confirmation.email}. Confirm from that email to lock in the tour.
         </p>
 
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3">

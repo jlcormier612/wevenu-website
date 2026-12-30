@@ -302,6 +302,7 @@ describe("reconcileVenueBeforeDueReminders (changing a schedule)", () => {
         const self = () => chain;
         chain.select = () => self();
         chain.eq = () => self();
+        chain.in = () => Promise.resolve({ data: paymentItems, error: null });
         chain.not = () => Promise.resolve({ data: paymentItems, error: null });
         return chain;
       }
@@ -316,11 +317,13 @@ describe("reconcileVenueBeforeDueReminders (changing a schedule)", () => {
       // task_reminders
       const filters: [string, unknown][] = [];
       const chain: Record<string, unknown> = {
+        select: () => chain,
         update: () => chain,
         eq: (col: string, val: unknown) => {
           filters.push([col, val]);
           return chain;
         },
+        not: () => Promise.resolve({ data: [], error: null }),
         insert: (rows: Record<string, unknown>[]) => {
           inserted.push(rows);
           return Promise.resolve({ error: null });
@@ -341,6 +344,7 @@ describe("reconcileVenueBeforeDueReminders (changing a schedule)", () => {
       paymentAfterDueCadence: "daily",
       contractBeforeDueOffsets: [-14],
       taskAfterDueCadence: "every_3_days",
+      tourRemindersEnabled: true,
     });
 
     assert.equal(inserted.length, 2);

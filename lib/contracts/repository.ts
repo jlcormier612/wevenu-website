@@ -679,6 +679,7 @@ export async function insertContract(client: DbClient, venueId: string, input: N
   const { data, error } = await client.from("contracts")
     .insert({ venue_id: venueId, client_id: input.clientId || null, event_id: input.eventId || null,
       template_id: templateId, title: input.title.trim(), content: input.content,
+      expires_at: input.expiresAt?.trim() || null,
       amends_contract_id: input.amendsContractId ?? null })
     .select("id").single<{ id: string }>();
   if (error) throw error;

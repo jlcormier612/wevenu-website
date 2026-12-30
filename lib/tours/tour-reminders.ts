@@ -59,11 +59,22 @@ export async function cancelPendingTourReminders(client: DbClient, appointmentId
     .eq("status", "pending");
 }
 
+export async function tourRemindersEnabledForVenue(client: DbClient, venueId: string): Promise<boolean> {
+  const { data } = await client
+    .from("venue_reminder_cadence")
+    .select("tour_reminders_enabled")
+    .eq("venue_id", venueId)
+    .maybeSingle();
+  if (!data) return true;
+  return (data as { tour_reminders_enabled?: boolean | null }).tour_reminders_enabled !== false;
+}
+
 export async function scheduleTourRemindersForAppointment(
   client: DbClient,
   target: TourReminderTarget,
 ): Promise<void> {
   if (!target.appointmentId || !target.scheduledAt || !target.venueId) return;
+  if (!(await tourRemindersEnabledForVenue(client, target.venueId))) return;
   await client.from("task_reminders").insert(buildTourReminderRows(target));
 }
 

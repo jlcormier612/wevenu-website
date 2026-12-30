@@ -110,7 +110,6 @@ async function enrichInboxLatestMeaningful(
         .from("conversation_messages")
         .select("conversation_id, sender_type, channel, body, sent_at")
         .in("conversation_id", chunk)
-        .neq("sender_type", "system")
         .not("channel", "in", `(${NON_MEANINGFUL_CHANNELS.join(",")})`)
         .order("sent_at", { ascending: false });
       if (error) throw error;
@@ -1051,6 +1050,7 @@ export async function getConversationComposeFacts(
   audienceRecipients: Array<{ label: string; email: string | null }>;
   recipientEmail: string | null;
   recipientPhone: string | null;
+  portalReady: boolean;
 } | null> {
   const { data: convo } = await client.from("conversations")
     .select("conversation_kind, relationship_id, event_vendor_assignment_id, audience_mode, title")
@@ -1116,6 +1116,22 @@ export async function getConversationComposeFacts(
     }
   }
 
+  let portalReady = false;
+  if (convo.relationship_id && convo.conversation_kind === "venue_couple") {
+    const { data: clients } = await client.from("clients")
+      .select("id")
+      .eq("relationship_id", convo.relationship_id);
+    const clientIds = ((clients ?? []) as { id: string }[]).map((row) => row.id);
+    if (clientIds.length > 0) {
+      const { data: sessions } = await client.from("client_portal_sessions")
+        .select("id")
+        .in("client_id", clientIds)
+        .eq("access_level", "couple")
+        .limit(1);
+      portalReady = Boolean((sessions ?? []).length);
+    }
+  }
+
   return {
     displayName,
     conversationKind: convo.conversation_kind,
@@ -1123,6 +1139,7 @@ export async function getConversationComposeFacts(
     audienceRecipients,
     recipientEmail,
     recipientPhone,
+    portalReady,
   };
 }
 
