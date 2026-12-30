@@ -217,6 +217,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
   const draftCapable = followUpDraftCapable && followUpDraftEligible;
   // Controlled tabs — supports Luv→Messages bridge and ?luv= URL param routing
   const [activeTab, setActiveTab] = React.useState(autoLuvDraft ? "luv" : "overview");
+  const [releasedLeadId, setReleasedLeadId] = React.useState<string | null>(null);
   const [messagePrefill, setMessagePrefill] = React.useState<{ subject: string; body: string } | null>(null);
   /** Draft opened via "Send this →"; completed only after authoritative send. */
   const [activeLuvDraftId, setActiveLuvDraftId] = React.useState<string | null>(null);
@@ -647,7 +648,12 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
     });
   }
 
-  const currentStage = (lead.salesStage ?? lead.status) as SalesStage;
+  const serverStage = (lead.salesStage ?? lead.status) as SalesStage;
+  const currentStage = (
+    releasedLeadId === lead.id && serverStage === "tour_scheduled"
+      ? "new_inquiry"
+      : serverStage
+  ) as SalesStage;
   const isBookingStarted = currentStage === "booked";
   const relationshipCancelled = (lead.salesStage as string) === "cancelled";
   const previouslyConverted = !!lead.linkedClientId;
@@ -788,7 +794,13 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
         onConfirm={confirmBookedFromStage}
         lockedBookedColumnId={bookedMove?.targetKey ?? null}
       />
-      <TourScheduleRoot leadId={lead.id} tourAppointments={tourAppointments} now={now} venueTimezone={venueTimezone}>
+      <TourScheduleRoot
+        leadId={lead.id}
+        tourAppointments={tourAppointments}
+        now={now}
+        venueTimezone={venueTimezone}
+        onReleasedToInquiry={() => setReleasedLeadId(lead.id)}
+      >
       {/* Header: identity → actions → sales & availability → space prefs */}
       <div className="space-y-3" data-testid="lead-detail-header">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">

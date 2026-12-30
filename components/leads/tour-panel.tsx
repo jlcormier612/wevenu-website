@@ -570,7 +570,7 @@ function recordedLabel(iso: string | null | undefined): string | null {
 }
 
 function AppointmentRow({
-  appt, leadId, now, venueTimezone, onReschedule, onScheduleAnother, onChanged,
+  appt, leadId, now, venueTimezone, onReschedule, onScheduleAnother, onChanged, onReleasedToInquiry,
 }: {
   appt: TourAppointment;
   leadId: string;
@@ -579,7 +579,9 @@ function AppointmentRow({
   onReschedule: (id: string) => void;
   onScheduleAnother: () => void;
   onChanged: () => void;
+  onReleasedToInquiry?: () => void;
 }) {
+  const { sorted } = useTourSchedule();
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [completeOpen, setCompleteOpen] = React.useState(false);
   const [noShowOpen, setNoShowOpen] = React.useState(false);
@@ -675,6 +677,12 @@ function AppointmentRow({
     setCancelOpen(false);
     setEditOpen(false);
     setStatusOverride(status);
+    if (
+      status === "cancelled"
+      && !sorted.some((tour) => tour.id !== appt.id && (tour.status === "scheduled" || tour.status === "confirmed"))
+    ) {
+      onReleasedToInquiry?.();
+    }
     onChanged();
     router.refresh();
 
@@ -977,6 +985,7 @@ type TourScheduleContextValue = {
   openSchedule: () => void;
   openReschedule: (id: string) => void;
   copyLink: () => Promise<void>;
+  onReleasedToInquiry?: () => void;
 };
 
 const TourScheduleContext = React.createContext<TourScheduleContextValue | null>(null);
@@ -992,12 +1001,14 @@ export function TourScheduleRoot({
   tourAppointments,
   now,
   venueTimezone = null,
+  onReleasedToInquiry,
   children,
 }: {
   leadId: string;
   tourAppointments: TourAppointment[];
   now: string;
   venueTimezone?: string | null;
+  onReleasedToInquiry?: () => void;
   children: React.ReactNode;
 }) {
   const [sheetOpen, setSheetOpen] = React.useState(false);
@@ -1035,7 +1046,7 @@ export function TourScheduleRoot({
 
   return (
     <TourScheduleContext.Provider value={{
-      leadId, now, venueTimezone: venueTimezone ?? null, sorted, copyingLink, openSchedule, openReschedule, copyLink,
+      leadId, now, venueTimezone: venueTimezone ?? null, sorted, copyingLink, openSchedule, openReschedule, copyLink, onReleasedToInquiry,
     }}>
       {children}
       <SlotPickerSheet
@@ -1108,7 +1119,7 @@ export function TourScheduleActions({
 }
 
 export function TourAppointmentList() {
-  const { sorted, leadId, now, venueTimezone, openReschedule, openSchedule } = useTourSchedule();
+  const { sorted, leadId, now, venueTimezone, openReschedule, openSchedule, onReleasedToInquiry } = useTourSchedule();
   const router = useRouter();
   if (sorted.length === 0) {
     return (
@@ -1137,6 +1148,7 @@ export function TourAppointmentList() {
           onReschedule={openReschedule}
           onScheduleAnother={openSchedule}
           onChanged={router.refresh}
+          onReleasedToInquiry={onReleasedToInquiry}
         />
       ))}
     </div>

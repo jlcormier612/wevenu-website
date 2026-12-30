@@ -4,7 +4,9 @@ import { describe, it } from "node:test";
 import { resolve } from "node:path";
 
 import {
+  resolveInquiryColumnId,
   resolveTourScheduledColumnId,
+  tourCancelReleaseDecision,
   tourScheduledPlacementDecision,
 } from "@/lib/leads/tour-scheduled-placement";
 
@@ -69,6 +71,47 @@ describe("Tour Scheduled board placement", () => {
     }
   });
 
+  it("returns a cancelled last tour to New Inquiry and the inquiry column", () => {
+    assert.equal(resolveInquiryColumnId(stages), "inquiry");
+    assert.deepEqual(
+      tourCancelReleaseDecision({
+        salesStage: "tour_scheduled",
+        pipelineStageId: "scheduled",
+        stages,
+        hasLiveTour: false,
+      }),
+      { action: "release", pipelineStageId: "inquiry" },
+    );
+  });
+
+  it("leaves the lead on Tour Scheduled when another live tour remains", () => {
+    assert.deepEqual(
+      tourCancelReleaseDecision({
+        salesStage: "tour_scheduled",
+        pipelineStageId: "scheduled",
+        stages,
+        hasLiveTour: true,
+      }),
+      { action: "leave" },
+    );
+  });
+
+  it("does not rewrite a later venue column when the last tour is cancelled", () => {
+    const withFollowUp = [
+      ...stages,
+      { id: "follow", name: "In Follow-Up", canonicalStage: "decision", sortOrder: 5 },
+    ];
+    assert.deepEqual(
+      tourCancelReleaseDecision({
+        salesStage: "tour_scheduled",
+        pipelineStageId: "follow",
+        stages: withFollowUp,
+        hasLiveTour: false,
+      }),
+      { action: "release", pipelineStageId: "follow" },
+    );
+  });
+
   it("covers staff, public, relationship-card, protected booking, and the insert trigger", () => {
     const tours = read("lib/tours/service.ts");
     const leads = read("lib/leads/service.ts");
@@ -88,5 +131,7 @@ describe("Tour Scheduled board placement", () => {
     const repair = read("lib/leads/tour-scheduled-placement-write.ts");
     const repairFn = repair.slice(repair.indexOf("export async function repairLeadTourScheduledColumn"));
     assert.doesNotMatch(repairFn, /lead_stage_changed|triggerSequencesForRelationship/);
+    assert.match(read("lib/tours/service.ts"), /releaseLeadAfterCancelledTour/);
+    assert.match(repair, /pipeline_stage_id: decision.pipelineStageId/);
   });
 });

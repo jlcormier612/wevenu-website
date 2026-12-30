@@ -111,7 +111,7 @@ async function persistEmptyTourContactFromLead(
     .eq("venue_id", venueId);
 }
 import { advanceLeadSalesStageIfForward, repairLeadTourScheduledColumnForCurrentVenue } from "@/lib/leads/service";
-import { placeLeadOnTourScheduled } from "@/lib/leads/tour-scheduled-placement-write";
+import { placeLeadOnTourScheduled, releaseLeadAfterCancelledTour } from "@/lib/leads/tour-scheduled-placement-write";
 import { ingestLead } from "@/lib/lead-intake/pipeline";
 import { recordNotificationStatus } from "@/lib/lead-intake/attempt-log";
 import { checkRateLimit, isNearRateLimit } from "@/lib/lead-intake/rate-limit";
@@ -1551,27 +1551,7 @@ async function releaseLeadIfNoLiveTour(
   venueId: string,
   leadId: string,
 ): Promise<void> {
-  const { data: live } = await supabase
-    .from("tour_appointments")
-    .select("id")
-    .eq("venue_id", venueId)
-    .eq("lead_id", leadId)
-    .in("status", ["scheduled", "confirmed"])
-    .limit(1);
-  if ((live ?? []).length > 0) return;
-  const { data: lead } = await supabase
-    .from("leads")
-    .select("sales_stage")
-    .eq("id", leadId)
-    .eq("venue_id", venueId)
-    .maybeSingle<{ sales_stage: string | null }>();
-  if (lead?.sales_stage !== "tour_scheduled") return;
-  await supabase
-    .from("leads")
-    .update({ sales_stage: "new_inquiry" })
-    .eq("id", leadId)
-    .eq("venue_id", venueId)
-    .eq("sales_stage", "tour_scheduled");
+  await releaseLeadAfterCancelledTour(supabase, venueId, leadId);
 }
 
 const STATUS_TO_SIGNAL: Record<string, string> = {

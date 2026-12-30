@@ -11,6 +11,7 @@ import { describe, it } from "node:test";
 import {
   beforeDueOffsets,
   cadenceIntervalDays,
+  cancelLeftoverUpcomingRemindersOnClosedPaymentLines,
   cancelRemindersForContract,
   cancelRemindersForPaymentLineItem,
   createRemindersForContract,
@@ -352,5 +353,49 @@ describe("reconcileVenueBeforeDueReminders (changing a schedule)", () => {
     assert.equal(inserted[1].length, 1); // contract 14
     assert.ok(cancelled.length >= 2);
     assert.equal(timezoneReads, 1, "timezone must be fetched once per reconcile, not per obligation");
+  });
+});
+
+describe("cancelLeftoverUpcomingRemindersOnClosedPaymentLines", () => {
+  it("cancels pending upcoming reminders on a cancelled payment line", async () => {
+    const cancelledLineIds: string[] = [];
+    const client = {
+      from: (table: string) => {
+        if (table === "payment_line_items") {
+          const chain: Record<string, unknown> = {};
+          const self = () => chain;
+          chain.select = () => self();
+          chain.eq = () => self();
+          chain.in = () => Promise.resolve({ data: [{ id: "pay-open", status: "pending" }], error: null });
+          return chain;
+        }
+        const filters: Record<string, unknown> = {};
+        const chain: Record<string, unknown> = {
+          select: () => chain,
+          update: () => chain,
+          eq: (col: string, val: unknown) => {
+            filters[col] = val;
+            return chain;
+          },
+          not: () => Promise.resolve({
+            data: [
+              { id: "rem-closed", payment_line_item_id: "pay-cancelled" },
+              { id: "rem-open", payment_line_item_id: "pay-open" },
+            ],
+            error: null,
+          }),
+          then: (resolve: (v: unknown) => void) => {
+            if (typeof filters.payment_line_item_id === "string") {
+              cancelledLineIds.push(filters.payment_line_item_id);
+            }
+            resolve({ error: null });
+          },
+        };
+        return chain;
+      },
+    } as never;
+
+    await cancelLeftoverUpcomingRemindersOnClosedPaymentLines(client, "venue-1");
+    assert.deepEqual(cancelledLineIds, ["pay-cancelled"]);
   });
 });

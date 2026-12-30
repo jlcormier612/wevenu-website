@@ -39,6 +39,36 @@ export function resolveTourScheduledColumnId(stages: readonly TourPlacementStage
   );
 }
 
+export function resolveInquiryColumnId(stages: readonly TourPlacementStage[]): string | null {
+  const inquiry = [...stages]
+    .filter((stage) => stage.canonicalStage === "inquiry")
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+  return inquiry[0]?.id ?? null;
+}
+
+/**
+ * After the last live tour is cancelled, return the lead to New Inquiry.
+ * Only a Tour Scheduled column is rewritten; a later venue column stays put.
+ */
+export function tourCancelReleaseDecision(opts: {
+  salesStage: string | null | undefined;
+  pipelineStageId: string | null | undefined;
+  stages: readonly TourPlacementStage[];
+  hasLiveTour: boolean;
+}):
+  | { action: "leave" }
+  | { action: "release"; pipelineStageId: string | null } {
+  if (opts.hasLiveTour) return { action: "leave" };
+  if (opts.salesStage !== "tour_scheduled") return { action: "leave" };
+
+  const stored = opts.stages.find((stage) => stage.id === opts.pipelineStageId) ?? null;
+  const rewriteColumn = !opts.pipelineStageId || isOpenTourScheduledColumn(stored);
+  return {
+    action: "release",
+    pipelineStageId: rewriteColumn ? resolveInquiryColumnId(opts.stages) : (opts.pipelineStageId ?? null),
+  };
+}
+
 export function tourScheduledPlacementDecision(opts: {
   salesStage: string | null | undefined;
   pipelineStageId: string | null | undefined;
