@@ -24,6 +24,15 @@ describe("reminder cadence settings responsiveness", () => {
     assert.ok(returnOkIdx > afterIdx, "action returns after scheduling background work");
   });
 
+  it("clears leftover upcoming reminders when Payments — overdue is saved", () => {
+    const src = read("app/(app)/settings/reminder-cadence-actions.ts");
+    assert.match(src, /patch\.paymentAfterDueCadence !== undefined/);
+    assert.match(src, /cancelLeftoverUpcomingRemindersOnClosedPaymentLines/);
+    const afterIdx = src.indexOf("after(");
+    const cleanupIdx = src.indexOf("await cancelLeftoverUpcomingRemindersOnClosedPaymentLines");
+    assert.ok(cleanupIdx > afterIdx, "closed-line cleanup must run inside after()");
+  });
+
   it("keeps before-due checkboxes interactive (no save-lock) and debounces bursts", () => {
     const src = read("components/settings/reminder-cadence-section.tsx");
     assert.match(src, /BEFORE_DUE_SAVE_DEBOUNCE_MS/);

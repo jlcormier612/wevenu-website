@@ -5,6 +5,7 @@ import { after } from "next/server";
 
 import { createClient } from "@/integrations/supabase/server";
 import {
+  cancelLeftoverUpcomingRemindersOnClosedPaymentLines,
   getReminderCadence,
   normalizeBeforeDueOffsets,
   reconcileVenueBeforeDueReminders,
@@ -40,14 +41,19 @@ export async function updateReminderCadenceAction(
   // snappy. Rescheduling pending reminders can touch every open payment /
   // contract for the venue; do that (and revalidate) after the response.
   const needsReconcile = paymentOffsets !== null || contractOffsets !== null || patch.tourRemindersEnabled !== undefined;
+  const needsClosedLineCleanup = patch.paymentAfterDueCadence !== undefined;
   after(() => {
     void (async () => {
       try {
-        if (needsReconcile) {
+        if (needsReconcile || needsClosedLineCleanup) {
           const { data: venueId } = await supabase.rpc("current_user_venue_id");
           if (venueId) {
-            const cadence = await getReminderCadence();
-            await reconcileVenueBeforeDueReminders(supabase, venueId as string, cadence);
+            if (needsReconcile) {
+              const cadence = await getReminderCadence();
+              await reconcileVenueBeforeDueReminders(supabase, venueId as string, cadence);
+            } else {
+              await cancelLeftoverUpcomingRemindersOnClosedPaymentLines(supabase, venueId as string);
+            }
           }
         }
         revalidatePath("/settings/communications");

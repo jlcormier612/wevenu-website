@@ -204,22 +204,13 @@ export async function cancelRemindersForContract(
 }
 
 /**
- * After a venue changes before-due selections, cancel pending upcoming
- * reminders and recreate them from the new offsets for still-open
- * obligations. Already-sent rows are left untouched. Paid/completed
- * payments and signed/cancelled/expired contracts are not rescheduled.
+ * Leftover upcoming reminders on paid, cancelled, or otherwise closed lines
+ * must not stay queued after a cadence save.
  */
-export async function reconcileVenueBeforeDueReminders(
+export async function cancelLeftoverUpcomingRemindersOnClosedPaymentLines(
   client: DbClient,
   venueId: string,
-  cadence: ReminderCadence,
 ): Promise<void> {
-  // One timezone read for the whole venue — createReminders* would otherwise
-  // re-query venues.timezone on every open payment/contract.
-  const timezone = await getVenueTimezone(client, venueId);
-
-  // Leftover upcoming reminders on paid, cancelled, or otherwise closed lines
-  // must not stay queued after a cadence save.
   const { data: openLines } = await client
     .from("payment_line_items")
     .select("id, status")
@@ -238,6 +229,24 @@ export async function reconcileVenueBeforeDueReminders(
       await cancelUpcomingRemindersForPaymentLineItem(client, venueId, row.payment_line_item_id);
     }
   }
+}
+
+/**
+ * After a venue changes before-due selections, cancel pending upcoming
+ * reminders and recreate them from the new offsets for still-open
+ * obligations. Already-sent rows are left untouched. Paid/completed
+ * payments and signed/cancelled/expired contracts are not rescheduled.
+ */
+export async function reconcileVenueBeforeDueReminders(
+  client: DbClient,
+  venueId: string,
+  cadence: ReminderCadence,
+): Promise<void> {
+  // One timezone read for the whole venue — createReminders* would otherwise
+  // re-query venues.timezone on every open payment/contract.
+  const timezone = await getVenueTimezone(client, venueId);
+
+  await cancelLeftoverUpcomingRemindersOnClosedPaymentLines(client, venueId);
 
   // Payments — unpaid line items with a due date
   const { data: paymentItems } = await client

@@ -64,4 +64,11 @@ describe("scan 2 message and reminder fixes", () => {
     assert.match(read("lib/notifications/engine.ts"), /tourRemindersEnabledForVenue/);
     assert.match(read("supabase/migrations/20270505010000_scan2_tour_reminder_toggle.sql"), /tour_reminders_enabled/);
   });
+
+  it("cancel returns the lead page and board to New Inquiry without waiting on reload", () => {
+    assert.match(read("components/leads/lead-detail.tsx"), /onReleasedToInquiry/);
+    assert.match(read("components/leads/tour-panel.tsx"), /onReleasedToInquiry\?\.\(\)/);
+    assert.match(read("lib/leads/tour-scheduled-placement-write.ts"), /sales_stage: "new_inquiry"/);
+    assert.match(read("lib/tours/service.ts"), /releaseLeadAfterCancelledTour/);
+  });
 });
