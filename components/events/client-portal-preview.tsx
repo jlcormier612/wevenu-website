@@ -9,6 +9,7 @@ import { PlanningTasksPortalView } from "@/components/portal/planning-tasks-view
 import { TimelinePortalPreviewView } from "@/components/portal/timeline-preview-view";
 import { VendorsPortalPreviewView } from "@/components/portal/vendors-preview-view";
 import type { PortalPreviewData, PreviewVisibility } from "@/lib/client-portal-preview/load-preview";
+import { portalPreviewHeading } from "@/lib/client-portal-preview/preview-heading";
 import { PUBLIC_FORM_LIGHT_VARS } from "@/lib/theme/public-form-surface";
 
 /** Exact Client Portal Preview nav — Event Setup planning experience only. */
@@ -58,7 +59,7 @@ export function ClientPortalPreview({ data }: { data: PortalPreviewData }) {
               Client portal preview
             </p>
             <p className="text-sm font-semibold text-heading">
-              {data.coupleName} · {data.eventName}
+              {portalPreviewHeading(data.coupleName, data.eventName)}
             </p>
             <p className="text-xs text-muted-foreground">
               Read-only view of this event. Does not release, invite, or change anything.

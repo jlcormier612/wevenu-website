@@ -501,7 +501,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
           "Workspace started. Preparing it does not reserve their date. You decide when they are Booked.",
         );
       }
-      router.refresh();
+      window.location.reload();
     } else {
       toast.error(result.message ?? "Could not start the booking file.");
     }

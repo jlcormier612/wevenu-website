@@ -252,6 +252,16 @@ describe("Cross-surface payment attention contract", () => {
       computePaymentsReadiness([inv({ status: "void", balanceDue: 3200 })]).status,
       "needs_attention",
     );
+    const draftDueToday = [line({ status: "pending", dueDate: "2026-12-15", amount: 1125 })];
+    assert.equal(deriveScheduleStatus(draftDueToday, "draft", "2026-12-15"), "on_track");
+    assert.equal(
+      isPaymentAttentionSchedule({
+        excludeFromBusinessReporting: false,
+        invoiceStatus: "draft",
+        lineItems: draftDueToday,
+      }),
+      false,
+    );
   });
 
   it("RECORD H: overdue schedule line creates attention; Payments badge agrees", () => {

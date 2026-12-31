@@ -29,7 +29,10 @@ async function paymentLinesForClient(clientId: string) {
   return details.flatMap((d) => {
     if (!d) return [];
     const invoice = d.invoiceId ? invoiceById.get(d.invoiceId) : null;
-    if (d.invoiceId && (!invoice || invoice.status === "draft")) return [];
+    // Staff workspaces must show a saved draft plan. Couple-facing surfaces
+    // still hide drafts separately; skipping them here made the workspace say
+    // "Not configured" while the invoice page already showed the plan.
+    if (d.invoiceId && !invoice) return [];
     return (d.lineItems ?? []).map((line) => ({
       id: line.id,
       scheduleId: d.id,

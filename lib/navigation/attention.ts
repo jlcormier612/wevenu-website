@@ -220,12 +220,13 @@ export function countPastDueStaffTasks(
 export type PaymentAttentionSchedule = {
   excludeFromBusinessReporting?: boolean | null;
   lineItems: PaymentLineItem[];
+  invoiceStatus?: string | null;
 };
 
 /** Same attention population as /payments?filter=attention. */
 export function isPaymentAttentionSchedule(schedule: PaymentAttentionSchedule): boolean {
   if (schedule.excludeFromBusinessReporting) return false;
-  return deriveScheduleStatus(schedule.lineItems) === "attention";
+  return deriveScheduleStatus(schedule.lineItems, schedule.invoiceStatus) === "attention";
 }
 
 export function countPaymentAttention(

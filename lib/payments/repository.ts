@@ -215,7 +215,9 @@ export async function getSchedule(
     activities,
     totalPaid,
     balance: schedule.invoiceStatus === "void" ? 0 : paymentPlanBalance(schedule.totalAmount, totalPaid, schedule.invoiceBalanceDue),
-    overdueCount: lineItems.filter((i) => isInstallmentOverdue(i, schedule.invoiceStatus, today)).length,
+    overdueCount: schedule.invoiceStatus === "void" || schedule.invoiceStatus === "draft"
+      ? 0
+      : lineItems.filter((i) => isInstallmentOverdue(i, schedule.invoiceStatus, today)).length,
     scheduleStatus: deriveScheduleStatus(lineItems, schedule.invoiceStatus, today),
   };
 }

@@ -142,6 +142,9 @@ describe("payment list filters", () => {
     assert.equal(status({ dueDate: null }), "on_track");
     assert.equal(status({}, "paid"), "complete");
     assert.equal(status({}, "void"), "voided");
+    assert.equal(status({ dueDate: TODAY }), "attention");
+    assert.equal(status({ dueDate: TODAY }, "draft"), "on_track");
+    assert.equal(status({ status: "overdue", dueDate: "2026-12-14" }, "draft"), "on_track");
     // The list, the plan page and the menu badge must agree.
     assert.match(readFileSync("lib/payments/service.ts", "utf8"), /deriveScheduleStatus\(items, s\.invoiceStatus, today\)/);
     assert.match(readFileSync("lib/payments/service.ts", "utf8"), /repo\.getSchedule\(supabase, venue\.id, id, venueToday\(venue\.timezone\)\)/);

@@ -306,6 +306,9 @@ export function paymentPlanFact(
       const stillDue = Math.min(Math.max(0, line.amount - received), line.invoiceBalanceDue == null ? line.amount : Math.max(0, Number(line.invoiceBalanceDue)));
       return `${name} — ${formatCurrency(received)} paid · ${formatCurrency(stillDue)} remaining · due ${when}`;
     }
+    if (line.invoiceStatus === "draft") {
+      return `${name} — ${formatCurrency(openAmount)} scheduled on draft · due ${when}`;
+    }
     if (line.status === "overdue") return `${name} — ${formatCurrency(openAmount)} overdue · was due ${when}`;
     return `${name} — ${formatCurrency(openAmount)} due ${when}`;
   };
@@ -324,7 +327,9 @@ export function paymentPlanFact(
       })
     : active.map(installmentLine);
   const nextLine = nextOpen
-    ? `Next payment — Due ${formatInstallmentDue(nextOpen.dueDate, today)}`
+    ? nextOpen.invoiceStatus === "draft"
+      ? `Next payment — scheduled ${formatInstallmentDue(nextOpen.dueDate, today)}`
+      : `Next payment — Due ${formatInstallmentDue(nextOpen.dueDate, today)}`
     : paidInstallments === active.length || (hasInvoiceTotals && remainingAmount <= 0.009)
       ? "Paid in full"
       : null;

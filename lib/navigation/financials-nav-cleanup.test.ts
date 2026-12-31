@@ -42,7 +42,7 @@ describe("Financials primary nav cleanup", () => {
 
   it("payments attention definition is still deriveScheduleStatus, not installment/invoice counts", () => {
     const attention = readFileSync(resolve("lib/navigation/attention.ts"), "utf8");
-    assert.match(attention, /deriveScheduleStatus\(schedule\.lineItems\) === "attention"/);
+    assert.match(attention, /deriveScheduleStatus\(schedule\.lineItems, schedule\.invoiceStatus\) === "attention"/);
     assert.match(attention, /excludeFromBusinessReporting/);
     assert.doesNotMatch(attention, /due.?soon/i);
   });

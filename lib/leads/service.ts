@@ -1322,7 +1322,7 @@ export async function leaveActiveBookedPipeline(
  * (even if sales_stage was left on booked) calls bookClient.
  * Same canonical bookClient transition as pipeline Mark as Booked.
  */
-async function resolveBookedPipelineStageId(
+export async function resolveBookedPipelineStageId(
   supabase: Awaited<ReturnType<typeof createClient>>,
   venueId: string,
   requested: string | null | undefined,

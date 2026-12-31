@@ -181,6 +181,9 @@ export function deriveScheduleStatus(
   const processing = active.some((i) => i.status === "processing");
   // A paid invoice has nothing left to collect, whatever its installments still say.
   if (invoiceStatus === "paid" && !processing) return "complete";
+  // A draft plan has not been sent. Due-today or stored overdue lines are not
+  // money the couple was asked to pay, so they are not Needs Attention.
+  if (invoiceStatus === "draft") return processing ? "processing" : "on_track";
   if (active.some((i) => isInstallmentOverdue(i, invoiceStatus, today) || i.status === "refunded" || i.status === "partially_refunded")) return "attention";
   if (active.some((i) => installmentDueToday(i, today))) return "attention";
   if (active.every((i) => i.status === "paid")) {
