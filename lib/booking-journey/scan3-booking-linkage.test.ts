@@ -43,5 +43,10 @@ describe("Scan 3 booking linkage and preview heading", () => {
     assert.match(fn, /canonical_stage = 'booked'/);
     assert.match(fn, /pipeline_stage_id = coalesce\(v_booked_stage, pipeline_stage_id\)/);
     assert.match(sql, /l\.sales_stage = 'booked'/);
+    assert.doesNotMatch(
+      sql,
+      /left join public\.pipeline_stages current_stage\s+on current_stage\.id = l\.pipeline_stage_id/s,
+    );
+    assert.match(sql, /not exists \(\s*select 1\s*from public\.pipeline_stages current_stage/s);
   });
 });
