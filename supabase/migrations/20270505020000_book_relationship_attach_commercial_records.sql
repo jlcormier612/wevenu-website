@@ -704,15 +704,18 @@ update public.leads l
   set pipeline_stage_id = booked_stage.stage_id
 from booked
 join booked_stage on booked_stage.venue_id = booked.venue_id
-left join public.pipeline_stages current_stage
-  on current_stage.id = l.pipeline_stage_id
 where l.id = booked.lead_id
   and l.venue_id = booked.venue_id
   and l.sales_stage = 'booked'
   and booked_stage.stage_id is not null
   and (
     l.pipeline_stage_id is null
-    or current_stage.canonical_stage is distinct from 'booked'
+    or not exists (
+      select 1
+      from public.pipeline_stages current_stage
+      where current_stage.id = l.pipeline_stage_id
+        and current_stage.canonical_stage = 'booked'
+    )
   );
 
 update public.invoices i
