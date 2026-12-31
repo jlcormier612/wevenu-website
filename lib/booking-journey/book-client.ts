@@ -107,11 +107,17 @@ export async function bookClient(
   const guest = emptyToNull(input.event?.guestCount);
   const parsedGuest = guest ? Number.parseInt(guest, 10) : Number.NaN;
   const confirmed = input.confirmedOccupancy ?? null;
+  let pipelineStageId = emptyToNull(input.pipelineStageId);
+  if (!pipelineStageId) {
+    const { resolveBookedPipelineStageId } = await import("@/lib/leads/service");
+    const column = await resolveBookedPipelineStageId(supabase, venueId, null);
+    if (column.ok) pipelineStageId = column.pipelineStageId;
+  }
   const { data, error } = await supabase.rpc("book_relationship", {
     p_venue_id: venueId,
     p_client_id: clientId,
     p_space_id: confirmed ? emptyToNull(confirmed.spaceId) : emptyToNull(input.spaceId),
-    p_pipeline_stage_id: emptyToNull(input.pipelineStageId),
+    p_pipeline_stage_id: pipelineStageId,
     p_name: emptyToNull(input.event?.name),
     p_event_type: emptyToNull(input.event?.eventType),
     p_event_date: confirmed ? emptyToNull(confirmed.eventDate) : emptyToNull(input.event?.eventDate),
@@ -153,6 +159,27 @@ export async function bookClient(
 
   const newlyBooked = row.newly_booked === true;
   const stageChanged = !!row.lead_id && row.previous_sales_stage !== "booked";
+
+  try {
+    const { attachBookedCommercialRecords, placeBookedLeadOnBookedColumn } = await import(
+      "@/lib/booking-journey/attach-booked-records"
+    );
+    await attachBookedCommercialRecords(supabase, {
+      venueId,
+      clientId,
+      eventId: row.event_id,
+      leadId: row.lead_id,
+    });
+    if (row.lead_id) {
+      await placeBookedLeadOnBookedColumn(supabase, {
+        venueId,
+        leadId: row.lead_id,
+        pipelineStageId,
+      });
+    }
+  } catch (err) {
+    console.error("Booked commercial attach failed:", err);
+  }
 
   if (stageChanged || (!row.lead_id && newlyBooked)) {
     try {

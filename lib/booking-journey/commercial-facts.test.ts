@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { describeCommercialFacts } from "@/lib/booking-journey/commercial-facts";
+import { describeCommercialFacts, paymentPlanFact } from "@/lib/booking-journey/commercial-facts";
 import { canCreateContract, commercialStepsComplete } from "@/lib/booking-journey/model";
 import type { CommercialSelection } from "@/lib/commercial-selections/types";
 import { DEFAULT_COMMERCIAL_BOOKING_PREFS } from "@/lib/booking-journey/venue-prefs";
@@ -290,6 +290,39 @@ describe("commercial artifact states", () => {
     const plan = facts.find((row) => row.key === "payment_plan");
     assert.equal(plan?.title, "Payment plan");
     assert.equal(plan?.state, "Not configured");
+  });
+
+  it("a saved draft payment plan is configured on the booking workspace", () => {
+    const plan = paymentPlanFact([
+      {
+        obligationKind: "deposit",
+        status: "pending",
+        amount: 1125,
+        dueDate: "2026-12-30",
+        invoiceStatus: "draft",
+        invoiceTotal: 4500,
+        invoiceBalanceDue: 4500,
+        label: "Deposit",
+      },
+      {
+        obligationKind: "final",
+        status: "pending",
+        amount: 3375,
+        dueDate: "2027-10-16",
+        invoiceStatus: "draft",
+        invoiceTotal: 4500,
+        invoiceBalanceDue: 4500,
+        label: "Remaining balance",
+      },
+    ], "2026-12-30");
+    assert.equal(plan.state, "0 of 2 paid");
+    assert.match(plan.detail ?? "", /Plan total \$4,500/);
+    assert.match(plan.detail ?? "", /Deposit — \$1,125 scheduled on draft/);
+    assert.doesNotMatch(plan.detail ?? "", /overdue/);
+    assert.doesNotMatch(plan.state, /Not configured/);
+    const load = readFileSync(resolve("lib/booking-journey/load.ts"), "utf8");
+    assert.doesNotMatch(load, /invoice\.status === "draft"/);
+    assert.match(load, /if \(d\.invoiceId && !invoice\) return \[\]/);
   });
 
   it("a voided invoice with payments is not described as an unconfigured plan", () => {

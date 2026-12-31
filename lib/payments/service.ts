@@ -100,7 +100,7 @@ export async function getPaymentSchedules(): Promise<PaymentScheduleSummary[]> {
       ...s,
       totalPaid,
       balance: s.invoiceStatus === "void" ? 0 : paymentPlanBalance(s.totalAmount, totalPaid, s.invoiceBalanceDue),
-      overdueCount: s.invoiceStatus === "void" ? 0 : overdueCount,
+      overdueCount: s.invoiceStatus === "void" || s.invoiceStatus === "draft" ? 0 : overdueCount,
       refundedCount: items.filter((i) => i.status === "refunded").length,
       partiallyRefundedCount: items.filter((i) => i.status === "partially_refunded").length,
       pendingCount: items.filter((i) => i.status === "pending").length,

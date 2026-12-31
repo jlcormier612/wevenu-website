@@ -11,7 +11,6 @@
  */
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { CalendarClock, ChevronLeft, ChevronRight, Clock, Link2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -587,7 +586,6 @@ function AppointmentRow({
   const [noShowOpen, setNoShowOpen] = React.useState(false);
   const [editOpen, setEditOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
-  const router = useRouter();
   const [statusOverride, setStatusOverride] = React.useState<TourAppointment["status"] | null>(null);
   const liveStatus = statusOverride ?? appt.status;
   const [requestPreview, setRequestPreview] = React.useState<TourCustomerSendPreview | null>(null);
@@ -683,15 +681,15 @@ function AppointmentRow({
     ) {
       onReleasedToInquiry?.();
     }
-    onChanged();
-    router.refresh();
 
     if (options?.staffCorrection) {
       toast.success("Tour updated.");
+      onChanged();
       return;
     }
     if (status === "confirmed") {
       toast.success("Tour marked confirmed.");
+      onChanged();
       return;
     }
     if (status === "no_show") {
@@ -714,13 +712,16 @@ function AppointmentRow({
     }
     if (status === "completed") {
       toast.success("Tour marked completed.");
+      onChanged();
       return;
     }
     if (status === "cancelled") {
       toast.success("Tour cancelled.");
+      onChanged();
       return;
     }
     toast.success("Tour updated.");
+    onChanged();
   }
 
   async function reviewConfirmationRequest() {
@@ -1015,7 +1016,6 @@ export function TourScheduleRoot({
   const [rescheduleId, setRescheduleId] = React.useState<string | null>(null);
   const [instanceKey, setInstanceKey] = React.useState(0);
   const [copyingLink, setCopyingLink] = React.useState(false);
-  const router = useRouter();
 
   function openSchedule() { setRescheduleId(null); setInstanceKey((k) => k + 1); setSheetOpen(true); }
   function openReschedule(id: string) { setRescheduleId(id); setInstanceKey((k) => k + 1); setSheetOpen(true); }
@@ -1051,7 +1051,7 @@ export function TourScheduleRoot({
       {children}
       <SlotPickerSheet
         open={sheetOpen} onOpenChange={setSheetOpen} leadId={leadId} now={now} instanceKey={instanceKey}
-        rescheduleAppointmentId={rescheduleId} onDone={router.refresh}
+        rescheduleAppointmentId={rescheduleId} onDone={() => window.location.reload()}
       />
     </TourScheduleContext.Provider>
   );
@@ -1120,7 +1120,6 @@ export function TourScheduleActions({
 
 export function TourAppointmentList() {
   const { sorted, leadId, now, venueTimezone, openReschedule, openSchedule, onReleasedToInquiry } = useTourSchedule();
-  const router = useRouter();
   if (sorted.length === 0) {
     return (
       <div
@@ -1147,7 +1146,7 @@ export function TourAppointmentList() {
           venueTimezone={venueTimezone}
           onReschedule={openReschedule}
           onScheduleAnother={openSchedule}
-          onChanged={router.refresh}
+          onChanged={() => window.location.reload()}
           onReleasedToInquiry={onReleasedToInquiry}
         />
       ))}

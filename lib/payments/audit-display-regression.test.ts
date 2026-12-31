@@ -49,7 +49,7 @@ describe("December 28 payment audit", () => {
   });
 
   it("4 — the menu badge leaves out paid invoices, like the list does", () => {
-    assert.match(read("lib/navigation/attention-service.ts"), /\.in\("invoices\.status", \["void", "paid"\]\)/);
+    assert.match(read("lib/navigation/attention-service.ts"), /\.in\("invoices\.status", \["draft", "void", "paid"\]\)/);
   });
 
   it("a refund on an invoice that is still owed keeps needing attention", () => {

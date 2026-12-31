@@ -79,6 +79,11 @@ describe("Client portal preview fidelity", () => {
     assert.match(preview, /VendorsPortalPreviewView/);
   });
 
+  it("preview heading does not repeat the couple name when the event uses that name", () => {
+    assert.match(preview, /portalPreviewHeading\(data\.coupleName, data\.eventName\)/);
+    assert.doesNotMatch(preview, /\{data\.coupleName\} · \{data\.eventName\}/);
+  });
+
   it("preview payments link is inert (no couple navigation side channel)", () => {
     // Commercial EO removed from preview — paymentsHref must not reappear via EO view.
     assert.doesNotMatch(preview, /paymentsHref/);

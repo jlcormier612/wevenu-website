@@ -312,7 +312,9 @@ export function BookingJourneyPanel({
                 return;
               }
               setMarkBookedOpen(false);
-              window.location.assign(`/clients/${clientId}`);
+              // Same-path assign can leave the preparing workspace on screen.
+              // The booked route is a new page and reads the saved booking.
+              window.location.assign(`/clients/${clientId}/booked`);
             });
           }}
         />
