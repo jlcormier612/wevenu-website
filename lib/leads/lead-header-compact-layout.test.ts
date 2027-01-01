@@ -18,7 +18,7 @@ describe("lead header compact layout", () => {
     assert.match(row, /density="compact"/);
     assert.match(row, /lead-owner-hold-divider/);
     assert.match(row, /flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center/);
-    assert.match(row, /booked=\{Boolean\(lead\.linkedEventId\)\}/);
+    assert.match(row, /booked=\{dateCurrentlyBooked\}/);
     assert.doesNotMatch(row, /basis-full sm:basis-auto/);
   });
 
