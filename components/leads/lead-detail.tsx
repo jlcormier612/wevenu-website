@@ -111,7 +111,7 @@ import {
   sourceLabel,
 } from "@/lib/leads/constants";
 import type { LeadMessageAttention } from "@/lib/leads/message-attention";
-import { type SalesStage } from "@/lib/leads/sales-stages";
+import { leadDateCurrentlyBooked, type SalesStage } from "@/lib/leads/sales-stages";
 import type { DuplicateReview } from "@/lib/leads/duplicate-review";
 import type { LeadWithDetails } from "@/lib/leads/types";
 import type { DateHold, VenueSpace } from "@/lib/availability/types";
@@ -678,6 +678,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
       : serverStage
   ) as SalesStage;
   const isBookingStarted = currentStage === "booked";
+  const dateCurrentlyBooked = leadDateCurrentlyBooked(lead);
   const relationshipCancelled = (lead.salesStage as string) === "cancelled";
   const previouslyConverted = !!lead.linkedClientId;
   const assignableStages = LEAD_STATUSES.filter((s) => {
@@ -863,7 +864,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
                       <Calendar className="h-3.5 w-3.5 shrink-0" />
                       {workspaceDateText({
                         eventDate: lead.eventDate,
-                        booked: Boolean(lead.linkedEventId),
+                        booked: dateCurrentlyBooked,
                         holds,
                         leadId: lead.id,
                       })}
@@ -1166,7 +1167,7 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
             spaces={spaces}
             spacePreferences={spacePreferences}
             venueTimezone={venueTimezone}
-            booked={Boolean(lead.linkedEventId)}
+            booked={dateCurrentlyBooked}
           />
         </div>
       </div>

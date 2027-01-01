@@ -119,7 +119,7 @@ describe("lead workspace polish", () => {
     assert.match(detail, /flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4 sm:gap-y-2 lg:gap-x-6/);
     assert.match(detail, /StaffAssignmentField/);
     assert.match(detail, /DateHoldsSection/);
-    assert.match(detail, /booked=\{Boolean\(lead\.linkedEventId\)\}/);
+    assert.match(detail, /booked=\{dateCurrentlyBooked\}/);
     assert.match(holds, /date-hold-place/);
     assert.match(holds, /shouldShowPlaceHoldCta\(holds, \{ booked \}\)/);
     assert.match(holds, /shrink-0 whitespace-nowrap/);

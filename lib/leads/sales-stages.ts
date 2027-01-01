@@ -54,6 +54,17 @@ export function isCancelledRelationshipStage(stage: string | null | undefined): 
   return stage === CANCELLED_RELATIONSHIP_STAGE;
 }
 
+/**
+ * Lead date and hold copy follow a live booking. Cancel keeps the historical
+ * event link and booked_at stamp after the calendar has already released the date.
+ */
+export function leadDateCurrentlyBooked(opts: {
+  salesStage?: string | null;
+  linkedEventId?: string | null;
+}): boolean {
+  return opts.salesStage === "booked" && Boolean(opts.linkedEventId);
+}
+
 /** @deprecated Prefer STANDARD_PIPELINE_NAME from lib/pipeline-templates/standard. */
 export const STANDARD_SALES_PIPELINE_NAME = "Standard";
 

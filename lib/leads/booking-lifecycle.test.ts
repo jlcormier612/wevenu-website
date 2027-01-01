@@ -104,6 +104,9 @@ describe("Sales → Booking lifecycle product rules", () => {
     assert.match(actions, /undoAccidentalBookingAction/);
     assert.match(detail, /data-testid="undo-accidental-booking-action"/);
     assert.match(detail, /Undo accidental booking/);
+    assert.match(detail, /leadDateCurrentlyBooked\(lead\)/);
+    assert.match(detail, /booked: dateCurrentlyBooked/);
+    assert.doesNotMatch(detail, /booked: Boolean\(lead\.linkedEventId\)/);
     assert.doesNotMatch(detail, /Move back to Sales Pipeline/);
     assert.match(detail, /window\.location\.assign\(`\/clients\/\$\{result\.clientId\}\/booked/);
   });

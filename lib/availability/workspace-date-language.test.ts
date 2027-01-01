@@ -69,6 +69,11 @@ describe("workspace date language", () => {
     assert.doesNotMatch(text, /Preferred|held/i);
   });
 
+  it("a cancelled booking is described as a preferred date, not a reserved event date", () => {
+    const text = workspaceDateText({ eventDate: DATE, booked: false, holds: [], leadId: "lead-1", nowMs: NOW });
+    assert.equal(text, "Preferred date: Dec 18, 2027. This is a preference, not a reservation.");
+  });
+
   it("preferred date can differ from a hold on another day", () => {
     const text = workspaceDateText({
       eventDate: DATE,

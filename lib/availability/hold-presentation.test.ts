@@ -225,6 +225,8 @@ describe("Date Hold active-state presentation", () => {
     assert.match(section, /htc-badge-active/);
     assert.match(section, /booked = false/);
     const leadDetail = readFileSync(resolve("components/leads/lead-detail.tsx"), "utf8");
-    assert.match(leadDetail, /booked=\{Boolean\(lead\.linkedEventId\)\}/);
+    assert.match(leadDetail, /booked=\{dateCurrentlyBooked\}/);
+    assert.match(leadDetail, /leadDateCurrentlyBooked\(lead\)/);
+    assert.doesNotMatch(leadDetail, /booked=\{Boolean\(lead\.linkedEventId\)\}/);
   });
 });

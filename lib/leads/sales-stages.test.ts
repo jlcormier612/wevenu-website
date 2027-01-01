@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import {
   isForwardSalesStageMove,
   isManuallyAssignableSalesStage,
+  leadDateCurrentlyBooked,
   migrateLegacyStatusToSalesStage,
   salesStageToLegacyScoreKey,
   SALES_STAGE_META,
@@ -58,5 +59,12 @@ describe("sales stages", () => {
     assert.equal(isForwardSalesStageMove("proposal_sent", "lost"), true);
     assert.equal(isManuallyAssignableSalesStage("booked"), false);
     assert.equal(isManuallyAssignableSalesStage("lost"), true);
+  });
+
+  it("treats a cancelled historical event link as not currently booked", () => {
+    assert.equal(leadDateCurrentlyBooked({ salesStage: "booked", linkedEventId: "event-1" }), true);
+    assert.equal(leadDateCurrentlyBooked({ salesStage: "cancelled", linkedEventId: "event-1" }), false);
+    assert.equal(leadDateCurrentlyBooked({ salesStage: "new_inquiry", linkedEventId: null }), false);
+    assert.equal(leadDateCurrentlyBooked({ salesStage: "booked", linkedEventId: null }), false);
   });
 });
