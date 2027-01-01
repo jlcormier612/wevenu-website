@@ -4,6 +4,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 
+import { recordExternalClientOutbound } from "@/lib/conversations/record-external-outbound";
 import { sendEmail } from "@/lib/email/send";
 import { emailBrandFromVenue, VENUE_EMAIL_BRAND_SELECT } from "@/lib/email/venue-brand";
 import { applyReminderDeliveryFailure } from "@/lib/notifications/apply-email-delivery-failure";
@@ -132,16 +133,29 @@ export async function processHoldReminders(scope?: ReminderScope): Promise<Proce
           holdDateLabel,
           releaseDateLabel,
         });
+        const { resolveVenueCoupleThreadId } = await import(
+          "@/lib/conversations/resolve-couple-thread"
+        );
+        const venueEmail =
+          (venueRow as { email?: string | null } | null)?.email ?? undefined;
+        const leadId = typeof lead?.id === "string" ? lead.id : hold.lead_id ?? null;
+        const threadId = await resolveVenueCoupleThreadId(supabase, venueId, {
+          leadId,
+        });
         const sendResult = await sendEmail({
           to: recipientEmail,
           subject: email.subject,
           text: email.text,
           html: email.html,
+          replyTo: venueEmail,
+          threadId: threadId ?? undefined,
         });
         if (!sendResult.ok) {
           throw new Error(sendResult.message ?? "Hold prospect email send failed");
         }
 
+        const providerId =
+          sendResult.method === "resend" ? sendResult.providerId ?? null : null;
         await supabase.from("notification_log").insert({
           venue_id: venueId,
           source_type: "task_reminder",
@@ -152,8 +166,20 @@ export async function processHoldReminders(scope?: ReminderScope): Promise<Proce
           status: "sent",
           subject: email.subject,
           body_preview: email.text.slice(0, 200),
-          provider_message_id: sendResult.providerId ?? null,
+          provider_message_id: providerId,
           sent_at: new Date().toISOString(),
+        });
+        // Prospect hold emails must appear in the lead conversation, same as
+        // tour and payment reminders. Staff hold alerts stay internal-only.
+        await recordExternalClientOutbound(supabase, {
+          venueId,
+          leadId,
+          channel: "email",
+          body: email.text,
+          providerId,
+          status: "accepted",
+          sourceType: "hold_reminder",
+          sourceId: reminderId,
         });
         await supabase
           .from("task_reminders")

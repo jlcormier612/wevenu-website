@@ -64,6 +64,23 @@ describe("notifications engine couple reminders use sendEmail + threadId", () =>
   });
 });
 
+describe("hold prospect reminders carry threadId", () => {
+  const src = readFileSync(resolve("lib/notifications/hold-reminder-engine.ts"), "utf8");
+
+  it("lead hold emails resolve the conversation thread and pass threadId", () => {
+    const leadPath = src.slice(
+      src.indexOf('if (role === "lead")'),
+      src.indexOf('if (role === "coordinator")'),
+    );
+    const coordinatorPath = src.slice(src.indexOf('if (role === "coordinator")'));
+    assert.match(leadPath, /resolveVenueCoupleThreadId/);
+    assert.match(leadPath, /threadId: threadId \?\? undefined/);
+    assert.match(leadPath, /replyTo: venueEmail/);
+    assert.match(leadPath, /recordExternalClientOutbound/);
+    assert.doesNotMatch(coordinatorPath, /threadId:/);
+  });
+});
+
 describe("protected proposal and contract threading remain intact", () => {
   it("proposal and contract still pass threadId", () => {
     const proposal = readFileSync(resolve("lib/commercial-proposals/couple-email.ts"), "utf8");

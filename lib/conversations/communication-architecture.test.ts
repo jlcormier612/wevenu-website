@@ -75,6 +75,19 @@ describe("communication architecture locks", () => {
     assert.match(engine, /role === "couple"/);
   });
 
+  it("prospect hold reminders record into conversation history", () => {
+    const holdEngine = readFileSync(resolve("lib/notifications/hold-reminder-engine.ts"), "utf8");
+    const leadPath = holdEngine.slice(
+      holdEngine.indexOf('if (role === "lead")'),
+      holdEngine.indexOf('if (role === "coordinator")'),
+    );
+    const coordinatorPath = holdEngine.slice(holdEngine.indexOf('if (role === "coordinator")'));
+    assert.match(leadPath, /recordExternalClientOutbound/);
+    assert.match(leadPath, /sourceType: "hold_reminder"/);
+    assert.match(leadPath, /leadId/);
+    assert.doesNotMatch(coordinatorPath, /recordExternalClientOutbound/);
+  });
+
   it("inbound SMS persists MessageSid and supports MMS media ingest", () => {
     assert.match(inboundSmsRoute, /MessageSid/);
     assert.match(inboundSmsRoute, /provider_id/);

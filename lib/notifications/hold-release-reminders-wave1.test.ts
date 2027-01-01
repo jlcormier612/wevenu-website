@@ -57,4 +57,14 @@ describe("hold release reminders Wave 1 wiring", () => {
     assert.match(HOLD_ENGINE, /HOLD_RELEASE_VENUE_NOTIFY_TYPE/);
     assert.match(PROCESS, /processHoldReminders/);
   });
+
+  it("prospect hold emails are copied into the lead conversation after send", () => {
+    const leadPath = HOLD_ENGINE.slice(
+      HOLD_ENGINE.indexOf('if (role === "lead")'),
+      HOLD_ENGINE.indexOf('if (role === "coordinator")'),
+    );
+    assert.match(leadPath, /sendEmail/);
+    assert.match(leadPath, /recordExternalClientOutbound/);
+    assert.ok(leadPath.indexOf("sendEmail") < leadPath.indexOf("recordExternalClientOutbound"));
+  });
 });
