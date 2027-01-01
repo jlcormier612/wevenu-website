@@ -65,7 +65,7 @@ import {
   isForwardSalesStageMove,
   isManuallyAssignableSalesStage,
   isSalesStage,
-  SALES_PIPELINE_RETURN_STAGE,
+  salesStageLabel,
   type SalesStage,
 } from "@/lib/leads/sales-stages";
 import { ingestLead } from "@/lib/lead-intake/pipeline";
@@ -719,7 +719,7 @@ export async function updateLeadSalesStage(
   stage: string,
   opts?: {
     clientId?: string | null;
-    /** Required to leave Booked for a non-Lost sales-pipeline stage (Move back to Sales Pipeline). */
+    /** Required to leave Booked for a non-Lost sales-pipeline stage (undo accidental booking). */
     allowLeaveBooked?: boolean;
     /** Venue pipeline stage id to store alongside sales_stage (custom pipelines). */
     pipelineStageId?: string | null;
@@ -769,7 +769,7 @@ export async function updateLeadSalesStage(
     ) {
       return {
         ok: false,
-        message: "Use Move back to Sales Pipeline to leave Booked.",
+        message: "Use Undo accidental booking to leave Booked.",
       } as LeadActionResult;
     }
 
@@ -1235,43 +1235,131 @@ export async function confirmPipelineBookedMove(
   return resolved;
 }
 
-/**
- * Deliberate Booked → Sales Pipeline return.
- * Destination is the pipeline entry stage (new_inquiry) — never invents prior-stage history.
- * Preserves client/event/documents/financials/first_booked_at (stage-only change).
- */
-export async function moveLeadBackToSalesPipeline(leadId: string): Promise<LeadActionResult> {
-  const result = await withVenue(async (supabase, venueId) => {
-    const { data: row } = await supabase.from("leads").select("sales_stage")
-      .eq("id", leadId).eq("venue_id", venueId)
-      .maybeSingle<{ sales_stage: string | null }>();
-    if (!row) return { ok: false, message: "Lead not found." } as LeadActionResult;
-    if (row.sales_stage !== "booked") {
-      return { ok: false, message: "This lead is not currently Booked." } as LeadActionResult;
+const ACCIDENTAL_BOOKING_RETURN_STAGES: SalesStage[] = [
+  "new_inquiry",
+  "outreach_sent",
+  "enrolled_in_sequence",
+  "tour_scheduled",
+  "tour_completed",
+  "proposal_sent",
+];
+
+function isAccidentalBookingReturnStage(stage: string | null | undefined): stage is SalesStage {
+  return !!stage && isSalesStage(stage) && ACCIDENTAL_BOOKING_RETURN_STAGES.includes(stage);
+}
+
+export type UndoAccidentalBookingPreview =
+  | {
+      ok: true;
+      returnSalesStage: SalesStage | null;
+      returnSalesStageLabel: string | null;
+      needsReturnStage: boolean;
     }
-    const { data: linked } = await supabase.from("clients").select("id")
-      .eq("lead_id", leadId).eq("venue_id", venueId)
-      .maybeSingle<{ id: string }>();
-    if (linked) {
-      const { data: bookedEvent } = await supabase.from("events").select("id")
-        .eq("client_id", linked.id).eq("venue_id", venueId)
-        .not("booked_at", "is", null)
-        .neq("status", "cancelled")
-        .limit(1)
-        .maybeSingle<{ id: string }>();
-      if (bookedEvent) {
-        return {
-          ok: false,
-          message: "This client is booked. Cancel the event to leave Booked.",
-        } as LeadActionResult;
+  | { ok: false; message: string };
+
+export async function getUndoAccidentalBookingPreview(
+  leadId: string,
+): Promise<UndoAccidentalBookingPreview> {
+  const result = await withVenue(async (supabase, venueId) => {
+    const { data: row } = await supabase
+      .from("leads")
+      .select("sales_stage, pre_booking_sales_stage")
+      .eq("id", leadId)
+      .eq("venue_id", venueId)
+      .maybeSingle<{ sales_stage: string | null; pre_booking_sales_stage: string | null }>();
+    if (!row) return { ok: false as const, message: "Lead not found." };
+    if (row.sales_stage !== "booked") {
+      return { ok: false as const, message: "This lead is not currently Booked." };
+    }
+    const saved = isAccidentalBookingReturnStage(row.pre_booking_sales_stage)
+      ? row.pre_booking_sales_stage
+      : null;
+    return {
+      ok: true as const,
+      returnSalesStage: saved,
+      returnSalesStageLabel: saved ? salesStageLabel(saved) : null,
+      needsReturnStage: !saved,
+    };
+  });
+  return result as UndoAccidentalBookingPreview;
+}
+
+/**
+ * Undo an accidental Booked transition.
+ * Restores the previous sales stage, releases the date, returns the preparing
+ * workspace, and keeps documents, contracts, payments, and history.
+ * Does not cancel the relationship and does not send a message.
+ */
+export async function undoAccidentalBooking(
+  leadId: string,
+  returnSalesStage?: string | null,
+): Promise<LeadActionResult> {
+  const chosen = returnSalesStage?.trim() || null;
+  if (chosen && (!isSalesStage(chosen) || !isManuallyAssignableSalesStage(chosen) || chosen === "lost")) {
+    return { ok: false, message: "Choose the sales stage this lead should return to." };
+  }
+
+  const result = await withVenue(async (supabase, venueId) => {
+    const { data, error } = await supabase.rpc("undo_accidental_booking", {
+      p_venue_id: venueId,
+      p_lead_id: leadId,
+      p_return_sales_stage: chosen,
+      p_return_pipeline_stage_id: null,
+    });
+    if (error) {
+      return { ok: false, message: error.message || "Could not undo this booking." } as LeadActionResult;
+    }
+    const row = data as {
+      ok?: boolean;
+      message?: string;
+      client_id?: string | null;
+      event_id?: string | null;
+    } | null;
+    if (!row?.ok) {
+      return {
+        ok: false,
+        message: row?.message ?? "Could not undo this booking.",
+      } as LeadActionResult;
+    }
+
+    if (row.client_id) {
+      const { data: clientRel } = await supabase
+        .from("clients")
+        .select("relationship_id")
+        .eq("id", row.client_id)
+        .eq("venue_id", venueId)
+        .maybeSingle<{ relationship_id: string | null }>();
+      if (clientRel?.relationship_id) {
+        const { setVenueCoupleInboxOwner } = await import("@/lib/conversations/inbox-ownership-write");
+        await setVenueCoupleInboxOwner(supabase, {
+          venueId,
+          relationshipId: clientRel.relationship_id,
+          ownerKind: "lead",
+          leadId,
+        });
       }
     }
-    return updateLeadSalesStage(leadId, SALES_PIPELINE_RETURN_STAGE, {
-      allowLeaveBooked: true,
-      customerMessages: "skip",
-    });
+
+    if (row.event_id) {
+      try {
+        const { enqueueGoogleCalendarSync } = await import("@/lib/google-calendar/queue");
+        void enqueueGoogleCalendarSync(venueId, "event", row.event_id, "delete");
+      } catch (err) {
+        console.error("Google Calendar sync after accidental booking undo failed:", err);
+      }
+    }
+
+    return { ok: true } as LeadActionResult;
   });
   return result as LeadActionResult;
+}
+
+/** @deprecated Use undoAccidentalBooking. Kept so older call sites compile during the rename. */
+export async function moveLeadBackToSalesPipeline(
+  leadId: string,
+  returnSalesStage?: string | null,
+): Promise<LeadActionResult> {
+  return undoAccidentalBooking(leadId, returnSalesStage);
 }
 
 /**

@@ -272,6 +272,7 @@ export async function getClient(client: DbClient, venueId: string, clientId: str
       .select("id")
       .eq("client_id", clientId)
       .eq("venue_id", venueId)
+      .or("booked_at.not.is.null,status.neq.draft")
       .order("event_date", { ascending: true })
       .limit(1)
       .maybeSingle<{ id: string }>(),

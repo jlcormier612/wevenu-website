@@ -40,7 +40,7 @@ export const SALES_STAGE_META: SalesStageMeta[] = [
   { value: "lost", label: "Lost", order: 7, description: "Opportunity marked lost" },
 ];
 
-/** Default Sales Pipeline entry when leaving Booked without inventing prior-stage history. */
+/** Last-resort pipeline entry if an older booking has no saved previous stage. */
 export const SALES_PIPELINE_RETURN_STAGE: SalesStage = "new_inquiry";
 
 /**

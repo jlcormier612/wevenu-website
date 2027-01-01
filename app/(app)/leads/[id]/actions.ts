@@ -11,7 +11,8 @@ import {
   deleteNote,
   deleteTask,
   markLeadLost,
-  moveLeadBackToSalesPipeline,
+  getUndoAccidentalBookingPreview,
+  undoAccidentalBooking,
   returnLeadToBooked,
   setTaskCompleted,
   setLeadPlannedEventSpace,
@@ -156,12 +157,19 @@ export async function confirmPipelineBookedMoveAction(
   return result;
 }
 
-export async function moveLeadBackToSalesPipelineAction(
+export async function getUndoAccidentalBookingPreviewAction(leadId: string) {
+  return getUndoAccidentalBookingPreview(leadId);
+}
+
+export async function undoAccidentalBookingAction(
   leadId: string,
+  returnSalesStage?: string | null,
 ): Promise<LeadActionResult> {
-  const result = await moveLeadBackToSalesPipeline(leadId);
+  const result = await undoAccidentalBooking(leadId, returnSalesStage);
   if (result.ok) {
     revalidateLead(leadId);
+    revalidatePath("/clients");
+    revalidatePath("/calendar");
     void refreshLeadScore(leadId).catch(() => {});
   }
   return result;

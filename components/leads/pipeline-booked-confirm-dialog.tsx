@@ -195,6 +195,7 @@ export function PipelineBookedConfirmDialog({
               Confirm this booking
             </h2>
             <p id="pipeline-booked-desc" className="mt-1 text-sm text-muted-foreground">
+              This is the real booking. It reserves the date and takes this couple off the sales pipeline.
               Review the dates, spaces, and times for this event.
             </p>
           </div>
@@ -379,6 +380,7 @@ export function PipelineBookedConfirmDialog({
               <section className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
                 <h3 className="text-sm font-semibold text-heading">When you confirm</h3>
                 <p className="mt-1 text-sm text-muted-foreground">
+                  This is the real booking. It reserves the date and takes this couple off the sales pipeline.{" "}
                   {incompleteWarning
                     ? `The booking will use the event date now. Add spaces and times later when they are ready.${draft?.hasOwnActiveHold ? " Any unused part of this lead\u2019s hold will be released." : ""}`
                     : `The booking will reserve the selected spaces and times on the calendar.${draft?.hasOwnActiveHold ? " Any unused part of this lead\u2019s hold will be released." : ""}`}

@@ -15,9 +15,11 @@ const detail = readFileSync(resolve(root, "components/leads/lead-detail.tsx"), "
 const board = readFileSync(resolve(root, "components/leads/pipeline-board.tsx"), "utf8");
 const actions = readFileSync(resolve(root, "app/(app)/leads/[id]/actions.ts"), "utf8");
 const clientsSvc = readFileSync(resolve(root, "lib/clients/service.ts"), "utf8");
+const bookedDialog = readFileSync(resolve(root, "components/leads/pipeline-booked-confirm-dialog.tsx"), "utf8");
+const undoSql = readFileSync(resolve(root, "supabase/migrations/20270506010000_undo_accidental_booking.sql"), "utf8");
 
 describe("Sales → Booking lifecycle product rules", () => {
-  it("uses new_inquiry as the deliberate Sales Pipeline return destination", () => {
+  it("keeps new_inquiry only as a last-resort return stage constant", () => {
     assert.equal(SALES_PIPELINE_RETURN_STAGE, "new_inquiry");
   });
 
@@ -36,16 +38,21 @@ describe("Sales → Booking lifecycle product rules", () => {
 
   it("server requires allowLeaveBooked to leave Booked for active pipeline stages", () => {
     assert.match(service, /allowLeaveBooked/);
-    assert.match(service, /Use Move back to Sales Pipeline to leave Booked/);
+    assert.match(service, /Use Undo accidental booking to leave Booked/);
     assert.match(service, /stage !== "lost"/);
   });
 
-  it("moveLeadBackToSalesPipeline refuses a canonically booked client", () => {
-    const fn = service.slice(service.indexOf("export async function moveLeadBackToSalesPipeline"));
-    assert.match(fn, /SALES_PIPELINE_RETURN_STAGE/);
-    assert.match(fn, /allowLeaveBooked:\s*true/);
-    assert.match(fn, /booked_at/);
-    assert.match(fn, /Cancel the event to leave Booked/);
+  it("undoAccidentalBooking unbooks through the dedicated database step", () => {
+    const fn = service.slice(service.indexOf("export async function undoAccidentalBooking"));
+    assert.match(fn, /undo_accidental_booking/);
+    assert.match(fn, /ownerKind: "lead"/);
+    assert.doesNotMatch(fn, /Cancel the event to leave Booked/);
+    assert.doesNotMatch(fn, /SALES_PIPELINE_RETURN_STAGE/);
+    assert.match(undoSql, /set status = 'draft'/);
+    assert.match(undoSql, /booked_at = null/);
+    assert.match(undoSql, /pre_booking_sales_stage/);
+    assert.match(undoSql, /Choose the sales stage this lead should return to/);
+    assert.match(undoSql, /Does not cancel the relationship and does not send a message/);
   });
 
   it("returnLeadToBooked reuses bookClient", () => {
@@ -71,11 +78,15 @@ describe("Sales → Booking lifecycle product rules", () => {
     assert.match(detail, /It does not book them, and it does not reserve their date/);
     assert.match(detail, /setConfirmBookOpen\(true\)/);
     assert.match(detail, /confirmBookThisLead/);
-    // Mutation runs only after confirm (and optional automation disclose), not on request.
     assert.doesNotMatch(
       detail.slice(detail.indexOf("function requestBookThisLead"), detail.indexOf("async function runStartBookingFile")),
       /startBookingFileAction/,
     );
+  });
+
+  it("Mark as Booked warns that booking reserves the date and leaves the sales pipeline", () => {
+    assert.match(bookedDialog, /This is the real booking\. It reserves the date and takes this couple off the sales pipeline/);
+    assert.doesNotMatch(bookedDialog, /cannot be undone/i);
   });
 
   it("UI exposes Mark as Booked through the same bookClient transition", () => {
@@ -90,16 +101,16 @@ describe("Sales → Booking lifecycle product rules", () => {
     assert.match(detail, /View booking/);
     assert.match(detail, /data-testid="view-booking-workspace-action"/);
     assert.match(actions, /returnLeadToBookedAction/);
-    assert.match(actions, /moveLeadBackToSalesPipelineAction/);
-    assert.match(detail, /data-testid="move-back-to-sales-action"/);
-    assert.match(detail, /setConfirmMoveBackOpen\(true\)/);
-    assert.match(service, /customerMessages: "skip"/);
+    assert.match(actions, /undoAccidentalBookingAction/);
+    assert.match(detail, /data-testid="undo-accidental-booking-action"/);
+    assert.match(detail, /Undo accidental booking/);
+    assert.doesNotMatch(detail, /Move back to Sales Pipeline/);
     assert.match(detail, /window\.location\.assign\(`\/clients\/\$\{result\.clientId\}\/booked/);
   });
 
   it("pipeline board confirms Mark as Booked before the canonical transition", () => {
     const confirm = actions.slice(actions.indexOf("export async function confirmPipelineBookedMoveAction"));
-    assert.doesNotMatch(confirm.slice(0, confirm.indexOf("export async function moveLeadBackToSalesPipelineAction")), /redirect\(/);
+    assert.doesNotMatch(confirm.slice(0, confirm.indexOf("export async function undoAccidentalBookingAction")), /redirect\(/);
     assert.match(board, /confirmPipelineBookedMoveAction/);
     assert.match(board, /window\.location\.assign/);
     assert.match(board, /finally/);
@@ -109,5 +120,6 @@ describe("Sales → Booking lifecycle product rules", () => {
     assert.match(board, /dataTransfer\.setData\("text\/plain"/);
     assert.match(board, /draggingLeadIdRef/);
     assert.match(board, /isBookedColumn\(targetMeta\)/);
+    assert.match(board, /Open this lead and use Undo accidental booking/);
   });
 });

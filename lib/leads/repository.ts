@@ -997,7 +997,10 @@ export async function getLead(
   let linkedEventId: string | null = null;
   if (clientRes.data?.id) {
     const { data: eventRow } = await client.from("events").select("id")
-      .eq("client_id", clientRes.data.id).eq("venue_id", venueId).maybeSingle<{ id: string }>();
+      .eq("client_id", clientRes.data.id).eq("venue_id", venueId)
+      .or("booked_at.not.is.null,status.neq.draft")
+      .limit(1)
+      .maybeSingle<{ id: string }>();
     linkedEventId = eventRow?.id ?? null;
   }
 
