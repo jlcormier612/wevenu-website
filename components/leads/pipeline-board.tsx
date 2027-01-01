@@ -216,7 +216,7 @@ export function PipelineBoard({
     }
 
     if (isBookedColumn(currentMeta ?? { key: "", label: "" }) && !isLostColumn(targetMeta)) {
-      toast.error("Open this lead and use Move back to Sales Pipeline.");
+      toast.error("Open this lead and use Undo accidental booking.");
       return;
     }
 

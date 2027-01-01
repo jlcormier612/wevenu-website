@@ -210,6 +210,7 @@ export async function listEventsForClient(
 export async function getEventIdForClient(client: DbClient, venueId: string, clientId: string): Promise<string | null> {
   const { data } = await client.from("events").select("id")
     .eq("venue_id", venueId).eq("client_id", clientId)
+    .or("booked_at.not.is.null,status.neq.draft")
     .order("event_date", { ascending: true })
     .limit(1)
     .maybeSingle<{ id: string }>();

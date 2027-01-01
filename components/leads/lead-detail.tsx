@@ -34,7 +34,8 @@ import {
   getBookingConfirmationDraftAction,
   setLeadPlannedEventSpaceAction,
   markLeadLostAction,
-  moveLeadBackToSalesPipelineAction,
+  getUndoAccidentalBookingPreviewAction,
+  undoAccidentalBookingAction,
   previewDeleteLeadAction,
   returnLeadToBookedAction,
   updateLeadStatusAction,
@@ -42,6 +43,7 @@ import {
 } from "@/app/(app)/leads/[id]/actions";
 import { DeleteRecordButton } from "@/components/records/delete-record-button";
 import { ActivityTimelineView } from "@/components/conversations/activity-timeline";
+import { AccidentalBookingUndoDialog } from "@/components/leads/accidental-booking-undo-dialog";
 import { LeadLifecycleConfirmDialog } from "@/components/leads/lifecycle-confirm-dialog";
 import { LostReasonDialog } from "@/components/leads/lost-reason-dialog";
 import { LeadStatusBadge } from "@/components/leads/lead-status-badge";
@@ -451,6 +453,10 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
   const [bookingSpaceId, setBookingSpaceId] = React.useState(lead.plannedEventSpaceId ?? "");
   const [confirmBookOpen, setConfirmBookOpen] = React.useState(false);
   const [confirmMoveBackOpen, setConfirmMoveBackOpen] = React.useState(false);
+  const [undoPreviewLoading, setUndoPreviewLoading] = React.useState(false);
+  const [undoNeedsReturnStage, setUndoNeedsReturnStage] = React.useState(false);
+  const [undoReturnStageLabel, setUndoReturnStageLabel] = React.useState<string | null>(null);
+  const [undoPreviewError, setUndoPreviewError] = React.useState<string | null>(null);
   const [confirmReturnBookedOpen, setConfirmReturnBookedOpen] = React.useState(false);
   const [lostMove, setLostMove] = React.useState<{ targetKey: string; label: string } | null>(null);
   const [bookedMove, setBookedMove] = React.useState<{ targetKey: string; label: string } | null>(null);
@@ -515,15 +521,32 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
     });
   }
 
-  function confirmMoveBack() {
+  function openUndoAccidentalBooking() {
+    setConfirmMoveBackOpen(true);
+    setUndoPreviewLoading(true);
+    setUndoPreviewError(null);
+    setUndoNeedsReturnStage(false);
+    setUndoReturnStageLabel(null);
+    void getUndoAccidentalBookingPreviewAction(lead.id).then((preview) => {
+      setUndoPreviewLoading(false);
+      if (!preview.ok) {
+        setUndoPreviewError(preview.message);
+        return;
+      }
+      setUndoNeedsReturnStage(preview.needsReturnStage);
+      setUndoReturnStageLabel(preview.returnSalesStageLabel);
+    });
+  }
+
+  function confirmMoveBack(returnSalesStage?: string) {
     setConfirmMoveBackOpen(false);
     startLifecycle(async () => {
-      const result = await moveLeadBackToSalesPipelineAction(lead.id);
+      const result = await undoAccidentalBookingAction(lead.id, returnSalesStage);
       if (result.ok) {
-        toast.success("Moved back to the Sales Pipeline.");
+        toast.success("Accidental booking undone. This lead is back on the sales pipeline.");
         router.refresh();
       } else {
-        toast.error(result.message ?? "Could not move this lead.");
+        toast.error(result.message ?? "Could not undo this booking.");
       }
     });
   }
@@ -750,12 +773,14 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
         onCancel={() => setConfirmBookOpen(false)}
         onConfirm={confirmBookThisLead}
       />
-      <LeadLifecycleConfirmDialog
+      <AccidentalBookingUndoDialog
+        key={confirmMoveBackOpen ? `undo-${lead.id}` : "undo-closed"}
         open={confirmMoveBackOpen}
-        title="Move this lead back to the Sales Pipeline?"
-        description="Use this only when the lead was marked booked by mistake and there is no booked event. A real booking stays booked until the event is cancelled. This does not send a message."
-        confirmLabel="Move Back to Sales Pipeline"
         confirming={lifecyclePending}
+        loading={undoPreviewLoading}
+        needsReturnStage={undoNeedsReturnStage}
+        returnSalesStageLabel={undoReturnStageLabel}
+        loadError={undoPreviewError}
         onCancel={() => setConfirmMoveBackOpen(false)}
         onConfirm={confirmMoveBack}
       />
@@ -1075,10 +1100,10 @@ export function LeadDetail({ lead, holds = [], spaces = [], maxSimultaneousEvent
                 size="sm"
                 variant="outline"
                 disabled={lifecyclePending}
-                onClick={() => setConfirmMoveBackOpen(true)}
-                data-testid="move-back-to-sales-action"
+                onClick={() => openUndoAccidentalBooking()}
+                data-testid="undo-accidental-booking-action"
               >
-                Move back to Sales Pipeline
+                Undo accidental booking
               </Button>
             ) : null}
             {!previouslyConverted && currentStage !== "lost" ? (

@@ -86,6 +86,10 @@ describe("Venue-controlled availability education copy", () => {
   it("Booked confirmation uses the locked heading and date-protection copy", () => {
     assert.match(bookedDialog, /Confirm this booking/);
     assert.match(bookedDialog, /Review the dates, spaces, and times for this event\./);
+    assert.match(
+      bookedDialog,
+      /This is the real booking\. It reserves the date and takes this couple off the sales pipeline/,
+    );
     assert.match(bookedDialog, /Current hold/);
     assert.match(
       bookedDialog,
