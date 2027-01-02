@@ -73,8 +73,9 @@ export function AccidentalBookingUndoDialog({
           className="mt-2 whitespace-pre-line text-sm text-muted-foreground leading-relaxed"
         >
           Use this only when this couple was marked Booked by mistake and is still a live lead.
-          They will return to the sales pipeline, the date will no longer be reserved, and the
-          workspace, documents, contract, payments, and history will stay. This does not send a
+          They will return to the sales pipeline. This booking will no longer reserve the date.
+          If they already had a hold that has not expired, that hold will protect the date again.
+          The workspace, documents, contract, payments, and history will stay. This does not send a
           cancellation message. If the booking actually fell through, cancel the event instead.
         </p>
         {loadError ? <p className="mt-3 text-sm text-destructive">{loadError}</p> : null}
