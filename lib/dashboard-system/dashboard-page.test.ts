@@ -67,7 +67,7 @@ describe("Dashboard page information architecture", () => {
 
   it("defines Coming up as awareness, not a second task queue", () => {
     assert.match(page, /title="Coming up"/);
-    assert.match(page, /Events in the next 30 days/);
+    assert.match(page, /Tours and events in the next 30 days/);
   });
 
   it("Coming up uses a calm-blue guidance shell", () => {
@@ -105,18 +105,18 @@ describe("Dashboard page information architecture", () => {
     assert.doesNotMatch(service, /getNotificationPreferences/);
   });
 
-  it("Coming up classifies events only — not the mixed dated stream", () => {
+  it("Coming up classifies tours and events — not the mixed dated stream", () => {
     assert.match(page, /classifyUpcomingItems/);
     const fn = engine.slice(engine.indexOf("export function classifyUpcomingItems"));
     const end = fn.indexOf("export function classifyTodayDatedItems");
     const body = end >= 0 ? fn.slice(0, end) : fn;
     assert.match(body, /comingUpHorizonEnd/);
+    assert.match(body, /data\.upcomingTours/);
     assert.match(body, /data\.upcomingEvents/);
     assert.match(body, /eventTypeLabel/);
     assert.match(body, /\/clients\/\$\{event\.clientId\}/);
     assert.doesNotMatch(body, /classifyDatedItems/);
     assert.doesNotMatch(body, /upcomingPayments/);
-    assert.doesNotMatch(body, /upcomingTours/);
   });
 
   it("Coming up rows are actionable ComingUpRow links on the pale guidance surface", () => {

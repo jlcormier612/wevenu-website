@@ -41,4 +41,5 @@ export const INQUIRY_API_ERRORS: Record<string, string> = {
   date_unavailable: "That date is no longer available. Please choose another date.",
   slot_unavailable: "That time is no longer available. Please choose another time.",
   slot_taken: "That time is no longer available. Please choose another time.",
+  form_closed: "This Hello to Cheers inquiry form is no longer accepting inquiries.",
 };

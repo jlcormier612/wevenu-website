@@ -107,6 +107,7 @@ async function processOne(supabase: ReturnType<typeof createAdminClient>, msg: S
         threadId: conversationId ?? undefined,
         replyTo: venue?.email ?? undefined,
         venueName: venue?.name ?? undefined,
+        venueId: msg.venueId,
         category: "scheduled_sequence",
         priority: "bulk",
         idempotencyKey: `scheduled-msg/${msg.id}/${dest.role}`,
@@ -210,6 +211,10 @@ export async function processDueScheduledMessages(): Promise<ProcessScheduledRes
   for (const msg of due) {
     if (msg.sequenceEnrollmentId && await isEnrollmentSequencePaused(supabase, msg.sequenceEnrollmentId)) {
       continue; // paused — leave it scheduled, don't send, don't count as processed
+    }
+    const { venueIsClosedWithClient } = await import("@/lib/venue/closed-venue");
+    if (await venueIsClosedWithClient(supabase, msg.venueId)) {
+      continue; // closed — leave it scheduled, don't send
     }
     const claimed = await repo.claimForSend(supabase, msg.id);
     if (!claimed) continue;

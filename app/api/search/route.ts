@@ -42,7 +42,9 @@ export async function GET(req: NextRequest) {
   if (term) {
     let clientQuery = supabase
       .from("clients")
-      .select("id, first_name, last_name, partner_first_name, partner_last_name, email, status");
+      .select("id, first_name, last_name, partner_first_name, partner_last_name, email, status, events!inner(id, status)")
+      .neq("status", "cancelled")
+      .in("events.status", ["confirmed", "in_progress", "complete"]);
     for (const token of term.split(" ")) {
       const pattern = `%${token}%`;
       clientQuery = clientQuery.or([
@@ -61,7 +63,7 @@ export async function GET(req: NextRequest) {
         id: client.id,
         kind: "client",
         title: clientTitle(client),
-        subtitle: client.email || (client.status === "planning" || client.status === "booking" ? "Preparing" : "Client"),
+        subtitle: client.email || "Client",
         link: `/clients/${client.id}`,
         emoji: "💍",
       });

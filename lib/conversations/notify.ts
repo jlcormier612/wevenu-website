@@ -393,6 +393,7 @@ export function notifyVenueOfVendorPortalMessage(conversationId: string, bodyPre
             ctaLabel: "Open Messages",
             subject,
             eventName: ctx.eventName,
+            venueId: ctx.venueId,
           }),
         ),
       );
@@ -445,6 +446,7 @@ export function notifyVendorOfVenuePortalMessage(conversationId: string, bodyPre
             ctaLabel: "Open Messages",
             subject,
             eventName: ctx.eventName,
+            venueId: ctx.venueId,
           }),
         ),
       );
@@ -491,6 +493,7 @@ export function notifyCoupleOfVendorPortalMessage(conversationId: string, bodyPr
         ctaLabel: "Open Messages",
         subject: `You have a new message from ${ctx.vendorName}`,
         eventName: ctx.eventName,
+        venueId: ctx.venueId,
       });
     } catch (err) {
       console.error("[conversations] vendor→couple portal notify failed:", err);
@@ -534,6 +537,7 @@ export function notifyCoupleOfVenuePortalMessage(conversationId: string, bodyPre
             ctaUrl: base,
             ctaLabel: "Open Messages",
             subject: `You have a new message from ${ctx.venueName}`,
+            venueId: ctx.venueId,
           });
         }
         return;
@@ -588,6 +592,7 @@ export function notifyCoupleOfVenuePortalMessage(conversationId: string, bodyPre
         ctaLabel: "Open Messages",
         subject: `You have a new message from ${ctx.venueName}`,
         eventName: ctx.eventName ?? undefined,
+        venueId: ctx.venueId,
       });
     } catch (err) {
       console.error("[conversations] venue→couple portal notify failed:", err);
@@ -643,6 +648,7 @@ export function notifyVendorOfCouplePortalMessage(conversationId: string, bodyPr
             ctaLabel: "Open Messages",
             subject,
             eventName: ctx.eventName,
+            venueId: ctx.venueId,
           }),
         ),
       );

@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { WeddingWebsite } from "@/components/wedding-website/wedding-website";
+import { venueClosedForWebsiteSlug } from "@/lib/venue/closed-client-surface";
+import { CLOSED_WEBSITE_BODY, CLOSED_WEBSITE_TITLE } from "@/lib/venue/closed-public-intake";
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { createClient } from "@/integrations/supabase/server";
 import { isLuvMasterEnabledForVenueId } from "@/lib/luv/settings";
@@ -104,6 +107,14 @@ export default async function WeddingWebsitePage({ params, searchParams }: Props
   });
 
   if (!site || site.error === "not_found") notFound();
+  if (await venueClosedForWebsiteSlug(slug)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_WEBSITE_TITLE}
+        body={CLOSED_WEBSITE_BODY}
+      />
+    );
+  }
 
   let luvEnabled = false;
   try {

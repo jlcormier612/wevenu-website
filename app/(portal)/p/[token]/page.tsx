@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { PaymentAccessShell } from "@/components/portal/payment-access-shell";
 import { PortalShell } from "@/components/portal/portal-shell";
 import { isChoicesPortalView } from "@/lib/client-choices/choices-portal-link";
@@ -13,6 +14,8 @@ import {
 import type { CouplePortalLegalGateStatus } from "@/lib/legal/types";
 import { isLuvMasterEnabledForVenueId } from "@/lib/luv/settings";
 import { resolvePortalContext, resolvePortalTasks, resolvePortalTimeline, resolvePortalVendorTasks } from "@/lib/portal/service";
+import { venueClosedForPortalToken } from "@/lib/venue/closed-client-surface";
+import { CLOSED_PORTAL_BODY, CLOSED_PORTAL_TITLE } from "@/lib/venue/closed-public-intake";
 
 type Props = {
   params: Promise<{ token: string }>;
@@ -54,6 +57,16 @@ export default async function PortalPage({ params, searchParams }: Props) {
   const query = searchParams ? await searchParams : {};
   const context = await resolvePortalContext(token);
   if (!context) notFound();
+  if (await venueClosedForPortalToken(token)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_PORTAL_TITLE}
+        body={CLOSED_PORTAL_BODY}
+        venueName={context.venue?.name}
+        exportHref={`/api/portal/export?token=${encodeURIComponent(token)}`}
+      />
+    );
+  }
 
   // Payment access before portal invitation — purpose-built pay experience.
   // Portal layout pins h-svh + overflow-hidden for PortalShell; financial pages

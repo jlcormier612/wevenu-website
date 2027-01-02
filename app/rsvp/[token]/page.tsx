@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { RsvpPage } from "@/components/wedding-website/rsvp-page";
 import { createClient } from "@/integrations/supabase/server";
+import { venueClosedForRsvpToken } from "@/lib/venue/closed-client-surface";
+import { CLOSED_RSVP_BODY, CLOSED_RSVP_TITLE } from "@/lib/venue/closed-public-intake";
 import {
   resolveExperienceProfile,
   rsvpDocumentDescription,
@@ -35,6 +38,14 @@ export default async function RsvpPageRoute({ params }: Props) {
   const { data } = await supabase.rpc("get_rsvp_context", { p_rsvp_token: token });
 
   if (!data || (data as Record<string, unknown>).error) notFound();
+  if (await venueClosedForRsvpToken(token)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_RSVP_TITLE}
+        body={CLOSED_RSVP_BODY}
+      />
+    );
+  }
 
   return <RsvpPage context={data as RsvpContext} rsvpToken={token} />;
 }

@@ -66,6 +66,11 @@ export async function sendDueSavedReports(): Promise<ScheduleResult> {
 
   for (const row of due as DueRow[]) {
     try {
+      const { venueIsClosedWithClient } = await import("@/lib/venue/closed-venue");
+      if (await venueIsClosedWithClient(supabase, row.venue_id)) {
+        skipped++;
+        continue;
+      }
       // Link-based delivery, same shape as the daily digest's own "here's
       // what needs attention, click through" emails — not an inline data
       // dump. This also sidesteps a real constraint: this loop runs as
@@ -100,6 +105,7 @@ export async function sendDueSavedReports(): Promise<ScheduleResult> {
         html: email.html,
         category: "saved_report",
         priority: "bulk",
+        venueId: row.venue_id,
         idempotencyKey: `saved-report/${row.schedule_id}/${hash}`,
         pacingMaxWaitMs: 0,
       });

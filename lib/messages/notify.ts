@@ -26,6 +26,7 @@ export async function sendMessageEmail({
   ctaLabel,
   subject,
   eventName,
+  venueId,
 }: {
   to: string;
   senderName: string;
@@ -35,6 +36,7 @@ export async function sendMessageEmail({
   /** Optional override — defaults to "New message from {senderName}". */
   subject?: string;
   eventName?: string;
+  venueId?: string;
 }): Promise<void> {
   const resolvedSubject = subject ?? `💬 New message from ${senderName}`;
   const textParts = [
@@ -52,6 +54,7 @@ export async function sendMessageEmail({
     html: html(senderName, bodyPreview, ctaUrl, ctaLabel, eventName),
     text: textParts.join("\n"),
     category: "message_alert",
+    venueId,
   });
   if (!result.ok) {
     console.error("[messages] notify failed:", result.message);

@@ -7,6 +7,7 @@ import {
 } from "@/lib/wedding-website/guest-unlock";
 import { allowWeddingWebsitePasswordAttempt } from "@/lib/wedding-website/password-rate-limit";
 import type { PublicWebsite } from "@/lib/wedding-website/types";
+import { venueClosedForWebsiteSlug } from "@/lib/venue/closed-client-surface";
 
 export async function POST(req: Request) {
   let body: { slug?: string; password?: string };
@@ -19,6 +20,9 @@ export async function POST(req: Request) {
   const password = body.password ?? "";
   if (!slug || !password) {
     return NextResponse.json({ ok: false, error: "missing_fields" }, { status: 400 });
+  }
+  if (await venueClosedForWebsiteSlug(slug)) {
+    return NextResponse.json({ ok: false, error: "not_found" }, { status: 404 });
   }
 
   const ip =

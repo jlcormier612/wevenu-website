@@ -331,6 +331,7 @@ async function deliverTourSystemEmail(opts: {
     html: opts.html,
     threadId: conversationId ?? undefined,
     venueName: opts.venueName,
+    venueId: opts.venueId,
     category: "tour_notice",
     priority: "critical",
   });

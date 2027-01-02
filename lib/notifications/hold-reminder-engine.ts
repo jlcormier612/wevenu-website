@@ -88,6 +88,13 @@ export async function processHoldReminders(scope?: ReminderScope): Promise<Proce
     }
     const attemptCountBefore = claimed.attempt_count ?? 0;
 
+    const { venueIsClosedWithClient } = await import("@/lib/venue/closed-venue");
+    if (await venueIsClosedWithClient(supabase, venueId)) {
+      await supabase.from("task_reminders").update({ next_attempt_at: now }).eq("id", reminderId);
+      result.skipped++;
+      continue;
+    }
+
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const hold = (reminder as any).date_hold;
@@ -149,6 +156,7 @@ export async function processHoldReminders(scope?: ReminderScope): Promise<Proce
           html: email.html,
           replyTo: venueEmail,
           threadId: threadId ?? undefined,
+          venueId,
         });
         if (!sendResult.ok) {
           throw new Error(sendResult.message ?? "Hold prospect email send failed");

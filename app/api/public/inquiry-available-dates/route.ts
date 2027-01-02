@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { createClient } from "@/integrations/supabase/server";
+import { venueClosedForEmbedKey } from "@/lib/venue/closed-client-surface";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -9,6 +10,9 @@ export async function GET(request: Request) {
   const end = searchParams.get("end");
   if (!key || !start || !end) {
     return NextResponse.json({ ok: false, dates: [] }, { status: 400 });
+  }
+  if (await venueClosedForEmbedKey(key)) {
+    return NextResponse.json({ ok: false, dates: [] }, { status: 409 });
   }
   const supabase = await createClient();
   const { data } = await supabase.rpc("get_available_event_dates", {

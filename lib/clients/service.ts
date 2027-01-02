@@ -428,6 +428,40 @@ async function createClientCore(
       if (fail) return fail;
       throw err;
     }
+  } else if (!historicalImport && !importAsHistoricalRecord && !lifecycleOpts?.markAsAlreadyBooked) {
+    if (!input.eventDate?.trim()) {
+      return {
+        ok: false,
+        message: "A booked client needs an event date.",
+        errors: { eventDate: "Event date is required." },
+      };
+    }
+    clientId = await repo.insertClient(supabase, venueId, input, undefined, historicalImport);
+    const dated = datedEventFromClient(input);
+    const { bookClient } = await import("@/lib/booking-journey/book-client");
+    const booked = await bookClient(supabase, {
+      venueId,
+      clientId,
+      source: "manual",
+      spaceId: input.spaceId,
+      lifecycleOrigin: "direct",
+      event: {
+        name: dated.name,
+        eventType: input.eventType,
+        eventDate: input.eventDate,
+        eventEndDate: input.endDate,
+        startTime: input.ceremonyTime,
+        endTime: input.receptionTime,
+        setupTime: input.setupTime,
+        teardownTime: input.teardownTime,
+        guestCount: input.guestCount,
+      },
+    });
+    if (!booked.ok) {
+      await repo.abandonUnbookedImportedClient(supabase, venueId, clientId);
+      return { ok: false, message: booked.message };
+    }
+    eventId = booked.eventId;
   } else {
     clientId = await repo.insertClient(supabase, venueId, input, undefined, historicalImport);
     eventId = null;
@@ -505,7 +539,7 @@ async function createClientCore(
       });
       if (!recorded.ok) console.error("Import lifecycle booking failed:", recorded.message);
     }
-  } else if (eventId) {
+  } else if (eventId && (historicalImport || importAsHistoricalRecord || lifecycleOpts?.markAsAlreadyBooked)) {
     const { data: { user } } = await supabase.auth.getUser();
     const recorded = await recordLifecycleBooking(supabase, {
       venueId,
@@ -530,6 +564,9 @@ export async function createClient_(
   lifecycleOpts?: { markAsAlreadyBooked?: boolean; lifecycleBookedAt?: string | null },
 ): Promise<CreateClientResult> {
   const errors = validateClientInput(input);
+  if (!historicalImport && !importAsHistoricalRecord && !input.eventDate.trim()) {
+    errors.eventDate = "Event date is required.";
+  }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const result = await withVenue(async (supabase, venueId) => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -650,7 +687,7 @@ export async function convertLeadToClient(
       return { ok: true, clientId: existingClient.id, eventId, invitationSent: false } as CreateClientResult;
     }
     let clientId: string;
-    let eventId: string | null = null;
+    const eventId: string | null = null;
     try {
       clientId = await repo.insertClient(supabase, venueId, input, lead.id);
     } catch (err) {

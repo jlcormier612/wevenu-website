@@ -11,6 +11,9 @@ import { isAppHostSearchNonPublic } from "@/lib/search-visibility/app-host";
  * (especially Sandbox URLs already present in Search Console).
  */
 export async function proxy(request: NextRequest) {
+  const { closedClientApiResponse } = await import("@/lib/venue/closed-client-surface");
+  const closed = await closedClientApiResponse(request);
+  if (closed) return closed;
   const response = await updateSession(request);
   if (isAppHostSearchNonPublic()) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");

@@ -17,11 +17,7 @@ import {
   isOpenLeadOpportunity,
   TERMINAL_LEAD_LIFECYCLE_STATES,
 } from "@/lib/leads/open-lifecycle";
-import {
-  getGrossBookedRevenue,
-  getOutstandingBalance,
-  getPaymentsCollected,
-} from "@/lib/metrics/revenue";
+import { getPaymentsCollected } from "@/lib/metrics/revenue";
 import { getCurrentVenue } from "@/lib/venue/service";
 import { leadPerformanceOn } from "@/lib/reporting/performance-dates";
 import { venueToday } from "@/lib/venue/timezone";
@@ -124,7 +120,7 @@ export function buildBusinessSnapshotCards(input: {
   outstandingClientCount: number;
 }): SnapshotCardModel[] {
   const leadEmpty = input.openLeadCount === 0;
-  const bookedEmpty = input.bookedCount === 0 && input.bookedValue <= 0;
+  const bookedEmpty = input.bookedCount === 0;
   const cashEmpty = input.cashCollected <= 0;
   const outstandingEmpty = input.outstandingBalance <= 0;
 
@@ -154,17 +150,13 @@ export function buildBusinessSnapshotCards(input: {
       label: "Booked Business",
       primary: bookedEmpty
         ? "No booked business yet"
-        : input.bookedCount > 0
-          ? formatCount(input.bookedCount, "booked event", "booked events")
-          : formatUsd(input.bookedValue),
+        : formatCount(input.bookedCount, "booked event", "booked events"),
       secondary: bookedEmpty
         ? "Your first booked event will appear here."
-        : input.bookedCount > 0
-          ? `${formatUsd(input.bookedValue)} invoiced`
-          : "Invoiced on issued invoices",
-      tertiary: bookedEmpty ? "" : input.bookedCount > 0 ? "Booked events still ahead" : "Issued invoices",
-      href: input.bookedCount > 0 || bookedEmpty ? clientListFilterHref("all") : "/invoices",
-      actionLabel: input.bookedCount > 0 || bookedEmpty ? "View booked business" : "View issued invoices",
+        : `${formatUsd(input.bookedValue)} invoiced`,
+      tertiary: bookedEmpty ? "" : "Booked events still ahead",
+      href: clientListFilterHref("all"),
+      actionLabel: "View booked business",
       empty: bookedEmpty,
     },
     {
@@ -196,9 +188,7 @@ export function buildBusinessSnapshotCards(input: {
         ),
       tertiary: outstandingEmpty
         ? "Booked totals minus what you've collected"
-        : input.bookedCount > 0
-          ? "Still owed on booked business"
-          : "Still owed on issued invoices",
+        : "Still owed on booked business",
       href: "/payments",
       actionLabel: "View balances",
       empty: outstandingEmpty,
@@ -218,7 +208,7 @@ export const getBusinessSnapshot = cache(async function getBusinessSnapshot(): P
   const today = venueToday(venue.timezone);
   const monthStart = monthStartFromToday(today);
 
-  const [{ data: leadRows }, { data: stageRows }, bookedIds, activeEvents, bookedValue, cashCollected, outstandingBalance] =
+  const [{ data: leadRows }, { data: stageRows }, bookedIds, activeEvents, cashCollected] =
     await forensicTime("snapshot_queries_wall", () =>
       Promise.all([
       // Lean open-opportunity query only — Dashboard Focus uses a separate
@@ -241,9 +231,7 @@ export const getBusinessSnapshot = cache(async function getBusinessSnapshot(): P
         .in("status", ["confirmed", "in_progress"])
         .gte("event_date", today)
         .eq("exclude_from_business_reporting", false),
-      getGrossBookedRevenue(),
       getPaymentsCollected(),
-      getOutstandingBalance(),
     ]),
     );
 
@@ -272,24 +260,52 @@ export const getBusinessSnapshot = cache(async function getBusinessSnapshot(): P
   }));
   const leadFlow = computeOpenLeadFlow(openRows, monthStart);
 
+  const bookedClientIds = [...bookedIds];
+  let bookedValue = 0;
+  let outstandingBalance = 0;
   let outstandingClientCount = 0;
-  if ((outstandingBalance ?? 0) > 0) {
-    const { data: openInvoices } = await supabase
-      .from("invoices")
-      .select("client_id, balance_due")
+  if (bookedClientIds.length > 0) {
+    const { data: bookedClients } = await supabase
+      .from("clients")
+      .select("id, exclude_from_business_reporting")
       .eq("venue_id", venue.id)
-      .in("status", ["sent", "partially_paid", "paid"])
-      .gt("balance_due", 0);
-    const outstandingClients = new Set(
-      ((openInvoices ?? []) as { client_id: string | null }[])
-        .map((row) => row.client_id)
-        .filter((id): id is string => !!id),
-    );
-    // Outstanding includes issued invoices even when the client is not yet Booked.
-    // The shared booked-membership helper stays loaded so this card cannot drift
-    // from the rest of the booked-client surfaces.
-    for (const clientId of bookedIds) outstandingClients.has(clientId);
-    outstandingClientCount = outstandingClients.size;
+      .in("id", bookedClientIds);
+    const reportableBookedIds = ((bookedClients ?? []) as {
+      id: string;
+      exclude_from_business_reporting: boolean | null;
+    }[])
+      .filter((row) => row.exclude_from_business_reporting !== true)
+      .map((row) => row.id);
+
+    if (reportableBookedIds.length > 0) {
+      const { data: bookedInvoices } = await supabase
+        .from("invoices")
+        .select("client_id, status, subtotal, discount_amount, balance_due")
+        .eq("venue_id", venue.id)
+        .in("client_id", reportableBookedIds);
+      const outstandingClients = new Set<string>();
+      for (const row of (bookedInvoices ?? []) as {
+        client_id: string | null;
+        status: string | null;
+        subtotal: number | null;
+        discount_amount: number | null;
+        balance_due: number | null;
+      }[]) {
+        if (row.status === "void") continue;
+        bookedValue += Number(row.subtotal ?? 0) - Number(row.discount_amount ?? 0);
+        if (
+          row.status === "sent" ||
+          row.status === "partially_paid" ||
+          row.status === "paid"
+        ) {
+          outstandingBalance += Number(row.balance_due ?? 0);
+          if (row.client_id && Number(row.balance_due ?? 0) > 0) {
+            outstandingClients.add(row.client_id);
+          }
+        }
+      }
+      outstandingClientCount = outstandingClients.size;
+    }
   }
 
   const cards = buildBusinessSnapshotCards({
@@ -298,9 +314,9 @@ export const getBusinessSnapshot = cache(async function getBusinessSnapshot(): P
     openLeadBudgetsPresent: leadFlow.budgetsPresent,
     openLeadsNewThisMonth: leadFlow.newThisMonth,
     bookedCount: activeEvents.count ?? 0,
-    bookedValue: bookedValue ?? 0,
+    bookedValue: Math.max(0, bookedValue),
     cashCollected: Math.max(0, cashCollected ?? 0),
-    outstandingBalance: Math.max(0, outstandingBalance ?? 0),
+    outstandingBalance: Math.max(0, outstandingBalance),
     outstandingClientCount,
   });
 

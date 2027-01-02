@@ -17,7 +17,7 @@ export default async function NewClientPage() {
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="New Client"
-          description="Start a client workspace. This does not mark them Booked or reserve their date."
+          description="Record a booked client directly."
         />
       </div>
       <Card className="htc-working-card gap-0 py-0">

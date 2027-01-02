@@ -90,6 +90,7 @@ export async function notifyInventoryFinalized(input: {
       html,
       replyTo: input.venueEmail ?? undefined,
       venueName: venueLabel,
+      venueId: input.venueId,
       category: "inventory_choice",
       priority: "critical",
     });

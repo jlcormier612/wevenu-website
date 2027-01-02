@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { SmsConsentOptInForm } from "@/app/sms-consent/[token]/opt-in-form";
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { HtcPlatformMark } from "@/components/brand/htc-platform-mark";
 import { getSmsConsentEmailTokenPreview } from "@/lib/communication/sms-consent-email";
+import { venueClosedForSmsConsentToken } from "@/lib/venue/closed-client-surface";
+import { CLOSED_SMS_CONSENT_BODY, CLOSED_SMS_CONSENT_TITLE } from "@/lib/venue/closed-public-intake";
 
 type Props = { params: Promise<{ token: string }> };
 
@@ -13,6 +16,15 @@ export default async function SmsConsentPage({ params }: Props) {
   const { token } = await params;
   const preview = await getSmsConsentEmailTokenPreview(token);
   if (!preview.ok) notFound();
+  if (await venueClosedForSmsConsentToken(token)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_SMS_CONSENT_TITLE}
+        body={CLOSED_SMS_CONSENT_BODY}
+        venueName={preview.venueName}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F7F5F1] flex flex-col items-center justify-center p-4">

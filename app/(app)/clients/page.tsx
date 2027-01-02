@@ -61,33 +61,8 @@ async function ClientsListIsland() {
   const bookedOrCancelled = clients.filter(
     (client) => client.status === "cancelled" || bookedIds.has(client.id),
   );
-  const preparingDirect = clients.filter(
-    (client) => client.status !== "cancelled" && !bookedIds.has(client.id) && !client.leadId,
-  );
 
   return (
-    <>
-    {preparingDirect.length > 0 ? (
-      <section className="rounded-sm border border-[color:var(--htc-border-warm)] bg-card p-4" data-testid="preparing-clients">
-        <h2 className="font-heading text-base font-medium text-heading">Preparing, not Booked yet</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          These client workspaces were started here. They are not on Leads, and they are not Booked.
-        </p>
-        <ul className="mt-3 space-y-2">
-          {preparingDirect.map((client) => (
-            <li key={client.id}>
-              <Link href={`/clients/${client.id}`} className="block text-sm font-medium text-foreground underline-offset-2 hover:underline">
-                {[client.firstName, client.lastName].filter(Boolean).join(" ")}
-                {client.partnerFirstName ? ` & ${[client.partnerFirstName, client.partnerLastName].filter(Boolean).join(" ")}` : ""}
-                <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
-                  {[client.email, client.eventDate].filter(Boolean).join(" · ")}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
-    ) : null}
     <ClientList
       clients={bookedOrCancelled}
       attentionClientIds={attentionClientIds}
@@ -99,9 +74,7 @@ async function ClientsListIsland() {
         opened: openedCount,
         target: THREE_COUPLES_PORTAL_TARGET,
       }}
-      suppressEmptyState={preparingDirect.length > 0}
     />
-    </>
   );
 }
 
@@ -117,7 +90,7 @@ export default async function ClientsPage({
       <div className="htc-hospitality-heading htc-hospitality-intro-accent">
         <PageHeader
           title="Clients"
-          description="All Bookings is the active book. Client workspaces started here appear under Preparing until they are Booked. Inquiry contacts stay on Leads until they book. Coming up is event dates from today through the next 30 days. Needs Attention is an active booking with a past-due payment, a past-due required task, or a message that needs a response — the primary reason shows on each row. Cancelled and Past are history."
+          description="All Bookings is the active book. People who have not booked stay on Leads. Coming up is event dates from today through the next 30 days. Needs Attention is an active booking with a past-due payment, a past-due required task, or a message that needs a response — the primary reason shows on each row. Cancelled and Past are history."
           actions={
             <div className="flex flex-wrap items-center gap-2">
               <Button

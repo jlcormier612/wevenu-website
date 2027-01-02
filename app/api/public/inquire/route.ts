@@ -16,6 +16,8 @@ import {
   buildPublicIntakeVenueDetailBody,
 } from "@/lib/lead-intake/public-intake-emails";
 import { buildVenueNotificationEmail } from "@/lib/notifications/venue-notification-email";
+import { CLOSED_INQUIRY_FORM_SUBMIT } from "@/lib/venue/closed-public-intake";
+import { venueIsClosed } from "@/lib/venue/closed-venue";
 
 function clientIp(request: NextRequest): string | null {
   const forwarded = request.headers.get("x-forwarded-for");
@@ -68,6 +70,9 @@ export async function POST(request: NextRequest) {
 
   if (!venue) {
     return NextResponse.json({ ok: false, message: "Invalid form key." }, { status: 400 });
+  }
+  if (await venueIsClosed(venue.id)) {
+    return NextResponse.json({ ok: false, message: CLOSED_INQUIRY_FORM_SUBMIT }, { status: 409 });
   }
 
   const mergedSourceData = {
@@ -204,6 +209,7 @@ export async function POST(request: NextRequest) {
         replyTo: venue.email ?? undefined,
         threadId: threadId ?? undefined,
         venueName: venue.name,
+        venueId: venue.id,
         category: "inquiry_ack",
         priority: "critical",
       });
@@ -264,6 +270,7 @@ export async function POST(request: NextRequest) {
       html: venueEmail.html,
       category: "venue_notification",
       priority: "critical",
+      venueId: venue.id,
     }).then(
       (result) => recordNotificationStatus(admin, outcome.attemptId, result.ok ? "sent" : "failed", "venue"),
       () => recordNotificationStatus(admin, outcome.attemptId, "failed", "venue"),

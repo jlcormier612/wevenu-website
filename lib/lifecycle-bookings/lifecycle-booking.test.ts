@@ -94,9 +94,9 @@ describe("Lifecycle booking writers", () => {
   });
 
   it("Direct Add records origin=direct for live dated creates", () => {
-    assert.match(clientsSvc, /origin: "direct"/);
+    assert.match(clientsSvc, /lifecycleOrigin: "direct"/);
     assert.match(clientsSvc, /origin: "import"/);
-    assert.match(clientsSvc, /else if \(eventId\)/);
+    assert.match(clientsSvc, /bookClient\(/);
   });
 
   it("financial import does not stamp a booking or a lifecycle row", () => {

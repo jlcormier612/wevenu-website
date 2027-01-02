@@ -124,9 +124,17 @@ export async function processReminders(
     }
     const attemptCountBefore = claimed.attempt_count ?? 0;
 
+    const { venueIsClosedWithClient } = await import("@/lib/venue/closed-venue");
+    if (await venueIsClosedWithClient(supabase, reminder.venue_id)) {
+      await supabase.from("task_reminders").update({ next_attempt_at: now }).eq("id", reminder.id);
+      result.skipped++;
+      continue;
+    }
+
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const tourAppt = (reminder as any).tour_appointment;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const isTourReminder = !!tourAppt || !!(reminder as any).tour_appointment_id;
 
       const task = isTourReminder ? null : reminder.event_tasks;
@@ -299,6 +307,7 @@ export async function processReminders(
           threadId: threadId ?? undefined,
           category: isTourReminder ? "tour_reminder" : "task_reminder",
           priority: "bulk",
+          venueId: reminder.venue_id,
           idempotencyKey: `task-reminder/${reminder.id}/${attemptCountBefore}`,
           pacingMaxWaitMs: 0,
         });

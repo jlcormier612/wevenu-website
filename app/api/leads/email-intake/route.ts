@@ -146,6 +146,13 @@ export async function POST(request: NextRequest) {
     marketplace_source: attribution.marketplaceSource,
   };
 
+  if (venue) {
+    const { venueIsClosed } = await import("@/lib/venue/closed-venue");
+    if (await venueIsClosed(venue.id)) {
+      return NextResponse.json({ ok: true });
+    }
+  }
+
   if (!venue) {
     // A stale or guessed key — still worth a durable record, venue_id null.
     await logIntakeAttempt(admin, {

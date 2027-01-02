@@ -91,6 +91,7 @@ export async function notifyClientChoicesFinalized(input: {
       html,
       replyTo: input.venueEmail ?? undefined,
       venueName: venueLabel,
+      venueId: input.venueId,
       category: "client_choice",
       priority: "critical",
     });

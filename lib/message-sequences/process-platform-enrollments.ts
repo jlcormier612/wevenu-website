@@ -143,6 +143,12 @@ export async function processSequenceEnrollmentsFromPlatformEvents(): Promise<Pl
     }
     const triggerType = sequenceTriggerForPlatformEvent(row.event_type) as SequenceTriggerType;
     result.scanned++;
+    const { venueIsClosedWithClient } = await import("@/lib/venue/closed-venue");
+    if (await venueIsClosedWithClient(client, row.venue_id)) {
+      result.skipped++;
+      await markScanned(client, row.id);
+      continue;
+    }
 
     try {
       const relationshipId = await resolveRelationshipId(client, row);

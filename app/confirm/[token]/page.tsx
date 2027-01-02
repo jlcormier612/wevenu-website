@@ -3,8 +3,11 @@ import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
 
 import { ConfirmTourView } from "@/app/confirm/[token]/confirm-view";
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { HtcPlatformMark } from "@/components/brand/htc-platform-mark";
 import { getTourByConfirmToken } from "@/lib/tours/service";
+import { venueClosedForConfirmToken } from "@/lib/venue/closed-client-surface";
+import { CLOSED_TOUR_CONFIRM_BODY, CLOSED_TOUR_CONFIRM_TITLE } from "@/lib/venue/closed-public-intake";
 
 type Props = { params: Promise<{ token: string }> };
 
@@ -20,6 +23,15 @@ export default async function ConfirmTourPage({ params }: Props) {
   const tour = await getTourByConfirmToken(token);
 
   if (!tour) notFound();
+  if (await venueClosedForConfirmToken(token)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_TOUR_CONFIRM_TITLE}
+        body={CLOSED_TOUR_CONFIRM_BODY}
+        venueName={tour.venueName}
+      />
+    );
+  }
 
   const timeZone = tour.timezone || "America/New_York";
   const tourDate = new Date(tour.scheduledAt);

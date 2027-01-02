@@ -143,7 +143,7 @@ export default async function BookingWorkspacePage({ params, searchParams }: Pro
             />
             <PageHeader
               title={displayName}
-              description="This booking is not marked Booked yet. Preparing it does not reserve their date."
+              description="This booking workspace is still a Lead. Preparing it does not book them or reserve their date."
             />
           </div>
           <DeleteClientRecordButton clientId={client.id} fallbackName={displayName} />

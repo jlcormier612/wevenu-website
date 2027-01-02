@@ -5,9 +5,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { InquiryForm } from "@/components/form/inquiry-form";
 import { getPublicInquiryFormConfig } from "@/lib/inquiry-form/service";
 import type { InquiryMode } from "@/lib/inquiry-form/types";
+import {
+  CLOSED_INQUIRY_FORM_BODY,
+  CLOSED_INQUIRY_FORM_TITLE,
+} from "@/lib/venue/closed-public-intake";
+import { venueIsClosed } from "@/lib/venue/closed-venue";
 
 type Props = {
   params: Promise<{ key: string }>;
@@ -34,6 +40,15 @@ export default async function PublicFormPage({ params, searchParams }: Props) {
   const { mode, date } = await searchParams;
   const config = await getPublicInquiryFormConfig(key);
   if (!config) notFound();
+  if (await venueIsClosed(config.venue.id)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_INQUIRY_FORM_TITLE}
+        body={CLOSED_INQUIRY_FORM_BODY}
+        venueName={config.venue.name}
+      />
+    );
+  }
   const initialEventDate = /^\d{4}-\d{2}-\d{2}$/.test(date ?? "") ? date : undefined;
 
   return (

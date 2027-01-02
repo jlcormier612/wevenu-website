@@ -60,6 +60,8 @@ export type EmailPayload = {
    * `{venueName} <messages@hellotocheers.com>` (see venue-correspondence-from).
    */
   venueName?: string;
+  /** When set, a closed venue cannot send. */
+  venueId?: string;
   /** Resend Idempotency-Key (1–256 chars). Same key + payload within 24h → original response. */
   idempotencyKey?: string;
   tags?: Array<{ name: string; value: string }>;
@@ -109,6 +111,14 @@ export async function sendEmail(payload: EmailPayload): Promise<SendResult> {
   );
   if (isPracticeSampleEmail(payload.to)) {
     return { ok: false, message: practiceSideEffectBlockedMessage("email") };
+  }
+
+  if (payload.venueId?.trim()) {
+    const { venueIsClosed } = await import("@/lib/venue/closed-venue");
+    const { CLOSED_VENUE_SEND_MESSAGE } = await import("@/lib/venue/closed-public-intake");
+    if (await venueIsClosed(payload.venueId)) {
+      return { ok: false, message: CLOSED_VENUE_SEND_MESSAGE, code: "venue_blocked" };
+    }
   }
 
   // Default uncategorized → bulk so omitted classification cannot steal

@@ -1,6 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { VendorEventWorkspace } from "@/components/vendor-app/vendor-event-workspace";
+import { venueClosedForVendorAssignment } from "@/lib/venue/closed-client-surface";
+import { CLOSED_VENDOR_BODY, CLOSED_VENDOR_TITLE } from "@/lib/venue/closed-public-intake";
 import { getVendorUser } from "@/lib/vendor-auth/service";
 import {
   getVendorEventUploads,
@@ -50,6 +53,15 @@ export default async function VendorEventDetailPage({
 
   const detail = await getVendorEventDetail(id, vendorUser.vendorId);
   if (!detail) notFound();
+  if (await venueClosedForVendorAssignment(id)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_VENDOR_TITLE}
+        body={CLOSED_VENDOR_BODY}
+        venueName={detail.venueName}
+      />
+    );
+  }
 
   const [library, eventUploads, taskTemplates, packages] = await Promise.all([
     getVendorLibraryDocuments(),

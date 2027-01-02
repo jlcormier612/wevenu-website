@@ -2,7 +2,10 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/integrations/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { signOutToAcceptInviteAction } from "@/app/join/actions";
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { peekPendingInvitationEmail } from "@/lib/team/invitation-peek";
+import { venueClosedForTeamInviteToken } from "@/lib/venue/closed-client-surface";
+import { CLOSED_TEAM_INVITE_BODY, CLOSED_TEAM_INVITE_TITLE } from "@/lib/venue/closed-public-intake";
 import { acceptTeamInvitation } from "@/lib/team/service";
 import {
   Card,
@@ -35,6 +38,15 @@ export default async function JoinPage({ searchParams }: Props) {
           </CardContent>
         </Card>
       </AuthBrandFrame>
+    );
+  }
+
+  if (await venueClosedForTeamInviteToken(token)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_TEAM_INVITE_TITLE}
+        body={CLOSED_TEAM_INVITE_BODY}
+      />
     );
   }
 

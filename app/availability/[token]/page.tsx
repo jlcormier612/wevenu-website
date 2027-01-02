@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { PublicAvailabilityView } from "@/components/availability/public-availability-view";
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { loadPublicAvailability } from "@/lib/availability/public-calendar";
+import { venueClosedForEmbedKey } from "@/lib/venue/closed-client-surface";
+import { CLOSED_AVAILABILITY_BODY, CLOSED_AVAILABILITY_TITLE } from "@/lib/venue/closed-public-intake";
 import { venueToday } from "@/lib/venue/timezone";
 
 type Props = {
@@ -30,6 +33,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PublicAvailabilityPage({ params, searchParams }: Props) {
   const { token } = await params;
   const query = await searchParams;
+  if (await venueClosedForEmbedKey(token)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_AVAILABILITY_TITLE}
+        body={CLOSED_AVAILABILITY_BODY}
+      />
+    );
+  }
   const requested = requestedMonth(query.year, query.month);
   if (requested) {
     const data = await loadPublicAvailability(token, requested.year, requested.month);
