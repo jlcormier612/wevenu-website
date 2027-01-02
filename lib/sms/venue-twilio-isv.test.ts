@@ -12,6 +12,7 @@ import {
 } from "@/lib/sms/venue-twilio-config";
 import { resolveVenueTwilioForSend, resolveVenueTwilioForWebhookAccountSid } from "@/lib/sms/venue-twilio-resolve";
 import { setVenueMessageBlockLookupForTests } from "@shared/email/venue-message-block";
+import { setVenueClosedLookupForTests } from "@/lib/venue/closed-venue";
 
 const KEYS = [
   "NODE_ENV",
@@ -43,8 +44,14 @@ function restoreEnv() {
   clearVenueTwilioSecretCache();
 }
 
-beforeEach(() => setVenueMessageBlockLookupForTests(async () => null));
-afterEach(() => setVenueMessageBlockLookupForTests(null));
+beforeEach(() => {
+  setVenueMessageBlockLookupForTests(async () => null);
+  setVenueClosedLookupForTests(async () => false);
+});
+afterEach(() => {
+  setVenueMessageBlockLookupForTests(null);
+  setVenueClosedLookupForTests(null);
+});
 
 function setEnv(key: string, value: string) {
   (process.env as Record<string, string | undefined>)[key] = value;

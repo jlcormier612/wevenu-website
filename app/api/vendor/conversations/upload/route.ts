@@ -38,6 +38,10 @@ export async function POST(request: Request) {
     });
 
     if (rpcError || !venueId) return NextResponse.json({ ok: false, error: "Invalid conversation." }, { status: 400 });
+    const { venueIsClosed } = await import("@/lib/venue/closed-venue");
+    if (await venueIsClosed(String(venueId))) {
+      return NextResponse.json({ ok: false, error: "This Hello to Cheers vendor page is no longer available." }, { status: 403 });
+    }
 
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const path = `conversations/${venueId}/${conversationId}/${Date.now()}-${safe}`;

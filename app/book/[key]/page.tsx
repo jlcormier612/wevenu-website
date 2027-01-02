@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { InquiryForm } from "@/components/form/inquiry-form";
 import { getPublicInquiryFormConfig } from "@/lib/inquiry-form/service";
+import {
+  CLOSED_TOUR_PAGE_BODY,
+  CLOSED_TOUR_PAGE_TITLE,
+} from "@/lib/venue/closed-public-intake";
+import { venueIsClosed } from "@/lib/venue/closed-venue";
 import { createAdminClient } from "@/integrations/supabase/admin";
 import { createClient } from "@/integrations/supabase/server";
 import { resolveExistingLeadTourContext } from "@/lib/tours/existing-lead-tour-context";
@@ -30,12 +36,21 @@ export default async function TourBookingPage({ params, searchParams }: Props) {
   const admin = createAdminClient();
   const { data: venueRow } = await admin
     .from("venues")
-    .select("embed_key")
+    .select("id, embed_key, name")
     .eq("tour_embed_key", key)
     .eq("tour_scheduling_enabled", true)
-    .maybeSingle<{ embed_key: string }>();
+    .maybeSingle<{ id: string; embed_key: string; name: string }>();
 
   if (!venueRow?.embed_key) notFound();
+  if (await venueIsClosed(venueRow.id)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_TOUR_PAGE_TITLE}
+        body={CLOSED_TOUR_PAGE_BODY}
+        venueName={venueRow.name}
+      />
+    );
+  }
 
   const config = await getPublicInquiryFormConfig(venueRow.embed_key);
   if (!config) notFound();

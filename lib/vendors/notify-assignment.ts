@@ -122,6 +122,7 @@ export async function notifyVendorOfEventAssignmentAsync(
     await sendEmail({
       category: "vendor_invite",
       priority: "critical",
+      venueId: input.venueId,
       to: vendor.email,
       subject: `You've been selected for ${eventLabel} at ${input.venueName}`,
       text: buildVendorAssignmentText({

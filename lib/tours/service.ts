@@ -189,7 +189,9 @@ export async function getTourCalendarEntries(
   ]);
 
   const seen = new Set<string>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows: any[] = [];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   for (const t of [...(scheduledRows ?? []), ...(actualRows ?? [])] as any[]) {
     if (seen.has(t.id)) continue;
     seen.add(t.id);
@@ -270,6 +272,7 @@ const TOUR_BOOK_ERRORS: Record<string, string> = {
   event_type_not_accepted: "That event type is not accepted for this venue.",
   date_unavailable: "That date is no longer available. Please choose another date.",
   protection_required: "This venue requires a payment step before the tour can be booked.",
+  tour_page_closed: "This Hello to Cheers tour page is no longer accepting tour requests.",
   lead_not_found: "This scheduling link is not valid.",
   lead_not_open: "This scheduling link is no longer valid.",
 };
@@ -601,6 +604,11 @@ export async function bookTour(
   const venueRow = await loadVenueProtectionByTourKey(admin, key);
   if (!venueRow) {
     return { ok: false, error: TOUR_BOOK_ERRORS.invalid_key };
+  }
+  const { venueIsClosed } = await import("@/lib/venue/closed-venue");
+  const { CLOSED_TOUR_PAGE_SUBMIT } = await import("@/lib/venue/closed-public-intake");
+  if (await venueIsClosed(venueRow.id)) {
+    return { ok: false, error: CLOSED_TOUR_PAGE_SUBMIT };
   }
 
   const attach = await resolvePublicTourAttachDecision({
@@ -1036,6 +1044,7 @@ export async function getTourAppointments(): Promise<import("@/lib/tours/types")
       .limit(50),
   ]);
   // Completed/walk-in history: sort by actual occurrence when scheduled_at is null.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const completedSorted = (completedRows ?? []).slice().sort((a: any, b: any) => {
     const ac = a.actual_occurred_at ?? a.scheduled_at ?? "";
     const bc = b.actual_occurred_at ?? b.scheduled_at ?? "";
@@ -1888,6 +1897,11 @@ export async function getTourByConfirmToken(token: string): Promise<PublicTourBy
 
 export async function confirmTourByToken(token: string): Promise<{ ok: boolean; error?: string; alreadyConfirmed?: boolean }> {
   if (!isSupabaseConfigured) return { ok: false, error: "Backend not configured." };
+  const { venueClosedForConfirmToken } = await import("@/lib/venue/closed-client-surface");
+  const { CLOSED_TOUR_CONFIRM_TITLE } = await import("@/lib/venue/closed-public-intake");
+  if (await venueClosedForConfirmToken(token)) {
+    return { ok: false, error: CLOSED_TOUR_CONFIRM_TITLE };
+  }
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("confirm_tour_by_token", { p_token: token });
   if (error) return { ok: false, error: error.message };

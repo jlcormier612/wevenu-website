@@ -8,9 +8,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { CoupleFamilyQuestionnaireForm, type FamilyQuestionnaireData } from "@/components/form/couple-family-questionnaire-form";
 import { createClient } from "@/integrations/supabase/server";
 import { kindLabel, type QuestionnaireKind } from "@/lib/questionnaire-family/definitions";
+import { venueClosedForQuestionnaireKey } from "@/lib/venue/closed-client-surface";
+import { CLOSED_QUESTIONNAIRE_BODY, CLOSED_QUESTIONNAIRE_TITLE } from "@/lib/venue/closed-public-intake";
 
 type Props = { params: Promise<{ key: string }> };
 
@@ -32,6 +35,15 @@ export default async function CoupleQuestionnairePage({ params }: Props) {
   const { data } = await supabase.rpc("get_questionnaire_for_couple", { p_key: key });
   const row = data?.[0] as Record<string, unknown> | undefined;
   if (!row) notFound();
+  if (await venueClosedForQuestionnaireKey(key)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_QUESTIONNAIRE_TITLE}
+        body={CLOSED_QUESTIONNAIRE_BODY}
+        venueName={typeof row.venue_name === "string" ? row.venue_name : null}
+      />
+    );
+  }
 
   void supabase.rpc("mark_questionnaire_opened", { p_key: key });
 

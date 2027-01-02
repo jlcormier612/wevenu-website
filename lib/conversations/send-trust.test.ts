@@ -4,6 +4,7 @@ import { afterEach, describe, it } from "node:test";
 import { sendEmail } from "@/lib/email/send";
 import { sendSms } from "@/lib/sms/send";
 import { clearVenueTwilioSecretCache } from "@/lib/sms/venue-twilio-secrets";
+import { setVenueClosedLookupForTests } from "@/lib/venue/closed-venue";
 
 const KEYS = [
   "NODE_ENV",
@@ -32,6 +33,7 @@ function restoreEnv() {
     else env[key] = snapshot[key];
   }
   clearVenueTwilioSecretCache();
+  setVenueClosedLookupForTests(null);
 }
 
 function setEnv(key: string, value: string) {
@@ -83,6 +85,7 @@ describe("email send trust", () => {
 
 describe("SMS send trust", () => {
   it("fails when venue Twilio is unavailable without asking the venue to add credentials", async () => {
+    setVenueClosedLookupForTests(async () => false);
     process.env.COMMUNICATION_MODE = "real";
     delete process.env.TWILIO_VENUE_ACCOUNTS_JSON;
     delete process.env.TWILIO_VENUE_SECRETS_JSON;
@@ -99,6 +102,7 @@ describe("SMS send trust", () => {
   });
 
   it("fails clearly when sending is disabled — it does not report success", async () => {
+    setVenueClosedLookupForTests(async () => false);
     setEnv("NODE_ENV", "test");
     process.env.COMMUNICATION_MODE = "disabled";
     process.env.TWILIO_VENUE_ACCOUNTS_JSON = JSON.stringify([{
@@ -123,6 +127,7 @@ describe("SMS send trust", () => {
   });
 
   it("does not send to a real recipient when sandbox phone is missing", async () => {
+    setVenueClosedLookupForTests(async () => false);
     setEnv("NODE_ENV", "test");
     process.env.COMMUNICATION_MODE = "sandbox";
     delete process.env.COMMUNICATION_SANDBOX_PHONE;
@@ -152,5 +157,13 @@ describe("SMS send trust", () => {
     const result = await sendSms({ to: "+16155551234", body: "Hello", venueId: "test-venue", skipPermissionCheck: true });
     assert.equal(result.ok, false);
     if (!result.ok) assert.match(result.message, /not delivered to a real recipient/i);
+  });
+
+  it("does not send when the venue is closed", async () => {
+    setVenueClosedLookupForTests(async () => true);
+    process.env.COMMUNICATION_MODE = "real";
+    const result = await sendSms({ to: "+16155551234", body: "Hello", venueId: "test-venue", skipPermissionCheck: true });
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.match(result.message, /venue is closed/i);
   });
 });

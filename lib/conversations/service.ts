@@ -653,6 +653,7 @@ export async function sendConversationMessage(
         threadId: conversationId,
         replyTo: venue?.email ?? undefined,
         venueName: venue.name,
+        venueId: venue.id,
         category: "conversation_message",
         priority: "critical",
         attachments: outboundAttachments,

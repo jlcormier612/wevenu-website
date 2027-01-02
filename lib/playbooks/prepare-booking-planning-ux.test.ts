@@ -21,8 +21,7 @@ describe("Prepare Booking / Planning UX — single checklist entry + pre-book Ap
     const applyRow = readFileSync(resolve("components/playbooks/event-task-list.tsx"), "utf8");
     assert.match(applyRow, /recommendPlanningTemplate\(availableTemplates, kind, eventType\)/);
     assert.match(applyRow, /No \{meta\.label\} checklist matches this event type/);
-    assert.match(page, /This booking is not marked Booked yet/);
-    assert.doesNotMatch(page, /still a Lead/);
+    assert.match(page, /This booking workspace is still a Lead/);
   });
 
   it("booking celebration does not repeat the setup checklist", () => {

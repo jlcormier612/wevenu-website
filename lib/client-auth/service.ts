@@ -145,7 +145,7 @@ export async function previewResendClientInviteEmail(
 async function sendClientInviteEmail(
   email: string,
   coupleName: string,
-  venue: Parameters<typeof buildClientInviteEmail>[0]["venue"],
+  venue: Parameters<typeof buildClientInviteEmail>[0]["venue"] & { id?: string | null },
   token: string,
 ): Promise<SendResult> {
   const content = buildClientInviteEmail({
@@ -160,6 +160,7 @@ async function sendClientInviteEmail(
     text: content.text,
     html: content.html,
     venueName: venue?.name ?? undefined,
+    venueId: venue?.id ?? undefined,
     category: "client_portal_invite",
     priority: "critical",
   });

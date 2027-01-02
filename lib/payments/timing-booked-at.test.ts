@@ -85,10 +85,11 @@ describe("Payment timing — genuine commercial booking moment stamps", () => {
     assert.doesNotMatch(stamp, /isCommerciallyBooked/);
   });
 
-  it("Direct Add does not stamp booked_at for live dated bookings", () => {
+  it("Direct Add books through bookClient rather than a commercial booked_at stamp", () => {
     const src = readFileSync(resolve("lib/clients/service.ts"), "utf8");
     const core = src.slice(src.indexOf("async function createClientCore"));
     const body = core.slice(0, core.indexOf("export async function createClient_"));
+    assert.match(body, /bookClient\(/);
     assert.doesNotMatch(body, /stampBookingDateIfNeeded|ensureEventBookedAt/);
   });
 

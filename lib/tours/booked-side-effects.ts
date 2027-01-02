@@ -74,6 +74,7 @@ export async function runTourBookedSideEffects(result: BookingResult): Promise<v
 }
 
 export async function notifyPaidUnbookedTour(opts: {
+  venueId: string;
   venueEmail: string | null;
   venueName: string;
   contactName: string;
@@ -100,6 +101,7 @@ export async function notifyPaidUnbookedTour(opts: {
     html: email.html,
     category: "venue_notification",
     priority: "critical",
+    venueId: opts.venueId,
   });
 }
 

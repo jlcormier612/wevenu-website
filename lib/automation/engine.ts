@@ -93,6 +93,8 @@ export async function processAutomationEvents(): Promise<ProcessResult> {
   const { data: rules } = await client.from("automation_rules").select("*").eq("enabled", true);
   if (rules && rules.length > 0) {
     for (const rule of rules as RuleRow[]) {
+      const { venueIsClosedWithClient } = await import("@/lib/venue/closed-venue");
+      if (await venueIsClosedWithClient(client, rule.venue_id)) continue;
       const { data: events } = await client
         .from("platform_events")
         .select("*")

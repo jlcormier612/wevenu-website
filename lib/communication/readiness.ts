@@ -166,6 +166,7 @@ export async function sendTestEmail(): Promise<TestSendResult> {
     text: `This is a test message from Hello to Cheers to confirm email is working for ${venue.name}. If you received this, email is set up correctly.`,
     category: "readiness_test",
     priority: "critical",
+    venueId: venue.id,
   });
   const accepted = acceptOutboundEmail(result);
   if (!accepted.ok) return { ok: false, message: accepted.message };

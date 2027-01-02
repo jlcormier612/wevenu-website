@@ -166,6 +166,7 @@ async function notifyVenue(token: string, preview: string) {
       bodyPreview: preview.slice(0, 200),
       ctaUrl: `${baseUrl}/messaging`,
       ctaLabel: "Reply in Hello to Cheers",
+      venueId: session.venue_id,
     });
   } catch (err) {
     console.error("[messages] notifyVenue failed:", err);

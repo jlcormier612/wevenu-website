@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { peekParticipantInvitation } from "@/lib/client-auth/service";
+import { venueClosedForClientInviteToken } from "@/lib/venue/closed-client-surface";
+import { CLOSED_CLIENT_INVITE_BODY, CLOSED_CLIENT_INVITE_TITLE } from "@/lib/venue/closed-public-intake";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AuthBrandFrame } from "@/components/auth/auth-brand-shell";
 import { AcceptParticipantForm } from "@/app/client/accept-participant/accept-participant-form";
@@ -27,6 +30,15 @@ export default async function AcceptParticipantPage({ searchParams }: Props) {
   }
 
   const invitation = await peekParticipantInvitation(token);
+  if (token && await venueClosedForClientInviteToken(token)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_CLIENT_INVITE_TITLE}
+        body={CLOSED_CLIENT_INVITE_BODY}
+        venueName={invitation?.venueName}
+      />
+    );
+  }
 
   if (!invitation || invitation.inviteStatus !== "pending") {
     return (

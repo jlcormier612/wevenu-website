@@ -1096,6 +1096,7 @@ async function sendContractInviteEmails(
         replyTo: venue.email ?? undefined,
         threadId: conversationId ?? undefined,
         venueName: venue.name,
+        venueId: venue.id,
         category: "contract_signature",
         priority: "critical",
       });
@@ -1168,6 +1169,7 @@ async function sendContractInviteEmails(
     replyTo: venue.email ?? undefined,
     threadId: conversationId ?? undefined,
     venueName: venue.name,
+    venueId: venue.id,
     category: "contract_signature",
     priority: "critical",
   });

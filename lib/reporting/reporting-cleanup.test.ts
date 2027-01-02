@@ -106,7 +106,7 @@ describe("customer-facing reporting copy", () => {
     assert.equal(opens, closes);
   });
 
-  it("Dashboard Coming up stays events-only and does not invent snapshot metrics", () => {
+  it("Dashboard Coming up includes tours and events and does not invent snapshot metrics", () => {
     assert.doesNotMatch(dashboard, /label="Payments to Watch"/);
     assert.doesNotMatch(dashboard, /label="Active Leads"/);
     assert.match(dashboard, /Tours and events in the next 30 days/);

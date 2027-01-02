@@ -212,6 +212,7 @@ export async function requestSmsConsentEmailForLead(
     html: bodies.html,
     replyTo: venue.email ?? undefined,
     venueName: venue.name,
+    venueId: venue.id,
     category: "sms_consent",
     priority: "critical",
   });
@@ -287,6 +288,10 @@ export async function redeemSmsConsentEmailToken(
 
   if (!row || row.revoked_at) {
     return { ok: false, message: "This link is invalid or no longer available.", code: "invalid" };
+  }
+  const { venueIsClosed } = await import("@/lib/venue/closed-venue");
+  if (await venueIsClosed(row.venue_id)) {
+    return { ok: false, message: "This Hello to Cheers text-permission page is no longer available.", code: "invalid" };
   }
   if (row.used_at) {
     return { ok: false, message: "This permission request was already completed.", code: "used" };

@@ -116,7 +116,7 @@ export function ClientForm({
           });
         }}
       />
-      <ClientFormFields input={input} errors={errors} set={set} onSubmit={handleSubmit} pending={pending} spaces={spaces} maxSimultaneousEvents={maxSimultaneousEvents} />
+      <ClientFormFields input={input} errors={errors} set={set} onSubmit={handleSubmit} pending={pending} spaces={spaces} maxSimultaneousEvents={maxSimultaneousEvents} requireEventDate />
     </>
   );
 }
@@ -125,6 +125,7 @@ export function ClientFormFields({
   input, errors, set, onSubmit, pending, submitLabel = "Save client", linkedEventId = null,
   contactOnly = false,
   spaces = [], maxSimultaneousEvents = 1,
+  requireEventDate = false,
 }: {
   input: ClientInput;
   errors: ClientErrors;
@@ -137,6 +138,8 @@ export function ClientFormFields({
   contactOnly?: boolean;
   spaces?: VenueSpace[];
   maxSimultaneousEvents?: number;
+  /** New Client records a booked client, so the event date is required. */
+  requireEventDate?: boolean;
 }) {
   const router = useRouter();
   const [dateBlocked, setDateBlocked] = React.useState(false);
@@ -199,8 +202,8 @@ export function ClientFormFields({
           {linkedEventId ? (
             <ManagedOnEventField label="Event date" value={formatDate(input.eventDate)} eventId={linkedEventId} />
           ) : (
-            <Field label="Event date" htmlFor="ed">
-              <Input id="ed" type="date" value={input.eventDate} onChange={(e) => set("eventDate", e.target.value)} />
+            <Field label="Event date" htmlFor="ed" required={requireEventDate && !linkedEventId} error={errors.eventDate}>
+              <Input id="ed" type="date" value={input.eventDate} onChange={(e) => set("eventDate", e.target.value)} aria-invalid={errors.eventDate ? true : undefined} />
             </Field>
           )}
         </div>

@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { SignForm } from "@/app/sign/[token]/sign-form";
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { ContractSigningArtifact } from "@/components/contracts/contract-signing-artifact";
 import { resolveContractBrandPresentation } from "@/lib/contracts/branding";
+import { venueClosedForSignToken } from "@/lib/venue/closed-client-surface";
+import { CLOSED_SIGN_BODY, CLOSED_SIGN_TITLE } from "@/lib/venue/closed-public-intake";
 import {
   parseClientInitialsAnchors,
   presentInitialsAnchorsForSigning,
@@ -27,6 +30,14 @@ export default async function SignPage({ params }: Props) {
   const contract = await getContractByToken(token);
 
   if (!contract) notFound();
+  if (await venueClosedForSignToken(token)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_SIGN_TITLE}
+        body={CLOSED_SIGN_BODY}
+      />
+    );
+  }
 
   if (contract.status === "signed") {
     return (

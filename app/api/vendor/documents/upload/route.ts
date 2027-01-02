@@ -49,6 +49,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, error: "Unauthorized." }, { status: 401 });
     }
 
+    if (scope === "event" && eventId) {
+      const lookup = serviceClient();
+      const { data: eventRow } = await lookup
+        .from("events")
+        .select("venue_id")
+        .eq("id", eventId)
+        .maybeSingle<{ venue_id: string | null }>();
+      const { venueIsClosed } = await import("@/lib/venue/closed-venue");
+      if (eventRow?.venue_id && await venueIsClosed(eventRow.venue_id)) {
+        return NextResponse.json({ ok: false, error: "This Hello to Cheers vendor page is no longer available." }, { status: 403 });
+      }
+    }
+
     const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const ext = safe.includes(".") ? safe.split(".").pop() : "bin";
     const id = crypto.randomUUID();

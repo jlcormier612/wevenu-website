@@ -178,6 +178,7 @@ export async function POST(request: Request) {
         replyTo: venue?.email ?? undefined,
         category: "guest_rsvp_invite",
         priority: "bulk",
+        venueId: session.venue_id,
         // invitation: stable key (24h provider dedupe for persistence retry).
         // reminder/update: day-bucketed so legitimate next-day sends are not suppressed.
         idempotencyKey: guestRsvpIdempotencyKey(guest.id, emailType),

@@ -98,6 +98,7 @@ export async function notifyVendorOfEventRemovalAsync(
     await sendEmail({
       category: "vendor_invite",
       priority: "critical",
+      venueId: input.venueId,
       to: vendor.email,
       subject: `You've been removed from ${eventLabel} at ${input.venueName}`,
       text: buildVendorRemovedText({

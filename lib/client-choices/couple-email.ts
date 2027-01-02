@@ -184,6 +184,7 @@ export async function submitClientChoicesCoupleEmail(input: {
     replyTo: (venue?.email as string | null) ?? undefined,
     threadId: conversationId ?? undefined,
     venueName: (venue?.name as string | null) ?? undefined,
+    venueId: input.venueId,
     category: "client_choice",
     priority: "critical",
   });

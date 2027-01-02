@@ -62,6 +62,7 @@ describe("Phase 3 write-path seams", () => {
       clientsService.indexOf("async function createClientCore"),
       clientsService.indexOf("export async function createClient_"),
     );
+    assert.match(core, /bookClient\(/);
     assert.match(core, /insertClientWithDatedEvent\(/);
     assert.doesNotMatch(core, /assert_event_availability/);
   });

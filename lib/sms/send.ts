@@ -76,6 +76,11 @@ export async function sendSms(payload: SmsPayload): Promise<SmsSendResult> {
   if (await isVenueMessagingBlocked(payload.venueId)) {
     return { ok: false, message: VENUE_MESSAGES_BLOCKED };
   }
+  const { venueIsClosed } = await import("@/lib/venue/closed-venue");
+  const { CLOSED_VENUE_SEND_MESSAGE } = await import("@/lib/venue/closed-public-intake");
+  if (await venueIsClosed(payload.venueId)) {
+    return { ok: false, message: CLOSED_VENUE_SEND_MESSAGE };
+  }
 
   const resolved = await resolveVenueTwilioForSend(payload.venueId);
   if (!resolved.ok) {

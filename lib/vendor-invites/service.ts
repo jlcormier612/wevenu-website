@@ -93,6 +93,7 @@ export async function sendVendorInvite(
     html: content.html,
     category: "vendor_invite",
     priority: "critical",
+    venueId,
   });
 
   if (!result.ok) return { ok: false, message: result.message };

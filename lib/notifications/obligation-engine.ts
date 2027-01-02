@@ -204,6 +204,12 @@ async function processPaymentReminders(
       continue;
     }
     const attemptCountBefore = claimed.attempt_count ?? 0;
+    const { venueIsClosedWithClient } = await import("@/lib/venue/closed-venue");
+    if (await venueIsClosedWithClient(supabase, reminder.venue_id)) {
+      await supabase.from("task_reminders").update({ next_attempt_at: now }).eq("id", reminder.id);
+      result.skipped++;
+      continue;
+    }
     let recipientEmail: string | null = null;
     try {
       const item = reminder.payment_line_items;
@@ -302,6 +308,7 @@ async function processPaymentReminders(
         replyTo: venue?.email ?? undefined,
         threadId: threadId ?? undefined,
         venueName,
+        venueId: reminder.venue_id,
         category: "payment_notice",
         priority: "critical",
         idempotencyKey: `obligation-payment/${reminder.id}/${attemptCountBefore}`,
@@ -398,6 +405,12 @@ async function processContractReminders(
       continue;
     }
     const attemptCountBefore = claimed.attempt_count ?? 0;
+    const { venueIsClosedWithClient } = await import("@/lib/venue/closed-venue");
+    if (await venueIsClosedWithClient(supabase, reminder.venue_id)) {
+      await supabase.from("task_reminders").update({ next_attempt_at: now }).eq("id", reminder.id);
+      result.skipped++;
+      continue;
+    }
     let recipientEmail: string | null = null;
     try {
       const contract = reminder.contracts;
@@ -446,6 +459,7 @@ async function processContractReminders(
         replyTo: venue?.email ?? undefined,
         threadId: threadId ?? undefined,
         venueName,
+        venueId: reminder.venue_id,
         category: "contract_signature",
         priority: "critical",
         idempotencyKey: `obligation-contract/${reminder.id}/${attemptCountBefore}`,
@@ -744,6 +758,7 @@ async function dispatchMessageReceivedEmail(
         html: email.html,
         category: "venue_notification",
         priority: "bulk",
+        venueId: row.venue_id,
         idempotencyKey: `venue-notif/${row.id}/${recipient.email}/${attemptCountBefore}`,
         pacingMaxWaitMs: 0,
       });
@@ -828,6 +843,12 @@ export async function processVenueNotificationEmails(
       continue;
     }
     const attemptCountBefore = claimed.email_attempt_count ?? 0;
+    const { venueIsClosedWithClient } = await import("@/lib/venue/closed-venue");
+    if (await venueIsClosedWithClient(supabase, row.venue_id)) {
+      await supabase.from("venue_notifications").update({ email_next_attempt_at: now }).eq("id", row.id);
+      result.skipped++;
+      continue;
+    }
 
     try {
       if (row.type === "message_received") {
@@ -868,6 +889,7 @@ export async function processVenueNotificationEmails(
         html: email.html,
         category: "venue_notification",
         priority: "bulk",
+        venueId: row.venue_id,
         idempotencyKey: `venue-notif/${row.id}/${attemptCountBefore}`,
         pacingMaxWaitMs: 0,
       });

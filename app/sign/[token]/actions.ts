@@ -9,6 +9,11 @@ export async function signContractAction(
   consent: boolean,
   initials: { key: string; label?: string; text: string }[] = [],
 ): Promise<{ ok: boolean; message?: string; celebrated?: boolean }> {
+  const { venueClosedForSignToken } = await import("@/lib/venue/closed-client-surface");
+  const { CLOSED_SIGN_TITLE } = await import("@/lib/venue/closed-public-intake");
+  if (await venueClosedForSignToken(token)) {
+    return { ok: false, message: CLOSED_SIGN_TITLE };
+  }
   const result = await signContractByToken(token, signerName, consent, initials);
   if (result.ok && result.clientId) {
     // Refresh the linked lead's commitment score — contract signed = milestone.

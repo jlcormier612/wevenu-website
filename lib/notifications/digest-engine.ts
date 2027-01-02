@@ -54,6 +54,8 @@ export async function sendDailyDigests(): Promise<DigestResult> {
 
   for (const venue of venues as VenueDigestRow[]) {
     try {
+      const { venueIsClosed } = await import("@/lib/venue/closed-venue");
+      if (await venueIsClosed(venue.venue_id)) { skipped++; continue; }
       const tz = venue.timezone ?? "America/New_York";
       const localHour = getLocalHour(tz);
       if (localHour < 7 || localHour >= 9) { skipped++; continue; }
@@ -71,6 +73,7 @@ export async function sendDailyDigests(): Promise<DigestResult> {
         text:    buildDigestText(ctx),
         category: "digest",
         priority: "bulk",
+        venueId: venue.venue_id,
         idempotencyKey: `digest/${venue.venue_id}/${hash}`,
         pacingMaxWaitMs: 0,
       });

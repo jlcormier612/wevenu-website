@@ -456,6 +456,7 @@ export async function completeProtectedTourFromWebhook(opts: {
 
   if (result?.status === "paid_unbooked" && result.idempotent !== true) {
     void notifyPaidUnbookedTour({
+      venueId: request.venue_id,
       venueEmail: venue.data?.email ?? null,
       venueName: venue.data?.name ?? "Venue",
       contactName: request.contact_name,

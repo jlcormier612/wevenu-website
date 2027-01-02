@@ -32,4 +32,5 @@ export const PUBLIC_FORM_API_ERRORS: Record<string, string> = {
   guest_count_required: "Guest count is required.",
   date_unavailable: "That date is no longer available. Please choose another date.",
   form_unavailable: "This form is not available.",
+  form_closed: "This Hello to Cheers form is no longer accepting submissions.",
 };

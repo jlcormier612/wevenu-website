@@ -91,7 +91,7 @@ export async function replaceEventInventoryFromTemplate(
     if (!template || template.isArchived) {
       return { ok: false, message: "Select an active inventory template." } as EventInventoryActionResult;
     }
-    let details = await repo.getEventInventoryByEvent(supabase, venueId, eventId);
+    const details = await repo.getEventInventoryByEvent(supabase, venueId, eventId);
     if (!details) {
       const eventInventoryId = await repo.insertEventInventory(supabase, venueId, eventId, templateId);
       await repo.applyTemplateItems(supabase, venueId, eventInventoryId, template.items);
@@ -313,6 +313,7 @@ async function notifyInventoryShared(
       ),
       replyTo: venue.email ?? undefined,
       venueName: venue.name ?? undefined,
+      venueId,
     });
     const { recordExternalClientOutbound } = await import("@/lib/conversations/record-external-outbound");
     await recordExternalClientOutbound(supabase, {

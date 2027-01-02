@@ -84,6 +84,7 @@ describe("Event / Tour application path availability seams", () => {
     assert.match(clientsRepo, /create_client_and_event_with_availability/);
     assert.match(clientsRepo, /insertClientWithDatedEvent/);
     assert.match(clientsService, /insertClientWithDatedEvent/);
+    assert.match(clientsService, /bookClient\(/);
     // RPC body has no exception handler that swallows Event refusal — Client rolls back with it.
     const phase3 = readFileSync(resolve("supabase/migrations/20261317000000_event_availability_write_enforcement.sql"), "utf8");
     const rpc = phase3.slice(phase3.indexOf("create or replace function public.create_client_and_event_with_availability"));

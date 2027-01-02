@@ -419,6 +419,7 @@ export async function POST(request: Request) {
               subject: `You're invited as an Owner of ${venueName} on Hello to Cheers`,
               category: "team_invite",
               priority: "critical",
+              venueId: row.venue_id,
               text: buildOwnerInviteText({
                 memberName: pendingOwner.full_name,
                 venueName,

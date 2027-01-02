@@ -57,6 +57,7 @@ async function deliverTeamInviteEmail(input: {
   isOwnerInvite: boolean;
   accessTitleLabel?: string;
   administratorName?: string;
+  venueId: string;
 }): Promise<void> {
   if (input.isOwnerInvite) {
     await sendEmail({
@@ -76,6 +77,7 @@ async function deliverTeamInviteEmail(input: {
       }),
       category: "team_invite",
       priority: "critical",
+      venueId: input.venueId,
     });
     return;
   }
@@ -96,6 +98,7 @@ async function deliverTeamInviteEmail(input: {
     }),
     category: "team_invite",
     priority: "critical",
+    venueId: input.venueId,
   });
 }
 
@@ -448,6 +451,7 @@ export async function inviteStaffMember(input: StaffInviteInput): Promise<TeamAc
       isOwnerInvite: designateOwner,
       accessTitleLabel: accessTitle,
       administratorName: adminName,
+      venueId,
     });
 
     void recordEngagementEvent({
@@ -652,6 +656,7 @@ export async function inviteRecordedOwner(staffId: string): Promise<TeamActionRe
       acceptUrl: teamInviteAcceptUrl(staff.inviteToken),
       isOwnerInvite: true,
       administratorName: adminName,
+      venueId,
     });
 
     void recordEngagementEvent({
@@ -742,6 +747,7 @@ export async function resendStaffInvitation(staffId: string): Promise<TeamAction
       acceptUrl: teamInviteAcceptUrl(staff.inviteToken),
       isOwnerInvite: false,
       accessTitleLabel: member.accessTitle,
+      venueId,
     });
 
     void recordEngagementEvent({

@@ -3,8 +3,11 @@ import { notFound } from "next/navigation";
 
 import { OfferAcceptClient } from "@/components/booking-journey/offer-accept-client";
 import { OfferSelectClient } from "@/components/booking-journey/offer-select-client";
+import { ClosedPublicIntakeNotice } from "@/components/form/closed-public-intake";
 import { getOfferByToken } from "@/lib/booking-journey/offer";
 import { proposalViewFromSelection } from "@/lib/booking-journey/proposal-view";
+import { venueClosedForOfferToken } from "@/lib/venue/closed-client-surface";
+import { CLOSED_OFFER_BODY, CLOSED_OFFER_TITLE } from "@/lib/venue/closed-public-intake";
 
 type Props = { params: Promise<{ token: string }> };
 
@@ -20,6 +23,14 @@ export default async function OfferPage({ params }: Props) {
   const { token } = await params;
   const offer = await getOfferByToken(token);
   if (!offer) notFound();
+  if (await venueClosedForOfferToken(token)) {
+    return (
+      <ClosedPublicIntakeNotice
+        title={CLOSED_OFFER_TITLE}
+        body={CLOSED_OFFER_BODY}
+      />
+    );
+  }
 
   if (offer.kind === "proposal" && offer.options && offer.options.length > 0) {
     return <OfferSelectClient token={token} offer={offer} />;

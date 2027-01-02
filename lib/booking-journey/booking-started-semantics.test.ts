@@ -51,14 +51,16 @@ describe("Pipeline terminology — Booking Started vs commercial Booked", () => 
 });
 
 describe("events.booked_at — commercial Booked only", () => {
-  it("convertLeadToClient / createClientCore do not stamp booked_at on Start booking / Direct Add", () => {
+  it("Start booking does not stamp booked_at; Direct Add books through bookClient", () => {
     const clients = read("lib/clients/service.ts");
     const convert = clients.slice(clients.indexOf("export async function convertLeadToClient"));
     assert.doesNotMatch(convert, /stampBookingDateIfNeeded|ensureEventBookedAt/);
+    assert.doesNotMatch(convert, /bookClient\(/);
     const core = clients.slice(
       clients.indexOf("async function createClientCore"),
       clients.indexOf("export async function createClient_"),
     );
+    assert.match(core, /bookClient\(/);
     assert.doesNotMatch(core, /stampBookingDateIfNeeded|ensureEventBookedAt/);
   });
 

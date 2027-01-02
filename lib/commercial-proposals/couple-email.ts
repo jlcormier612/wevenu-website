@@ -219,6 +219,7 @@ export async function submitProposalCoupleEmail(input: {
     replyTo: (venue?.email as string | null) ?? undefined,
     threadId: conversationId ?? undefined,
     venueName,
+    venueId: input.venueId,
     category: "proposal",
     priority: "critical",
   });

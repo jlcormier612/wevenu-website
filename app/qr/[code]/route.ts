@@ -22,12 +22,22 @@ import { publicAppOrigin } from "@/lib/env";
 import { publicFormPath } from "@/lib/public-forms/public-url";
 import { qrInactiveRedirectUrl } from "@/lib/qr-campaigns/inactive-redirect";
 import { publicTourSchedulingPath } from "@/lib/tours/public-link";
+import { venueIsClosed } from "@/lib/venue/closed-venue";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const origin = publicAppOrigin();
   const admin = createAdminClient();
   const inactive = () => NextResponse.redirect(qrInactiveRedirectUrl());
+
+  const { data: campaign } = await admin
+    .from("qr_campaigns")
+    .select("venue_id")
+    .eq("code", code)
+    .maybeSingle<{ venue_id: string | null }>();
+  if (campaign?.venue_id && await venueIsClosed(campaign.venue_id)) {
+    return inactive();
+  }
 
   const { data } = await admin.rpc("resolve_qr_scan", {
     p_code: code,
