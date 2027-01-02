@@ -17,6 +17,7 @@ const actions = readFileSync(resolve(root, "app/(app)/leads/[id]/actions.ts"), "
 const clientsSvc = readFileSync(resolve(root, "lib/clients/service.ts"), "utf8");
 const bookedDialog = readFileSync(resolve(root, "components/leads/pipeline-booked-confirm-dialog.tsx"), "utf8");
 const undoSql = readFileSync(resolve(root, "supabase/migrations/20270506010000_undo_accidental_booking.sql"), "utf8");
+const undoDialog = readFileSync(resolve(root, "components/leads/accidental-booking-undo-dialog.tsx"), "utf8");
 
 describe("Sales → Booking lifecycle product rules", () => {
   it("keeps new_inquiry only as a last-resort return stage constant", () => {
@@ -87,6 +88,13 @@ describe("Sales → Booking lifecycle product rules", () => {
   it("Mark as Booked warns that booking reserves the date and leaves the sales pipeline", () => {
     assert.match(bookedDialog, /This is the real booking\. It reserves the date and takes this couple off the sales pipeline/);
     assert.doesNotMatch(bookedDialog, /cannot be undone/i);
+  });
+
+  it("undo dialog does not claim the date is always released when a hold can return", () => {
+    assert.doesNotMatch(undoDialog, /the date will no longer be reserved/);
+    assert.match(undoDialog, /This booking will no longer reserve the date/);
+    assert.match(undoDialog, /If they already had a hold that has not expired, that hold will protect the date again/);
+    assert.match(undoSql, /Restore holds this booking converted/);
   });
 
   it("UI exposes Mark as Booked through the same bookClient transition", () => {
